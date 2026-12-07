@@ -27,6 +27,8 @@ enum CodexPluginSteps {
         "plugin",
         "list",
         "--json",
+        "-c",
+        "features.remote_plugin=false",
     ]
     static let marketListArguments = [
         "plugin",
