@@ -8,7 +8,7 @@ gets an answer's count only after the answer; that is why the request comes at t
 not after each tool call. The file is read from its end, at most its last 16 MiB.
 
 Thresholds: warn_percent and save_percent of window-thresholds.json in the Hats folder (hats_codex.py),
-60 and 70 without a usable file. Hats asks Codex to compact at the save threshold through the
+80 and 90 without a usable file. Hats asks Codex to compact at the save threshold through the
 model_auto_compact_token_limit line in ~/.codex/config.toml, where it can; the texts do not promise it.
 
 On UserPromptSubmit, at or past the warning threshold, the hook adds a text for the model

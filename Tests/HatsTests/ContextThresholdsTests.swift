@@ -31,8 +31,8 @@ final class ContextThresholdsTests: XCTestCase {
         return made
     }
 
-    func testWithoutTheFieldTheThresholdsAre60And70AndTheActionOffersClear() throws {
-        let defaults = thresholds(60, 70, .offerClear)
+    func testWithoutTheFieldTheThresholdsAre80And90AndTheActionOffersClear() throws {
+        let defaults = thresholds(80, 90, .offerClear)
 
         XCTAssertEqual(AppSettings.loaded(from: url).contextThresholds, defaults, "no settings file at all")
         XCTAssertEqual(try load("{}").contextThresholds, defaults, "a settings file from before this version")
@@ -66,13 +66,72 @@ final class ContextThresholdsTests: XCTestCase {
     }
 
     func testAMissingThresholdTakesItsDefaultWhileANullOneIsOff() throws {
-        XCTAssertEqual(try load(#"{"contextThresholds": {"warnPercent": null}}"#).contextThresholds, thresholds(nil, 70))
-        XCTAssertEqual(try load(#"{"contextThresholds": {"savePercent": 80}}"#).contextThresholds, thresholds(60, 80))
+        XCTAssertEqual(try load(#"{"contextThresholds": {"warnPercent": null}}"#).contextThresholds, thresholds(nil, 90))
+        XCTAssertEqual(try load(#"{"contextThresholds": {"savePercent": null}}"#).contextThresholds, thresholds(80, nil))
         XCTAssertEqual(
             try load(#"{"contextThresholds": {"warnPercent": null, "savePercent": null, "afterSave": "tell"}}"#)
                 .contextThresholds,
             thresholds(nil, nil, .tell)
         )
+    }
+
+    func testAOneNumberRecordKeepsItsNumberAndTakesTheDefaultNextToIt() throws {
+        let cases: [(String, ContextThresholds)] = [
+            (#"{"savePercent": 80}"#, thresholds(79, 80)),
+            (#"{"savePercent": 95}"#, thresholds(80, 95)),
+            (#"{"savePercent": 11}"#, thresholds(10, 11)),
+            (#"{"warnPercent": 92}"#, thresholds(92, 93)),
+            (#"{"warnPercent": 30}"#, thresholds(30, 90)),
+            (#"{"warnPercent": 94}"#, thresholds(94, 95)),
+            (#"{"warnPercent": 60}"#, thresholds(60, 90)),
+            (#"{"savePercent": 70}"#, thresholds(69, 70)),
+        ]
+        for (part, expected) in cases {
+            XCTAssertEqual(try load(#"{"contextThresholds": \#(part)}"#).contextThresholds, expected, part)
+        }
+    }
+
+    func testTheFormerDefaults60And70WithoutTheRevisionBecome80And90() throws {
+        let settings = try load(
+            #"{"contextThresholds": {"warnPercent": 60, "savePercent": 70, "afterSave": "tell", "drain": true}}"#
+        )
+
+        XCTAssertEqual(settings.contextThresholds.warnPercent, 80)
+        XCTAssertEqual(settings.contextThresholds.savePercent, 90)
+        XCTAssertEqual(settings.contextThresholds.afterSave, .tell, "only the pair moves")
+        XCTAssertTrue(settings.contextThresholds.drain, "only the pair moves")
+    }
+
+    func testOnlyTheExactFormerPairWithoutTheRevisionMoves() throws {
+        let kept: [(String, ContextThresholds)] = [
+            (#""warnPercent": 60, "savePercent": 70, "defaultsRevision": 1"#, thresholds(60, 70)),
+            (#""warnPercent": 65, "savePercent": 75"#, thresholds(65, 75)),
+            (#""warnPercent": 60, "savePercent": 75"#, thresholds(60, 75)),
+            (#""warnPercent": 55, "savePercent": 70"#, thresholds(55, 70)),
+            (#""warnPercent": 60, "savePercent": null"#, thresholds(60, nil)),
+            (#""warnPercent": null, "savePercent": 70"#, thresholds(nil, 70)),
+        ]
+        for (part, expected) in kept {
+            XCTAssertEqual(try load(#"{"contextThresholds": {\#(part)}}"#).contextThresholds, expected, part)
+        }
+    }
+
+    func testEveryWriteCarriesTheRevisionSoAChosen60And70StaysAfterARestart() throws {
+        let moved = try load(#"{"contextThresholds": {"warnPercent": 60, "savePercent": 70}}"#)
+        XCTAssertEqual(moved.contextThresholds, thresholds(80, 90))
+
+        var settings = moved
+        settings.contextThresholds = thresholds(60, 70)
+        try settings.save(to: url)
+
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.contains(#""defaultsRevision" : 1"#), text)
+        XCTAssertEqual(AppSettings.loaded(from: url).contextThresholds, thresholds(60, 70),
+                       "60 and 70 chosen after the move are not moved again")
+
+        try AppSettings().save(to: url)
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains(#""defaultsRevision" : 1"#),
+                      "the revision is written with the defaults too")
     }
 
     func testTheEdgesOfBothRangesAreKept() throws {
@@ -106,8 +165,8 @@ final class ContextThresholdsTests: XCTestCase {
         for pair in unusable {
             let settings = try load(#"{"contextThresholds": {\#(pair), "afterSave": "tell"}}"#)
 
-            XCTAssertEqual(settings.contextThresholds, thresholds(60, 70, .tell),
-                           "\(pair): both thresholds go back to 60 and 70, the action is kept")
+            XCTAssertEqual(settings.contextThresholds, thresholds(80, 90, .tell),
+                           "\(pair): both thresholds go back to 80 and 90, the action is kept")
         }
     }
 
@@ -123,9 +182,9 @@ final class ContextThresholdsTests: XCTestCase {
         let parts: [(String, ContextThresholds)] = [
             (#"{"warnPercent": 30, "savePercent": 40, "afterSave": "clear_all"}"#, thresholds(30, 40, .offerClear)),
             (#"{"warnPercent": 30, "savePercent": 40, "afterSave": "clear"}"#, thresholds(30, 40, .clear)),
-            (#"{"warnPercent": 60, "savePercent": 40, "afterSave": "tell"}"#, thresholds(60, 70, .tell)),
-            (#""anchor at 55""#, thresholds(60, 70, .offerClear)),
-            ("[45, 55]", thresholds(60, 70, .offerClear)),
+            (#"{"warnPercent": 60, "savePercent": 40, "afterSave": "tell"}"#, thresholds(80, 90, .tell)),
+            (#""anchor at 55""#, thresholds(80, 90, .offerClear)),
+            ("[45, 55]", thresholds(80, 90, .offerClear)),
         ]
         for (part, expected) in parts {
             let settings = try load("""
@@ -376,15 +435,15 @@ final class ContextThresholdsTests: XCTestCase {
         XCTAssertNil(off.warnPercent, "a step on an off threshold does not turn it on")
     }
 
-    func testTheTogglesWriteNullAndComeBackAt60And70OrNextToTheOther() {
-        var chosen = thresholds(60, 70)
+    func testTheTogglesWriteNullAndComeBackAt80And90OrNextToTheOther() {
+        var chosen = thresholds(80, 90)
         chosen.setWarn(isOn: false)
-        XCTAssertEqual(chosen, thresholds(nil, 70))
+        XCTAssertEqual(chosen, thresholds(nil, 90))
         chosen.setSave(isOn: false)
         XCTAssertEqual(chosen, thresholds(nil, nil))
         chosen.setWarn(isOn: true)
         chosen.setSave(isOn: true)
-        XCTAssertEqual(chosen, thresholds(60, 70))
+        XCTAssertEqual(chosen, thresholds(80, 90))
 
         var low = thresholds(nil, 11)
         low.setWarn(isOn: true)
@@ -398,13 +457,17 @@ final class ContextThresholdsTests: XCTestCase {
         near.setWarn(isOn: true)
         XCTAssertEqual(near.warnPercent, 29)
 
-        var above = thresholds(80, nil)
+        var above = thresholds(92, nil)
         above.setSave(isOn: true)
-        XCTAssertEqual(above.savePercent, 81)
+        XCTAssertEqual(above.savePercent, 93)
 
         var roomy = thresholds(20, nil)
         roomy.setSave(isOn: true)
-        XCTAssertEqual(roomy.savePercent, 70, "with room, the default comes back")
+        XCTAssertEqual(roomy.savePercent, 90, "with room, the default comes back")
+
+        var roomyWarn = thresholds(nil, 95)
+        roomyWarn.setWarn(isOn: true)
+        XCTAssertEqual(roomyWarn.warnPercent, 80, "with room, the default warn comes back")
     }
 
     func testTheDrainCanBeSwitchedWhenEitherAnchorThresholdIsOn() {

@@ -8,8 +8,10 @@ enum AfterSave: String, Codable, Equatable, CaseIterable {
 }
 
 struct ContextThresholds: Codable, Equatable {
-    static let defaultWarn = 60
-    static let defaultSave = 70
+    static let defaultWarn = 80
+    static let defaultSave = 90
+    static let defaultsRevision = 1
+    static let formerDefaults = (warn: 60, save: 70)
     static let warnRange = 10...94
     static let saveRange = 11...95
     static let defaultDrainMinutes = 10
@@ -27,6 +29,7 @@ struct ContextThresholds: Codable, Equatable {
         case afterSave
         case drain
         case drainMinutes
+        case defaultsRevision
     }
 
     func encode(to encoder: Encoder) throws {
@@ -36,24 +39,39 @@ struct ContextThresholds: Codable, Equatable {
         try c.encode(afterSave, forKey: .afterSave)
         try c.encode(drain, forKey: .drain)
         try c.encode(drainMinutes, forKey: .drainMinutes)
+        try c.encode(Self.defaultsRevision, forKey: .defaultsRevision)
     }
 
     private static func findPair(in c: KeyedDecodingContainer<CodingKeys>) throws -> (warn: Int?, save: Int?) {
-        let warn = try findPercent(in: c, forKey: .warnPercent, fallback: defaultWarn)
-        let save = try findPercent(in: c, forKey: .savePercent, fallback: defaultSave)
+        let warn = try findPercent(in: c, forKey: .warnPercent)
+        let save = try findPercent(in: c, forKey: .savePercent)
+        if !c.contains(.defaultsRevision), warn == formerDefaults.warn, save == formerDefaults.save {
+            return (defaultWarn, defaultSave)
+        }
 
-        return (warn, save)
+        return (warn ?? getMissingWarn(below: save), save ?? getMissingSave(above: warn))
+    }
+
+    private static func getMissingWarn(below save: Int??) -> Int? {
+        guard case let .some(.some(save)) = save, saveRange.contains(save) else { return defaultWarn }
+
+        return (warnRange.lowerBound...min(warnRange.upperBound, save - 1)).getClamped(defaultWarn)
+    }
+
+    private static func getMissingSave(above warn: Int??) -> Int? {
+        guard case let .some(.some(warn)) = warn, warnRange.contains(warn) else { return defaultSave }
+
+        return (max(saveRange.lowerBound, warn + 1)...saveRange.upperBound).getClamped(defaultSave)
     }
 
     private static func findPercent(
         in c: KeyedDecodingContainer<CodingKeys>,
-        forKey key: CodingKeys,
-        fallback: Int
-    ) throws -> Int? {
-        guard c.contains(key) else { return fallback }
-        if try c.decodeNil(forKey: key) { return nil }
+        forKey key: CodingKeys
+    ) throws -> Int?? {
+        guard c.contains(key) else { return .none }
+        if try c.decodeNil(forKey: key) { return .some(nil) }
 
-        return try c.decode(Int.self, forKey: key)
+        return .some(try c.decode(Int.self, forKey: key))
     }
 
     static func isAUsablePair(warn: Int?, save: Int?) -> Bool {

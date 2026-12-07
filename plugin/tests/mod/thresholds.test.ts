@@ -134,12 +134,13 @@ describe('the window percent', () => {
 })
 
 describe('the thresholds file', () => {
-  test('is replaced, when there is none, by 60%, 70% and the /clear offer', () => {
-    expect(DEFAULTS).toEqual({ warn: 60, save: 70, after: 'offer_clear', ...DRAIN_OFF })
+  test('is replaced, when there is none, by 80%, 90% and the /clear offer', () => {
+    expect(DEFAULTS).toEqual({ warn: 80, save: 90, after: 'offer_clear', ...DRAIN_OFF })
   })
 
   test('holds two thresholds and the action after the save', () => {
-    expect(findThresholds(json({ warn_percent: 60, save_percent: 70, after_save: 'offer_clear' }))).toEqual(DEFAULTS)
+    expect(findThresholds(json({ warn_percent: 60, save_percent: 70, after_save: 'offer_clear' })))
+      .toEqual({ warn: 60, save: 70, after: 'offer_clear', ...DRAIN_OFF })
     expect(findThresholds(json({ warn_percent: null, save_percent: 55, after_save: 'tell' }))).toEqual(ONLY_SAVE)
     expect(findThresholds(json({ warn_percent: 45, save_percent: null, after_save: 'tell' }))).toEqual(ONLY_WARN)
     expect(findThresholds(json({ warn_percent: null, save_percent: null, after_save: 'tell' }))).toEqual(NONE)

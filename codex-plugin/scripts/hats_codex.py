@@ -5,8 +5,8 @@ expanded), ~/Library/Application Support/Hats when it is empty or not set — th
 StateDirectory.url — and none at all for any other value, a relative path included. This is the rule of
 get_state_root in the Claude plugin's hats_common.py; the Codex plugin has its own folder, so this module
 holds its own copy, and window-fill.test.sh checks both copies against one table. The hooks never create
-the Hats folder: where Hats never ran, or where there is none, the hooks still work with the thresholds 60
-and 70, but write no window file for Hats and no journal line into it.
+the Hats folder: where Hats never ran, or where there is none, the hooks still work with the thresholds 80
+and 90, but write no window file for Hats and no journal line into it.
 
 The notes folder is $TMPDIR/hats-codex-notes (/tmp when TMPDIR is not set): a folder the Codex sandbox may
 write to by default, so the model can write the note with its shell tool. Per session it holds the note,
@@ -35,8 +35,8 @@ JOURNAL_LIMIT = 256 * 1024
 JOURNAL_KEPT = 500
 JOURNAL_SESSION = {"session": None}
 THRESHOLDS_LIMIT = 64 * 1024
-DEFAULT_WARN = 60
-DEFAULT_SAVE = 70
+DEFAULT_WARN = 80
+DEFAULT_SAVE = 90
 WARN_RANGE = range(10, 95)
 SAVE_RANGE = range(11, 96)
 
@@ -117,10 +117,10 @@ def is_threshold(value, allowed):
 
 
 def get_thresholds():
-    """(warn, save, origin): from window-thresholds.json of the Hats folder, 60 and 70 without a usable one.
+    """(warn, save, origin): from window-thresholds.json of the Hats folder, 80 and 90 without a usable one.
 
     origin is "default" without the file, "file" when it was used, and "unreadable: <what>" when it was not:
-    the caller records that reason, so a fall back to 60 and 70 is never silent.
+    the caller records that reason, so a fall back to 80 and 90 is never silent.
     """
     root = get_hats_root()
     if root is None:

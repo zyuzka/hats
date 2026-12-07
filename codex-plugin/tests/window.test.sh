@@ -44,7 +44,9 @@ run_window() { printf '%s' "$1" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" pyth
 run_back() { printf '%s' "$1" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$NOTE_BACK" 2>&1; }
 context() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); h=d["hookSpecificOutput"]; print(h["hookEventName"]); print(h["additionalContext"])' 2>/dev/null; }
 json_field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print(json.dumps(v))' "$1" "$2" 2>/dev/null || echo "<none>"; }
-reset() { rm -rf "$notes" "$root/codex-windows" "$journal" "$root/window-thresholds.json"; : > "$tr"; }
+# reset: a Hats file with 60/70, which most scenarios below are written for; bare_reset: no file, the defaults 80/90.
+bare_reset() { rm -rf "$notes" "$root/codex-windows" "$journal" "$root/window-thresholds.json"; : > "$tr"; }
+reset() { bare_reset; printf '{"warn_percent": 60, "save_percent": 70}' > "$root/window-thresholds.json"; }
 
 silent() {  # silent <name> <output> <rc>
   if [ -z "$2" ] && [ "$3" -eq 0 ]; then ok; else bad "$1: silent, code 0" "rc=$3 out=${2:0:300}"; fi
@@ -215,15 +217,15 @@ printf '{"warn_percent": 50, "save_percent": 55, "after_save": "tell"}' > "$root
 ctx=$(run_window "$(input UserPromptSubmit)" | context)
 has "50/55 at 52%" "$ctx" "do that at 55%"
 
-# 8b. An unusable thresholds file falls back to 60/70.
-reset; percent_of 65 > "$tr"
+# 8b. An unusable thresholds file falls back to 80/90.
+reset; percent_of 85 > "$tr"
 printf '{"warn_percent": 70, "save_percent": 60}' > "$root/window-thresholds.json"
 ctx=$(run_window "$(input UserPromptSubmit)" | context)
-has "warn >= save: 60/70 at 65%" "$ctx" "do that at 70%"
+has "warn >= save: 80/90 at 85%" "$ctx" "do that at 90%"
 printf 'not json' > "$root/window-thresholds.json"
-percent_of 61 > "$tr"
+percent_of 81 > "$tr"
 ctx=$(run_window "$(input UserPromptSubmit)" | context)
-has "broken thresholds: 60/70 at 61%" "$ctx" "do that at 70%"
+has "broken thresholds: 80/90 at 81%" "$ctx" "do that at 90%"
 has "broken thresholds: journal names it" "$(cat "$journal")" '"thresholds-unreadable"'
 has "broken thresholds: journal says why" "$(cat "$journal")" 'not a JSON object'
 has "warn >= save: journal names both" "$(cat "$journal")" 'warn_percent=70 not below save_percent=60'
@@ -235,14 +237,14 @@ printf '{"warn_percent": 60, "save_percent": 70}' > "$root/window-thresholds.jso
 run_window "$(input UserPromptSubmit)" >/dev/null
 lacks "usable thresholds: no unreadable line" "$(cat "$journal")" '"thresholds-unreadable"'
 
-# 8c. A FIFO in place of a file the hooks read never hangs them: 60/70 and a journal line, at once.
-reset; percent_of 61 > "$tr"
+# 8c. A FIFO in place of a file the hooks read never hangs them: 80/90 and a journal line, at once.
+bare_reset; percent_of 81 > "$tr"
 mkfifo "$root/window-thresholds.json"
 started=$(date +%s)
 ctx=$(printf '%s' "$(input UserPromptSubmit)" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" \
   perl -e 'alarm 5; exec @ARGV' python3 -I "$WINDOW" 2>&1 | context)
 took=$(( $(date +%s) - started ))
-has "FIFO thresholds: 60/70 at 61%" "$ctx" "do that at 70%"
+has "FIFO thresholds: 80/90 at 81%" "$ctx" "do that at 90%"
 if [ "$took" -lt 4 ]; then ok; else bad "FIFO thresholds: no hang" "took ${took}s"; fi
 has "FIFO thresholds: journal" "$(cat "$journal" 2>/dev/null)" '"thresholds-unreadable"'
 rm -f "$root/window-thresholds.json"
@@ -281,22 +283,22 @@ reset; percent_of 80 > "$tr"
 out=$(printf '{"session_id":"../x","transcript_path":"%s","hook_event_name":"UserPromptSubmit"}' "$tr" \
   | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$WINDOW" 2>&1); silent "bad session id" "$out" $?
 
-# 10. Without a Hats folder: 60/70, no window file, the journal goes to the notes folder.
-reset; percent_of 61 > "$tr"
+# 10. Without a Hats folder: 80/90, no window file, the journal goes to the notes folder.
+reset; percent_of 81 > "$tr"
 out=$(printf '%s' "$(input UserPromptSubmit)" | env HATS_STATE_HOME="$work/no-hats" TMPDIR="$tmp" python3 -I "$WINDOW")
-has "no Hats folder: still asks" "$(printf '%s' "$out" | context)" "do that at 70%"
+has "no Hats folder: still asks" "$(printf '%s' "$out" | context)" "do that at 90%"
 [ -e "$work/no-hats" ] && bad "no Hats folder" "the hook created it" || ok
 has "no Hats folder: journal in notes" "$(cat "$notes/hooks.log" 2>/dev/null)" '"asked-to-write"'
 
-# 10b. A relative HATS_STATE_HOME is no Hats folder: 60/70 (a thresholds file under the relative path is not
+# 10b. A relative HATS_STATE_HOME is no Hats folder: 80/90 (a thresholds file under the relative path is not
 # read), no window file there or in the default folder, the journal goes to the notes folder.
-reset; percent_of 61 > "$tr"; rm -rf "$work/run" "$work/home"
+reset; percent_of 81 > "$tr"; rm -rf "$work/run" "$work/home"
 mkdir -p "$work/run/rel" "$work/home/Library/Application Support/Hats"
 printf '{"warn_percent": 20, "save_percent": 30}' > "$work/run/rel/window-thresholds.json"
 out=$(printf '%s' "$(input UserPromptSubmit)" |
   (cd "$work/run" && env HATS_STATE_HOME=rel HOME="$work/home" TMPDIR="$tmp" python3 -I "$WINDOW"))
 equal "relative root: code 0" "$?" 0
-has "relative root: still asks at 60/70" "$(printf '%s' "$out" | context)" "do that at 70%"
+has "relative root: still asks at 80/90" "$(printf '%s' "$out" | context)" "do that at 90%"
 has "relative root: journal in notes" "$(cat "$notes/hooks.log" 2>/dev/null)" '"asked-to-write"'
 equal "relative root: nothing written under the relative path" "$(ls -A "$work/run/rel")" "window-thresholds.json"
 equal "relative root: nothing written in the default folder" "$(ls -A "$work/home/Library/Application Support/Hats")" ""
@@ -327,11 +329,17 @@ run_window "$(input Stop)" >/dev/null
 for f in old-1.md old-1.state.json .tmp-old.json; do [ -e "$notes/$f" ] && bad "notes sweep" "$f kept" || ok; done
 for f in fresh-1.md hooks.log; do [ -e "$notes/$f" ] && ok || bad "notes sweep" "$f removed"; done
 
-# 13. Exactly at the warning threshold asks; one percent below stays silent.
+# 13. Exactly at the warning threshold asks; one percent below stays silent. Without a file it is 80.
 reset; percent_of 60 > "$tr"
 has "exactly 60%" "$(run_window "$(input UserPromptSubmit)" | context)" "write a resume note"
 reset; percent_of 59 > "$tr"
 out=$(run_window "$(input UserPromptSubmit)"); silent "59%" "$out" $?
+bare_reset; percent_of 80 > "$tr"
+ctx=$(run_window "$(input UserPromptSubmit)" | context)
+has "no file: exactly 80%" "$ctx" "write a resume note"
+has "no file: names the save threshold 90%" "$ctx" "do that at 90%"
+bare_reset; percent_of 79 > "$tr"
+out=$(run_window "$(input UserPromptSubmit)"); silent "no file: 79%" "$out" $?
 
 # 14. A failed window record does not stop the request.
 reset; percent_of 61 > "$tr"; mkdir -m 500 "$root/codex-windows"

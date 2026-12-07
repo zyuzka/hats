@@ -1,6 +1,6 @@
 export const DEFAULTS = {
-  warn: 60,
-  save: 70,
+  warn: 80,
+  save: 90,
   after: 'offer_clear',
   drain: false,
   drainMinutes: 10,

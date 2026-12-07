@@ -258,7 +258,7 @@ choose to trust them there. Hooks trusted before and unchanged are not asked abo
 Codex's trust, so Install of the same plugin opens the next window without a question. Hats never trusts
 them for you and never edits `~/.codex/hooks.json`.
 
-The plugin uses the same window thresholds as the Claude plugin (Settings → Context; 60% and 70% when Hats
+The plugin uses the same window thresholds as the Claude plugin (Settings → Context; 80% and 90% when Hats
 has never run):
 
 - At the start of a turn past the warning threshold, the hook asks the model to write a resume note to
@@ -278,7 +278,7 @@ The save threshold reaches Codex through one line Hats writes at the top of `~/.
 the gateway line:
 
 ```toml
-model_auto_compact_token_limit = 332500 # set by Hats
+model_auto_compact_token_limit = 427500 # set by Hats
 ```
 
 The number is the save threshold of the model's window, which the hook writes for Hats into
@@ -498,29 +498,29 @@ Hats would switch away from each limit by itself, and when it last read the worn
 limit thresholds read (below).
 
 The plugin also acts on the window, through a part that runs inside Claude Code (a mod; Claude Code
-2.1.323 or newer). When a session's window passes 60%, the model is asked to tell you so in one line.
-When a turn ends past 70%, the plugin shows `● hats: context 71% (anchor threshold 70%) — anchoring
+2.1.323 or newer). When a session's window passes 80%, the model is asked to tell you so in one line.
+When a turn ends past 90%, the plugin shows `● hats: context 91% (anchor threshold 90%) — anchoring
 this session.` and runs `/hats:anchor` itself, your own steps included. It says `anchored at …` and
 offers `/clear` (the note comes back after it) only once it has checked the save: a marker written in
 that turn, and the note rewritten in it and not changed by anyone since. Otherwise it says why the
 session was not anchored, and nothing else happens. A threshold fires once, and again only after the
-window has been below it; a session never seen below 60% — one already fuller at its first answer —
+window has been below it; a session never seen below 80% — one already fuller at its first answer —
 gets neither. «анкор» said by you in a
-turn that ends past 70% counts as that save. If the session wrote to another repository, Claude Code
+turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
 own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context**: **Warn at** and
 **Anchor at**, each with a switch that turns it off, and **After anchoring** — only tell you, offer
 `/clear`, offer `/exit` and a new session, or clear and go on from the note. Until you change them they
-are 60%, 70% and the `/clear` offer, and the choice survives a restart of Hats. Hats writes them to `window-thresholds.json` in
+are 80%, 90% and the `/clear` offer, and the choice survives a restart of Hats. Hats writes them to `window-thresholds.json` in
 `~/Library/Application Support/Hats` and puts the file back if it is removed; the plugin reads it at
-every decision, also while Hats is not running, and without it takes 60%, 70% and the `/clear` offer.
+every decision, also while Hats is not running, and without it takes 80%, 90% and the `/clear` offer.
 The Codex plugin reads the same two thresholds from the same file (see "The Codex note before compaction").
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder
 Hats made. A running Hats reads those files and shows one notification for each threshold a session
 crosses, titled with the tool, the percent and the session's name — the title you gave it, else its
-folder, else the start of its id: `Claude Code · context 62% — hats` with «Past the warning
-threshold of 60%. The session anchors at 70%.», or «Past 70%: the session anchors at the end of its
+folder, else the start of its id: `Claude Code · context 82% — hats` with «Past the warning
+threshold of 80%. The session anchors at 90%.», or «Past 90%: the session anchors at the end of its
 turn.» (with the clear action: «… at the end of its turn and, if nothing stands in the way, clears
 its context and goes on from its note.») — also while Settings is open in front. It says nothing
 about stages written before it started, nothing when mods are off in Claude Code, and removes stage
@@ -552,7 +552,7 @@ was turned off, that the session still anchors at its thresholds. It
 waits while anything else still refuses, and while a limit warning with the drain words goes out. With
 **Warn at** off they start only when anchoring is put off for running work. Hats writes
 the switch and the minutes to `window-thresholds.json` as `drain` and `drain_minutes`; a session that
-waits has the stage `waiting`, and its notification reads «Past 70%: the session anchors at the end of
+waits has the stage `waiting`, and its notification reads «Past 90%: the session anchors at the end of
 its turn, after its background work (up to 10 min).» Scheduled wake-ups (`/loop`, `CronCreate`) are
 not refused; the list carries only their number — `Scheduled wake-ups: 1 — they are not listed here, and
 they stop the automatic clear.`

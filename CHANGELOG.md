@@ -10,6 +10,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The context thresholds are 80% and 90% until you change them.** Warn at and Anchor at used to start at
+  60% and 70%, which on a window of a million tokens anchored a session long before it needed to. Hats, the
+  Claude Code plugin and the Codex plugin all take 80% and 90% when nothing else is set. A pair saved as
+  exactly 60% and 70% before this version moves to 80% and 90% once; any other pair you chose, and 60% and
+  70% chosen again after the move, stay as they are.
 - **The Codex plugin row in Settings reads its state in about a second.** Hats asks Codex for its plugins
   without OpenAI's remote plugin catalog, which took up to two minutes to load and made the row say «The
   plugin list of Codex could not be read: timed out». Plugins from the marketplaces Codex has configured,

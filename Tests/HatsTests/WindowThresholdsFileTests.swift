@@ -103,6 +103,8 @@ final class WindowThresholdsFileTests: XCTestCase {
         var file = WindowThresholdsFile(root: root)
 
         XCTAssertEqual(file.setThresholds(ContextThresholds(), limits: LimitThresholds(), at: now), .written)
+        XCTAssertEqual(try written(file)["warn_percent"] as? Int, 80, "a new install warns at 80")
+        XCTAssertEqual(try written(file)["save_percent"] as? Int, 90, "a new install anchors at 90")
 
         var facts = stat()
         XCTAssertEqual(lstat(root.appendingPathComponent("session-thresholds").path, &facts), 0)
