@@ -26,6 +26,17 @@ final class CodexPluginListingTests: XCTestCase {
         ])
     }
 
+    func testThePluginListOutwaitsTheCatalogRequestOfCodex() {
+        let codexWaitsForItsCatalog: TimeInterval = 30
+        let fake = FakePluginWorld.withCodex()
+
+        _ = CodexPluginSteps.findFace(in: fake.world())
+
+        let reads = fake.runs.filter { $0.executable == CodexPluginCLISamples.codex }.map(\.seconds)
+        XCTAssertEqual(reads.count, 2)
+        XCTAssertTrue(reads.allSatisfy { $0 > codexWaitsForItsCatalog }, "\(reads)")
+    }
+
     func testAListThatIsAnArrayIsRefused() {
         let read = CodexPluginListing.findPlugins(in: FakePluginWorld.printed("[]"))
 

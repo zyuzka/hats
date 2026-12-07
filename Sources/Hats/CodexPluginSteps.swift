@@ -21,7 +21,7 @@ enum CodexPluginPreparation: Equatable {
 }
 
 enum CodexPluginSteps {
-    static let readSeconds: TimeInterval = 30
+    static let readSeconds: TimeInterval = 60
     static let changeSeconds: TimeInterval = 120
     static let listArguments = [
         "plugin",
