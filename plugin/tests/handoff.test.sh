@@ -218,7 +218,7 @@ reset() {
   printf '# Записка\n\n## СЕЙЧАС\n\nстрока сейчас\n\n## Прошлое\n\nстрока прошлого\n' >"$note"
 }
 now() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
-ago() { python3 -I -c 'import datetime as d,sys; print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
+ago() { local t; t=$(python3 -I -c 'import datetime as d,sys; print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"); printf '%s\n' "${t:-ago-failed}"; }
 marker() {  # marker <файл> <pid> <started> <cwd> <note> <topic> [saved_at]
   python3 -I -c 'import json,sys; a=sys.argv; json.dump({"pid":int(a[2]),"started":" ".join(a[3].split()),"cwd":a[4],"note":a[5],"topic":a[6],"saved_at":a[7]},open(a[1],"w"),ensure_ascii=False)' \
     "$markers/$1.json" "$2" "$3" "$4" "$5" "$6" "${7:-$(now)}"
