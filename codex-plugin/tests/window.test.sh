@@ -284,7 +284,7 @@ out=$(printf '{"session_id":"../x","transcript_path":"%s","hook_event_name":"Use
   | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$WINDOW" 2>&1); silent "bad session id" "$out" $?
 
 # 10. Without a Hats folder: 80/90, no window file, the journal goes to the notes folder.
-reset; percent_of 81 > "$tr"
+bare_reset; percent_of 81 > "$tr"
 out=$(printf '%s' "$(input UserPromptSubmit)" | env HATS_STATE_HOME="$work/no-hats" TMPDIR="$tmp" python3 -I "$WINDOW")
 has "no Hats folder: still asks" "$(printf '%s' "$out" | context)" "do that at 90%"
 [ -e "$work/no-hats" ] && bad "no Hats folder" "the hook created it" || ok
@@ -292,7 +292,7 @@ has "no Hats folder: journal in notes" "$(cat "$notes/hooks.log" 2>/dev/null)" '
 
 # 10b. A relative HATS_STATE_HOME is no Hats folder: 80/90 (a thresholds file under the relative path is not
 # read), no window file there or in the default folder, the journal goes to the notes folder.
-reset; percent_of 81 > "$tr"; rm -rf "$work/run" "$work/home"
+bare_reset; percent_of 81 > "$tr"; rm -rf "$work/run" "$work/home"
 mkdir -p "$work/run/rel" "$work/home/Library/Application Support/Hats"
 printf '{"warn_percent": 20, "save_percent": 30}' > "$work/run/rel/window-thresholds.json"
 out=$(printf '%s' "$(input UserPromptSubmit)" |

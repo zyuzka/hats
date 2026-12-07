@@ -55,13 +55,13 @@ struct ContextThresholds: Codable, Equatable {
     private static func getMissingWarn(below save: Int??) -> Int? {
         guard case let .some(.some(save)) = save, saveRange.contains(save) else { return defaultWarn }
 
-        return (warnRange.lowerBound...min(warnRange.upperBound, save - 1)).getClamped(defaultWarn)
+        return ContextThresholds(warnPercent: nil, savePercent: save).getWarnRange().getClamped(defaultWarn)
     }
 
     private static func getMissingSave(above warn: Int??) -> Int? {
         guard case let .some(.some(warn)) = warn, warnRange.contains(warn) else { return defaultSave }
 
-        return (max(saveRange.lowerBound, warn + 1)...saveRange.upperBound).getClamped(defaultSave)
+        return ContextThresholds(warnPercent: warn, savePercent: nil).getSaveRange().getClamped(defaultSave)
     }
 
     private static func findPercent(
