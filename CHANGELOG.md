@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The Codex plugin row in Settings reads its state in about a second.** Hats asks Codex for its plugins
+  without OpenAI's remote plugin catalog, which took up to two minutes to load and made the row say «The
+  plugin list of Codex could not be read: timed out». Plugins from the marketplaces Codex has configured,
+  the Hats one included, are listed as before.
 - **A hat limit anchors once per limit window when the session clears after its anchor.** With the clear
   action, a new session in the same 5-hour or weekly window that was already anchored for that limit no
   longer anchors again at the end of its first turn: it says once, in one line, the percent, when the limit

@@ -16,6 +16,16 @@ final class CodexPluginListingTests: XCTestCase {
         XCTAssertEqual(CodexPluginListing.findPlugins(in: CodexPluginCLISamples.listEmpty.outcome), .success([]))
     }
 
+    func testThePluginListLeavesOutTheRemoteCatalog() {
+        XCTAssertEqual(CodexPluginSteps.listArguments, [
+            "plugin",
+            "list",
+            "--json",
+            "-c",
+            "features.remote_plugin=false",
+        ])
+    }
+
     func testAListThatIsAnArrayIsRefused() {
         let read = CodexPluginListing.findPlugins(in: FakePluginWorld.printed("[]"))
 
