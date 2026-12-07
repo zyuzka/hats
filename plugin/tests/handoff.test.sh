@@ -218,6 +218,7 @@ reset() {
   printf '# Записка\n\n## СЕЙЧАС\n\nстрока сейчас\n\n## Прошлое\n\nстрока прошлого\n' >"$note"
 }
 now() { date -u '+%Y-%m-%dT%H:%M:%SZ'; }
+ago() { python3 -I -c 'import datetime as d,sys; print((d.datetime.now(d.timezone.utc) - d.timedelta(hours=int(sys.argv[1]))).strftime("%Y-%m-%dT%H:%M:%SZ"))' "$1"; }
 marker() {  # marker <файл> <pid> <started> <cwd> <note> <topic> [saved_at]
   python3 -I -c 'import json,sys; a=sys.argv; json.dump({"pid":int(a[2]),"started":" ".join(a[3].split()),"cwd":a[4],"note":a[5],"topic":a[6],"saved_at":a[7]},open(a[1],"w"),ensure_ascii=False)' \
     "$markers/$1.json" "$2" "$3" "$4" "$5" "$6" "${7:-$(now)}"
@@ -299,7 +300,7 @@ reset; mine; printf '{"pid":1,"started":"x","cwd":null,"note":"%s","topic":"t","
 has "clear: испорченная отметка рядом не глушит свою" "continues the note" "$(start clear)"
 
 # --- после /clear одно сохранение уходит одной сессии
-t1="2026-11-11T10:00:00Z"; t2="2026-11-11T11:00:00Z"
+t1=$(ago 50); t2=$(ago 49)
 reset; marker a 4242 "$own_started" "$proj" "$note" "задача А" "$t1"; before=$(cat "$markers/a.json")
 sid=n1; has "передача: первая сессия после сохранения получает записку" "continues the note" "$(start clear)"
 has "передача: повторный хук той же сессии снова получает" "continues the note" "$(start clear)"
@@ -357,7 +358,7 @@ reset; marker a "$dead_pid" "$dead_started" "$proj" "$mem/gone.md" "без фа�
 empty "startup: записки нет на диске — модели ничего" "$(start startup)"; same "startup: записки нет на диске — пользователю «закрытых нет»" "$told_no_closed" "$(told)"
 reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "старая" "2020-01-01T00:00:00Z"
 empty "startup: отметка старше 30 дней — модели ничего" "$(start startup)"; same "startup: старше 30 дней — пользователю «закрытых нет»" "$told_no_closed" "$(told)"
-reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "первая" "2026-11-01T10:00:00Z"
+reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "первая" "$(ago 240)"
 marker b 99989 "$dead_started" "$proj" "$note" "вторая"
 out=$(start startup); has "startup: две закрытые — обе в списке (1)" "\"первая\"" "$out"; has "startup: две закрытые — обе в списке (2)" "\"вторая\"" "$out"
 reset; for i in 1 2 3 4 5 6 7; do marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$note" "тема $i"; done
@@ -856,12 +857,12 @@ if [ $rc -eq 0 ]; then ok; else bad "пустая цитата: save — код 
 reset; printf 'исходная строка\n' >"$proj/src.md"; empty_cite ' ' "$note"; mine
 out=$(start clear); has "пустая цитата: после /clear записка отдаётся" "continues the note" "$out"; has "пустая цитата: после /clear помечена" "quote is empty" "$out"
 reset; printf 'исходная строка\n' >"$proj/src.md"; empty_cite ' ' "$mem/bad.md"
-marker a "$dead_pid" "$dead_started" "$proj" "$note" "хорошая" "2026-11-01T10:00:00Z"
+marker a "$dead_pid" "$dead_started" "$proj" "$note" "хорошая" "$(ago 240)"
 marker b 99989 "$dead_started" "$proj" "$mem/bad.md" "с пустой цитатой"
 out=$(start startup); has "пустая цитата: хорошая записка остаётся в списке" "\"хорошая\"" "$out"
 has "пустая цитата: плохая записка тоже в списке" "\"с пустой цитатой\"" "$out"
 reset; printf '## СЕЙЧАС\n\nправила — %s из 3 (5%%)\n' "$big" >"$mem/crash.md"
-marker a "$dead_pid" "$dead_started" "$proj" "$note" "хорошая" "2026-11-01T10:00:00Z"
+marker a "$dead_pid" "$dead_started" "$proj" "$note" "хорошая" "$(ago 240)"
 marker b 99989 "$dead_started" "$proj" "$mem/crash.md" "проверка падает"
 out=$(start startup); has "проверка упала: хорошая записка остаётся в списке" "\"хорошая\"" "$out"
 has "проверка упала: упавшая записка в списке" "\"проверка падает\"" "$out"; has "проверка упала: это сказано" "note check failed" "$out"
@@ -1457,7 +1458,7 @@ has "new → save: в индексе записка" "- [поток](<resume-flo
 # --- строка пользователю: после /clear — какой якорь взят, в новой сессии — какие записки
 reset; mine; start clear >/dev/null
 has "строка: кириллица в выводе — байты UTF-8" "задача А" "$(heard)"; lacks "строка: кириллица не экранирована" "$(printf '\\%s' u0437)" "$(heard)"
-t3="2026-11-12T10:00:00Z"
+t3=$(ago 40)
 reset; marker a 4242 "$own_started" "$proj" "$note" "задача А" "$t3"
 printf '{"key":"%s|%s","session":"a/b"}' "$t3" "$real_note" >"$markers/a.handed"
 sid=u2; empty "строка: якорь отдан сессии с негодным номером — модели ничего" "$(start clear)"
@@ -1475,13 +1476,13 @@ reset; tabbed="$mem/a"$'\t'"b.md"; printf '## NOW\n\nx\n' >"$tabbed"; mine a "$p
 sid=u4; out=$(start clear)
 same "строка: из пути записки убраны управляющие знаки" "Hats handoff: continuing anchor \"таб\" — $real_mem/ab.md" "$(told)"
 has "строка: модели путь — как прежде" "$real_mem/a"$'\t'"b.md" "$out"
-reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "старшая" "2026-11-01T10:00:00Z"; marker b 99989 "$dead_started" "$proj" "$note" "свежая"
+reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "старшая" "$(ago 240)"; marker b 99989 "$dead_started" "$proj" "$note" "свежая"
 start startup >/dev/null
 same "строка: две записки — по строке, новая сверху" "Hats handoff: 2 notes from closed sessions in this folder:
 1. \"свежая\" — $real_note
 2. \"старшая\" — $real_note" "$(told)"
 reset; long=$(printf 'n%.0s' $(seq 1 240)); ttt=$(printf 't%.0s' $(seq 1 130))
-for i in 1 2 3 4 5; do printf 'x\n' >"$mem/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$mem/$i$long.md" "$ttt" "2026-11-0${i}T10:00:00Z"; done
+for i in 1 2 3 4 5; do printf 'x\n' >"$mem/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$mem/$i$long.md" "$ttt" "$(ago $((48 - i)))"; done
 out=$(start startup); same "строка: модели — все пять записок, как прежде" "5" "$(count '^[0-9]\. "' "$out")"
 fit=$(told | python3 -I -c 'import re,sys
 text = sys.stdin.read()
@@ -2098,9 +2099,9 @@ folder, mem, cwd = sys.argv[1:4]
 for i in range(600):
     note = os.path.join(mem, "other%03d.md" % i)
     open(note, "w").write("x\n")
-    json.dump({"pid": 99000 + i, "started": "Thu Jan 1 00:00:00 2026", "cwd": cwd, "note": note, "topic": "t", "saved_at": "2026-11-13T09:00:00Z"}, open(os.path.join(folder, "m%03d.json" % i), "w"))' "$markers" "$mem" "$proj"
+    json.dump({"pid": 99000 + i, "started": "Thu Jan 1 00:00:00 2026", "cwd": cwd, "note": note, "topic": "t", "saved_at": sys.argv[4]}, open(os.path.join(folder, "m%03d.json" % i), "w"))' "$markers" "$mem" "$proj" "$(ago 24)"
 mkfifo "$markers/0pipe.json"
-python3 -I -c 'import json,sys; json.dump({"pid":1,"started":"x","cwd":sys.argv[2],"note":sys.argv[3],"topic":"t" * 70000,"saved_at":"2026-11-13T09:00:00Z"},open(sys.argv[1],"w"))' "$markers/0big.json" "$proj" "$note"
+python3 -I -c 'import json,sys; json.dump({"pid":1,"started":"x","cwd":sys.argv[2],"note":sys.argv[3],"topic":"t" * 70000,"saved_at":sys.argv[4]},open(sys.argv[1],"w"))' "$markers/0big.json" "$proj" "$note" "$(ago 24)"
 cp "$markers/0big.json" "$work/big.before"
 out=$(took "$A" sA "$note")
 has "took: 600 меток других записок, FIFO и метка больше 64 КБ, метка записки последней — записан" "outcome=took" "$(tl outcome)"
@@ -2332,7 +2333,7 @@ same "список: читатели одной записки — до 600 зн
 has "список: модели — все читатели" "reader-with-a-long-name-19" "$out"
 reset; long=$(printf 'n%.0s' $(seq 1 240)); ttt=$(printf 't%.0s' $(seq 1 130))
 for i in 1 2 3 4 5; do
-  printf 'x\n' >"$mem/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$mem/$i$long.md" "$ttt" "2026-11-0${i}T10:00:00Z"
+  printf 'x\n' >"$mem/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$mem/$i$long.md" "$ttt" "$(ago $((48 - i)))"
   case $i in 1|3|5) mark_file "$real_mem/$i$long.md" "[$(reader_json "$me" sMe)]" ;; esac
 done
 out=$(CMP=0 start startup)
