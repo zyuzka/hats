@@ -21,7 +21,8 @@ enum CodexPluginPreparation: Equatable {
 }
 
 enum CodexPluginSteps {
-    static let readSeconds: TimeInterval = 60
+    static let readSeconds: TimeInterval = 30
+    static let pluginListSeconds: TimeInterval = 60
     static let changeSeconds: TimeInterval = 120
     static let listArguments = [
         "plugin",
@@ -69,7 +70,7 @@ enum CodexPluginSteps {
     }
 
     static func findReading(of target: CodexPluginTarget, in world: PluginWorld) -> CodexPluginReading {
-        let listed = world.run(target.createLine(listArguments, seconds: readSeconds))
+        let listed = world.run(target.createLine(listArguments, seconds: pluginListSeconds))
         let plugins = CodexPluginListing.findPlugins(in: listed)
         guard case .success(let records) = plugins else {
             return CodexPluginReading(face: .unknown(CodexPluginText.getListTrouble(plugins)), source: nil)

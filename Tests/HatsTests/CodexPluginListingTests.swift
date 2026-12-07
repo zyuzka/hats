@@ -32,9 +32,11 @@ final class CodexPluginListingTests: XCTestCase {
 
         _ = CodexPluginSteps.findFace(in: fake.world())
 
-        let reads = fake.runs.filter { $0.executable == CodexPluginCLISamples.codex }.map(\.seconds)
-        XCTAssertEqual(reads.count, 2)
-        XCTAssertTrue(reads.allSatisfy { $0 > codexWaitsForItsCatalog }, "\(reads)")
+        let reads = fake.runs.filter { $0.executable == CodexPluginCLISamples.codex }
+        let pluginRead = reads.first { $0.arguments == CodexPluginSteps.listArguments }
+        let marketRead = reads.first { $0.arguments == CodexPluginSteps.marketListArguments }
+        XCTAssertGreaterThan(pluginRead?.seconds ?? 0, codexWaitsForItsCatalog)
+        XCTAssertLessThanOrEqual(marketRead?.seconds ?? .infinity, codexWaitsForItsCatalog)
     }
 
     func testAListThatIsAnArrayIsRefused() {
