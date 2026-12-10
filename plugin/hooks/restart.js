@@ -1,6 +1,7 @@
 import { isSaveDue } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isWindowOff,
   tellUser,
 } from './files.js'
 import { isDrainCall } from './drain.js'
@@ -75,7 +76,7 @@ export const setLoaded = (state, saved) => {
 export async function findRestart($, job) {
   const { state, reading } = job
   if (reading !== null) state.seen = { thresholds: reading.thresholds, percent: reading.percent }
-  if (state.saveReached !== true) {
+  if (state.saveReached !== true || isWindowOff(state)) {
     state.isRestartOn = false
     return null
   }

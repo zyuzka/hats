@@ -25,6 +25,7 @@ struct PluginWorld {
     var compareCopy: (_ copy: String, _ folder: String) -> CodexCopyState = { _, _ in
         .unreadable("this world cannot compare folders")
     }
+    var listFiles: (String) -> [String] = { _ in [] }
 
     static let real = PluginWorld(
         run: { GroupRun.getOutcome(of: $0) },
@@ -42,6 +43,7 @@ struct PluginWorld {
         isSameFile: { PluginFiles.isSameFile($0, $1) },
         ownEnvironment: { ProcessInfo.processInfo.environment },
         home: { NSHomeDirectory() },
-        compareCopy: { CodexPluginCopy.compare(copy: $0, folder: $1) }
+        compareCopy: { CodexPluginCopy.compare(copy: $0, folder: $1) },
+        listFiles: { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }
     )
 }

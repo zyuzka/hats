@@ -38,6 +38,7 @@ export const KEPT = {
   handoffOff: 'HANDOFF_OFF=1 keeps the note from coming back after /clear',
   sessionChanged: 'the session changed',
   notCleared: 'the session did not change after /clear',
+  windowOff: 'context thresholds are off in this session',
 }
 export const CONTINUE_DROPPED = 'hats: other input came after /clear, so the session does not go on by itself'
 export const HOOK_FAILED_DROP = 'hats: a plugin hook failed, so the session does not go on by itself'
@@ -120,6 +121,51 @@ export const findThresholds = text => {
 
   return { warn, save, after, ...getDrainFields(data) }
 }
+
+export const WINDOW_NEEDED = 1000000
+export const WINDOW_BREAKDOWN = { breakdown: 'summary' }
+export const WINDOW = {
+  on: 'on',
+  off: 'off',
+  unchecked: 'unchecked',
+}
+
+export const createWindowCheck = () => ({ verdict: null, isDue: true, isFresh: false })
+
+export const getHighest = thresholds => thresholds.save ?? thresholds.warn
+
+const isCount = value => typeof value === 'number' && Number.isFinite(value)
+
+const getOffCheck = compactAt => ({ verdict: WINDOW.off, compactAt })
+
+export const findWindowCheck = (context, thresholds) => {
+  const breakdown = context?.breakdown
+  if (breakdown === null || typeof breakdown !== 'object' || !isCount(breakdown.rawMaxTokens)) return { verdict: WINDOW.unchecked }
+  if (breakdown.isAutoCompactEnabled === false) return { verdict: WINDOW.on }
+  if (isCount(context.window) && context.window < WINDOW_NEEDED) return { verdict: WINDOW.off, isModelSmall: true }
+  const at = isCount(breakdown.autoCompactThreshold) ? breakdown.autoCompactThreshold : null
+  if (breakdown.rawMaxTokens < WINDOW_NEEDED) return getOffCheck(at ?? breakdown.rawMaxTokens)
+  const top = getHighest(thresholds)
+  const isEarly = at !== null && isCount(context.window) && at < (context.window * top) / 100
+
+  return isEarly ? getOffCheck(at) : { verdict: WINDOW.on }
+}
+
+const getThousands = tokens => `${Math.round(tokens / 1000)}k`
+
+export const getWindowOffLine = (compactAt, top) =>
+  `context thresholds are off in this session: Claude Code compacts it at about ${getThousands(compactAt)} tokens, ` +
+  `before the ${top}% threshold. Run /autocompact 1000000 to compact at about 967k and use them again.`
+
+export const WINDOW_MODEL_LINE =
+  "context thresholds are off in this session: the model's window is under 1M tokens; use a 1M model to have them."
+
+export const WINDOW_ON_LINE = 'context thresholds work again in this session.'
+
+export const WINDOW_UNCHECKED_LINE =
+  'the compaction window was not checked: Claude Code did not report it, so context thresholds work as before.'
+
+export const WINDOW_OFF_REASON = 'context thresholds are off in this session'
 
 export const isDrainOn = thresholds => thresholds.drain === true && thresholds.save !== null
 

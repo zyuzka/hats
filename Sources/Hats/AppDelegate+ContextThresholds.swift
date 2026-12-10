@@ -12,7 +12,12 @@ extension AppDelegate {
     func updateContextThresholds(_ thresholds: ContextThresholds) {
         settings.contextThresholds = thresholds
         saveSettings()
+        checkTheAutoCompactWindow()
         redraw()
+    }
+
+    func checkTheAutoCompactWindow() {
+        autoCompactWindow = AutoCompactWindow.check(in: .real)
     }
 
     func syncTheCodexWindow() {

@@ -235,6 +235,12 @@ final class ContextThresholdsTests: XCTestCase {
                             step: { next, percent in next.setSave(percent) }
                         )
                         afterAnchoring
+                        if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
+                            Text(warning)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         Text(HatsCopy.contextThresholdsNote)
             """,
             """

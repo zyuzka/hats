@@ -25,6 +25,7 @@ final class FakePluginWorld {
     var whenRunning: ((PluginCommandLine) -> Void)?
     var copies: [String: CodexCopyState] = [:]
     var compared: [String] = []
+    var folders: [String: [String]] = [:]
 
     static func key(_ executable: String, _ arguments: [String]) -> String {
         ([executable] + arguments).joined(separator: " ")
@@ -96,7 +97,8 @@ final class FakePluginWorld {
             compareCopy: { [self] copy, folder in
                 self.compared.append(copy + "=" + folder)
                 return self.copies[copy + "=" + folder] ?? .unreadable("the fake has no comparison for \(copy)")
-            }
+            },
+            listFiles: { [self] folder in self.folders[folder] ?? [] }
         )
     }
 }

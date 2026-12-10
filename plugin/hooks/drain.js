@@ -5,6 +5,7 @@ import {
 } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isWindowOff,
   queueStage,
   setStage,
 } from './files.js'
@@ -122,7 +123,7 @@ export const setPaused = state => {
 }
 
 export async function findDenial($, state) {
-  if (!isRequestAhead(state)) return null
+  if (isWindowOff(state) || !isRequestAhead(state)) return null
   const thresholds = await findCurrentThresholds($)
   if (thresholds === null || !isDrainOn(thresholds)) return null
   noteDenialTold(state)

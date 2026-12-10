@@ -516,6 +516,21 @@ are 80%, 90% and the `/clear` offer, and the choice survives a restart of Hats. 
 `~/Library/Application Support/Hats` and puts the file back if it is removed; the plugin reads it at
 every decision, also while Hats is not running, and without it takes 80%, 90% and the `/clear` offer.
 The Codex plugin reads the same two thresholds from the same file (see "The Codex note before compaction").
+
+The percent is of the model's whole window, a million tokens on the 1M models. Since Claude Code 2.1.334 a
+session compacts by default at about 367 thousand tokens (its compaction window `auto` is 400 thousand),
+before 80% and 90%, so the thresholds never fire. Type `/autocompact 1000000` in Claude Code: it then
+compacts at about 967 thousand, after them. At the start of every turn the plugin asks Claude Code for the
+session's compaction window and the point where it compacts. When the window is under a million, or
+compaction comes before the higher threshold that is on, the context thresholds do nothing in that session
+— no warning, no anchor, no clear, no drain refusal — and the plugin says so in one line; it says again
+when that changes. Hat limits are not affected. A Claude Code that does not report its window keeps the
+thresholds working, with one line saying the window was not checked. Hats itself reads the
+`autoCompactWindow` setting — the shared key or an entry under `modelSettings` — from the managed settings
+and your `settings.json`, and shows a warning under the switches in **Settings › Context** when none of them
+is a million or more. It does not turn anything off: the switches also serve Codex. Hats reads its own
+environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
+project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder
 Hats made. A running Hats reads those files and shows one notification for each threshold a session
 crosses, titled with the tool, the percent and the session's name — the title you gave it, else its
