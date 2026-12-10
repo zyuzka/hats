@@ -38,6 +38,7 @@ export const KEPT = {
   handoffOff: 'HANDOFF_OFF=1 keeps the note from coming back after /clear',
   sessionChanged: 'the session changed',
   notCleared: 'the session did not change after /clear',
+  windowOff: 'context thresholds are off in this session',
 }
 export const CONTINUE_DROPPED = 'hats: other input came after /clear, so the session does not go on by itself'
 export const HOOK_FAILED_DROP = 'hats: a plugin hook failed, so the session does not go on by itself'
@@ -159,7 +160,7 @@ export const getWindowOffLine = (compactAt, top) =>
 export const WINDOW_MODEL_LINE =
   "context thresholds are off in this session: the model's window is under 1M tokens; use a 1M model to have them."
 
-export const WINDOW_ON_LINE = 'context thresholds work again in this session: Claude Code compacts it after them.'
+export const WINDOW_ON_LINE = 'context thresholds work again in this session.'
 
 export const WINDOW_UNCHECKED_LINE =
   'the compaction window was not checked: Claude Code did not report it, so context thresholds work as before.'
