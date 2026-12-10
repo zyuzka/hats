@@ -2,6 +2,7 @@
 # Матрица для py.sh: когда обёртка запускает python3 -I, а когда отказывается.
 # Системный Python и xcode-select подменяются через HATS_SYSTEM_PYTHON и HATS_XCODE_SELECT,
 # uname — через PATH; /usr/bin не трогается. Подставной python3 пишет, с чем его запустили.
+# Случай «python3 нет» берёт mkdir и date из $work/tools, а не из /bin: на Linux /bin — это /usr/bin, и там есть python3.
 #   bash plugin/tests/py.test.sh
 set -uo pipefail
 WRAP="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/py.sh"
@@ -17,6 +18,8 @@ fake "$work/sys/python3" "$python_body"
 fake "$work/own/python3" "$python_body"
 fake "$work/darwin/uname" 'echo Darwin'
 fake "$work/linux/uname" 'echo Linux'
+mkdir -p "$work/tools"
+for tool in mkdir date; do ln -s "$(command -v "$tool")" "$work/tools/$tool"; done
 fake "$work/xs-ok" 'echo "$@" >>"$XS_LOG"; echo /Library/Developer/CommandLineTools'
 fake "$work/xs-fail" 'echo "$@" >>"$XS_LOG"; echo "xcode-select: error: unable to get active developer directory" >&2; exit 2'
 printf 'print("ran")\n' >"$work/script.py"
@@ -106,7 +109,7 @@ logged() {  # logged <случай> <файл журнала> — ровно о�
 runs="$work/home/.claude/state/handoff/runs.log"
 run "$work/sys:$work/darwin:/bin" "$work/xs-fail" --quiet "$work/script.py"
 logged "заглушка, хук: строка в ~/.claude/state/handoff/runs.log" "$runs"
-run "$work/darwin:/bin" "$work/xs-fail" --quiet "$work/script.py"
+run "$work/darwin:$work/tools" "$work/xs-fail" --quiet "$work/script.py"
 logged "python3 нет, хук: строка в ~/.claude/state/handoff/runs.log" "$runs"
 rm -rf "$work/cfg"
 launch "$work/sys:$work/darwin:/bin" HATS_SYSTEM_PYTHON="$work/sys/python3" HATS_XCODE_SELECT="$work/xs-fail" CLAUDE_CONFIG_DIR="$work/cfg" \

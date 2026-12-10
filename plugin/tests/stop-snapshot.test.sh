@@ -50,7 +50,7 @@ expect() {  # expect <название> <поле> <ожидается JSON> [ф
 absent() {  # absent <название> [путь]
   if [ ! -e "${2:-$own}" ]; then ok; else bad "$1: файла нет" "$(cat "${2:-$own}")"; fi
 }
-mode() { stat -f '%Lp' "$1" 2>/dev/null || stat -c '%a' "$1"; }
+mode() { python3 -I -c 'import os, stat, sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode), "o"))' "$1"; }
 left_tmp() { find "$folder" -name '.tmp-*' 2>/dev/null | wc -l | tr -d ' '; }
 now_ms() { python3 -I -c 'import time; print(int(time.time() * 1000))'; }
 own_ms() {  # own_ms [файл] — собственное время хука: от at_ms (начало запуска) до записи файла
@@ -181,7 +181,7 @@ quiet_run "неожиданная ошибка" "$(input)" STOP_SNAPSHOT_TEST=1 
 got=$(failure_line)
 if [ "$got" = "1 ['at', 'error', 'event', 'script'] stop-snapshot.py Stop RuntimeError 20" ]; then ok
 else bad "неожиданная ошибка: одна строка {at, script, event, error}" "$got"; fi
-if [ "$(stat -f '%Lp' "$failures_log" 2>/dev/null || stat -c '%a' "$failures_log")" = 600 ]; then ok
+if [ "$(mode "$failures_log")" = 600 ]; then ok
 else bad "неожиданная ошибка: журнал 600" "$(ls -l "$failures_log")"; fi
 if [ ! -e "$own" ]; then ok; else bad "неожиданная ошибка: своего файла нет" "$(cat "$own")"; fi
 reset_failures

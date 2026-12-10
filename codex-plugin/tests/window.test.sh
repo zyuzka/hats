@@ -58,6 +58,7 @@ lacks() {
   case $2 in *"$3"*) bad "$1" "unexpected «$3» in: ${2:0:400}" ;; *) ok ;; esac
 }
 equal() { if [ "$2" = "$3" ]; then ok; else bad "$1" "expected «$3», got «$2»"; fi; }
+mode() { python3 -I -c 'import os, stat, sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode), "o"))' "$1" 2>/dev/null; }
 
 # 1. Below the threshold: 40% → silent; the window goes to the Hats folder.
 reset; percent_of 40 > "$tr"
@@ -65,7 +66,7 @@ out=$(run_window "$(input UserPromptSubmit)"); silent "40%" "$out" $?
 equal "40%: window for Hats" "$(json_field "$own" window)" 475000
 equal "40%: percent for Hats" "$(json_field "$own" percent)" 40
 equal "40%: cwd for Hats" "$(json_field "$own" cwd)" '"/work/proj"'
-equal "40%: file mode 600" "$(stat -f %Lp "$own" 2>/dev/null)" 600
+equal "40%: file mode 600" "$(mode "$own")" 600
 equal "40%: event for Hats" "$(json_field "$own" event)" '"UserPromptSubmit"'
 
 # 2. Warning threshold: start of a turn at 61% with 60/70 → write the note, tell the user in one line.
@@ -79,7 +80,7 @@ has "61%: asks to write" "$ctx" "write a resume note"
 has "61%: tell the user in one line" "$ctx" "tell the user in one line"
 has "61%: names the fill" "$ctx" "61% full"
 has "61%: names the save threshold" "$ctx" "do that at 70%"
-equal "61%: notes folder mode 700" "$(stat -f %Lp "$notes" 2>/dev/null)" 700
+equal "61%: notes folder mode 700" "$(mode "$notes")" 700
 has "61%: journal" "$(cat "$journal" 2>/dev/null)" '"asked-to-write"'
 has "61%: first attempt journalled" "$(cat "$journal" 2>/dev/null)" '"attempt": 1'
 
