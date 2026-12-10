@@ -84,7 +84,8 @@ expect_many() {  # expect_many <название> <поле>=<значение>.
 no_file() {
   if [ ! -e "$own" ]; then ok; else bad "$1" "файл есть: $(cat "$own")"; fi
 }
-inode() { stat -f %i "$own" 2>/dev/null || echo none; }
+inode() { python3 -I -c 'import os, sys; print(os.stat(sys.argv[1]).st_ino)' "$own" 2>/dev/null || echo none; }
+mode() { python3 -I -c 'import os, stat, sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode), "o"))' "$1"; }
 reset() { rm -rf "$root" "$work/proj" "$tr"; mkdir -p "$work/proj" "$root"; }
 fresh_root() { rm -rf "$root"; mkdir -p "$root"; }
 measure() {  # measure <название> <ожидаемые поля...> — один прогон после сброса папки
@@ -99,8 +100,8 @@ reset; ans m1 2 1035 448622 >"$tr"
 measure "ответ без итераций" tokens=449659 window=1000000 percent=45 state=read message=m1 \
   measured_at="$T0" model=claude-opus-5-5 session="$sid" cwd="$work/proj" event=PostToolUse compactions=0 \
   compaction=null compacted_at=null title=null
-if [ "$(stat -f %Lp "$folder")" = 700 ]; then ok; else bad "папка 700" "$(stat -f %Lp "$folder")"; fi
-if [ "$(stat -f %Lp "$own")" = 600 ]; then ok; else bad "файл 600" "$(stat -f %Lp "$own")"; fi
+if [ "$(mode "$folder")" = 700 ]; then ok; else bad "папка 700" "$(mode "$folder")"; fi
+if [ "$(mode "$own")" = 600 ]; then ok; else bad "файл 600" "$(mode "$own")"; fi
 if ls -a "$folder" | grep -q '^\.tmp-'; then bad "временный файл убран" "$(ls -a "$folder")"; else ok; fi
 written=$(field written_at)
 if printf '%s' "$written" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'; then ok
@@ -468,7 +469,7 @@ quiet_run "неожиданная ошибка" "$(input)" WINDOW_FILL_TEST=1 WI
 got=$(failure_line)
 if [ "$got" = "1 ['at', 'error', 'event', 'script'] window-fill.py PostToolUse RuntimeError 20" ]; then ok
 else bad "неожиданная ошибка: одна строка {at, script, event, error}" "$got"; fi
-if [ "$(stat -f '%Lp' "$failures_log" 2>/dev/null || stat -c '%a' "$failures_log")" = 600 ]; then ok
+if [ "$(mode "$failures_log")" = 600 ]; then ok
 else bad "неожиданная ошибка: журнал 600" "$(ls -l "$failures_log")"; fi
 if [ ! -e "$own" ]; then ok; else bad "неожиданная ошибка: своего файла нет" "$(cat "$own")"; fi
 reset_failures

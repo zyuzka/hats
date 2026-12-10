@@ -76,13 +76,16 @@ jobs:
         run: swiftlint --reporter github-actions-logging
 
   plugin-tests:
-    runs-on: macos-15
+    # Linux, not macOS: on 2026-12-10 runs 48580471679, 48580528673 and 48590183828 waited for a
+    # macos-15 runner and were cancelled before their first step. The plugin's scripts run on macOS
+    # for users, but these tests use no macOS-only tool: once stat and date were called through
+    # Python they passed in Debian containers (node:22-bookworm as a non-root user, and Python 3.9
+    # with Node 20). Two macOS paths are left to ci-local on a Mac before every push: the process
+    # folder read through lsof (Linux has /proc) and the note list tail that needs a long TMPDIR.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-
-      - name: GNU timeout for the plugin tests
-        run: command -v timeout || brew install coreutils
 
       - name: Handoff hook
         run: |
@@ -133,9 +136,15 @@ jobs:
           bash codex-plugin/tests/window.test.sh
           bash codex-plugin/tests/anchor-list.test.sh
 
-      - name: Plugin tests under the system Python
+      # The users' Python is Apple's 3.9.6 at /usr/bin/python3. Linux has no such build, so the
+      # same tests run under Python 3.9: what is newer than 3.9 fails here as it would for users.
+      # Apple's placeholder python3 without the Command Line Tools is covered by py.test.sh stubs.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+
+      - name: Plugin tests under Python 3.9
         run: |
-          export PATH="/usr/bin:$PATH"
           python3 --version
           bash plugin/tests/handoff.test.sh
           bash plugin/tests/anchor-nudge.test.sh
