@@ -82,7 +82,9 @@ jobs:
     # Python they passed in Debian containers (node:22-bookworm as a non-root user, and Python 3.9
     # with Node 20). Two macOS paths are left to ci-local on a Mac before every push: the process
     # folder read through lsof (Linux has /proc) and the note list tail that needs a long TMPDIR.
-    runs-on: ubuntu-latest
+    # Pinned to 24.04, not ubuntu-latest: setup-python has no Python 3.9 for Ubuntu 26.04 (run
+    # 48621783630: "The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04").
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
