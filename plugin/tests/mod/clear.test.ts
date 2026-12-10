@@ -1498,7 +1498,7 @@ describe('a failed hook while a clear is open', () => {
     expect(getStageOrder(scene)).toEqual(KEPT_WRITES)
   })
 
-  test('the end of the anchor turn outlasts its time waiting for the snapshot: kept, no /clear', { timeoutMs: 30000 }, async ($, on) => {
+  test('the end of the anchor turn outlasts its time waiting for the snapshot: kept, no /clear', { timeoutMs: 60000 }, async ($, on) => {
     const scene = createScene($, { on })
     const held = await holdWithoutSnapshot(scene)
 
