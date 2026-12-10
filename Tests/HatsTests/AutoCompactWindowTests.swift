@@ -69,6 +69,14 @@ final class AutoCompactWindowTests: XCTestCase {
         XCTAssertEqual(check(fake), .small)
     }
 
+    func testTheVariableUnder1MIsEnoughWhenTheSettingsTurnCompactionOff() {
+        let fake = FakePluginWorld()
+        fake.environment[AutoCompactWindow.variable] = "500k"
+        userFile(fake, [AutoCompactWindow.enabledKey: false])
+
+        XCTAssertEqual(check(fake), .enough)
+    }
+
     func testAnUnusableVariableIsSkipped() {
         for value in ["50k", "lots"] {
             let fake = FakePluginWorld()

@@ -167,14 +167,15 @@ async function noteWindowCheck($, state, job) {
 }
 
 async function checkWindow($, state) {
-  state.window.isDue = false
   const thresholds = await findCurrentThresholds($)
   const top = thresholds === null ? null : getHighest(thresholds)
   if (top === null) return { usage: await findUsage($), thresholds }
+  state.window.isDue = false
   const asked = await findBreakdownUsage($)
   const usage = asked.isAnswered ? asked.usage : await findUsage($)
-  const isKept = !asked.isAnswered && (state.window.verdict === WINDOW.on || state.window.verdict === WINDOW.off)
-  if (!isKept) await noteWindowCheck($, state, { check: findWindowCheck(usage?.context, thresholds), top })
+  const check = findWindowCheck(usage?.context, thresholds)
+  const isKept = check.verdict === WINDOW.unchecked && (state.window.verdict === WINDOW.on || state.window.verdict === WINDOW.off)
+  if (!isKept) await noteWindowCheck($, state, { check, top })
 
   return { usage, thresholds }
 }

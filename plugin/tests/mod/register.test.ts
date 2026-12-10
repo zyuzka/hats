@@ -2070,6 +2070,33 @@ describe('the window check in a session', () => {
     expect(scene.world.runs).toEqual([])
   })
 
+  test('off, then an answer without a breakdown: still off, with no new line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, end: 60 })
+    scene.world.breakdown = null
+    const context = await runTurn(scene, { start: 60, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('both thresholds off at the start of a turn, turned on within it, at 400k: no warning and no anchor in that turn', async ($, on) => {
+    const file = { warn_percent: null, save_percent: null, after_save: 'tell' }
+    const scene = await createWindowScene($, on, { file, breakdown: WINDOW_400K })
+
+    await scene.prompt('go on')
+    const turnId = await scene.startTurn(50)
+    scene.world.setFile(THRESHOLDS, JSON.stringify(FILE_80_90))
+    const out = await scene.callTool(85, READ)
+    await scene.endTurn(turnId, { percent: 95 })
+
+    expect(getContext(out)).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+  })
+
   test('waiting for background work at 95%, then the window falls to 400k: the stage is interrupted', async ($, on) => {
     const scene = await createWindowScene($, on, { file: { ...FILE_80_90, drain: true, drain_minutes: 5 } })
     const first = await scene.startTurn(50)

@@ -28,9 +28,6 @@ enum AutoCompactWindow {
         managed: [AutoCompactSettingsFile],
         user: AutoCompactSettingsFile
     ) -> AutoCompactWindowCheck {
-        if let tokens = findUsableVariable(environment[variable]) {
-            return tokens >= needed ? .enough : .small
-        }
         var windows = AutoCompactWindows()
         var managedWindows = AutoCompactWindows()
         for file in managed {
@@ -47,6 +44,9 @@ enum AutoCompactWindow {
             return refusal.check
         case .success(let found):
             windows.takeMissing(from: found)
+        }
+        if let tokens = findUsableVariable(environment[variable]) {
+            windows.variable = tokens
         }
 
         return windows.isEnough ? .enough : .small

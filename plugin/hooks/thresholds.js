@@ -162,7 +162,7 @@ export const WINDOW_MODEL_LINE =
 export const WINDOW_ON_LINE = 'context thresholds work again in this session: Claude Code compacts it after them.'
 
 export const WINDOW_UNCHECKED_LINE =
-  'the compaction window was not checked: this Claude Code does not report it, so context thresholds work as before.'
+  'the compaction window was not checked: Claude Code did not report it, so context thresholds work as before.'
 
 export const WINDOW_OFF_REASON = 'context thresholds are off in this session'
 
