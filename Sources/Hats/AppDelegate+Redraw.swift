@@ -48,6 +48,7 @@ extension AppDelegate {
         snapshot.contextRows = SessionWindow.getMenuRows(sessionWindows.windows, now: Date())
         syncTheCodexGatewayIfItsInputsMoved()
         snapshot.codexGateway = codexGatewayFace
+        snapshot.autoCompactWindow = autoCompactWindow
         popover.model.snapshot = snapshot
         writeTheHatUsage()
         contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())

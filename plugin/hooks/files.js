@@ -5,10 +5,19 @@ import {
   NOTES_NAME,
   STAGE_FOLDER,
   THRESHOLDS_FILE,
+  WINDOW,
+  WINDOW_BREAKDOWN,
+  WINDOW_MODEL_LINE,
+  WINDOW_OFF_REASON,
+  WINDOW_ON_LINE,
+  WINDOW_UNCHECKED_LINE,
   createStageRecord,
   findRounds,
   findThresholds,
+  findWindowCheck,
+  getHighest,
   getPercent,
+  getWindowOffLine,
   getSha256,
   isSessionId,
 } from './thresholds.js'
@@ -116,10 +125,78 @@ export async function findCurrentThresholds($) {
   return text === null ? null : findThresholds(text)
 }
 
-export async function findReading($) {
-  const usage = await $.session.usage().catch(() => null)
-  const percent = getPercent(usage)
-  const thresholds = percent === null ? null : await findCurrentThresholds($)
+function findUsage($) {
+  return $.session.usage().catch(() => null)
+}
+
+function findBreakdownUsage($) {
+  return $.session.usage(WINDOW_BREAKDOWN).then(
+    usage => ({ usage, isAnswered: true }),
+    () => ({ usage: null, isAnswered: false }),
+  )
+}
+
+async function setWindowOff($, state) {
+  const isWaiting = state.drain !== null && state.drain.isWaiting
+  state.arm.save = false
+  state.arm.warn = false
+  state.pending = null
+  state.drain = null
+  state.isRestartOn = false
+  if (!isWaiting) return
+  setStage(state, { stage: 'interrupted', reason: WINDOW_OFF_REASON })
+  await queueStage($, state)
+}
+
+const getWindowLine = (check, job) => {
+  if (check.verdict === WINDOW.off && check.isModelSmall === true) return WINDOW_MODEL_LINE
+  if (check.verdict === WINDOW.off) return getWindowOffLine(check.compactAt, job.top)
+  if (check.verdict === WINDOW.unchecked) return WINDOW_UNCHECKED_LINE
+
+  return job.previous === WINDOW.off ? WINDOW_ON_LINE : null
+}
+
+async function noteWindowCheck($, state, job) {
+  const { check } = job
+  const previous = state.window.verdict
+  state.window.verdict = check.verdict
+  if (previous === check.verdict) return
+  if (check.verdict === WINDOW.off) await setWindowOff($, state)
+  const line = getWindowLine(check, { previous, top: job.top })
+  if (line !== null) tellUser($, line)
+}
+
+async function checkWindow($, state) {
+  state.window.isDue = false
+  const thresholds = await findCurrentThresholds($)
+  const top = thresholds === null ? null : getHighest(thresholds)
+  if (top === null) return { usage: await findUsage($), thresholds }
+  const asked = await findBreakdownUsage($)
+  const usage = asked.isAnswered ? asked.usage : await findUsage($)
+  const isKept = !asked.isAnswered && (state.window.verdict === WINDOW.on || state.window.verdict === WINDOW.off)
+  if (!isKept) await noteWindowCheck($, state, { check: findWindowCheck(usage?.context, thresholds), top })
+
+  return { usage, thresholds }
+}
+
+export const isWindowOff = state => state?.window?.verdict === WINDOW.off
+
+export const markWindowDue = state => {
+  state.window.isDue = true
+  state.window.isFresh = true
+}
+
+export const markTurnStart = state => {
+  if (!state.window.isFresh) state.window.isDue = true
+  state.window.isFresh = false
+}
+
+export async function findReading($, state) {
+  const checked = state.window.isDue ? await checkWindow($, state) : { usage: await findUsage($), thresholds: undefined }
+  if (isWindowOff(state)) return null
+  const percent = getPercent(checked.usage)
+  if (percent === null) return null
+  const thresholds = checked.thresholds === undefined ? await findCurrentThresholds($) : checked.thresholds
 
   return thresholds === null ? null : { thresholds, percent }
 }

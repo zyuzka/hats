@@ -17,6 +17,7 @@ import {
 } from './thresholds.js'
 import {
   findReading,
+  isWindowOff,
   queueStage,
   setStage,
   tellUser,
@@ -207,7 +208,7 @@ export async function finishRequest($, job) {
   await noteLimitSaves($, { items: limits, now })
   if (limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
   if (!request.isWindow) return
-  if (request.after === 'clear') {
+  if (request.after === 'clear' && !isWindowOff(state)) {
     await startClear($, { state, request, turn })
     return
   }
@@ -312,7 +313,7 @@ async function acceptManualSave($, job) {
 }
 
 async function findCauses($, state) {
-  const reading = await findReading($)
+  const reading = await findReading($, state)
   if (!isCurrent(state)) return null
   if (reading !== null) setArm(state.arm, reading)
   if (reading !== null) await settleRound($, { state, reading })

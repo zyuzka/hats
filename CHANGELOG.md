@@ -10,6 +10,14 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The context thresholds say when Claude Code compacts before them.** Since Claude Code 2.1.334 a session
+  compacts at about 367 thousand tokens by default, before 80% and 90% of a million, and the thresholds
+  never fired. The plugin now asks Claude Code at the start of every turn for the session's compaction
+  window: when it is under a million, or compaction comes before the higher threshold, the context
+  thresholds do nothing in that session and one line says so, with the fix — `/autocompact 1000000`, which
+  compacts at about 967 thousand. Settings › Context shows a warning when the `autoCompactWindow` settings
+  of Claude Code are under a million or not set. Nothing is turned off by Hats; hat limits and Codex work as
+  before.
 - **The context thresholds are 80% and 90% until you change them.** Warn at and Anchor at used to start at
   60% and 70%, which on a window of a million tokens anchored a session long before it needed to. Hats, the
   Claude Code plugin and the Codex plugin all take 80% and 90% when nothing else is set. A pair saved as

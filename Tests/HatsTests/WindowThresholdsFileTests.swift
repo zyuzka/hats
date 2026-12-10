@@ -227,7 +227,9 @@ final class WindowThresholdsFileTests: XCTestCase {
                       "the file is written on every redraw, unconditionally, next to the hat usage")
         XCTAssertEqual(redraw.components(separatedBy: "contextChannel.setThresholds(").count, 2,
                        "once per redraw, and in redraw itself rather than elsewhere in the file")
-        XCTAssertTrue(update.contains("settings.contextThresholds = thresholds\n        saveSettings()\n        redraw()"))
+        XCTAssertTrue(update.contains(
+            "settings.contextThresholds = thresholds\n        saveSettings()\n        checkTheAutoCompactWindow()\n        redraw()"
+        ))
         XCTAssertTrue(main.contains("let contextChannel = ContextThresholdsChannel(launchedAt: Date())"))
         XCTAssertTrue(main.contains("        startTheContextChannel()\n"))
         XCTAssertTrue(update.contains("contextChannel.start { [weak self] in self?.sessionWindows.windows ?? [] }"))
