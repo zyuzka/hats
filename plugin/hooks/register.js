@@ -4,12 +4,15 @@ import {
   KEPT,
   REASONS,
   createArm,
+  createWindowCheck,
   isWarnDue,
   setArm,
 } from './thresholds.js'
 import {
   findReading,
   findStageFile,
+  markTurnStart,
+  markWindowDue,
   queueStage,
   tellUser,
 } from './files.js'
@@ -125,6 +128,7 @@ const createSession = id => ({
   isRestartOn: false,
   seen: null,
   loaded: null,
+  window: createWindowCheck(),
 })
 
 const findState = async $ => {
@@ -173,7 +177,7 @@ const noteReached = async ($, state, reading) => {
 }
 
 const updateArm = async ($, state) => {
-  const reading = await findReading($)
+  const reading = await findReading($, state)
   if (reading !== null) setArm(state.arm, reading)
   if (reading !== null) await settleRound($, { state, reading })
   if (reading !== null) await noteReached($, state, reading)
@@ -320,9 +324,10 @@ const onPromptSubmit = async (
   noteNoticeArrival(e)
   if (isOwnContinuation(e)) return passContinuation($, e, next)
   const state = await findState($)
+  if (e.turnId === undefined) markWindowDue(state)
   if (isOwnAnchor(e)) return submitOwnAnchor($, { state, e, next })
   if (e.origin?.kind === 'plugin' || e.command !== undefined) return next(e)
-  const reading = await findReading($)
+  const reading = await findReading($, state)
   const restart = await findRestart($, { state, reading })
   const isRestart = restart !== null
   const news = await findLimitNews($, state)
@@ -362,6 +367,7 @@ const onTurnStart = async (
   bindTurn(state.request, e.turnId)
   noteMainTurnStart(startedAt)
   state.turn = createTurn(e.turnId, startedAt)
+  markTurnStart(state)
   await updateArm($, state)
   await notePace($, state)
 

@@ -13,6 +13,8 @@ extension AppDelegate {
         popover.close()
         afterThePopoverSettles { [weak self] in
             guard let self else { return }
+            self.checkTheAutoCompactWindow()
+            self.redraw()
             self.settingsWindow.show(model: self.popover.model)
             self.handoff.refresh(then: nil)
             self.codexPlugin.refresh(then: nil)

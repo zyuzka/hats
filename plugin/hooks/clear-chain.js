@@ -18,6 +18,7 @@ import {
 import { getContinueText } from './continue-text.js'
 import {
   findStageFile,
+  isWindowOff,
   queueStage,
   setStage,
   tellUser,
@@ -251,6 +252,7 @@ export async function refuseLostClear($, state) {
 }
 
 async function findRunReason($, current) {
+  if (isWindowOff(current.state)) return KEPT.windowOff
   if (current.turnAfterAt !== null) return findKeptReason($, current)
   const reason = (await findPromptReason($)) ?? (await findSessionReason($, current.request.sessionId))
   if (current.hasHookFailed) return KEPT.hookFailed

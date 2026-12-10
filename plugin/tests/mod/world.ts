@@ -13,6 +13,9 @@ export const THRESHOLDS = `${STATE}/window-thresholds.json`
 export const PLUGIN = '/plugin'
 export const SESSION = 'ba964b9a-a7bd-4974-a8c5-951037faae99'
 export const OTHER_SESSION = '0f1e2d3c-4b5a-4968-8778-695a4b3c2d1e'
+export const getBreakdownAsks = (world: { usageAsks: unknown[] }) =>
+  world.usageAsks.filter(ask => (ask as { breakdown?: string } | null)?.breakdown !== undefined).length
+
 export const START = Date.parse('2026-11-14T12:00:00Z')
 export const NOTE_TEXT = '# Task\n\n## NOW\n\nnext step\n'
 export const STAGE_FILE = `${STAGES}/${SESSION}.json`
@@ -121,6 +124,10 @@ const createWorld = (options: SceneOptions) => {
     resolve,
     percent: undefined as number | undefined,
     rateLimits: [] as unknown[],
+    breakdown: { rawMaxTokens: 1000000, autoCompactThreshold: 967000, isAutoCompactEnabled: true } as Record<string, unknown> | null,
+    isBreakdownRefused: false,
+    modelWindow: 1000000,
+    usageAsks: [] as unknown[],
     readPaths: [] as string[],
     sessionId: SESSION,
     lastTurnId: null as string | null,
@@ -285,10 +292,14 @@ const runClear = async (world: World) => {
 
 const answerEngine = (world: World, options: SceneOptions) => {
   const { on } = options
-  on('session.usage', () => {
+  on('session.usage', (_: any, e: any) => {
+    world.usageAsks.push(e ?? null)
+    const isAsked = e?.breakdown === 'summary'
+    if (isAsked && world.isBreakdownRefused) return { deny: 'breakdown is not known to this Claude Code' }
     const fill = world.percent === undefined ? {} : { tokens: world.percent * 10000, percent: world.percent }
+    const breakdown = isAsked && world.breakdown !== null ? { breakdown: world.breakdown } : {}
 
-    return { value: { startedAt: 0, context: { window: 1000000, ...fill }, rateLimits: world.rateLimits } }
+    return { value: { startedAt: 0, context: { window: world.modelWindow, ...fill, ...breakdown }, rateLimits: world.rateLimits } }
   })
   on('session.id', async () => {
     world.idReads += 1

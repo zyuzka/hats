@@ -182,7 +182,7 @@ final class LimitThresholdsTests: XCTestCase {
             let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
             XCTAssertEqual(fields["limit_warn_percent"] as? NSObject, warn as? NSObject, "\(chosen)")
             XCTAssertEqual(fields["limit_save_percent"] as? NSObject, save as? NSObject, "\(chosen)")
-            XCTAssertEqual(fields["warn_percent"] as? Int, 60, "the window thresholds stay beside them")
+            XCTAssertEqual(fields["warn_percent"] as? Int, 80, "the window thresholds stay beside them")
         }
         XCTAssertEqual(file.setThresholds(ContextThresholds(), limits: limits(70, nil), at: now), .unchanged)
     }

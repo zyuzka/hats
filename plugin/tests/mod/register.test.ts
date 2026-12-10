@@ -12,10 +12,19 @@ import {
   PLUGIN,
   SESSION,
   STATE,
+  START,
   createScene as createWorldScene,
+  getBreakdownAsks,
 } from './world.ts'
 import { onRunRefused, setCurrentGetter } from '../../hooks/requests.js'
-import { STOPPED } from '../../hooks/thresholds.js'
+import {
+  STOPPED,
+  WINDOW_MODEL_LINE,
+  WINDOW_ON_LINE,
+  WINDOW_UNCHECKED_LINE,
+  findWindowCheck,
+  getWindowOffLine,
+} from '../../hooks/thresholds.js'
 import { createLimits } from '../../hooks/limit-rules.js'
 
 const FILE_45_55 = { warn_percent: 45, save_percent: 55, after_save: 'offer_clear' }
@@ -898,13 +907,13 @@ describe('the notes folder of the plugin', () => {
     const scene = createScene($, { on, hasStateHome: false, env: { HATS_STATE_HOME: '' } })
     await scene.start()
     const turnId = await scene.startTurn(10)
-    await scene.endTurn(turnId, { percent: 71 })
+    await scene.endTurn(turnId, { percent: 91 })
 
     await scene.runAnchorTurn({ steps: getOwnNoteSave(scene, HATS_HOME) })
 
     expect(scene.world.logs).toEqual([
-      'context 71% (anchor threshold 70%) — anchoring this session.',
-      'anchored at 71% of the context window (threshold 70%). ' +
+      'context 91% (anchor threshold 90%) — anchoring this session.',
+      'anchored at 91% of the context window (threshold 90%). ' +
         'Type /clear to go on from the note in an empty context: the plugin gives it back.',
     ])
   })
@@ -914,12 +923,12 @@ describe('the notes folder of the plugin', () => {
       const scene = createScene($, { on, hasStateHome: false, env: { HATS_STATE_HOME: value } })
       await scene.start()
       const turnId = await scene.startTurn(10)
-      await scene.endTurn(turnId, { percent: 71 })
+      await scene.endTurn(turnId, { percent: 91 })
 
       await scene.runAnchorTurn({ steps: getOwnNoteSave(scene, HATS_HOME) })
 
       expect(scene.world.logs).toEqual([
-        'context 71% (anchor threshold 70%) — anchoring this session.',
+        'context 91% (anchor threshold 90%) — anchoring this session.',
         getRetryLine('the note was not rewritten in this anchor'),
       ])
       const written = scene.world.writes.map((write: { path: string }) => write.path)
@@ -931,13 +940,13 @@ describe('the notes folder of the plugin', () => {
       const scene = createScene($, { on, hasStateHome: false, env: { HATS_STATE_HOME: value } })
       await scene.start()
       const turnId = await scene.startTurn(10)
-      await scene.endTurn(turnId, { percent: 71 })
+      await scene.endTurn(turnId, { percent: 91 })
 
       await scene.runAnchorTurn({ steps: getFullSave(scene) })
 
       expect(scene.world.logs).toEqual([
-        'context 71% (anchor threshold 70%) — anchoring this session.',
-        'anchored at 71% of the context window (threshold 70%). ' +
+        'context 91% (anchor threshold 90%) — anchoring this session.',
+        'anchored at 91% of the context window (threshold 90%). ' +
           'Type /clear to go on from the note in an empty context: the plugin gives it back.',
       ])
       expect(scene.world.writes.map((write: { path: string }) => write.path)).toEqual([])
@@ -1126,33 +1135,33 @@ describe('the thresholds file', () => {
     expect(scene.world.logs[1]).toBe('anchored at 56% of the context window (threshold 55%).')
   })
 
-  test('no file in the Hats folder: the warning at 60%', async ($, on) => {
+  test('no file in the Hats folder: the warning at 80%', async ($, on) => {
     const scene = createScene($, { on, hasStateHome: false })
     await scene.start()
     await scene.startTurn(10)
 
-    const below = await scene.callTool(59, READ)
-    const past = await scene.callTool(61, READ)
+    const below = await scene.callTool(79, READ)
+    const past = await scene.callTool(81, READ)
 
     expect(getContext(below)).toEqual([])
     expect(getContext(past)).toEqual([
-      "Hats context threshold: this session's context window is at 61% (warning threshold 60%). " +
-        'It anchors itself at the end of a turn once it reaches 70%. ' +
+      "Hats context threshold: this session's context window is at 81% (warning threshold 80%). " +
+        'It anchors itself at the end of a turn once it reaches 90%. ' +
         'Tell the user so in one short line in your reply, in their language, and go on with the task.',
     ])
   })
 
-  test('no file in the Hats folder: the anchor at 70% and offer_clear', async ($, on) => {
+  test('no file in the Hats folder: the anchor at 90% and offer_clear', async ($, on) => {
     const scene = createScene($, { on, hasStateHome: false })
     await scene.start()
     const below = await scene.startTurn(10)
-    await scene.endTurn(below, { percent: 69 })
-    const past = await scene.startTurn(69)
+    await scene.endTurn(below, { percent: 89 })
+    const past = await scene.startTurn(89)
 
-    await scene.endTurn(past, { percent: 71 })
+    await scene.endTurn(past, { percent: 91 })
 
     expect(scene.world.logs).toEqual([
-      'context 71% (anchor threshold 70%) — anchoring this session.',
+      'context 91% (anchor threshold 90%) — anchoring this session.',
     ])
     expect(scene.world.runs).toEqual(ONE_RUN)
   })
@@ -1742,5 +1751,394 @@ describe('the review round', () => {
     await scene.runAnchorTurn({ steps: getFullSave(scene) })
 
     expect(scene.world.getStage()).toMatchObject({ stage: 'saved' })
+  })
+})
+
+const FILE_80_90 = { warn_percent: 80, save_percent: 90, after_save: 'offer_clear' }
+const WINDOW_400K = { rawMaxTokens: 400000, autoCompactThreshold: 367000, isAutoCompactEnabled: true }
+const WINDOW_1M = { rawMaxTokens: 1000000, autoCompactThreshold: 967000, isAutoCompactEnabled: true }
+const OFF_367K = getWindowOffLine(367000, 90)
+const REQUEST_95 = 'context 95% (anchor threshold 90%) — anchoring this session.'
+const WARNING_85_START = "Hats context threshold: this session's context window is at 85% (warning threshold 80%)."
+const ANCHOR_RUN = [
+  'hats:anchor',
+]
+
+const createWindowScene = async ($: any, on: any, setup: { breakdown?: unknown; file?: Record<string, unknown> } = {}) => {
+  const scene = createWorldScene($, { on })
+  scene.world.setFile(THRESHOLDS, JSON.stringify(setup.file ?? FILE_80_90))
+  if (setup.breakdown !== undefined) scene.world.breakdown = setup.breakdown as any
+  await scene.start()
+
+  return scene
+}
+
+const runTurn = async (scene: any, percents: { start: number; tool?: number; end: number }) => {
+  await scene.prompt('go on')
+  const turnId = await scene.startTurn(percents.start)
+  const out = percents.tool === undefined ? null : await scene.callTool(percents.tool, READ)
+  await scene.endTurn(turnId, { percent: percents.end })
+
+  return out === null ? [] : getContext(out)
+}
+
+describe('the window check as a rule', () => {
+  const thresholds = { warn: 80, save: 90 }
+  const context = (breakdown: unknown) => ({ window: 1000000, breakdown })
+
+  test('works with 1M and compaction at about 967k, or with compaction off', () => {
+    expect(findWindowCheck(context(WINDOW_1M), thresholds)).toEqual({ verdict: 'on' })
+    expect(findWindowCheck(context({ ...WINDOW_400K, isAutoCompactEnabled: false }), thresholds)).toEqual({ verdict: 'on' })
+    expect(findWindowCheck(context({ rawMaxTokens: 1000000, isAutoCompactEnabled: true }), thresholds)).toEqual({ verdict: 'on' })
+  })
+
+  test('is off under 1M, or with compaction before the highest threshold that is on', () => {
+    expect(findWindowCheck(context(WINDOW_400K), thresholds)).toEqual({ verdict: 'off', compactAt: 367000 })
+    expect(findWindowCheck(context({ rawMaxTokens: 400000, isAutoCompactEnabled: true }), thresholds)).toEqual({ verdict: 'off', compactAt: 400000 })
+    expect(findWindowCheck(context({ ...WINDOW_1M, autoCompactThreshold: 899999 }), thresholds)).toEqual({ verdict: 'off', compactAt: 899999 })
+    expect(findWindowCheck(context({ ...WINDOW_1M, autoCompactThreshold: 900000 }), thresholds)).toEqual({ verdict: 'on' })
+    expect(findWindowCheck(context({ ...WINDOW_1M, autoCompactThreshold: 799999 }), { warn: 80, save: null })).toEqual({ verdict: 'off', compactAt: 799999 })
+  })
+
+  test('is off with its own reason when the model window itself is under 1M', () => {
+    const small = { window: 200000, breakdown: { rawMaxTokens: 200000, autoCompactThreshold: 167000, isAutoCompactEnabled: true } }
+
+    expect(findWindowCheck(small, thresholds)).toEqual({ verdict: 'off', isModelSmall: true })
+  })
+
+  test('is unchecked without a breakdown or without its window', () => {
+    expect(findWindowCheck({ window: 1000000 }, thresholds)).toEqual({ verdict: 'unchecked' })
+    expect(findWindowCheck(null, thresholds)).toEqual({ verdict: 'unchecked' })
+    expect(findWindowCheck(context({ isAutoCompactEnabled: true }), thresholds)).toEqual({ verdict: 'unchecked' })
+  })
+
+  test('the line names compaction at about 967k and /autocompact 1000000, not a window of 1 000 000', () => {
+    expect(OFF_367K).toBe(
+      'context thresholds are off in this session: Claude Code compacts it at about 367k tokens, before the 90% threshold. ' +
+        'Run /autocompact 1000000 to compact at about 967k and use them again.',
+    )
+  })
+})
+
+describe('the window check in a session', () => {
+  test('asks for the breakdown once a turn however often the turn reads, and says nothing when the thresholds work', async ($, on) => {
+    const scene = await createWindowScene($, on)
+
+    await runTurn(scene, { start: 50, tool: 60, end: 70 })
+    const first = getBreakdownAsks(scene.world)
+    await runTurn(scene, { start: 70, tool: 71, end: 72 })
+
+    expect(first).toBe(1)
+    expect(getBreakdownAsks(scene.world)).toBe(2)
+    expect(scene.world.usageAsks.length).toBeGreaterThan(4)
+    expect(scene.world.logs).toEqual([])
+  })
+
+  test('a turn without a prompt asks once too', async ($, on) => {
+    const scene = await createWindowScene($, on)
+
+    const turnId = await scene.startTurn(50)
+    await scene.callTool(60, READ)
+    await scene.endTurn(turnId, { percent: 70 })
+    const first = getBreakdownAsks(scene.world)
+    const next = await scene.startTurn(70)
+    await scene.endTurn(next, { percent: 71 })
+
+    expect(first).toBe(1)
+    expect(getBreakdownAsks(scene.world)).toBe(2)
+  })
+
+  test('only the first reading of a turn passes breakdown summary; the others pass nothing about it', async ($, on) => {
+    const scene = await createWindowScene($, on)
+
+    await runTurn(scene, { start: 50, tool: 60, end: 70 })
+    const asks = scene.world.usageAsks.map((ask: any) => ask?.breakdown ?? null)
+
+    expect(asks[0]).toBe('summary')
+    expect(asks.slice(1).every((ask: unknown) => ask === null)).toBe(true)
+    expect(scene.world.logs).toEqual([])
+  })
+
+  test('the thresholds of 80 and 90 work by the breakdown of 1M: warning at 85, request at 95', async ($, on) => {
+    const scene = await createWindowScene($, on)
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context.length).toBe(1)
+    expect(context[0].startsWith(WARNING_85_START)).toBe(true)
+    expect(scene.world.logs).toEqual([REQUEST_95])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+    expect(getBreakdownAsks(scene.world)).toBe(1)
+  })
+
+  test('a window of 400k: 50%, then 95%: one line about the window, no warning, no anchor, no restart', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    const first = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+    const second = await runTurn(scene, { start: 95, tool: 96, end: 97 })
+
+    expect([...first, ...second]).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+    expect(scene.world.prompts.every((prompt: any) => (prompt.context ?? []).length === 0)).toBe(true)
+  })
+
+  test('compaction at 500k under 1M before the save at 90: like 400k', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: { ...WINDOW_1M, autoCompactThreshold: 500000 } })
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([getWindowOffLine(500000, 90)])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('only the warning on and compaction at 500k: like 400k', async ($, on) => {
+    const file = { warn_percent: 80, save_percent: null, after_save: 'tell' }
+    const scene = await createWindowScene($, on, { file, breakdown: { ...WINDOW_1M, autoCompactThreshold: 500000 } })
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([getWindowOffLine(500000, 80)])
+  })
+
+  test('compaction off: the thresholds work as before, with no line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: { ...WINDOW_400K, isAutoCompactEnabled: false } })
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context.length).toBe(1)
+    expect(scene.world.logs).toEqual([REQUEST_95])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+  })
+
+  test('the window grows to 1M: the thresholds work from that turn, with a second line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, end: 95 })
+    scene.world.breakdown = WINDOW_1M
+    await runTurn(scene, { start: 50, end: 95 })
+
+    expect(scene.world.logs).toEqual([
+      OFF_367K,
+      WINDOW_ON_LINE,
+      REQUEST_95,
+    ])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+  })
+
+  test('the same state in the next turn: no new line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, end: 60 })
+    await runTurn(scene, { start: 60, end: 70 })
+
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(getBreakdownAsks(scene.world)).toBe(2)
+  })
+
+  test('both thresholds off: no breakdown is asked for, and no line', async ($, on) => {
+    const file = { warn_percent: null, save_percent: null, after_save: 'tell' }
+    const scene = await createWindowScene($, on, { file, breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(getBreakdownAsks(scene.world)).toBe(0)
+    expect(scene.world.logs).toEqual([])
+  })
+
+  test('no breakdown from an older Claude Code: the thresholds work, and one line says the window was not checked', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: null })
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+    await runTurn(scene, { start: 10, end: 20 })
+
+    expect(context.length).toBe(1)
+    expect(scene.world.logs).toEqual([WINDOW_UNCHECKED_LINE, REQUEST_95])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+  })
+
+  test('the breakdown call refused: a plain reading, the thresholds work, and the line', async ($, on) => {
+    const scene = createWorldScene($, { on })
+    scene.world.setFile(THRESHOLDS, JSON.stringify(FILE_80_90))
+    scene.world.isBreakdownRefused = true
+    await scene.start()
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context.length).toBe(1)
+    expect(scene.world.logs).toEqual([WINDOW_UNCHECKED_LINE, REQUEST_95])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+  })
+
+  test('a saved mark past the threshold with clear after it, at 400k: a background command is not refused, and nothing clears', async ($, on) => {
+    const scene = createWorldScene($, { on })
+    scene.world.setFile(THRESHOLDS, JSON.stringify({ ...FILE_80_90, after_save: 'clear' }))
+    scene.world.breakdown = WINDOW_400K
+    const record = { session: SESSION, stage: 'saved', warn_round: 1, save_round: 1, percent: 95, save_reached: true }
+    scene.world.setFile(STAGE_FILE, JSON.stringify(record))
+    await scene.start()
+
+    const out = await scene.callTool(undefined, { tool: 'Bash', command: 'sleep 30', run_in_background: true })
+    const turnId = await scene.startTurn(undefined)
+    await scene.endTurn(turnId, { percent: undefined })
+
+    expect(out.deny).toBe(undefined)
+    expect(scene.world.runs).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+  })
+
+  test('a request with clear after it, and the window falls to 400k before the anchor turn ends: saved, and /clear does not run', async ($, on) => {
+    const scene = await createWindowScene($, on, { file: { ...FILE_80_90, after_save: 'clear' } })
+    await runTurn(scene, { start: 50, end: 95 })
+    scene.world.breakdown = WINDOW_400K
+
+    await scene.runAnchorTurn({ steps: getFullSave(scene) })
+
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+    expect(scene.world.getStage()).toMatchObject({ stage: 'saved' })
+    expect(scene.world.logs).toEqual([
+      'context 95% — this session restarts after saving; new work waits for the next session.',
+      REQUEST_95,
+      OFF_367K,
+      'anchored at 95% of the context window (threshold 90%).',
+    ])
+  })
+
+  test('a warning held for the next prompt, then the window falls to 400k: the prompt carries no warning', async ($, on) => {
+    const scene = await createWindowScene($, on)
+    await runTurn(scene, { start: 50, end: 85 })
+    scene.world.breakdown = WINDOW_400K
+
+    await scene.prompt('next')
+
+    expect(scene.world.prompts.at(-1).context ?? []).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+  })
+
+  test('drain refusing background work, then the window falls to 400k: a subagent is not refused', async ($, on) => {
+    const scene = await createWindowScene($, on, { file: { ...FILE_80_90, drain: true, drain_minutes: 5 } })
+    await scene.prompt('go on')
+    const turnId = await scene.startTurn(50)
+    await scene.callTool(85, READ)
+    const before = await scene.callTool(85, { tool: 'Agent', description: 'probe', prompt: 'Reply OK.' })
+    await scene.endTurn(turnId, { percent: 85 })
+    scene.world.breakdown = WINDOW_400K
+
+    await scene.prompt('next')
+    await scene.startTurn(86)
+    const after = await scene.callTool(86, { tool: 'Agent', description: 'probe', prompt: 'Reply OK.' })
+
+    expect(before.deny).not.toBe(undefined)
+    expect(after.deny).toBe(undefined)
+  })
+
+  test('a model window of 200k: the line says to use a 1M model, not /autocompact, and nothing fires', async ($, on) => {
+    const scene = createWorldScene($, { on })
+    scene.world.setFile(THRESHOLDS, JSON.stringify(FILE_80_90))
+    scene.world.modelWindow = 200000
+    scene.world.breakdown = { rawMaxTokens: 200000, autoCompactThreshold: 167000, isAutoCompactEnabled: true }
+    await scene.start()
+
+    const context = await runTurn(scene, { start: 50, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([WINDOW_MODEL_LINE])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('unchecked, then a breakdown of 1M: no line about the thresholds working again', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: null })
+
+    await runTurn(scene, { start: 10, end: 20 })
+    scene.world.breakdown = WINDOW_1M
+    await runTurn(scene, { start: 20, end: 30 })
+
+    expect(scene.world.logs).toEqual([WINDOW_UNCHECKED_LINE])
+  })
+
+  test('off, then the breakdown call refused: still off, with no new line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, end: 60 })
+    scene.world.isBreakdownRefused = true
+    const context = await runTurn(scene, { start: 60, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('off, then an answer without a breakdown: still off, with no new line', async ($, on) => {
+    const scene = await createWindowScene($, on, { breakdown: WINDOW_400K })
+
+    await runTurn(scene, { start: 50, end: 60 })
+    scene.world.breakdown = null
+    const context = await runTurn(scene, { start: 60, tool: 85, end: 95 })
+
+    expect(context).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('both thresholds off at the start of a turn, turned on within it, at 400k: no warning and no anchor in that turn', async ($, on) => {
+    const file = { warn_percent: null, save_percent: null, after_save: 'tell' }
+    const scene = await createWindowScene($, on, { file, breakdown: WINDOW_400K })
+
+    await scene.prompt('go on')
+    const turnId = await scene.startTurn(50)
+    scene.world.setFile(THRESHOLDS, JSON.stringify(FILE_80_90))
+    const out = await scene.callTool(85, READ)
+    await scene.endTurn(turnId, { percent: 95 })
+
+    expect(getContext(out)).toEqual([])
+    expect(scene.world.logs).toEqual([OFF_367K])
+    expect(scene.world.runs).toEqual([])
+  })
+
+  test('waiting for background work at 95%, then the window falls to 400k: the stage is interrupted', async ($, on) => {
+    const scene = await createWindowScene($, on, { file: { ...FILE_80_90, drain: true, drain_minutes: 5 } })
+    const first = await scene.startTurn(50)
+    await scene.callTool(85, READ)
+    scene.setSnapshot({ tasks: [{ id: 'b1shell', type: 'shell', status: 'running', description: 'sleep 180' }] })
+    await scene.endTurn(first, { percent: 95 })
+    const waiting = scene.world.getStage().stage
+    scene.world.breakdown = WINDOW_400K
+
+    await runTurn(scene, { start: 95, end: 96 })
+
+    expect(waiting).toBe('waiting')
+    expect(scene.world.getStage()).toMatchObject({ stage: 'interrupted', reason: 'context thresholds are off in this session' })
+  })
+
+  test('a limit past its threshold at 400k: the limit anchor runs as before, without /clear', async ($, on) => {
+    const scene = createWorldScene($, { on })
+    scene.world.setFile(THRESHOLDS, JSON.stringify({ ...FILE_80_90, after_save: 'clear' }))
+    scene.world.setFile(`${STATE}/hat-usage.json`, JSON.stringify({
+      worn: 'work',
+      five_hour: null,
+      weekly: null,
+      measured_at: null,
+      has_a_hat_to_switch_to: false,
+      auto_switch_on: true,
+      credential_service: 'Claude Code-credentials',
+      switch_covers: { five_hour: false, seven_day: false },
+      alive_at: new Date(START).toISOString(),
+      written_at: '2026-11-14T12:00:00Z',
+    }))
+    scene.world.breakdown = WINDOW_400K
+    await scene.start()
+
+    const turnId = await scene.startTurn(50)
+    scene.world.rateLimits = [{ kind: 'five_hour', percentUsed: 81, resetsAt: '2026-11-14T15:00:00.000Z' }]
+    await scene.endTurn(turnId, { percent: 95 })
+
+    expect(scene.world.logs).toEqual([
+      OFF_367K,
+      'hat limit: 5-hour 81% (anchor threshold 80%) — anchoring this session.',
+    ])
+    expect(scene.world.runs).toEqual(ANCHOR_RUN)
+    expect(scene.world.getStage()).toMatchObject({ stage: null, save_round: 0 })
   })
 })

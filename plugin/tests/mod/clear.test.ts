@@ -1865,6 +1865,20 @@ describe('a notice of a background task', () => {
 })
 
 describe('a notice turn while the own /clear waits in the queue', () => {
+  test('the window falls to 400k in the notice turn: kept, no /clear', { plugins: [HOLD_CLEAR] }, async ($, on) => {
+    const scene = createScene($, { on })
+    await holdClear(scene)
+    scene.world.breakdown = { rawMaxTokens: 400000, autoCompactThreshold: 367000, isAutoCompactEnabled: true }
+
+    await runNoticeTurn(scene, [
+      async () => scene.setSnapshot(),
+    ])
+    await scene.releaseClear()
+
+    expect(scene.world.runs).toEqual(ANCHOR_ONLY)
+    expect(scene.world.getStage()).toMatchObject({ stage: 'kept', reason: 'context thresholds are off in this session' })
+  })
+
   test('a fresh clean snapshot: /clear runs after the turn, and the prompt names the task', { plugins: [HOLD_CLEAR] }, async ($, on) => {
     const scene = createScene($, { on })
     await holdClear(scene)

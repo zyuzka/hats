@@ -9,6 +9,24 @@ extension HatsCopy {
             + "once per threshold, again after its context gets smaller; an idle session hears of it with its "
             + "next message. A session already past the lower threshold at its first answer gets neither."
     static let drainBackgroundWork = "Drain background work"
+    static let autoCompactWindowScope =
+        "Hats reads its own environment, the managed settings and the user settings.json, not a project's "
+            + ".claude/settings*.json; the plugin checks each running session. Codex is not affected."
+
+    static func getAutoCompactWindowWarning(_ check: AutoCompactWindowCheck?) -> String? {
+        switch check {
+        case .none, .enough:
+            return nil
+        case .small:
+            return "The compaction window of Claude Code is under 1,000,000 or not set. Claude Code then compacts "
+                + "a session before these thresholds (by default at about 367k tokens), and Claude sessions skip "
+                + "them. Type /autocompact 1000000 in Claude Code to compact at about 967k. " + autoCompactWindowScope
+        case .unreadable(let file, let reason):
+            return "Hats could not read \(file): \(reason), so it does not know the compaction window of Claude "
+                + "Code. If that window is under 1,000,000, Claude sessions skip these thresholds; "
+                + "/autocompact 1000000 in Claude Code fixes it. " + autoCompactWindowScope
+        }
+    }
     static let continueCodex = "Continue Codex sessions after compaction"
     static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
     static let continueCodexNote =
