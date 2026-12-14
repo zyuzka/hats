@@ -4,9 +4,10 @@ extension CodexDesk {
     func inLine(
         _ writer: CodexQuietWriter,
         isOnTheQueue: Bool,
+        skipping skip: CodexLineSkip?,
         _ body: @escaping (CodexWriteJob?) -> () -> Void
     ) {
-        guard let door = world.quietDoor, door.quiet != nil else {
+        guard let door = world.quietDoor else {
             let goNow = { [self] in
                 let answer = body(nil)
                 rereadTheGatewayLogin?()
@@ -14,21 +15,21 @@ extension CodexDesk {
             }
             return isOnTheQueue ? goNow() : world.run(goNow)
         }
-        door.line(writer) { [self] job in
+        door.line(writer, skipping: skip) { [self] job in
             world.run { [self] in
                 let answer = body(job)
                 rereadTheGatewayLogin?()
-                answer()
                 job.close()
+                answer()
             }
         }
     }
 
     func renewWorn(_ hat: CodexTicket, refused: String?, then: @escaping (CodexWornRenewal) -> Void) {
         guard case .settled(let outcome) = findTheWornRenewalStep(hat, refused: refused) else {
-            return inLine(.renew, isOnTheQueue: true) { [self] job in
-                let outcome = renewWornNow(hat, refused: refused, hush: job)
-                return { then(outcome) }
+            return inLine(.renew, isOnTheQueue: true, skipping: nil) { [self] job in
+                let next = getWornRenewalUpToTheWait(hat, refused: refused, hush: job)
+                return { [self] in then(getWornRenewalAfterTheWait(next, for: hat)) }
             }
         }
         rereadTheGatewayLogin?()

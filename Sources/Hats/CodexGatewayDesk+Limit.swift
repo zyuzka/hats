@@ -1,5 +1,7 @@
 import Foundation
 
+typealias CodexLimitAnswer = (@escaping (CodexGatewayLogin?) -> Void) -> Void
+
 extension CodexGatewayDesk {
     func usageLimit(_ refused: CodexGatewayLogin, tried: Set<String>, then: @escaping (CodexGatewayLogin?) -> Void) {
         world.run { [self] in
@@ -7,9 +9,15 @@ extension CodexGatewayDesk {
             guard isAWearAhead(refused, tried: tried, among: hats) else {
                 return answerTheLimit(refused, tried, among: hats, hush: nil, then)
             }
-            desk.inLine(.wear, isOnTheQueue: true) { [self] job in
-                let answer = limitAnswer(refused, tried, among: self.hats, hush: job)
-                return { then(answer()) }
+            let skip = CodexLineSkip(
+                isNeeded: { [self] in isAWearAhead(refused, tried: tried, among: self.hats) },
+                instead: { [self] in
+                    world.run { [self] in answerTheLimit(refused, tried, among: self.hats, hush: nil, then) }
+                }
+            )
+            desk.inLine(.wear, isOnTheQueue: true, skipping: skip) { [self] job in
+                let answer = findLimitAnswer(refused, tried, among: self.hats, hush: job)
+                return { answer(then) }
             }
         }
     }
@@ -31,23 +39,24 @@ extension CodexGatewayDesk {
         hush: CodexWriteJob?,
         _ then: @escaping (CodexGatewayLogin?) -> Void
     ) {
-        then(limitAnswer(refused, tried, among: hats, hush: hush)())
+        findLimitAnswer(refused, tried, among: hats, hush: hush)(then)
     }
 
-    private func limitAnswer(
+    private func findLimitAnswer(
         _ refused: CodexGatewayLogin,
         _ tried: Set<String>,
         among hats: CodexGatewayHats,
         hush: CodexWriteJob?
-    ) -> () -> CodexGatewayLogin? {
-        let untried: () -> CodexGatewayLogin? = { [state] in
-            state.login.flatMap { tried.contains($0.hatID) ? nil : $0 }
+    ) -> CodexLimitAnswer {
+        let untried: CodexLimitAnswer = { [state] then in
+            then(state.login.flatMap { tried.contains($0.hatID) ? nil : $0 })
         }
-        guard let current = state.login else { return { nil } }
+        let none: CodexLimitAnswer = { then in then(nil) }
+        guard let current = state.login else { return none }
         guard current.shift == refused.shift else {
             guard tried.contains(current.hatID) else { return untried }
             tellAllAtLimit(hats, tried: tried)
-            return { nil }
+            return none
         }
         let expected = hats.all.first { $0.id == refused.hatID }?.owner
         for hat in hats.next(after: refused.hatID, skipping: tried) {
@@ -57,10 +66,10 @@ extension CodexGatewayDesk {
                     "from": String(refused.hatID.prefix(8)),
                     "to": String(hat.id.prefix(8)),
                 ])
-                return { [self] in
-                    let renewed = desk.renewTheParked(after: worn, among: hats.all)
+                return { [self] then in
+                    untried(then)
+                    let renewed = desk.getRenewalsOfTheParked(after: worn, among: hats.all)
                     world.onMain { self.onWorn?(hat.id, worn, renewed) }
-                    return untried()
                 }
             } catch CodexError.liveMoved {
                 Journal.log("codexGateway.liveMovedAtLimit", ["from": String(refused.hatID.prefix(8))])
@@ -74,6 +83,6 @@ extension CodexGatewayDesk {
         }
         tellAllAtLimit(hats, tried: tried.union([refused.hatID]))
 
-        return { nil }
+        return none
     }
 }

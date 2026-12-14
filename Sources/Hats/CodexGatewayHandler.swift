@@ -65,9 +65,11 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     }
 
     func errorCaught(context: ChannelHandlerContext, error: Error) {
+        let isUnreadable = error is HTTPParserError && !line.isClosing
         line.isClosing = true
+        line.owesABadRequest = isUnreadable
         guard exchange == nil else { return }
-        context.close(promise: nil)
+        closeTheLine(context)
     }
 
     private func serveOrQueue(_ item: CodexGatewayWaiting, context: ChannelHandlerContext) {
@@ -75,7 +77,6 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
         guard exchange == nil else {
             guard !line.isQueued(item) else { return }
             line.isClosing = true
-            context.close(promise: nil)
             return
         }
         serve(item, context: context)
@@ -84,10 +85,16 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     private func takeTheNextWaiting() {
         exchange = nil
         guard let context else { return }
-        guard !line.isClosing else { return context.close(promise: nil) }
-        while exchange == nil, let next = line.takeTheFirst() {
+        guard !line.isClosing else { return closeTheLine(context) }
+        while exchange == nil, let next = line.findTheFirst() {
             serve(next, context: context)
         }
+    }
+
+    private func closeTheLine(_ context: ChannelHandlerContext) {
+        guard line.owesABadRequest else { return context.close(promise: nil) }
+        line.owesABadRequest = false
+        answer(context, .badRequest, CodexHeldAnswer.refusal("the request could not be read"), close: true)
     }
 
     private func serve(_ item: CodexGatewayWaiting, context: ChannelHandlerContext) {

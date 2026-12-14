@@ -12,14 +12,14 @@ extension CodexDesk {
             guard isReloginStored(target, data, isWorn: isWorn, then: then) else { return }
             guard isWorn else { return world.onMain { then(true, .success(nil)) } }
             heldFromRelogin[target.id] = data
-            inLine(.relogin, isOnTheQueue: true) { [self] job in
-                let answer = replaceTheWornLogin(of: target, hush: job)
+            inLine(.relogin, isOnTheQueue: true, skipping: nil) { [self] job in
+                let answer = getReloginResult(of: target, hush: job)
                 return { [world] in world.onMain { then(true, answer) } }
             }
         }
     }
 
-    private func replaceTheWornLogin(of target: CodexTicket, hush job: CodexWriteJob?) -> Result<CodexWorn?, Error> {
+    private func getReloginResult(of target: CodexTicket, hush job: CodexWriteJob?) -> Result<CodexWorn?, Error> {
         guard let pending = heldFromRelogin.removeValue(forKey: target.id) else { return .success(nil) }
         do {
             let worn = try replaceLive(with: pending, for: target, hush: job)

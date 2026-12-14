@@ -42,7 +42,7 @@ final class CodexGatewayQuietTests: XCTestCase {
     }
 
     func testTheWriterWaitsForTheFlightInTheAirAndGoesWhenItLands() throws {
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let reached = DispatchSemaphore(value: 0)
         quiet.hush(.wear) { _ in reached.signal() }
 
@@ -57,7 +57,7 @@ final class CodexGatewayQuietTests: XCTestCase {
 
     func testAFlightThatNeverLandsLetsTheWriterGoAtTheLimit() throws {
         quiet.longestWait = 0.3
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let (reached, _) = hushed(.relogin)
 
         wait(for: [reached], timeout: 2)
@@ -73,27 +73,32 @@ final class CodexGatewayQuietTests: XCTestCase {
         let (reached, hush) = hushed()
         wait(for: [reached], timeout: 1)
         let released = DispatchSemaphore(value: 0)
-        XCTAssertNil(quiet.admit { released.signal() }, "the gate is shut")
+        let releasedFlight = Locked<CodexGatewayFlight?>(nil)
+        let held = quiet.findAdmittedFlight { flight in
+            releasedFlight.value = flight
+            released.signal()
+        }
+        XCTAssertNil(held, "the gate is shut")
 
-        hush.value?.noteTheWrite()
+        hush.value?.noteTheDiskTouched()
+        hush.value?.settle()
 
         XCTAssertFalse(hasHappened(released, within: 0.1), "the pause after the write holds it")
         XCTAssertTrue(hasHappened(released, within: 1))
-        let next = try XCTUnwrap(quiet.admit {})
-        XCTAssertTrue(next.isFirstAfterAWrite)
-        XCTAssertFalse(try XCTUnwrap(quiet.admit {}).isFirstAfterAWrite)
+        XCTAssertTrue(try XCTUnwrap(releasedFlight.value).isFirstAfterAWrite)
+        XCTAssertFalse(try XCTUnwrap(quiet.findAdmittedFlight()).isFirstAfterAWrite)
     }
 
     func testAWriteThatDidNotHappenOpensTheGateAtOnce() {
         let (reached, hush) = hushed()
         wait(for: [reached], timeout: 1)
         let released = Locked(false)
-        XCTAssertNil(quiet.admit { released.value = true })
+        XCTAssertNil(quiet.findAdmittedFlight { _ in released.value = true })
 
         hush.value?.settle()
 
         XCTAssertTrue(released.value, "nothing was written, so nothing waits for Codex to reread")
-        XCTAssertFalse(quiet.admit {}?.isFirstAfterAWrite ?? true)
+        XCTAssertFalse(quiet.findAdmittedFlight()?.isFirstAfterAWrite ?? true)
     }
 
     func testTwoWritersInARowKeepTheGateShutUntilTheLastOneSettles() {
@@ -101,7 +106,7 @@ final class CodexGatewayQuietTests: XCTestCase {
         let (second, secondHush) = hushed()
         wait(for: [first, second], timeout: 1)
         let released = Locked(false)
-        XCTAssertNil(quiet.admit { released.value = true })
+        XCTAssertNil(quiet.findAdmittedFlight { _ in released.value = true })
 
         firstHush.value?.settle()
         XCTAssertFalse(released.value, "the second writer still holds the gate")
@@ -126,7 +131,7 @@ final class CodexGatewayQuietTests: XCTestCase {
                     return
                 }
                 attempts.enter()
-                if let flight = quiet.admit(orHold: { attempts.leave() }) {
+                if let flight = quiet.findAdmittedFlight(released: { $0.land(); attempts.leave() }) {
                     counted.mutate { $0 += 1 }
                     DispatchQueue.global().async {
                         flight.land()
@@ -146,7 +151,7 @@ final class CodexGatewayQuietTests: XCTestCase {
         let old = CodexGatewayQuiet()
         let new = CodexGatewayQuiet()
         door.serve(old)
-        let lateFlight = try XCTUnwrap(old.admit {})
+        let lateFlight = try XCTUnwrap(old.findAdmittedFlight())
         door.serve(new)
         door.retire(old)
 
@@ -187,7 +192,7 @@ final class CodexGatewayQuietTests: XCTestCase {
     func testAWriterWokenByTheLastLandingGoesBeforeOneThatAskedAfterIt() throws {
         for _ in 0..<300 {
             let local = CodexGatewayQuiet()
-            let flight = try XCTUnwrap(local.admit {})
+            let flight = try XCTUnwrap(local.findAdmittedFlight())
             let order = Locked<[String]>([])
             let both = DispatchGroup()
             both.enter()

@@ -113,7 +113,33 @@ final class CodexGatewayLineTests: CodexGatewayTestCase {
         try client.send(request() + "THIS IS NOT HTTP\r\n\r\n")
 
         try client.waitUntilTheServerHangsUp()
-        XCTAssertTrue(client.received.hasPrefix("HTTP/1.1 200"), "something was answered ahead of the first: \(client.received)")
-        XCTAssertFalse(client.received.contains("400"), client.received)
+        let answers = client.received.components(separatedBy: "HTTP/1.1 ")
+        XCTAssertEqual(answers.count, 3, client.received)
+        XCTAssertTrue(answers[1].hasPrefix("200"), "something was answered ahead of the first: \(client.received)")
+        XCTAssertTrue(answers.last?.hasPrefix("400") ?? false, "the unreadable request got no answer: \(client.received)")
+    }
+
+    func testAnUnreadableRequestOnAnIdleConnectionIsAnswered400AndClosed() throws {
+        let client = try RawHTTPClient.Connection(port: port)
+        defer { client.hangUp() }
+
+        try client.send("THIS IS NOT HTTP\r\n\r\n")
+
+        try client.waitUntilTheServerHangsUp()
+        XCTAssertTrue(client.received.hasPrefix("HTTP/1.1 400"), "the client got no answer: \(client.received)")
+        XCTAssertEqual(seen.value.count, 0)
+    }
+
+    func testTooManyQueuedRequestsLetTheRunningAnswerEndWhole() throws {
+        wear("hat-work", workLogin)
+        firstStallsThenOK()
+        let client = try RawHTTPClient.Connection(port: port)
+        defer { client.hangUp() }
+
+        try client.send(String(repeating: request(), count: CodexGatewayLine.mostWaiting + 3))
+
+        try client.waitUntilTheServerHangsUp()
+        XCTAssertTrue(client.received.hasPrefix("HTTP/1.1 200"), "the running answer was cut: \(client.received)")
+        XCTAssertEqual(client.received.components(separatedBy: "HTTP/1.1 ").count, 2, client.received)
     }
 }

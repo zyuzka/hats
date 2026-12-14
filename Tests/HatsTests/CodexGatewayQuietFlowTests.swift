@@ -40,7 +40,8 @@ final class CodexGatewayQuietFlowTests: CodexGatewayTestCase {
         gateway.quiet.hush(.wear) { [unowned self] hush in
             events.mutate { $0.append("write") }
             wear(hat, login)
-            hush.noteTheWrite()
+            hush.noteTheDiskTouched()
+            hush.settle()
             wrote.signal()
         }
 
@@ -86,7 +87,8 @@ final class CodexGatewayQuietFlowTests: CodexGatewayTestCase {
         let writtenAt = Locked<Date?>(nil)
         gateway.quiet.hush(.wear) { hush in
             writtenAt.value = Date()
-            hush.noteTheWrite()
+            hush.noteTheDiskTouched()
+            hush.settle()
             wrote.fulfill()
         }
         wait(for: [wrote], timeout: 2)
