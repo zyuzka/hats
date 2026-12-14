@@ -38,7 +38,7 @@ extension CodexGatewayExchange {
                     return self.passTheLimitOn(http, held, tried: tried)
                 }
                 Journal.log("codexGateway.limitRetried", ["hat": String(next.hatID.prefix(8))])
-                self.retry(on: next)
+                self.retry()
             }
         }
     }
@@ -56,8 +56,8 @@ extension CodexGatewayExchange {
             self?.queue.addOperation {
                 guard let self else { return }
                 switch recovery {
-                case .retry(let next):
-                    self.retry(on: next)
+                case .retry:
+                    self.retry()
                 case .needsSignIn:
                     Journal.log("codexGateway.needsSignIn", ["hat": String(login.hatID.prefix(8))])
                     self.refuse(CodexHeldAnswer.needsSignIn)
@@ -74,13 +74,10 @@ extension CodexGatewayExchange {
         pass(http, held, isOver: true)
     }
 
-    func retry(on next: CodexGatewayLogin) {
+    func retry() {
         guard case .deciding = phase else { return }
         phase = .waiting
-        if tried.contains(next.hatID), let (http, held) = limitAnswer {
-            return passTheLimitOn(http, held, tried: tried)
-        }
-        send(on: next)
+        send()
     }
 
     func holdingRanOut(attempt held: Int) {

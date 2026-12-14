@@ -17,8 +17,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     init(desk: CodexDesk, state: CodexGatewayState) {
         self.desk = desk
         self.state = state
-        desk.onLiveWritten = { [weak state] id, data in state?.wear(hatID: id, auth: data) }
-        desk.onLiveMoved = { [weak self] in self?.readTheLiveFile() }
+        desk.rereadTheGatewayLogin = { [weak self] in self?.readTheLiveFile() }
     }
 
     var hats: CodexGatewayHats {
@@ -43,14 +42,12 @@ final class CodexGatewayDesk: CodexGatewayBroker {
             desk.renewWorn(hat, refused: refused.accessToken) { [self] renewal in
                 switch renewal {
                 case .fresh(let data), .notDue(let data):
-                    let login = state.wear(hatID: hat.id, auth: data)
                     world.onMain { self.onLogin?(hat.id, data) }
-                    then(login.map(CodexGatewayRecovery.retry) ?? .unreachable)
+                    then(state.login.map(CodexGatewayRecovery.retry) ?? .unreachable)
                 case .needsSignIn(let why):
                     world.onMain { self.onNeedsSignIn?(hat.id, why) }
                     then(.needsSignIn)
                 case .elsewhere:
-                    readTheLiveFile()
                     guard let current = state.login, current.hatID != refused.hatID else { return then(.unreachable) }
                     then(.retry(current))
                 case .failed:
@@ -78,7 +75,6 @@ final class CodexGatewayDesk: CodexGatewayBroker {
             desk.renewWorn(hat, refused: nil) { [self] renewal in
                 switch renewal {
                 case .fresh(let data):
-                    state.wear(hatID: hat.id, auth: data)
                     world.onMain { self.onLogin?(hat.id, data) }
                 case .needsSignIn(let why):
                     world.onMain { self.onNeedsSignIn?(hat.id, why) }

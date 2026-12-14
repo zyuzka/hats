@@ -1,5 +1,12 @@
 import Foundation
 
+typealias CodexAdmittedSend = (CodexGatewayFlight) -> () -> Void
+
+enum CodexHeldSend {
+    case again(() -> Void)
+    case admitted(CodexAdmittedSend)
+}
+
 enum CodexQuietWriter: String {
     case wear
     case renew
@@ -42,28 +49,37 @@ final class CodexHush: @unchecked Sendable {
     private let quiet: CodexGatewayQuiet
     private let lock = NSLock()
     private var isSettled = false
+    private var lastTouch: DispatchTime?
 
     init(quiet: CodexGatewayQuiet) { self.quiet = quiet }
 
-    func noteTheWrite() {
-        guard isFirstToSettle() else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + quiet.afterTheWrite) { [quiet] in
-            quiet.reopen(afterAWrite: true)
-        }
-    }
-
-    func settle() {
-        guard isFirstToSettle() else { return }
-        quiet.reopen(afterAWrite: false)
-    }
-
-    private func isFirstToSettle() -> Bool {
+    func noteTheDiskTouched(at moment: DispatchTime = .now()) {
         lock.lock()
         defer { lock.unlock() }
-        guard !isSettled else { return false }
-        isSettled = true
+        if lastTouch.map({ $0 < moment }) ?? true { lastTouch = moment }
+    }
 
-        return true
+    func noteTheWrite() {
+        noteTheDiskTouched()
+        settle()
+    }
+
+    func settle(then done: (() -> Void)? = nil) {
+        lock.lock()
+        let isFirst = !isSettled
+        isSettled = true
+        let touch = lastTouch
+        lock.unlock()
+        guard isFirst else { return }
+        guard let touch else {
+            quiet.reopen(afterAWrite: false)
+            done?()
+            return
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: touch + quiet.afterTheWrite) { [quiet] in
+            quiet.reopen(afterAWrite: true)
+            done?()
+        }
     }
 }
 
@@ -91,29 +107,6 @@ final class CodexHushWait: @unchecked Sendable {
         isClaimed = true
 
         return true
-    }
-}
-
-final class CodexQuietDoor: @unchecked Sendable {
-    private let lock = NSLock()
-    private var serving: CodexGatewayQuiet?
-
-    var quiet: CodexGatewayQuiet? {
-        lock.lock()
-        defer { lock.unlock() }
-        return serving
-    }
-
-    func serve(_ quiet: CodexGatewayQuiet) {
-        lock.lock()
-        defer { lock.unlock() }
-        serving = quiet
-    }
-
-    func retire(_ quiet: CodexGatewayQuiet) {
-        lock.lock()
-        defer { lock.unlock() }
-        if serving === quiet { serving = nil }
     }
 }
 
