@@ -22,6 +22,14 @@ final class CodexDeskQuietTests: XCTestCase {
         return CodexDesk(world: world)
     }()
     private lazy var broker = CodexGatewayDesk(desk: desk, state: state)
+    private lazy var personalInsteadOfWork = CodexAutoPick(
+        target: personal,
+        insteadOf: work.id,
+        among: [
+            work,
+            personal,
+        ]
+    )
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -51,7 +59,7 @@ final class CodexDeskQuietTests: XCTestCase {
         line: UInt = #line,
         write: () -> Void
     ) throws {
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
 
         write()
 
@@ -135,7 +143,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testWithoutTheGatewayAWriteGoesAtOnceAsBefore() {
         door.retire(quiet)
-        _ = quiet.admit {}
+        _ = quiet.findAdmittedFlight()
 
         desk.wear(personal, among: [work, personal]) { _, _ in }
 
@@ -149,7 +157,7 @@ final class CodexDeskQuietTests: XCTestCase {
         world.run = { queue.async(execute: $0) }
         world.quietDoor = door
         let queued = CodexDesk(world: world)
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let worn = DispatchSemaphore(value: 0)
         let renewed = DispatchSemaphore(value: 0)
 
@@ -178,7 +186,8 @@ final class CodexDeskQuietTests: XCTestCase {
         let outcome = Locked<CodexAutoWear?>(nil)
 
         try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
-            desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { true }) { outcome.value = $0 }
+            let pick = personalInsteadOfWork
+            desk.wear(deciding: { pick }) { outcome.value = $0 }
         }
 
         waitUntil("the wear answers") { outcome.value != nil }
@@ -187,9 +196,10 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testTheAutomaticWearGivesWayWhenTheFileMovedWhileItWaited() throws {
         desk.noteWorn(work.id)
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let outcome = Locked<CodexAutoWear?>(nil)
-        desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { true }) { outcome.value = $0 }
+        let pick = personalInsteadOfWork
+        desk.wear(deciding: { pick }) { outcome.value = $0 }
         let movedBySomeoneElse = CodexFixture.login(CodexFixture.personal, refresh: "p-elsewhere")
         try movedBySomeoneElse.write(to: home.auth)
 
@@ -204,7 +214,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testARenewalSendsNoRefreshWhileItWaitsForTheStreamInTheAir() throws {
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
 
         broker.renewTheWorn(work)
 
@@ -217,7 +227,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testA401WhoseHatWasChangedDuringTheWaitIsRetriedOnTheNewHat() throws {
         let refused = try XCTUnwrap(state.login)
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let recovery = Locked<CodexGatewayRecovery?>(nil)
         broker.unauthorized(refused) { recovery.value = $0 }
         let personalLive = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
@@ -235,7 +245,7 @@ final class CodexDeskQuietTests: XCTestCase {
     }
 
     func testASignInAgainQueuedBehindAWearKeepsTheNewLoginInTheSlot() throws {
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let newWork = CodexFixture.login(CodexFixture.work, refresh: "work-new")
         let answered = Locked<Bool>(false)
         desk.wear(personal, among: [work, personal]) { _, _ in }
@@ -253,7 +263,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let refused = try XCTUnwrap(state.login)
         let before = CodexGatewayHats(all: [work, personal], candidates: [work])
         broker.hats = CodexGatewayHats(all: [work, personal], candidates: [work, personal])
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         defer { flight.land() }
         let next = Locked<CodexGatewayLogin?>(nil)
 
@@ -265,7 +275,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testA401WhoseFileCodexMovedDuringTheWaitIsRetriedOnTheHatInTheFile() throws {
         let refused = try XCTUnwrap(state.login)
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let recovery = Locked<CodexGatewayRecovery?>(nil)
         broker.unauthorized(refused) { recovery.value = $0 }
         try CodexFixture.login(CodexFixture.personal, refresh: "p-1").write(to: home.auth)
@@ -281,10 +291,11 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testTheAutomaticWearGivesWayWhenItsTargetIsNoLongerWantedAfterTheWait() throws {
         desk.noteWorn(work.id)
-        let flight = try XCTUnwrap(quiet.admit {})
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let wanted = Locked(true)
         let outcome = Locked<CodexAutoWear?>(nil)
-        desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { wanted.value }) {
+        let pick = personalInsteadOfWork
+        desk.wear(deciding: { wanted.value ? pick : nil }) {
             outcome.value = $0
         }
         wanted.value = false

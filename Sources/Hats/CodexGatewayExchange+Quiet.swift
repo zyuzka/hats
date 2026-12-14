@@ -53,7 +53,9 @@ extension CodexGatewayExchange {
         let flight = self.flight
         self.flight = nil
         let onEnd = self.onEnd
-        if let flight { landUnreadAfterTheGrace(flight) }
+        let unread = createUnreadLine()
+        let progress = self.progress
+        let server = self.server
         channel.eventLoop.execute { [channel] in
             guard channel.isActive else {
                 flight?.land()
@@ -66,13 +68,17 @@ extension CodexGatewayExchange {
                 onEnd?()
             }
             channel.writeAndFlush(HTTPServerResponsePart.end(nil), promise: written)
+            guard let flight, !flight.hasLanded else { return }
+            progress.note()
+            Self.landWhenUnread(flight, progress: progress, server: server, line: unread)
         }
     }
 
-    private func landUnreadAfterTheGrace(_ flight: CodexGatewayFlight) {
-        let line = ["path": request.path, "hat": login.map { String($0.hatID.prefix(8)) } ?? "-"]
-        progress.note()
-        Self.landWhenUnread(flight, progress: progress, server: server, line: line)
+    private func createUnreadLine() -> [String: String] {
+        [
+            "path": request.path,
+            "hat": login.map { String($0.hatID.prefix(8)) } ?? "-",
+        ]
     }
 
     private static func landWhenUnread(

@@ -2,11 +2,6 @@ import Foundation
 
 typealias CodexAdmittedSend = (CodexGatewayFlight) -> () -> Void
 
-enum CodexHeldSend {
-    case again(() -> Void)
-    case admitted(CodexAdmittedSend)
-}
-
 enum CodexQuietWriter: String {
     case wear
     case renew
@@ -57,11 +52,6 @@ final class CodexHush: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if lastTouch.map({ $0 < moment }) ?? true { lastTouch = moment }
-    }
-
-    func noteTheWrite() {
-        noteTheDiskTouched()
-        settle()
     }
 
     func settle(then done: (() -> Void)? = nil) {

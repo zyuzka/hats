@@ -1,7 +1,5 @@
 import Foundation
 
-typealias CodexWantedCheck = () -> Bool
-
 enum CodexAutoWear: Equatable {
     case worn(CodexWorn, [CodexRenewed])
     case moved
@@ -15,12 +13,12 @@ extension CodexDesk {
         among hats: [CodexTicket],
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
-        inLine(.wear, isOnTheQueue: false) { [self] job in
-            let result = wearOrRefuse(target, among: hats, hush: job)
+        inLine(.wear, isOnTheQueue: false, skipping: nil) { [self] job in
+            let result = getWearResult(target, among: hats, hush: job)
             return { [self] in
                 switch result {
                 case .success(let worn):
-                    let renewed = renewTheParked(after: worn, among: hats)
+                    let renewed = getRenewalsOfTheParked(after: worn, among: hats)
                     world.onMain { then(.success(worn), renewed) }
                 case .failure(let error): world.onMain { then(.failure(error), []) }
                 }
@@ -28,14 +26,18 @@ extension CodexDesk {
         }
     }
 
-    func renewTheParked(after worn: CodexWorn, among hats: [CodexTicket]) -> [CodexRenewed] {
+    func getRenewalsOfTheParked(after worn: CodexWorn, among hats: [CodexTicket]) -> [CodexRenewed] {
         guard case .worn(_, let outgoing?, _) = worn,
               let hat = hats.first(where: { $0.id == outgoing }) else { return [] }
 
-        return renewOne(hat, forced: true).map { [$0] } ?? []
+        guard let renewed = renewOne(hat, forced: true) else { return [] }
+
+        return [
+            renewed,
+        ]
     }
 
-    func wearOrRefuse(
+    func getWearResult(
         _ target: CodexTicket,
         among hats: [CodexTicket],
         over expected: CodexOwner? = nil,

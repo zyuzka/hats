@@ -18,11 +18,15 @@ extension CodexDesk {
     static let codexWriteStep: TimeInterval = 0.5
 
     func renewWornNow(_ hat: CodexTicket, refused: String? = nil, hush: CodexWriteJob?) -> CodexWornRenewal {
+        getWornRenewalAfterTheWait(getWornRenewalUpToTheWait(hat, refused: refused, hush: hush), for: hat)
+    }
+
+    func getWornRenewalUpToTheWait(_ hat: CodexTicket, refused: String?, hush: CodexWriteJob?) -> CodexWornNext {
         switch findTheWornRenewalStep(hat, refused: refused) {
         case .settled(let outcome):
-            return outcome
+            return .done(outcome)
         case .write(let data, let old):
-            return writeWorn(data, for: hat, replacing: old, hush: hush)
+            return .done(writeWorn(data, for: hat, replacing: old, hush: hush))
         case .refresh(let refresh, let auth, let now):
             let reply = world.send(CodexRenewal.request(refreshToken: refresh))
             let answer = CodexRenewal.answer(status: reply.status, body: reply.body)
@@ -41,6 +45,7 @@ extension CodexDesk {
         }
         guard let auth = CodexAuth(data: live), auth.owner == hat.owner else { return .settled(.elsewhere) }
         if let refused, auth.accessToken != refused { return .settled(.fresh(live)) }
+        if heldFromRelogin[hat.id] != nil { return .settled(.notDue(live)) }
         if let pending = held[hat.id] { return .write(pending, auth) }
         let now = world.now()
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }
@@ -58,28 +63,28 @@ extension CodexDesk {
         sent auth: CodexAuth,
         at now: Date,
         hush: CodexWriteJob?
-    ) -> CodexWornRenewal {
+    ) -> CodexWornNext {
         switch answer {
         case .renewed(let fields):
             switch CodexRenewal.merge(fields, into: auth, owner: hat.owner, at: world.now(), encode: encode) {
             case .wrongOwner:
                 Journal.log("codex.wornRenew.wrongOwner", ["hat": String(hat.id.prefix(8))])
-                return .needsSignIn("the renewed login names another account")
+                return .done(.needsSignIn("the renewed login names another account"))
             case .unwritable:
                 Journal.log("codex.wornRenew.notEncoded", ["hat": String(hat.id.prefix(8))])
-                return .failed("the renewed login could not be encoded")
+                return .done(.failed("the renewed login could not be encoded"))
             case .merged(let data):
                 held[hat.id] = data
                 mark(hat.id, unsaved: true)
-                return writeWorn(data, for: hat, replacing: auth, hush: hush)
+                return .done(writeWorn(data, for: hat, replacing: auth, hush: hush))
             }
         case .needsSignIn(let why):
             Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
-            return codexWrites(after: auth, for: hat).map(CodexWornRenewal.fresh) ?? .needsSignIn(why)
+            return .askCodex(auth, why)
         case .failed(let why):
             Journal.log("codex.wornRenew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.failed(hat.id, at: now, pollingEvery: interval)
-            return .failed(why)
+            return .done(.failed(why))
         }
     }
 

@@ -32,34 +32,26 @@ extension AppDelegate {
         case .fire, .fireBlind:
             codexSwitch.lastHold = nil
             codexSwitch.lastNowhere.clear()
-            guard let record = outcome.record,
-                  codexSwitch.failures.allows(from: record.from, to: record.to) else { return }
-            let titles = Dictionary(rows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
-            performCodexAutoSwitch(record, outcome: outcome, titles: { titles[$0] ?? $0 })
+            let choice = createCodexAutoChoice(from: outcome, rows: rows) { [self] record in
+                noteTheCodexFailure(record, reason: "the hat is gone", line: Self.createCodexSwitchLine(record))
+            }
+            guard let choice else { return }
+            performCodexAutoSwitch(choice)
         }
     }
 
-    private func performCodexAutoSwitch(
-        _ record: AutoSwitchRecord,
-        outcome: AutoSwitchOutcome,
-        titles: @escaping (String) -> String
-    ) {
-        let line = Self.codexSwitchLine(record)
-        guard let hat = store.codexHats.first(where: { $0.id == record.to }),
-              store.codexTicket(hat) != nil else {
-            return noteTheCodexFailure(record, reason: "the hat is gone", line: line)
-        }
+    private func performCodexAutoSwitch(_ first: CodexAutoChoice) {
         codexSwitch.isWearing = true
         var chosen: CodexAutoChoice?
         let decide = { [weak self] () -> CodexAutoPick? in
-            chosen = self?.freshCodexAutoChoice()
+            chosen = self?.findFreshCodexAutoChoice()
             return chosen?.pick
         }
         codex.desk.wear(deciding: decide) { [weak self] result in
             guard let self else { return }
             self.codexSwitch.isWearing = false
-            let decided = chosen?.record ?? record
-            let line = Self.codexSwitchLine(decided)
+            let decided = chosen?.record ?? first.record
+            let line = Self.createCodexSwitchLine(decided)
             switch result {
             case .moved, .worn(.alreadyWorn, _):
                 Journal.log("codexAutoSwitch.cancelled", line.merging(["reason": "theWornHatChanged"]) { $1 })
@@ -70,8 +62,8 @@ extension AppDelegate {
             case .worn(let worn, let renewed):
                 self.noteTheCodexAutoWear(worn, renewed: renewed, record: decided, line: line)
                 self.readTheCodexUsage()
-                let names = chosen?.titles ?? titles
-                if let notice = AutoSwitchEngine.notice(for: chosen?.outcome ?? outcome, title: names) {
+                let made = chosen ?? first
+                if let notice = AutoSwitchEngine.notice(for: made.outcome, title: made.titles) {
                     Notifier.post(title: notice.0, body: notice.1)
                 }
             }
@@ -79,8 +71,11 @@ extension AppDelegate {
         }
     }
 
-    static func codexSwitchLine(_ record: AutoSwitchRecord) -> [String: String] {
-        ["from": String(record.from.prefix(8)), "to": String(record.to.prefix(8))]
+    static func createCodexSwitchLine(_ record: AutoSwitchRecord) -> [String: String] {
+        [
+            "from": String(record.from.prefix(8)),
+            "to": String(record.to.prefix(8)),
+        ]
     }
 
     private func noteTheCodexFailure(_ record: AutoSwitchRecord, reason: String, line: [String: String]) {

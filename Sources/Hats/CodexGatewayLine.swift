@@ -11,6 +11,7 @@ struct CodexGatewayLine {
 
     private var items: [CodexGatewayWaiting] = []
     var isClosing = false
+    var owesABadRequest = false
 
     mutating func isQueued(_ item: CodexGatewayWaiting) -> Bool {
         guard items.count < Self.mostWaiting else { return false }
@@ -19,7 +20,7 @@ struct CodexGatewayLine {
         return true
     }
 
-    mutating func takeTheFirst() -> CodexGatewayWaiting? {
+    mutating func findTheFirst() -> CodexGatewayWaiting? {
         guard !isClosing, !items.isEmpty else { return nil }
 
         return items.removeFirst()

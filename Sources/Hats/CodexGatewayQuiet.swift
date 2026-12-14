@@ -17,7 +17,7 @@ final class CodexGatewayQuiet: @unchecked Sendable {
     private var closers = 0
     private var wroteWhileClosed = false
     private var firstAfterAWrite = false
-    private var held: [CodexHeldSend] = []
+    private var held: [CodexAdmittedSend] = []
     private var listeners: [() -> Void] = []
 
     var inFlight: Int { locked { flying.count } }
@@ -26,23 +26,13 @@ final class CodexGatewayQuiet: @unchecked Sendable {
 
     var heldCount: Int { locked { held.count } }
 
-    func admit(orHold resume: @escaping () -> Void) -> CodexGatewayFlight? {
-        locked {
-            guard closers == 0 else {
-                held.append(.again(resume))
-                return nil
-            }
-            return takeOff()
-        }
-    }
-
     func admit(_ send: @escaping CodexAdmittedSend) {
         let go: (() -> Void)? = locked {
             guard closers == 0 else {
-                held.append(.admitted(send))
+                held.append(send)
                 return nil
             }
-            return send(takeOff())
+            return send(createFlight())
         }
         go?()
     }
@@ -63,7 +53,7 @@ final class CodexGatewayQuiet: @unchecked Sendable {
         handOff.asyncAfter(deadline: .now() + longestWait) { [self] in waitedOut(wait) }
     }
 
-    func shut() -> CodexHush {
+    func createClosingHush() -> CodexHush {
         locked { closers += 1 }
         return CodexHush(quiet: self)
     }
@@ -76,19 +66,14 @@ final class CodexGatewayQuiet: @unchecked Sendable {
             firstAfterAWrite = wroteWhileClosed
             wroteWhileClosed = false
             defer { held = [] }
-            return held.map { entry in
-                switch entry {
-                case .again(let resume): return resume
-                case .admitted(let send): return send(takeOff())
-                }
-            }
+            return held.map { send in send(createFlight()) }
         }
         released.forEach { $0() }
     }
 
     private var awaitedCount: Int { flying.filter { $0 >= waitedOutBelow }.count }
 
-    private func takeOff() -> CodexGatewayFlight {
+    private func createFlight() -> CodexGatewayFlight {
         let id = nextFlight
         nextFlight += 1
         flying.insert(id)

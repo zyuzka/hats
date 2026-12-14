@@ -1,5 +1,10 @@
 import Foundation
 
+struct CodexLineSkip {
+    let isNeeded: () -> Bool
+    let instead: () -> Void
+}
+
 final class CodexQuietDoor: @unchecked Sendable {
     private let lock = NSLock()
     private var serving: CodexGatewayQuiet?
@@ -20,8 +25,8 @@ final class CodexQuietDoor: @unchecked Sendable {
         locked { if serving === quiet { serving = nil } }
     }
 
-    func line(_ writer: CodexQuietWriter, _ work: @escaping (CodexWriteJob) -> Void) {
-        let job = CodexWriteJob(writer: writer, door: self, work: work)
+    func line(_ writer: CodexQuietWriter, skipping skip: CodexLineSkip?, _ work: @escaping (CodexWriteJob) -> Void) {
+        let job = CodexWriteJob(writer: writer, door: self, skip: skip, work: work)
         let (isFirst, quiet): (Bool, CodexGatewayQuiet?) = locked {
             guard running == nil else {
                 waiting.append(job)
@@ -46,6 +51,10 @@ final class CodexQuietDoor: @unchecked Sendable {
     }
 
     private func begin(_ job: CodexWriteJob, on quiet: CodexGatewayQuiet?) {
+        if let skip = job.skip, !skip.isNeeded() {
+            skip.instead()
+            return finished(job)
+        }
         guard let quiet else { return job.work(job) }
         quiet.hush(job.writer) { hush in
             job.alsoHold(hush)
@@ -62,6 +71,7 @@ final class CodexQuietDoor: @unchecked Sendable {
 
 final class CodexWriteJob: @unchecked Sendable {
     let writer: CodexQuietWriter
+    let skip: CodexLineSkip?
     let work: (CodexWriteJob) -> Void
     private weak var door: CodexQuietDoor?
     private let lock = NSLock()
@@ -69,9 +79,15 @@ final class CodexWriteJob: @unchecked Sendable {
     private var lastTouch: DispatchTime?
     private var isOver = false
 
-    init(writer: CodexQuietWriter, door: CodexQuietDoor, work: @escaping (CodexWriteJob) -> Void) {
+    init(
+        writer: CodexQuietWriter,
+        door: CodexQuietDoor,
+        skip: CodexLineSkip?,
+        work: @escaping (CodexWriteJob) -> Void
+    ) {
         self.writer = writer
         self.door = door
+        self.skip = skip
         self.work = work
     }
 
@@ -82,7 +98,7 @@ final class CodexWriteJob: @unchecked Sendable {
     }
 
     func alsoHold(_ quiet: CodexGatewayQuiet) {
-        alsoHold(quiet.shut())
+        alsoHold(quiet.createClosingHush())
     }
 
     func alsoHold(_ hush: CodexHush) {
