@@ -161,4 +161,26 @@ final class CodexGatewayQuietTests: XCTestCase {
         XCTAssertEqual(new.inFlight, 0)
         XCTAssertEqual(old.inFlight, 0)
     }
+
+    func testWritersAskingInSilenceGoInTheOrderTheyAsked() {
+        let order = Locked<[String]>([])
+        let both = DispatchGroup()
+        both.enter()
+        both.enter()
+
+        quiet.hush(.wear) { hush in
+            Thread.sleep(forTimeInterval: 0.2)
+            order.mutate { $0.append("first") }
+            hush.settle()
+            both.leave()
+        }
+        quiet.hush(.wear) { hush in
+            order.mutate { $0.append("second") }
+            hush.settle()
+            both.leave()
+        }
+
+        XCTAssertEqual(both.wait(timeout: .now() + 5), .success)
+        XCTAssertEqual(order.value, ["first", "second"], "the second writer overtook the first")
+    }
 }

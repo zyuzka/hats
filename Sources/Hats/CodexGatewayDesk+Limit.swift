@@ -3,27 +3,34 @@ import Foundation
 extension CodexGatewayDesk {
     func usageLimit(_ refused: CodexGatewayLogin, tried: Set<String>, then: @escaping (CodexGatewayLogin?) -> Void) {
         world.run { [self] in
-            guard isAWearAhead(refused, tried: tried) else { return answerTheLimit(refused, tried, hush: nil, then) }
+            let hats = self.hats
+            guard isAWearAhead(refused, tried: tried, among: hats) else {
+                return answerTheLimit(refused, tried, among: hats, hush: nil, then)
+            }
             desk.whenQuiet(.wear, isOnTheQueue: true) { [self] hush in
-                answerTheLimit(refused, tried, hush: hush, then)
+                answerTheLimit(refused, tried, among: self.hats, hush: hush, then)
             }
         }
     }
 
-    private func isAWearAhead(_ refused: CodexGatewayLogin, tried: Set<String>) -> Bool {
+    private func isAWearAhead(
+        _ refused: CodexGatewayLogin,
+        tried: Set<String>,
+        among hats: CodexGatewayHats
+    ) -> Bool {
         guard let current = state.login, current.shift == refused.shift else { return false }
 
         return !hats.next(after: refused.hatID, skipping: tried).isEmpty
     }
 
-    private func answerTheLimit(
+    func answerTheLimit(
         _ refused: CodexGatewayLogin,
         _ tried: Set<String>,
+        among hats: CodexGatewayHats,
         hush: CodexHush?,
         _ then: @escaping (CodexGatewayLogin?) -> Void
     ) {
         guard let current = state.login else { return then(nil) }
-        let hats = self.hats
         guard current.shift == refused.shift else {
             guard tried.contains(current.hatID) else { return then(current) }
             tellAllAtLimit(hats, tried: tried)

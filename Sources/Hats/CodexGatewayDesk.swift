@@ -49,6 +49,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                     world.onMain { self.onNeedsSignIn?(hat.id, why) }
                     then(.needsSignIn)
                 case .elsewhere:
+                    readTheLiveFile()
                     guard let current = state.login, current.hatID != refused.hatID else { return then(.unreachable) }
                     then(.retry(current))
                 case .failed:

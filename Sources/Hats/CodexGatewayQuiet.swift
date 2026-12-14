@@ -9,6 +9,7 @@ final class CodexGatewayQuiet: @unchecked Sendable {
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
     private let lock = NSLock()
+    private let handOff = DispatchQueue(label: "hats.codex-gateway-quiet", qos: .utility)
     private var flying = 0
     private var closers = 0
     private var wroteWhileClosed = false
@@ -40,14 +41,15 @@ final class CodexGatewayQuiet: @unchecked Sendable {
         let count: Int = locked {
             closers += 1
             wait.inFlight = flying
-            if flying > 0 { listeners.append { [weak self] in self?.proceed(wait, outcome: "quiet") } }
+            if flying > 0 {
+                listeners.append { [weak self] in self?.handOff.async { self?.proceed(wait, outcome: "quiet") } }
+            }
             return flying
         }
-        let background = DispatchQueue.global(qos: .utility)
         guard count > 0 else {
-            return background.async { [self] in proceed(wait, outcome: "quiet") }
+            return handOff.async { [self] in proceed(wait, outcome: "quiet") }
         }
-        background.asyncAfter(deadline: .now() + longestWait) { [self] in proceed(wait, outcome: "timeout") }
+        handOff.asyncAfter(deadline: .now() + longestWait) { [self] in proceed(wait, outcome: "timeout") }
     }
 
     func reopen(afterAWrite wrote: Bool) {
