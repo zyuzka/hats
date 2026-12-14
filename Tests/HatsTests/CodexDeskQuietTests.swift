@@ -92,8 +92,10 @@ final class CodexDeskQuietTests: XCTestCase {
 
         try assertTheWriteWaitsForTheFlight("relogin", refreshAfter: "work-fresh") {
             desk.relogin(work, with: fresh, isWorn: true, among: [work, personal]) { _, _ in }
-            XCTAssertEqual(keychain.contents[Slot.codexParked(work.id)], fresh, "the slot is not held by the wait")
+            XCTAssertNil(keychain.contents[Slot.codexParked(work.id)], "the slot is written with the file, after the wait")
         }
+
+        XCTAssertEqual(keychain.contents[Slot.codexParked(work.id)], fresh)
     }
 
     func testAChangeOfHatWaitsForTheStreamInTheAir() throws {
@@ -229,5 +231,50 @@ final class CodexDeskQuietTests: XCTestCase {
         }
         XCTAssertEqual(next.hatID, personal.id)
         XCTAssertEqual(server.sentRefreshTokens, [], "nothing of the hat that is no longer worn was renewed")
+    }
+
+    func testASignInAgainQueuedBehindAWearKeepsTheNewLoginInTheSlot() throws {
+        let flight = try XCTUnwrap(quiet.admit {})
+        let newWork = CodexFixture.login(CodexFixture.work, refresh: "work-new")
+        let answered = Locked<Bool>(false)
+        desk.wear(personal, among: [work, personal]) { _, _ in }
+        desk.relogin(work, with: newWork, isWorn: true, among: [work, personal]) { _, _ in answered.value = true }
+
+        flight.land()
+
+        waitUntil("the sign-in again answers") { answered.value }
+        XCTAssertEqual(liveRefresh, "p-1", "the wear asked first, so the file holds the new hat")
+        XCTAssertEqual(CodexFixture.refreshToken(in: keychain.contents[Slot.codexParked(work.id)]), "work-new",
+                       "the parked old login of the hat overwrote the new one")
+    }
+
+    func testALimitAnsweredWithoutTheGateWearsNothingFromAListThatGrewMeanwhile() throws {
+        let refused = try XCTUnwrap(state.login)
+        let before = CodexGatewayHats(all: [work, personal], candidates: [work])
+        broker.hats = CodexGatewayHats(all: [work, personal], candidates: [work, personal])
+        let flight = try XCTUnwrap(quiet.admit {})
+        defer { flight.land() }
+        let next = Locked<CodexGatewayLogin?>(nil)
+
+        broker.answerTheLimit(refused, [work.id], among: before, hush: nil) { next.value = $0 }
+
+        XCTAssertEqual(liveRefresh, "work-1", "a hat was worn without the gate")
+        XCTAssertNil(next.value)
+    }
+
+    func testA401WhoseFileCodexMovedDuringTheWaitIsRetriedOnTheHatInTheFile() throws {
+        let refused = try XCTUnwrap(state.login)
+        let flight = try XCTUnwrap(quiet.admit {})
+        let recovery = Locked<CodexGatewayRecovery?>(nil)
+        broker.unauthorized(refused) { recovery.value = $0 }
+        try CodexFixture.login(CodexFixture.personal, refresh: "p-1").write(to: home.auth)
+
+        flight.land()
+
+        waitUntil("the 401 is answered") { recovery.value != nil }
+        guard case .retry(let next)? = recovery.value else {
+            return XCTFail("expected a retry on the hat in the file, got \(String(describing: recovery.value))")
+        }
+        XCTAssertEqual(next.hatID, personal.id)
     }
 }
