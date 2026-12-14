@@ -267,7 +267,7 @@ final class CodexDeskQuietTests: XCTestCase {
         defer { flight.land() }
         let next = Locked<CodexGatewayLogin?>(nil)
 
-        broker.answerTheLimit(refused, [work.id], among: before, hush: nil) { next.value = $0 }
+        broker.answerTheLimit(refused, [work.id], seen: state.login, among: before) { next.value = $0 }
 
         XCTAssertEqual(liveRefresh, "work-1", "a hat was worn without the gate")
         XCTAssertNil(next.value)

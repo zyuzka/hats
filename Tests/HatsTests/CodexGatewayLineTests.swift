@@ -142,4 +142,19 @@ final class CodexGatewayLineTests: CodexGatewayTestCase {
         XCTAssertTrue(client.received.hasPrefix("HTTP/1.1 200"), "the running answer was cut: \(client.received)")
         XCTAssertEqual(client.received.components(separatedBy: "HTTP/1.1 ").count, 2, client.received)
     }
+
+    func testASecondErrorBehindARunningAnswerKeepsTheOwed400() throws {
+        wear("hat-work", workLogin)
+        firstStallsThenOK()
+        let client = try RawHTTPClient.Connection(port: port)
+        defer { client.hangUp() }
+        try client.send(request() + "THIS IS NOT HTTP\r\n\r\n")
+        Thread.sleep(forTimeInterval: 0.2)
+
+        try client.send("STILL NOT HTTP\r\n\r\n")
+
+        try client.waitUntilTheServerHangsUp()
+        let answers = client.received.components(separatedBy: "HTTP/1.1 ")
+        XCTAssertTrue(answers.last?.hasPrefix("400") ?? false, "the second error cleared the owed 400: \(client.received)")
+    }
 }

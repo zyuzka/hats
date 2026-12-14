@@ -10,7 +10,7 @@ final class CodexGatewayRecoveryTests: XCTestCase {
     private var needsSignIn: [String] = []
     private lazy var broker: CodexGatewayDesk = {
         var world = server.world(home: home, keychain: keychain)
-        world.pause = { _ in }
+        world.pause = { _, next in next() }
         world.waitForCodex = 1
         let broker = CodexGatewayDesk(desk: CodexDesk(world: world), state: state)
         broker.hats = CodexGatewayHats(all: [work], candidates: [work])
