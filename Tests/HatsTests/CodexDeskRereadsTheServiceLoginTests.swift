@@ -68,7 +68,7 @@ final class CodexDeskRereadsTheServiceLoginTests: XCTestCase {
         desk.noteWornHere(work.id)
         server.renewed(["access_token": "work-access-2", "refresh_token": "w-2"])
 
-        guard case .fresh = desk.renewWornNow(work) else { return XCTFail("the worn login is renewed") }
+        guard case .fresh = desk.renewWornNow(work, hush: nil) else { return XCTFail("the worn login is renewed") }
 
         XCTAssertEqual(rereads, [work.id])
     }

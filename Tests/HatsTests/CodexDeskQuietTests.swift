@@ -198,4 +198,36 @@ final class CodexDeskQuietTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: home.auth), movedBySomeoneElse, "the file someone else wrote stays")
         waitUntil("the gate opens at once") { !quiet.isClosed }
     }
+
+    func testARenewalSendsNoRefreshWhileItWaitsForTheStreamInTheAir() throws {
+        server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
+        let flight = try XCTUnwrap(quiet.admit {})
+
+        broker.renewTheWorn(work)
+
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(server.sentRefreshTokens, [], "the refresh token was spent while auth.json still held it")
+        flight.land()
+        waitUntil("the file is written") { liveRefresh == "work-2" }
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
+    }
+
+    func testA401WhoseHatWasChangedDuringTheWaitIsRetriedOnTheNewHat() throws {
+        let refused = try XCTUnwrap(state.login)
+        let flight = try XCTUnwrap(quiet.admit {})
+        let recovery = Locked<CodexGatewayRecovery?>(nil)
+        broker.unauthorized(refused) { recovery.value = $0 }
+        let personalLive = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
+        try personalLive.write(to: home.auth)
+        state.wear(hatID: personal.id, auth: personalLive)
+
+        flight.land()
+
+        waitUntil("the 401 is answered") { recovery.value != nil }
+        guard case .retry(let next)? = recovery.value else {
+            return XCTFail("expected a retry on the new hat, got \(String(describing: recovery.value))")
+        }
+        XCTAssertEqual(next.hatID, personal.id)
+        XCTAssertEqual(server.sentRefreshTokens, [], "nothing of the hat that is no longer worn was renewed")
+    }
 }

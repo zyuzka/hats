@@ -44,7 +44,7 @@ final class CodexWornRenewalTests: XCTestCase {
     func testAWornHatCloseToItsExpiryIsRenewedIntoTheLiveFileAndItsSlot() throws {
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
 
-        let outcome = desk.renewWornNow(work)
+        let outcome = desk.renewWornNow(work, hush: nil)
 
         XCTAssertEqual(server.sentRefreshTokens, ["work-1"], "renewed from the live file, not from the slot")
         XCTAssertEqual(CodexFixture.refreshToken(in: live()), "work-2")
@@ -56,7 +56,7 @@ final class CodexWornRenewalTests: XCTestCase {
         let fresh = CodexFixture.login(CodexFixture.work, refresh: "w", expiresAt: CodexFixture.now.addingTimeInterval(5 * 86400))
         try fresh.write(to: home.auth)
 
-        XCTAssertEqual(desk.renewWornNow(work), .notDue(fresh))
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .notDue(fresh))
         XCTAssertEqual(server.sent.count, 0)
     }
 
@@ -65,7 +65,7 @@ final class CodexWornRenewalTests: XCTestCase {
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
         server.duringSend = { [home] in try? codexWrote.write(to: home.auth) }
 
-        XCTAssertEqual(desk.renewWornNow(work), .fresh(codexWrote))
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .fresh(codexWrote))
         XCTAssertEqual(live(), codexWrote)
     }
 
@@ -74,7 +74,7 @@ final class CodexWornRenewalTests: XCTestCase {
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
         server.duringSend = { [home] in try? personalLive.write(to: home.auth) }
 
-        XCTAssertEqual(desk.renewWornNow(work), .elsewhere)
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .elsewhere)
         XCTAssertEqual(live(), personalLive, "the live file of the other hat is not touched")
         XCTAssertEqual(CodexFixture.refreshToken(in: slot()), "work-2")
     }
@@ -84,14 +84,14 @@ final class CodexWornRenewalTests: XCTestCase {
         server.answers = [(400, Data(#"{"error":"refresh_token_reused"}"#.utf8))]
         duringPause = { [home] count in if count == 3 { try? codexWrote.write(to: home.auth) } }
 
-        XCTAssertEqual(desk.renewWornNow(work), .fresh(codexWrote))
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .fresh(codexWrote))
         XCTAssertEqual(pauses, 3)
     }
 
     func testARefusalWithNoWriteFromCodexIn30SecondsNeedsASignIn() {
         server.answers = [(400, Data(#"{"error":"refresh_token_reused"}"#.utf8))]
 
-        XCTAssertEqual(desk.renewWornNow(work), .needsSignIn("refresh_token_reused"))
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .needsSignIn("refresh_token_reused"))
         XCTAssertEqual(Double(pauses) * CodexDesk.codexWriteStep, 30, accuracy: 0.01)
         XCTAssertEqual(live(), dueLogin)
     }
@@ -100,12 +100,12 @@ final class CodexWornRenewalTests: XCTestCase {
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
         renameFails = true
 
-        guard case .failed = desk.renewWornNow(work) else { return XCTFail("the write should have failed") }
+        guard case .failed = desk.renewWornNow(work, hush: nil) else { return XCTFail("the write should have failed") }
         XCTAssertEqual(live(), dueLogin)
         XCTAssertEqual(desk.heldIDs(), [work.id])
 
         renameFails = false
-        XCTAssertEqual(desk.renewWornNow(work), .fresh(try XCTUnwrap(live())))
+        XCTAssertEqual(desk.renewWornNow(work, hush: nil), .fresh(try XCTUnwrap(live())))
         XCTAssertEqual(server.sentRefreshTokens, ["work-1"], "the spent token is not sent again")
         XCTAssertEqual(CodexFixture.refreshToken(in: live()), "work-2")
         XCTAssertEqual(desk.heldIDs(), [])
@@ -116,7 +116,7 @@ final class CodexWornRenewalTests: XCTestCase {
         try fresh.write(to: home.auth)
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
 
-        let outcome = desk.renewWornNow(work, refused: CodexAuth(data: fresh)?.accessToken)
+        let outcome = desk.renewWornNow(work, refused: CodexAuth(data: fresh)?.accessToken, hush: nil)
 
         XCTAssertEqual(server.sentRefreshTokens, ["w"])
         XCTAssertEqual(outcome, .fresh(try XCTUnwrap(live())))
