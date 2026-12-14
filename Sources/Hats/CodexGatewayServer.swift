@@ -24,6 +24,7 @@ final class CodexGatewayServer: @unchecked Sendable {
     let quiet = CodexGatewayQuiet()
 
     var holdWait = CodexHeldAnswer.maxWait
+    var unreadGrace = CodexGatewayQuiet.unreadGraceByDefault
     var upstreamTimeout: TimeInterval = 600
     var maxBodyBytes = GatewayBodyLimit.maxBytes
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) } {
