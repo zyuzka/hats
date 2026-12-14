@@ -28,9 +28,18 @@ extension CodexGatewayExchange {
 
     func writeBody(_ data: Data) {
         guard !data.isEmpty else { return }
-        var buffer = channel.allocator.buffer(capacity: data.count)
-        buffer.writeBytes(data)
-        write(.body(.byteBuffer(buffer)))
+        var start = data.startIndex
+        while start < data.endIndex {
+            let end = data.index(
+                start,
+                offsetBy: Self.bodyPieceBytes,
+                limitedBy: data.endIndex
+            ) ?? data.endIndex
+            var buffer = channel.allocator.buffer(capacity: end - start)
+            buffer.writeBytes(data[start..<end])
+            write(.body(.byteBuffer(buffer)))
+            start = end
+        }
     }
 
     func finish() {

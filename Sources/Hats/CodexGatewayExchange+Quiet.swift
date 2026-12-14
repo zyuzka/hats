@@ -70,7 +70,7 @@ extension CodexGatewayExchange {
             channel.writeAndFlush(HTTPServerResponsePart.end(nil), promise: written)
             guard let flight, !flight.hasLanded else { return }
             progress.note()
-            Self.landWhenUnread(flight, progress: progress, server: server, line: unread)
+            Self.landWhenUnread(flight, on: channel, progress: progress, server: server, line: unread)
         }
     }
 
@@ -83,18 +83,23 @@ extension CodexGatewayExchange {
 
     private static func landWhenUnread(
         _ flight: CodexGatewayFlight,
+        on channel: Channel,
         progress: CodexGatewayProgress,
         server: CodexGatewayServer,
         line: [String: String]
     ) {
         guard !flight.hasLanded else { return }
-        let left = server.unreadGrace - progress.secondsSinceTheLast
-        guard left <= 0 else {
-            return DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + left) {
-                landWhenUnread(flight, progress: progress, server: server, line: line)
+        channel.getOption(ChannelOptions.bufferedWritableBytes).whenComplete { result in
+            if case .success(let buffered) = result { progress.noteBuffered(buffered) }
+            let left = server.unreadGrace - progress.secondsSinceTheLast
+            guard left <= 0 else {
+                let next = min(left, server.unreadGrace / 4)
+                return DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + next) {
+                    landWhenUnread(flight, on: channel, progress: progress, server: server, line: line)
+                }
             }
+            guard flight.isFirstToLand() else { return }
+            server.journaling("codexGateway.flightLandedUnread", line)
         }
-        guard flight.isFirstToLand() else { return }
-        server.journaling("codexGateway.flightLandedUnread", line)
     }
 }
