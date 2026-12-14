@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A Codex hat change no longer cuts a Codex turn in progress.** The same holds for a renewal of the worn
+  hat's login and for signing the worn hat in again. Before Hats writes the login, the gateway holds new
+  requests until the running ones end (at most 90 s). Then Hats writes the login, and the gateway lets the
+  held requests go 2 s later.
 - **The context thresholds say when Claude Code compacts before them.** Since Claude Code 2.1.334 a session
   compacts at about 367 thousand tokens by default, before 80% and 90% of a million, and the thresholds
   never fired. The plugin now asks Claude Code at the start of every turn for the session's compaction

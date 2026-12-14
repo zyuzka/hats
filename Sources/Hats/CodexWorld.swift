@@ -19,6 +19,7 @@ struct CodexWorld {
     var sendUsage: ((URLRequest) -> (status: Int, body: Data?))?
     var runUsage: ((@escaping () -> Void) -> Void)?
     var rereadServiceLogin: ((String, Data) -> Void)?
+    var quietDoor: CodexQuietDoor?
 
     static func oneShot(within budget: TimeInterval) -> (URLRequest) -> (status: Int, body: Data?) {
         { request in OneShotRequest.answer(to: request, within: budget, unreachable: (0, nil)) { ($0, $1) } }
@@ -41,6 +42,7 @@ struct CodexWorld {
         world.runUsage = { usageQueue.async(execute: $0) }
         let reread = CodexServiceLoginReread()
         world.rereadServiceLogin = { reread.reread(for: $0, login: $1) }
+        world.quietDoor = CodexQuietDoor()
         return world
     }
 }

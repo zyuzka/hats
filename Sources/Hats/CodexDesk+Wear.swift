@@ -12,8 +12,8 @@ extension CodexDesk {
         among hats: [CodexTicket],
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
-        world.run { [self] in
-            switch wearAndRenewTheParked(target, among: hats) {
+        whenQuiet(.wear, isOnTheQueue: false) { [self] hush in
+            switch wearAndRenewTheParked(target, among: hats, hush: hush) {
             case .success(let done): world.onMain { then(.success(done.worn), done.renewed) }
             case .failure(let error): world.onMain { then(.failure(error), []) }
             }
@@ -28,11 +28,14 @@ extension CodexDesk {
     ) {
         world.run { [self] in
             guard isStillWorn(expected, among: hats) else { return world.onMain { then(.moved) } }
-            let owner = hats.first { $0.id == expected }?.owner
-            switch wearAndRenewTheParked(target, among: hats, over: owner) {
-            case .success(let done): world.onMain { then(.worn(done.worn, done.renewed)) }
-            case .failure(CodexError.liveMoved): world.onMain { then(.moved) }
-            case .failure(let error): world.onMain { then(.failed(error.localizedDescription)) }
+            whenQuiet(.wear, isOnTheQueue: true) { [self] hush in
+                guard isStillWorn(expected, among: hats) else { return world.onMain { then(.moved) } }
+                let owner = hats.first { $0.id == expected }?.owner
+                switch wearAndRenewTheParked(target, among: hats, over: owner, hush: hush) {
+                case .success(let done): world.onMain { then(.worn(done.worn, done.renewed)) }
+                case .failure(CodexError.liveMoved): world.onMain { then(.moved) }
+                case .failure(let error): world.onMain { then(.failed(error.localizedDescription)) }
+                }
             }
         }
     }
@@ -40,10 +43,11 @@ extension CodexDesk {
     private func wearAndRenewTheParked(
         _ target: CodexTicket,
         among hats: [CodexTicket],
-        over expected: CodexOwner? = nil
+        over expected: CodexOwner? = nil,
+        hush: CodexHush?
     ) -> Result<(worn: CodexWorn, renewed: [CodexRenewed]), Error> {
         do {
-            let worn = try wearNow(target, among: hats, over: expected)
+            let worn = try wearNow(target, among: hats, over: expected, hush: hush)
             var renewed: [CodexRenewed] = []
             if case .worn(_, let outgoing?, _) = worn, let hat = hats.first(where: { $0.id == outgoing }) {
                 renewed = renewOne(hat, forced: true).map { [$0] } ?? []
@@ -58,39 +62,12 @@ extension CodexDesk {
         }
     }
 
-    func relogin(
+    func wearNow(
         _ target: CodexTicket,
-        with data: Data,
-        isWorn: Bool,
         among hats: [CodexTicket],
-        then: @escaping (_ stored: Bool, Result<CodexWorn?, Error>) -> Void
-    ) {
-        world.run { [self] in
-            do {
-                try world.keychain.writeVerified(data, to: Slot.codexParked(target.id), label: target.title)
-            } catch {
-                Journal.log("codex.relogin.notStored", [
-                    "target": String(target.id.prefix(8)),
-                    "reason": error.localizedDescription,
-                ])
-                return world.onMain { then(false, .failure(error)) }
-            }
-            forget(target.id)
-            Journal.log("codex.relogin.stored", ["target": String(target.id.prefix(8)), "worn": String(isWorn)])
-            do {
-                let worn = isWorn ? try replaceLive(with: data, for: target) : nil
-                world.onMain { then(true, .success(worn)) }
-            } catch {
-                Journal.log("codex.relogin.liveNotReplaced", [
-                    "target": String(target.id.prefix(8)),
-                    "reason": error.localizedDescription,
-                ])
-                world.onMain { then(true, .failure(error)) }
-            }
-        }
-    }
-
-    func wearNow(_ target: CodexTicket, among hats: [CodexTicket], over expected: CodexOwner? = nil) throws -> CodexWorn {
+        over expected: CodexOwner? = nil,
+        hush: CodexHush?
+    ) throws -> CodexWorn {
         let incoming = try heldOrStored(target)
         guard CodexAuth(data: incoming)?.owner == target.owner else {
             throw CodexError.notTheSameOwner(target.title)
@@ -127,11 +104,12 @@ extension CodexDesk {
         forget(target.id)
         Journal.log("codex.wear.done", ["target": String(target.id.prefix(8)), "now": Journal.fingerprint(incoming)])
         world.rereadServiceLogin?(target.id, incoming)
+        hush?.noteTheWrite()
 
         return .worn(target: target.id, outgoing: outgoing?.id, parked: parked)
     }
 
-    func replaceLive(with data: Data, for target: CodexTicket) throws -> CodexWorn? {
+    func replaceLive(with data: Data, for target: CodexTicket, hush: CodexHush?) throws -> CodexWorn? {
         var replaced = false
         try world.home.swap(in: data) { live in
             if let live, try ownerOf(live) != target.owner { return .keep }
@@ -145,6 +123,7 @@ extension CodexDesk {
         noteWornHere(target.id)
         onLiveWritten?(target.id, data)
         world.rereadServiceLogin?(target.id, data)
+        hush?.noteTheWrite()
 
         return .worn(target: target.id, outgoing: nil, parked: nil)
     }

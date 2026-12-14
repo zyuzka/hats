@@ -33,6 +33,8 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
     var retriedAfter401: Set<String> = []
     var phase = Phase.waiting
     var attempt = 0
+    var flight: CodexGatewayFlight?
+    var isFirstAfterAWrite = false
 
     init(channel: Channel, server: CodexGatewayServer, request: Request) {
         self.channel = channel
@@ -55,25 +57,12 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
     func cancel() {
         queue.addOperation { [self] in
             phase = .done
+            landTheFlight()
             task?.cancel()
             task = nil
             session?.invalidateAndCancel()
             session = nil
         }
-    }
-
-    func send(on login: CodexGatewayLogin?) {
-        guard case .waiting = phase, let session else { return }
-        guard let login else { return refuse(CodexHeldAnswer.nothingWorn) }
-        let target = CodexGatewayPaths.upstreamURL(base: server.upstream, path: request.path, query: request.query)
-        guard let target else {
-            return refuse("the request could not be addressed")
-        }
-        self.login = login
-        attempt += 1
-        let task = session.dataTask(with: upstreamRequest(to: target, as: login))
-        self.task = task
-        task.resume()
     }
 
     func upstreamRequest(to target: URL, as login: CodexGatewayLogin) -> URLRequest {

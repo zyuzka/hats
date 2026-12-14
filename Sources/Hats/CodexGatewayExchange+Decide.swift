@@ -7,6 +7,7 @@ extension CodexGatewayExchange {
         if let turn = http.value(forHTTPHeaderField: Self.turnState), !turn.isEmpty {
             server.state.noteTurnState(turn, issuedUnder: login.hatID)
         }
+        noteTheFirstAnswerAfterAWrite(http, under: login)
         Journal.log("codexGateway.answer", [
             "path": request.path,
             "hat": String(login.hatID.prefix(8)),
@@ -28,6 +29,7 @@ extension CodexGatewayExchange {
         tried.insert(login.hatID)
         let tried = self.tried
         phase = .deciding
+        landTheFlight()
         broker.usageLimit(login, tried: tried) { [weak self] next in
             self?.queue.addOperation {
                 guard let self else { return }
@@ -49,6 +51,7 @@ extension CodexGatewayExchange {
         }
         retriedAfter401.insert(login.hatID)
         phase = .deciding
+        landTheFlight()
         broker.unauthorized(login) { [weak self] recovery in
             self?.queue.addOperation {
                 guard let self else { return }

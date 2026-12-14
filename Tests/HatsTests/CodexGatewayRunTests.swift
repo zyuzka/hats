@@ -90,4 +90,20 @@ final class CodexGatewayRunTests: XCTestCase {
         XCTAssertEqual(GatewayStopDecision.ofRemoving(only, codexHats: [only], isServing: false, threads: 2), .proceed)
         XCTAssertEqual(GatewayStopDecision.ofRemoving(claude, codexHats: [only], isServing: true, threads: 2), .proceed)
     }
+
+    func testTheDoorLeadsToTheServingGatewaysGateAndToNothingAfterTheStop() throws {
+        var world = server.world(home: home, keychain: keychain)
+        let door = CodexQuietDoor()
+        world.quietDoor = door
+        let wired = CodexGatewayRun(broker: CodexGatewayDesk(desk: CodexDesk(world: world), state: CodexGatewayState()))
+        defer { wired.stop() }
+        var created = false
+
+        XCTAssertTrue(wired.serve(port: 0, secret: secret, recheck: false, createdByHats: &created).isServing)
+
+        let served = try XCTUnwrap(wired.server)
+        XCTAssertTrue(door.quiet === served.quiet)
+        wired.stop()
+        XCTAssertNil(door.quiet)
+    }
 }
