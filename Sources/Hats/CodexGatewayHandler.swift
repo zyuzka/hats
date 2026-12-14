@@ -14,7 +14,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     private var refusedBody = false
     private var exchange: CodexGatewayExchange?
     private var context: ChannelHandlerContext?
-    private var waiting: [(HTTPRequestHead, Data)] = []
+    private var line = CodexGatewayLine()
 
     init(server: CodexGatewayServer) { self.server = server }
 
@@ -32,7 +32,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             self.head = head
             body = Data()
             refusedBody = !GatewayBodyLimit.allowsDeclaredLength(in: head.headers, limit: server.maxBodyBytes)
-            if refusedBody { answer(context, .payloadTooLarge, CodexHeldAnswer.refusal("the request is too large")) }
+            if refusedBody { serveOrQueue(.tooLarge, context: context) }
         case .body(var buffer):
             guard !refusedBody else { return }
             let fits = GatewayBodyLimit.allows(
@@ -43,7 +43,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             guard fits else {
                 refusedBody = true
                 body = Data()
-                answer(context, .payloadTooLarge, CodexHeldAnswer.refusal("the request is too large"))
+                serveOrQueue(.tooLarge, context: context)
                 return
             }
             if let bytes = buffer.readBytes(length: buffer.readableBytes) { body.append(contentsOf: bytes) }
@@ -53,24 +53,40 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
                 body = Data()
             }
             guard let head, !refusedBody else { return }
-            guard exchange == nil else { return waiting.append((head, body)) }
-            handle(head, body: body, context: context)
+            serveOrQueue(.request(head, body), context: context)
         }
     }
 
     func channelInactive(context: ChannelHandlerContext) {
         exchange?.cancel()
         exchange = nil
-        waiting = []
+        line.drop()
         context.fireChannelInactive()
+    }
+
+    private func serveOrQueue(_ item: CodexGatewayWaiting, context: ChannelHandlerContext) {
+        guard !line.isClosing else { return }
+        guard exchange == nil else {
+            if !line.isQueued(item) { context.close(promise: nil) }
+            return
+        }
+        serve(item, context: context)
     }
 
     private func takeTheNextWaiting() {
         exchange = nil
         guard let context else { return }
-        while exchange == nil, !waiting.isEmpty {
-            let (head, body) = waiting.removeFirst()
+        while exchange == nil, let next = line.takeTheFirst() {
+            serve(next, context: context)
+        }
+    }
+
+    private func serve(_ item: CodexGatewayWaiting, context: ChannelHandlerContext) {
+        switch item {
+        case .request(let head, let body):
             handle(head, body: body, context: context)
+        case .tooLarge:
+            answer(context, .payloadTooLarge, CodexHeldAnswer.refusal("the request is too large"))
         }
     }
 
@@ -115,7 +131,10 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
         var headers = HTTPHeaders()
         headers.add(name: "Content-Type", value: type)
         headers.add(name: "Content-Length", value: String(body.count))
-        if close { headers.add(name: "Connection", value: "close") }
+        if close {
+            headers.add(name: "Connection", value: "close")
+            line.isClosing = true
+        }
         let head = HTTPResponseHead(version: .http1_1, status: status, headers: headers)
         context.write(wrapOutboundOut(.head(head)), promise: nil)
         var buffer = context.channel.allocator.buffer(capacity: body.count)
