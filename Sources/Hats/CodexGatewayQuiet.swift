@@ -42,14 +42,13 @@ final class CodexGatewayQuiet: @unchecked Sendable {
         let count: Int = locked {
             closers += 1
             wait.inFlight = flying
-            if flying > 0 {
-                listeners.append { [weak self] in self?.handOff.async { self?.proceed(wait, outcome: "quiet") } }
+            let handOver: () -> Void = { [weak self] in
+                self?.handOff.async { self?.proceed(wait, outcome: "quiet") }
             }
+            if flying > 0 { listeners.append(handOver) } else { handOver() }
             return flying
         }
-        guard count > 0 else {
-            return handOff.async { [self] in proceed(wait, outcome: "quiet") }
-        }
+        guard count > 0 else { return }
         handOff.asyncAfter(deadline: .now() + longestWait) { [self] in proceed(wait, outcome: "timeout") }
     }
 
@@ -79,13 +78,12 @@ final class CodexGatewayQuiet: @unchecked Sendable {
     }
 
     private func landed() {
-        let woken: [() -> Void] = locked {
+        locked {
             flying -= 1
-            guard flying == 0 else { return [] }
-            defer { listeners = [] }
-            return listeners
+            guard flying == 0 else { return }
+            listeners.forEach { $0() }
+            listeners = []
         }
-        woken.forEach { $0() }
     }
 
     private func locked<Result>(_ body: () -> Result) -> Result {

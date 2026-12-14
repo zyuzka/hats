@@ -59,10 +59,39 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
         defer { close(socket) }
         waitUntil("started") { seen.value.count == 1 }
 
-        waitUntil("the unread answer leaves the count", timeout: 15) { gateway.quiet.inFlight == 0 }
+        waitUntil("the unread answer leaves the count and says so", timeout: 15) {
+            gateway.quiet.inFlight == 0
+                && journaled.value.contains { $0.operation == "codexGateway.flightLandedUnread" }
+        }
 
         let line = try XCTUnwrap(journaled.value.first { $0.operation == "codexGateway.flightLandedUnread" }?.line)
         XCTAssertEqual(line["path"], "responses")
         XCTAssertEqual(line["hat"], "hat-work")
+    }
+
+    func testASlowReaderIsWaitedForAsLongAsTheAnswerKeepsMoving() throws {
+        gateway.unreadGrace = 1
+        wear("hat-work", workLogin)
+        let body = String(repeating: "x", count: 12 * 1024 * 1024)
+        answers = { _ in .fixed(status: 200, headers: [:], body: body) }
+        let socket = try connectWithoutReading()
+        defer { close(socket) }
+        waitUntil("started") { seen.value.count == 1 }
+        let readAll = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+            var total = 0
+            while total < body.utf8.count, case let got = recv(socket, &buffer, buffer.count, 0), got > 0 {
+                total += got
+                Thread.sleep(forTimeInterval: 0.004)
+            }
+            readAll.signal()
+        }
+
+        XCTAssertTrue(hasHappened(readAll, within: 30))
+        waitUntil("the answer read to its end leaves the count") { gateway.quiet.inFlight == 0 }
+
+        XCTAssertFalse(journaled.value.contains { $0.operation == "codexGateway.flightLandedUnread" },
+                       "a reader that kept reading was cut off by the grace")
     }
 }

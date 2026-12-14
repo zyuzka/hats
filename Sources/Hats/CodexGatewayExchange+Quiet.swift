@@ -67,9 +67,24 @@ extension CodexGatewayExchange {
 
     private func landUnreadAfterTheGrace(_ flight: CodexGatewayFlight) {
         let line = ["path": request.path, "hat": login.map { String($0.hatID.prefix(8)) } ?? "-"]
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + server.unreadGrace) { [server] in
-            guard flight.isFirstToLand() else { return }
-            server.journaling("codexGateway.flightLandedUnread", line)
+        progress.note()
+        Self.landWhenUnread(flight, progress: progress, server: server, line: line)
+    }
+
+    private static func landWhenUnread(
+        _ flight: CodexGatewayFlight,
+        progress: CodexGatewayProgress,
+        server: CodexGatewayServer,
+        line: [String: String]
+    ) {
+        guard !flight.hasLanded else { return }
+        let left = server.unreadGrace - progress.secondsSinceTheLast
+        guard left <= 0 else {
+            return DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + left) {
+                landWhenUnread(flight, progress: progress, server: server, line: line)
+            }
         }
+        guard flight.isFirstToLand() else { return }
+        server.journaling("codexGateway.flightLandedUnread", line)
     }
 }

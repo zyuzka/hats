@@ -9,12 +9,18 @@ enum CodexQuietWriter: String {
 final class CodexGatewayFlight: @unchecked Sendable {
     let isFirstAfterAWrite: Bool
     private let lock = NSLock()
-    private var hasLanded = false
+    private var hasLandedFlag = false
     private let onLanding: () -> Void
 
     init(isFirstAfterAWrite: Bool, onLanding: @escaping () -> Void) {
         self.isFirstAfterAWrite = isFirstAfterAWrite
         self.onLanding = onLanding
+    }
+
+    var hasLanded: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return hasLandedFlag
     }
 
     func land() {
@@ -23,8 +29,8 @@ final class CodexGatewayFlight: @unchecked Sendable {
 
     func isFirstToLand() -> Bool {
         lock.lock()
-        let isFirst = !hasLanded
-        hasLanded = true
+        let isFirst = !hasLandedFlag
+        hasLandedFlag = true
         lock.unlock()
         if isFirst { onLanding() }
 
@@ -108,5 +114,22 @@ final class CodexQuietDoor: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if serving === quiet { serving = nil }
+    }
+}
+
+final class CodexGatewayProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last = DispatchTime.now()
+
+    var secondsSinceTheLast: TimeInterval {
+        lock.lock()
+        defer { lock.unlock() }
+        return TimeInterval(DispatchTime.now().uptimeNanoseconds - last.uptimeNanoseconds) / 1_000_000_000
+    }
+
+    func note() {
+        lock.lock()
+        defer { lock.unlock() }
+        last = DispatchTime.now()
     }
 }

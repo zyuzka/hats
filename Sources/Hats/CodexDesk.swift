@@ -9,6 +9,7 @@ final class CodexDesk {
     private var heldFields: [String: CodexRenewal.Fields] = [:]
     var backoff = RenewalBackoff()
     var onLiveWritten: ((String, Data) -> Void)?
+    var onLiveMoved: (() -> Void)?
     private var worn: String?
     private let unsavedLock = NSLock()
     private var unsaved: Set<String> = []

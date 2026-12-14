@@ -258,4 +258,21 @@ final class CodexGatewayQuietFlowTests: CodexGatewayTestCase {
         XCTAssertEqual(reply.status, 429)
         XCTAssertEqual(reply.body, Self.limitBody())
     }
+
+    func testAResendAfterA401IsNotSentToAHatThatAlreadyHitItsLimit() {
+        wear("hat-work", workLogin)
+        answers = { [unowned self] request in
+            request.headers["authorization"] == "Bearer " + token(workLogin)
+                ? .fixed(status: 429, headers: [:], body: Self.limitBody())
+                : .fixed(status: 401, headers: [:], body: "{}")
+        }
+        broker.onLimit = { [unowned self] _, _ in wear("hat-personal", personalLogin) }
+        broker.onUnauthorized = { [unowned self] _ in wear("hat-work", workLogin).map { .retry($0) } ?? .needsSignIn }
+
+        let reply = ask()
+
+        XCTAssertEqual(seen.value.count, 2, "the resend after the 401 went to the hat that had just hit its limit")
+        XCTAssertEqual(reply.status, 429)
+        XCTAssertEqual(reply.body, Self.limitBody())
+    }
 }

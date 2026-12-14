@@ -1,8 +1,11 @@
 import Foundation
 
+typealias CodexWantedCheck = () -> Bool
+
 enum CodexAutoWear: Equatable {
     case worn(CodexWorn, [CodexRenewed])
     case moved
+    case notWanted
     case failed(String)
 }
 
@@ -24,16 +27,23 @@ extension CodexDesk {
         _ target: CodexTicket,
         insteadOf expected: String,
         among hats: [CodexTicket],
+        isStillWanted: @escaping CodexWantedCheck,
         then: @escaping (CodexAutoWear) -> Void
     ) {
         world.run { [self] in
             guard isStillWorn(expected, among: hats) else { return world.onMain { then(.moved) } }
             whenQuiet(.wear, isOnTheQueue: true) { [self] hush in
-                guard isStillWorn(expected, among: hats) else { return world.onMain { then(.moved) } }
+                guard isStillWorn(expected, among: hats) else {
+                    onLiveMoved?()
+                    return world.onMain { then(.moved) }
+                }
+                guard world.askOnMain(isStillWanted) else { return world.onMain { then(.notWanted) } }
                 let owner = hats.first { $0.id == expected }?.owner
                 switch wearAndRenewTheParked(target, among: hats, over: owner, hush: hush) {
                 case .success(let done): world.onMain { then(.worn(done.worn, done.renewed)) }
-                case .failure(CodexError.liveMoved): world.onMain { then(.moved) }
+                case .failure(CodexError.liveMoved):
+                    onLiveMoved?()
+                    world.onMain { then(.moved) }
                 case .failure(let error): world.onMain { then(.failed(error.localizedDescription)) }
                 }
             }
@@ -75,7 +85,7 @@ extension CodexDesk {
         var outgoing: CodexTicket?
         var parked: Data?
         var kept: Data?
-        let written = try world.home.swap(in: incoming) { live in
+        let written = try swapLive(in: incoming, hush: hush) { live in
             guard let live else { return .write }
             let owner = try ownerOf(live)
             if owner == target.owner {
@@ -111,7 +121,7 @@ extension CodexDesk {
 
     func replaceLive(with data: Data, for target: CodexTicket, hush: CodexHush?) throws -> CodexWorn? {
         var replaced = false
-        try world.home.swap(in: data) { live in
+        try swapLive(in: data, hush: hush) { live in
             if let live, try ownerOf(live) != target.owner { return .keep }
             replaced = true
             return .write

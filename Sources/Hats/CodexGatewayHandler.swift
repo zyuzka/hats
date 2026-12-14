@@ -14,7 +14,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     private var refusedBody = false
     private var exchange: CodexGatewayExchange?
     private var context: ChannelHandlerContext?
-    private var line = CodexGatewayLine()
+    var line = CodexGatewayLine()
 
     init(server: CodexGatewayServer) { self.server = server }
 
@@ -64,10 +64,18 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
         context.fireChannelInactive()
     }
 
+    func errorCaught(context: ChannelHandlerContext, error: Error) {
+        line.isClosing = true
+        guard exchange == nil else { return }
+        context.close(promise: nil)
+    }
+
     private func serveOrQueue(_ item: CodexGatewayWaiting, context: ChannelHandlerContext) {
-        guard !line.isClosing else { return }
+        guard !line.isClosing, context.channel.isActive else { return }
         guard exchange == nil else {
-            if !line.isQueued(item) { context.close(promise: nil) }
+            guard !line.isQueued(item) else { return }
+            line.isClosing = true
+            context.close(promise: nil)
             return
         }
         serve(item, context: context)
@@ -76,6 +84,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     private func takeTheNextWaiting() {
         exchange = nil
         guard let context else { return }
+        guard !line.isClosing else { return context.close(promise: nil) }
         while exchange == nil, let next = line.takeTheFirst() {
             serve(next, context: context)
         }
@@ -119,29 +128,5 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             self.exchange = exchange
             exchange.start()
         }
-    }
-
-    private func answer(
-        _ context: ChannelHandlerContext,
-        _ status: HTTPResponseStatus,
-        _ body: Data,
-        type: String = "application/json",
-        close: Bool = false
-    ) {
-        var headers = HTTPHeaders()
-        headers.add(name: "Content-Type", value: type)
-        headers.add(name: "Content-Length", value: String(body.count))
-        if close {
-            headers.add(name: "Connection", value: "close")
-            line.isClosing = true
-        }
-        let head = HTTPResponseHead(version: .http1_1, status: status, headers: headers)
-        context.write(wrapOutboundOut(.head(head)), promise: nil)
-        var buffer = context.channel.allocator.buffer(capacity: body.count)
-        buffer.writeBytes(body)
-        context.write(wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
-        let flushed = context.writeAndFlush(wrapOutboundOut(.end(nil)))
-        guard close else { return }
-        flushed.whenComplete { _ in context.close(promise: nil) }
     }
 }

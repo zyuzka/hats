@@ -104,7 +104,8 @@ final class FakeCodexServer {
             send: { [unowned self] in self.send($0) },
             now: { now },
             run: { $0() },
-            onMain: { $0() }
+            onMain: { $0() },
+            askOnMain: { $0() }
         )
     }
 }

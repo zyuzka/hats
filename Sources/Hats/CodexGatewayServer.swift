@@ -73,7 +73,10 @@ final class CodexGatewayServer: @unchecked Sendable {
             .serverChannelOption(ChannelOptions.backlog, value: 64)
             .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { [self] channel in
-                channel.pipeline.configureHTTPServerPipeline(withPipeliningAssistance: false).flatMap {
+                channel.pipeline.configureHTTPServerPipeline(
+                    withPipeliningAssistance: false,
+                    withErrorHandling: false
+                ).flatMap {
                     channel.pipeline.addHandler(CodexGatewayHandler(server: self))
                 }
             }
