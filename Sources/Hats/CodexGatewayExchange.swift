@@ -21,6 +21,7 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
 
     static let replaced: Set<String> = ["authorization", "chatgpt-account-id"]
     static let turnState = "x-codex-turn-state"
+    static let bodyPieceBytes = 64 * 1024
 
     let channel: Channel
     let server: CodexGatewayServer

@@ -103,6 +103,7 @@ final class CodexHushWait: @unchecked Sendable {
 final class CodexGatewayProgress: @unchecked Sendable {
     private let lock = NSLock()
     private var last = DispatchTime.now()
+    private var buffered: Int?
 
     var secondsSinceTheLast: TimeInterval {
         lock.lock()
@@ -114,5 +115,12 @@ final class CodexGatewayProgress: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         last = DispatchTime.now()
+    }
+
+    func noteBuffered(_ bytes: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let before = buffered, bytes < before { last = DispatchTime.now() }
+        buffered = bytes
     }
 }

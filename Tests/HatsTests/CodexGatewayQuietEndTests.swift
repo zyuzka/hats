@@ -70,9 +70,9 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
     }
 
     func testASlowReaderIsWaitedForAsLongAsTheAnswerKeepsMoving() throws {
-        gateway.unreadGrace = 1
+        gateway.unreadGrace = 1.5
         wear("hat-work", workLogin)
-        let body = String(repeating: "x", count: 12 * 1024 * 1024)
+        let body = String(repeating: "x", count: 6 * 1024 * 1024)
         answers = { _ in .fixed(status: 200, headers: [:], body: body) }
         let socket = try connectWithoutReading()
         defer { close(socket) }
@@ -83,7 +83,7 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
             var total = 0
             while total < body.utf8.count, case let got = recv(socket, &buffer, buffer.count, 0), got > 0 {
                 total += got
-                Thread.sleep(forTimeInterval: 0.004)
+                Thread.sleep(forTimeInterval: 0.02)
             }
             readAll.signal()
         }

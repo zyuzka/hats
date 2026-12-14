@@ -218,4 +218,24 @@ final class CodexGatewayQuietTests: XCTestCase {
             guard order.value == ["B", "C"] else { return XCTFail("the writer asked later went first: \(order.value)") }
         }
     }
+
+    func testADropOfTheBytesWaitingToBeSentIsMovementAndAnUnchangedCountIsNot() {
+        let progress = CodexGatewayProgress()
+        progress.noteBuffered(300_000)
+        Thread.sleep(forTimeInterval: 0.2)
+
+        progress.noteBuffered(300_000)
+        XCTAssertGreaterThanOrEqual(
+            progress.secondsSinceTheLast,
+            0.2,
+            "an unchanged count of waiting bytes was taken for movement"
+        )
+
+        progress.noteBuffered(150_000)
+        XCTAssertLessThan(
+            progress.secondsSinceTheLast,
+            0.1,
+            "a drop of the waiting bytes was not taken for movement"
+        )
+    }
 }
