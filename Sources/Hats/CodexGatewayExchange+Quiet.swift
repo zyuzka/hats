@@ -26,8 +26,7 @@ extension CodexGatewayExchange {
             guard case .waiting = phase, let login, tried.contains(login.hatID), let (http, held) = limitAnswer else {
                 return send(on: login)
             }
-            Journal.log("codexGateway.limitPassedOn", ["tried": String(tried.count)])
-            pass(http, held, isOver: true)
+            passTheLimitOn(http, held, tried: tried)
         }
     }
 
@@ -59,7 +58,8 @@ extension CodexGatewayExchange {
             let written = channel.eventLoop.makePromise(of: Void.self)
             written.futureResult.whenComplete { result in
                 flight?.land()
-                if case .success = result { onEnd?() }
+                guard case .success = result else { return channel.close(promise: nil) }
+                onEnd?()
             }
             channel.writeAndFlush(HTTPServerResponsePart.end(nil), promise: written)
         }
