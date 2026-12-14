@@ -15,13 +15,11 @@ extension CodexDesk {
     }
 
     func renewWorn(_ hat: CodexTicket, refused: String?, then: @escaping (CodexWornRenewal) -> Void) {
-        switch renewWornUpToTheWrite(hat, refused: refused) {
-        case .settled(let outcome):
-            then(outcome)
-        case .write(let data, let old):
-            whenQuiet(.renew, isOnTheQueue: true) { [self] hush in
-                then(writeWorn(data, for: hat, replacing: old, hush: hush))
+        guard case .settled(let outcome) = findTheWornRenewalStep(hat, refused: refused) else {
+            return whenQuiet(.renew, isOnTheQueue: true) { [self] hush in
+                then(renewWornNow(hat, refused: refused, hush: hush))
             }
         }
+        then(outcome)
     }
 }
