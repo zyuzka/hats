@@ -1,0 +1,201 @@
+import XCTest
+@testable import Hats
+
+final class CodexDeskQuietTests: XCTestCase {
+    private let home = CodexFixture.home()
+    private let keychain = FakeKeychain()
+    private let server = FakeCodexServer()
+    private let state = CodexGatewayState()
+    private let quiet = CodexGatewayQuiet()
+    private let door = CodexQuietDoor()
+    private let journaled = Locked<[[String: String]]>([])
+    private let work = CodexFixture.ticket("hat-work", CodexFixture.work)
+    private let personal = CodexFixture.ticket("hat-personal", CodexFixture.personal)
+    private let dueWork = CodexFixture.login(
+        CodexFixture.work,
+        refresh: "work-1",
+        expiresAt: CodexFixture.now.addingTimeInterval(3600)
+    )
+    private lazy var desk: CodexDesk = {
+        var world = server.world(home: home, keychain: keychain)
+        world.quietDoor = door
+        return CodexDesk(world: world)
+    }()
+    private lazy var broker = CodexGatewayDesk(desk: desk, state: state)
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        quiet.afterTheWrite = 0.3
+        quiet.journaling = { [journaled] operation, line in
+            guard operation == "codexGateway.quiet" else { return }
+            journaled.mutate { $0.append(line) }
+        }
+        door.serve(quiet)
+        try dueWork.write(to: home.auth)
+        keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
+        broker.hats = CodexGatewayHats(all: [work, personal], candidates: [work, personal])
+        broker.noticeTheLiveFile()
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: home.url)
+        super.tearDown()
+    }
+
+    private var liveRefresh: String? { CodexFixture.refreshToken(in: try? Data(contentsOf: home.auth)) }
+
+    private func assertTheWriteWaitsForTheFlight(
+        _ writer: String,
+        refreshAfter: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        write: () -> Void
+    ) throws {
+        let flight = try XCTUnwrap(quiet.admit {})
+
+        write()
+
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(liveRefresh, "work-1", "the file was written under a stream in the air", file: file, line: line)
+        flight.land()
+        waitUntil("the file is written") { liveRefresh == refreshAfter }
+        XCTAssertTrue(quiet.isClosed, "the pause after the write holds the gate", file: file, line: line)
+        waitUntil("the gate opens after the pause") { !quiet.isClosed }
+        XCTAssertEqual(journaled.value.map { $0["writer"] }, [writer], file: file, line: line)
+        XCTAssertEqual(journaled.value.first?["inFlight"], "1", file: file, line: line)
+    }
+
+    func testARenewalByDateWaitsForTheStreamInTheAirLikeAChange() throws {
+        server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
+
+        try assertTheWriteWaitsForTheFlight("renew", refreshAfter: "work-2") { broker.renewTheWorn(work) }
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"], "the renewal itself is not held, only the write")
+        waitUntil("the gateway follows") { state.login?.accessToken == "work-access-2" }
+    }
+
+    func testARenewalAfterA401WaitsForTheOtherStreamsToo() throws {
+        server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
+        let refused = try XCTUnwrap(state.login)
+        let recovery = Locked<CodexGatewayRecovery?>(nil)
+
+        try assertTheWriteWaitsForTheFlight("renew", refreshAfter: "work-2") {
+            broker.unauthorized(refused) { recovery.value = $0 }
+        }
+
+        guard case .retry(let next) = recovery.value else { return XCTFail("no retry") }
+        XCTAssertEqual(next.accessToken, "work-access-2")
+    }
+
+    func testSigningTheWornHatInAgainWaitsForTheStreamInTheAir() throws {
+        let fresh = CodexFixture.login(CodexFixture.work, refresh: "work-fresh")
+
+        try assertTheWriteWaitsForTheFlight("relogin", refreshAfter: "work-fresh") {
+            desk.relogin(work, with: fresh, isWorn: true, among: [work, personal]) { _, _ in }
+            XCTAssertEqual(keychain.contents[Slot.codexParked(work.id)], fresh, "the slot is not held by the wait")
+        }
+    }
+
+    func testAChangeOfHatWaitsForTheStreamInTheAir() throws {
+        try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
+            desk.wear(personal, among: [work, personal]) { _, _ in }
+        }
+
+        XCTAssertEqual(state.login?.hatID, personal.id)
+    }
+
+    func testAWearThatWritesNothingOpensTheGateAtOnce() {
+        quiet.afterTheWrite = 30
+        keychain.contents[Slot.codexParked(work.id)] = dueWork
+        let worn = expectation(description: "worn")
+        let outcome = Locked<CodexWorn?>(nil)
+
+        desk.wear(work, among: [work, personal]) { result, _ in
+            outcome.value = try? result.get()
+            worn.fulfill()
+        }
+
+        wait(for: [worn], timeout: 5)
+        XCTAssertEqual(outcome.value, .alreadyWorn(work.id))
+        waitUntil("nothing was written, so nothing is held") { !quiet.isClosed }
+        XCTAssertEqual(journaled.value.count, 1)
+    }
+
+    func testARenewalThatIsNotDueNeverShutsTheGate() throws {
+        let farOff = CodexFixture.login(CodexFixture.work, refresh: "w", expiresAt: CodexFixture.now.addingTimeInterval(5 * 86400))
+        try farOff.write(to: home.auth)
+
+        broker.renewTheWorn(work)
+
+        XCTAssertFalse(quiet.isClosed)
+        XCTAssertEqual(journaled.value.count, 0, "a renewal with nothing to write did not hold Codex up")
+    }
+
+    func testWithoutTheGatewayAWriteGoesAtOnceAsBefore() {
+        door.retire(quiet)
+        _ = quiet.admit {}
+
+        desk.wear(personal, among: [work, personal]) { _, _ in }
+
+        XCTAssertEqual(liveRefresh, "p-1", "no gateway, no wait")
+        XCTAssertEqual(journaled.value.count, 0)
+    }
+
+    func testTheWaitDoesNotHoldTheDesksQueue() throws {
+        let queue = DispatchQueue(label: "test.codex.quiet")
+        var world = server.world(home: home, keychain: keychain)
+        world.run = { queue.async(execute: $0) }
+        world.quietDoor = door
+        let queued = CodexDesk(world: world)
+        let flight = try XCTUnwrap(quiet.admit {})
+        let worn = DispatchSemaphore(value: 0)
+        let renewed = DispatchSemaphore(value: 0)
+
+        queued.wear(personal, among: [work, personal]) { _, _ in worn.signal() }
+        queued.renew([personal]) { _ in renewed.signal() }
+
+        XCTAssertTrue(hasHappened(renewed, within: 2), "other work on the desk waited behind the writer")
+        XCTAssertFalse(hasHappened(worn, within: 0.1))
+        flight.land()
+        XCTAssertTrue(hasHappened(worn, within: 5))
+    }
+
+    func testTheGatewaysWearAtALimitWaitsForTheStreamInTheAir() throws {
+        let refused = try XCTUnwrap(state.login)
+        let next = Locked<CodexGatewayLogin?>(nil)
+
+        try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
+            broker.usageLimit(refused, tried: [work.id]) { next.value = $0 }
+        }
+
+        XCTAssertEqual(next.value?.hatID, personal.id)
+    }
+
+    func testTheAutomaticWearWaitsForTheStreamInTheAir() throws {
+        desk.noteWorn(work.id)
+        let outcome = Locked<CodexAutoWear?>(nil)
+
+        try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
+            desk.wear(personal, insteadOf: work.id, among: [work, personal]) { outcome.value = $0 }
+        }
+
+        waitUntil("the wear answers") { outcome.value != nil }
+        guard case .worn? = outcome.value else { return XCTFail("expected a wear, got \(String(describing: outcome.value))") }
+    }
+
+    func testTheAutomaticWearGivesWayWhenTheFileMovedWhileItWaited() throws {
+        desk.noteWorn(work.id)
+        let flight = try XCTUnwrap(quiet.admit {})
+        let outcome = Locked<CodexAutoWear?>(nil)
+        desk.wear(personal, insteadOf: work.id, among: [work, personal]) { outcome.value = $0 }
+        let movedBySomeoneElse = CodexFixture.login(CodexFixture.personal, refresh: "p-elsewhere")
+        try movedBySomeoneElse.write(to: home.auth)
+
+        flight.land()
+
+        waitUntil("the wear answers") { outcome.value != nil }
+        XCTAssertEqual(outcome.value, .moved)
+        XCTAssertEqual(try Data(contentsOf: home.auth), movedBySomeoneElse, "the file someone else wrote stays")
+        waitUntil("the gate opens at once") { !quiet.isClosed }
+    }
+}

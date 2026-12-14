@@ -17,6 +17,7 @@ final class NIOTestListener: @unchecked Sendable {
         case stallsAfter(chunks: [String])
         case heldOpen(status: Int, body: String)
         case cutOff(status: Int, body: String)
+        case cutAfter(body: String, delay: TimeInterval)
     }
 
     private let handler = Locked<((Request) -> Answer)?>(nil)
@@ -139,6 +140,18 @@ final class NIOTestListener: @unchecked Sendable {
                     buffer.writeString(chunk)
                     context.writeAndFlush(
                         wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
+                }
+            case .cutAfter(let body, let delay):
+                let head = HTTPResponseHead(version: .http1_1, status: .ok,
+                                            headers: ["Content-Type": "text/event-stream",
+                                                      "Content-Length": String(body.utf8.count + 100)])
+                context.write(wrapOutboundOut(.head(head)), promise: nil)
+                var buffer = context.channel.allocator.buffer(capacity: body.utf8.count)
+                buffer.writeString(body)
+                context.writeAndFlush(wrapOutboundOut(.body(.byteBuffer(buffer))), promise: nil)
+                let channel = context.channel
+                DispatchQueue.global().asyncAfter(deadline: .now() + delay) {
+                    channel.close(promise: nil)
                 }
             case .stream(let chunks, let gap):
                 var response = HTTPHeaders()

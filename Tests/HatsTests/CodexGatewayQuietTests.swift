@@ -1,0 +1,164 @@
+import XCTest
+@testable import Hats
+
+final class CodexGatewayQuietTests: XCTestCase {
+    private let quiet = CodexGatewayQuiet()
+    private let journaled = Locked<[[String: String]]>([])
+
+    override func setUp() {
+        super.setUp()
+        quiet.afterTheWrite = 0.2
+        quiet.longestWait = 5
+        quiet.journaling = { [journaled] operation, line in
+            guard operation == "codexGateway.quiet" else { return }
+            journaled.mutate { $0.append(line) }
+        }
+    }
+
+    private func hushed(_ writer: CodexQuietWriter = .wear) -> (XCTestExpectation, Locked<CodexHush?>) {
+        let reached = expectation(description: "the writer may write")
+        let hush = Locked<CodexHush?>(nil)
+        quiet.hush(writer) { given in
+            hush.value = given
+            reached.fulfill()
+        }
+
+        return (reached, hush)
+    }
+
+    func testInSilenceTheWriterGoesAtOnceAndTheJournalSaysItWaitedNothing() throws {
+        let (reached, hush) = hushed(.renew)
+
+        wait(for: [reached], timeout: 1)
+
+        let line = try XCTUnwrap(journaled.value.first)
+        XCTAssertEqual(line["writer"], "renew")
+        XCTAssertEqual(line["inFlight"], "0")
+        XCTAssertEqual(line["outcome"], "quiet")
+        XCTAssertLessThan(Int(line["waited"] ?? "") ?? .max, 200)
+        XCTAssertTrue(quiet.isClosed, "the gate stays shut until the writer settles")
+        hush.value?.settle()
+        XCTAssertFalse(quiet.isClosed)
+    }
+
+    func testTheWriterWaitsForTheFlightInTheAirAndGoesWhenItLands() throws {
+        let flight = try XCTUnwrap(quiet.admit {})
+        let reached = DispatchSemaphore(value: 0)
+        quiet.hush(.wear) { _ in reached.signal() }
+
+        XCTAssertFalse(hasHappened(reached, within: 0.3), "a flight is still in the air")
+        flight.land()
+        XCTAssertTrue(hasHappened(reached, within: 1))
+
+        XCTAssertEqual(journaled.value.first?["inFlight"], "1")
+        XCTAssertEqual(journaled.value.first?["inFlightAtEnd"], "0")
+        XCTAssertEqual(journaled.value.first?["outcome"], "quiet")
+    }
+
+    func testAFlightThatNeverLandsLetsTheWriterGoAtTheLimit() throws {
+        quiet.longestWait = 0.3
+        let flight = try XCTUnwrap(quiet.admit {})
+        let (reached, _) = hushed(.relogin)
+
+        wait(for: [reached], timeout: 2)
+
+        XCTAssertEqual(journaled.value.first?["outcome"], "timeout")
+        XCTAssertEqual(journaled.value.first?["inFlightAtEnd"], "1", "the line says how many streams the write cut")
+        XCTAssertEqual(journaled.value.first?["writer"], "relogin")
+        flight.land()
+        XCTAssertEqual(journaled.value.count, 1, "the late landing does not let the writer go twice")
+    }
+
+    func testARequestWhileTheGateIsShutIsHeldAndGoesOnlyAfterThePauseThatFollowsTheWrite() throws {
+        let (reached, hush) = hushed()
+        wait(for: [reached], timeout: 1)
+        let released = DispatchSemaphore(value: 0)
+        XCTAssertNil(quiet.admit { released.signal() }, "the gate is shut")
+
+        hush.value?.noteTheWrite()
+
+        XCTAssertFalse(hasHappened(released, within: 0.1), "the pause after the write holds it")
+        XCTAssertTrue(hasHappened(released, within: 1))
+        let next = try XCTUnwrap(quiet.admit {})
+        XCTAssertTrue(next.isFirstAfterAWrite)
+        XCTAssertFalse(try XCTUnwrap(quiet.admit {}).isFirstAfterAWrite)
+    }
+
+    func testAWriteThatDidNotHappenOpensTheGateAtOnce() {
+        let (reached, hush) = hushed()
+        wait(for: [reached], timeout: 1)
+        let released = Locked(false)
+        XCTAssertNil(quiet.admit { released.value = true })
+
+        hush.value?.settle()
+
+        XCTAssertTrue(released.value, "nothing was written, so nothing waits for Codex to reread")
+        XCTAssertFalse(quiet.admit {}?.isFirstAfterAWrite ?? true)
+    }
+
+    func testTwoWritersInARowKeepTheGateShutUntilTheLastOneSettles() {
+        let (first, firstHush) = hushed()
+        let (second, secondHush) = hushed()
+        wait(for: [first, second], timeout: 1)
+        let released = Locked(false)
+        XCTAssertNil(quiet.admit { released.value = true })
+
+        firstHush.value?.settle()
+        XCTAssertFalse(released.value, "the second writer still holds the gate")
+        secondHush.value?.settle()
+
+        XCTAssertTrue(released.value)
+    }
+
+    func testEveryAttemptIsEitherCountedBeforeTheWriterGoesOrHeldThereIsNoThird() {
+        for _ in 0..<50 {
+            let counted = Locked(0)
+            let attempts = DispatchGroup()
+            let reached = expectation(description: "writer")
+            let seenWhenItWent = Locked(-1)
+            DispatchQueue.concurrentPerform(iterations: 40) { index in
+                if index == 20 {
+                    quiet.hush(.wear) { [quiet] hush in
+                        seenWhenItWent.value = quiet.inFlight
+                        hush.settle()
+                        reached.fulfill()
+                    }
+                    return
+                }
+                attempts.enter()
+                if let flight = quiet.admit(orHold: { attempts.leave() }) {
+                    counted.mutate { $0 += 1 }
+                    DispatchQueue.global().async {
+                        flight.land()
+                        attempts.leave()
+                    }
+                }
+            }
+            wait(for: [reached], timeout: 5)
+            XCTAssertEqual(seenWhenItWent.value, 0, "the writer went while a counted attempt was still in the air")
+            XCTAssertEqual(attempts.wait(timeout: .now() + 5), .success, "a held attempt was never let go")
+            XCTAssertEqual(quiet.inFlight, 0)
+        }
+    }
+
+    func testANewServersGateDoesNotHearTheLateLandingsOfTheOldOne() throws {
+        let door = CodexQuietDoor()
+        let old = CodexGatewayQuiet()
+        let new = CodexGatewayQuiet()
+        door.serve(old)
+        let lateFlight = try XCTUnwrap(old.admit {})
+        door.serve(new)
+        door.retire(old)
+
+        XCTAssertTrue(door.quiet === new, "retiring the old gate does not drop the new one")
+        let reached = expectation(description: "the writer on the new server")
+        new.hush(.wear) { hush in
+            hush.settle()
+            reached.fulfill()
+        }
+        wait(for: [reached], timeout: 1)
+        lateFlight.land()
+        XCTAssertEqual(new.inFlight, 0)
+        XCTAssertEqual(old.inFlight, 0)
+    }
+}

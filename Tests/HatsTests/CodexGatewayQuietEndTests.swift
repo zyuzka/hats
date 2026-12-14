@@ -1,0 +1,52 @@
+import Darwin
+import XCTest
+@testable import Hats
+
+final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
+    private let bodySize = 32 * 1024 * 1024
+
+    private func connectWithoutReading() throws -> Int32 {
+        let socket = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        XCTAssertGreaterThanOrEqual(socket, 0)
+        var small: Int32 = 4096
+        setsockopt(socket, SOL_SOCKET, SO_RCVBUF, &small, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        XCTAssertEqual(connected, 0)
+        let request = "POST /\(secret)/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            + "Content-Length: 2\r\n\r\n{}"
+        let sent = request.utf8CString.withUnsafeBufferPointer { send(socket, $0.baseAddress, $0.count - 1, 0) }
+        XCTAssertEqual(sent, request.utf8.count)
+
+        return socket
+    }
+
+    private func readEverything(from socket: Int32) {
+        DispatchQueue.global().async {
+            var buffer = [UInt8](repeating: 0, count: 65536)
+            while recv(socket, &buffer, buffer.count, 0) > 0 {}
+        }
+    }
+
+    func testTheFlightLandsWhenTheEndReachesCodexNotWhenOpenAIIsDone() throws {
+        wear("hat-work", workLogin)
+        let body = String(repeating: "x", count: bodySize)
+        answers = { _ in .fixed(status: 200, headers: [:], body: body) }
+        let socket = try connectWithoutReading()
+        defer { close(socket) }
+        waitUntil("started") { seen.value.count == 1 }
+
+        Thread.sleep(forTimeInterval: 3)
+
+        XCTAssertEqual(gateway.quiet.inFlight, 1, "the answer is still on its way to Codex, so the flight is in the air")
+        readEverything(from: socket)
+        waitUntil("landed") { gateway.quiet.inFlight == 0 }
+    }
+}

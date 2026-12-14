@@ -74,9 +74,11 @@ final class CodexGatewayRun: @unchecked Sendable {
         stop()
         state.forgetThreads()
         let candidate = CodexGatewayServer(port: port, secret: secret, state: state, broker: broker)
+        broker.desk.world.quietDoor?.serve(candidate.quiet)
         do {
             try candidate.start()
         } catch {
+            broker.desk.world.quietDoor?.retire(candidate.quiet)
             candidate.stop()
             locked { storedFailure = "the port \(port) could not be bound" }
             Journal.log("codexGateway.failed", ["port": String(port), "reason": error.localizedDescription])
@@ -103,6 +105,7 @@ final class CodexGatewayRun: @unchecked Sendable {
         }
         timer?.cancel()
         guard let server else { return }
+        broker.desk.world.quietDoor?.retire(server.quiet)
         server.stop()
         Journal.log("codexGateway.stopped", ["port": String(server.boundPort ?? server.port)])
     }

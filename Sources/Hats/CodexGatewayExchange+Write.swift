@@ -35,13 +35,14 @@ extension CodexGatewayExchange {
 
     func finish() {
         phase = .done
-        write(.end(nil))
+        writeTheEnd()
         session?.finishTasksAndInvalidate()
         session = nil
     }
 
     func hangUp() {
         phase = .done
+        landTheFlight()
         session?.invalidateAndCancel()
         session = nil
         channel.eventLoop.execute { [channel] in

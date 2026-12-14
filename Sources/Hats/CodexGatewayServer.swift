@@ -21,11 +21,14 @@ final class CodexGatewayServer: @unchecked Sendable {
     let state: CodexGatewayState
     let broker: CodexGatewayBroker?
     let upstream: URL
+    let quiet = CodexGatewayQuiet()
 
     var holdWait = CodexHeldAnswer.maxWait
     var upstreamTimeout: TimeInterval = 600
     var maxBodyBytes = GatewayBodyLimit.maxBytes
-    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
+    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) } {
+        didSet { quiet.journaling = journaling }
+    }
 
     private let group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
     private let channelLock = NSLock()
@@ -69,7 +72,7 @@ final class CodexGatewayServer: @unchecked Sendable {
             .serverChannelOption(ChannelOptions.backlog, value: 64)
             .serverChannelOption(ChannelOptions.socketOption(.so_reuseaddr), value: 1)
             .childChannelInitializer { [self] channel in
-                channel.pipeline.configureHTTPServerPipeline().flatMap {
+                channel.pipeline.configureHTTPServerPipeline(withPipeliningAssistance: false).flatMap {
                     channel.pipeline.addHandler(CodexGatewayHandler(server: self))
                 }
             }
