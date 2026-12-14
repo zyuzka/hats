@@ -13,8 +13,18 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     private var body = Data()
     private var refusedBody = false
     private var exchange: CodexGatewayExchange?
+    private var context: ChannelHandlerContext?
+    private var waiting: [(HTTPRequestHead, Data)] = []
 
     init(server: CodexGatewayServer) { self.server = server }
+
+    func handlerAdded(context: ChannelHandlerContext) {
+        self.context = context
+    }
+
+    func handlerRemoved(context: ChannelHandlerContext) {
+        self.context = nil
+    }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         switch unwrapInboundIn(data) {
@@ -43,17 +53,28 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
                 body = Data()
             }
             guard let head, !refusedBody else { return }
-            handle(head, context: context)
+            guard exchange == nil else { return waiting.append((head, body)) }
+            handle(head, body: body, context: context)
         }
     }
 
     func channelInactive(context: ChannelHandlerContext) {
         exchange?.cancel()
         exchange = nil
+        waiting = []
         context.fireChannelInactive()
     }
 
-    private func handle(_ head: HTTPRequestHead, context: ChannelHandlerContext) {
+    private func takeTheNextWaiting() {
+        exchange = nil
+        guard let context else { return }
+        while exchange == nil, !waiting.isEmpty {
+            let (head, body) = waiting.removeFirst()
+            handle(head, body: body, context: context)
+        }
+    }
+
+    private func handle(_ head: HTTPRequestHead, body: Data, context: ChannelHandlerContext) {
         let route = CodexGatewayPaths.route(
             method: head.method.rawValue,
             uri: head.uri,
@@ -78,6 +99,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
                 body: body
             )
             let exchange = CodexGatewayExchange(channel: context.channel, server: server, request: request)
+            exchange.onEnd = { [weak self] in self?.takeTheNextWaiting() }
             self.exchange = exchange
             exchange.start()
         }

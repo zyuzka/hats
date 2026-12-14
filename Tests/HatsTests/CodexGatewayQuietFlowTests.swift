@@ -206,4 +206,56 @@ final class CodexGatewayQuietFlowTests: CodexGatewayTestCase {
 
         try client.waitUntilTheServerHangsUp()
     }
+
+    private func keepAliveRequest(_ path: String) -> String {
+        "POST /\(secret)/codex/\(path) HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 2\r\n\r\n{}"
+    }
+
+    func testASecondPipelinedRequestWaitsForTheFirstToBeAnswered() throws {
+        wear("hat-work", workLogin)
+        let stall: TimeInterval = 0.6
+        let arrivals = Locked<[Date]>([])
+        answers = { _ in
+            let index = arrivals.mutate { stamps -> Int in
+                stamps.append(Date())
+                return stamps.count - 1
+            }
+            return index == 0 ? .stalled(seconds: stall) : .fixed(status: 200, headers: [:], body: #"{"second":true}"#)
+        }
+        let client = try RawHTTPClient.Connection(port: port)
+
+        try client.send(keepAliveRequest("responses") + keepAliveRequest("responses"))
+
+        waitUntil("both answers arrive") { client.received.contains(#"{"second":true}"#) }
+        let stamps = arrivals.value
+        guard stamps.count == 2 else { return XCTFail("expected two requests upstream, got \(stamps.count): \(client.received)") }
+        XCTAssertGreaterThan(stamps[1].timeIntervalSince(stamps[0]), stall / 2,
+                             "the second request started while the first was still running")
+        let answers = client.received.components(separatedBy: "HTTP/1.1 200 OK")
+        XCTAssertEqual(answers.count, 3, "two whole answers, one after the other: \(client.received)")
+        XCTAssertFalse(answers[1].contains(#"{"second":true}"#), "the second answer is mixed into the first")
+        XCTAssertTrue(answers[2].contains(#"{"second":true}"#))
+        client.hangUp()
+        waitUntil("no flight is left in the air") { gateway.quiet.inFlight == 0 }
+    }
+
+    func testAResendHeldByTheGateIsNotSentToAHatThatAlreadyHitItsLimit() {
+        wear("hat-work", workLogin)
+        answers = { [unowned self] request in
+            request.headers["authorization"] == "Bearer " + token(workLogin)
+                ? .fixed(status: 429, headers: [:], body: Self.limitBody())
+                : .fixed(status: 200, headers: [:], body: "{}")
+        }
+        broker.onLimit = { [unowned self] _, _ in
+            let named = wear("hat-personal", personalLogin)
+            writeTheFile("hat-work", workLogin)
+            return named
+        }
+
+        let reply = ask()
+
+        XCTAssertEqual(seen.value.count, 1, "the resend went to the hat that had just refused it")
+        XCTAssertEqual(reply.status, 429)
+        XCTAssertEqual(reply.body, Self.limitBody())
+    }
 }

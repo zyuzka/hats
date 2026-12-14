@@ -18,11 +18,17 @@ final class CodexGatewayFlight: @unchecked Sendable {
     }
 
     func land() {
+        _ = isFirstToLand()
+    }
+
+    func isFirstToLand() -> Bool {
         lock.lock()
         let isFirst = !hasLanded
         hasLanded = true
         lock.unlock()
         if isFirst { onLanding() }
+
+        return isFirst
     }
 }
 

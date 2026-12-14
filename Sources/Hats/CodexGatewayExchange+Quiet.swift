@@ -21,7 +21,14 @@ extension CodexGatewayExchange {
     }
 
     func sendAfterTheQuiet() {
-        queue.addOperation { [self] in send(on: server.state.login) }
+        queue.addOperation { [self] in
+            let login = server.state.login
+            guard case .waiting = phase, let login, tried.contains(login.hatID), let (http, held) = limitAnswer else {
+                return send(on: login)
+            }
+            Journal.log("codexGateway.limitPassedOn", ["tried": String(tried.count)])
+            pass(http, held, isOver: true)
+        }
     }
 
     func landTheFlight() {
@@ -42,14 +49,27 @@ extension CodexGatewayExchange {
     func writeTheEnd() {
         let flight = self.flight
         self.flight = nil
+        let onEnd = self.onEnd
+        if let flight { landUnreadAfterTheGrace(flight) }
         channel.eventLoop.execute { [channel] in
             guard channel.isActive else {
                 flight?.land()
                 return
             }
             let written = channel.eventLoop.makePromise(of: Void.self)
-            written.futureResult.whenComplete { _ in flight?.land() }
+            written.futureResult.whenComplete { result in
+                flight?.land()
+                if case .success = result { onEnd?() }
+            }
             channel.writeAndFlush(HTTPServerResponsePart.end(nil), promise: written)
+        }
+    }
+
+    private func landUnreadAfterTheGrace(_ flight: CodexGatewayFlight) {
+        let line = ["path": request.path, "hat": login.map { String($0.hatID.prefix(8)) } ?? "-"]
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + server.unreadGrace) { [server] in
+            guard flight.isFirstToLand() else { return }
+            server.journaling("codexGateway.flightLandedUnread", line)
         }
     }
 }

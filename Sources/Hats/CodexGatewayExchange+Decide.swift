@@ -29,6 +29,7 @@ extension CodexGatewayExchange {
         tried.insert(login.hatID)
         let tried = self.tried
         phase = .deciding
+        limitAnswer = (http, held)
         landTheFlight()
         broker.usageLimit(login, tried: tried) { [weak self] next in
             self?.queue.addOperation {

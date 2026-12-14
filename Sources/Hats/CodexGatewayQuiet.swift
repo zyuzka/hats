@@ -3,6 +3,7 @@ import Foundation
 final class CodexGatewayQuiet: @unchecked Sendable {
     static let longestWaitByDefault: TimeInterval = 90
     static let afterTheWriteByDefault: TimeInterval = 2
+    static let unreadGraceByDefault: TimeInterval = 10
 
     var longestWait = longestWaitByDefault
     var afterTheWrite = afterTheWriteByDefault

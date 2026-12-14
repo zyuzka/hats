@@ -49,4 +49,20 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
         readEverything(from: socket)
         waitUntil("landed") { gateway.quiet.inFlight == 0 }
     }
+
+    func testAnAnswerCodexNeverReadsLandsAfterTheGraceAndSaysSo() throws {
+        gateway.unreadGrace = 1
+        wear("hat-work", workLogin)
+        let body = String(repeating: "x", count: bodySize)
+        answers = { _ in .fixed(status: 200, headers: [:], body: body) }
+        let socket = try connectWithoutReading()
+        defer { close(socket) }
+        waitUntil("started") { seen.value.count == 1 }
+
+        waitUntil("the unread answer leaves the count", timeout: 15) { gateway.quiet.inFlight == 0 }
+
+        let line = try XCTUnwrap(journaled.value.first { $0.operation == "codexGateway.flightLandedUnread" }?.line)
+        XCTAssertEqual(line["path"], "responses")
+        XCTAssertEqual(line["hat"], "hat-work")
+    }
 }
