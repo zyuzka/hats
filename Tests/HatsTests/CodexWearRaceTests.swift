@@ -41,7 +41,7 @@ final class CodexWearRaceTests: XCTestCase {
         desk.noteWornHere(work.id)
         server.renewed(["access_token": "work-access-2", "refresh_token": "work-2"])
         renameFails = true
-        guard case .failed = desk.renewWornNow(work, hush: nil) else { return XCTFail("the write of the renewed login fails") }
+        guard case .failed? = desk.findWornRenewal(work) else { return XCTFail("the write of the renewed login fails") }
         XCTAssertEqual(desk.heldIDs(), [work.id], "the renewed login waits in memory")
         renameFails = false
         server.answers = [(400, Data(#"{"error":"refresh_token_reused"}"#.utf8))]

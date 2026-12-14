@@ -308,9 +308,9 @@ final class CodexWriteLineDeskTests: XCTestCase {
         ]
         let openedWhileWaiting = Locked<Bool?>(nil)
         let (_, gateway) = createDesk { world in
-            world.pause = { [quiet] seconds in
+            world.pause = { [quiet] _, next in
                 if openedWhileWaiting.value == nil { openedWhileWaiting.value = Self.isOpening(quiet) }
-                Thread.sleep(forTimeInterval: seconds)
+                next()
             }
         }
         let refused = try XCTUnwrap(state.login)
@@ -366,5 +366,58 @@ final class CodexWriteLineDeskTests: XCTestCase {
         XCTAssertEqual(liveRefresh, "p-1")
         XCTAssertTrue(started.isClosed, "the gateway started during the write let requests through at once")
         waitUntil("the gateway opens after the pause") { !started.isClosed }
+    }
+
+    func testA401BehindAPendingSignInAgainIsRetriedOnTheNewLogin() throws {
+        let refused = try XCTUnwrap(state.login)
+        let flight = try XCTUnwrap(quiet.findAdmittedFlight())
+        let fresh = CodexFixture.login(CodexFixture.work, refresh: "work-fresh")
+        let recovery = Locked<CodexGatewayRecovery?>(nil)
+        desk.relogin(work, with: fresh, isWorn: true, among: hats) { _, _ in }
+        broker.unauthorized(refused) { recovery.value = $0 }
+
+        flight.land()
+
+        waitUntil("the 401 is answered") { recovery.value != nil }
+        guard case .retry(let next)? = recovery.value else {
+            return XCTFail("expected a retry, got \(String(describing: recovery.value))")
+        }
+        XCTAssertEqual(next.accessToken, CodexAuth(data: fresh)?.accessToken, "the retry went on the refused login")
+        XCTAssertEqual(server.sentRefreshTokens, [])
+    }
+
+    func testTheAnswerOfALimitOutsideTheLineNeverWears() throws {
+        let refused = try XCTUnwrap(state.login)
+        let next = Locked<CodexGatewayLogin?>(nil)
+        let tried: Set = [
+            work.id,
+        ]
+
+        broker.answerTheLimit(refused, tried, seen: state.login, among: broker.hats) { next.value = $0 }
+
+        XCTAssertEqual(liveRefresh, "work-1", "a hat was worn outside the line")
+        XCTAssertNil(next.value)
+    }
+
+    func testTheWaitForCodexsOwnWriteLeavesTheDeskFreeForOtherWork() throws {
+        server.answers = [
+            (400, Data(#"{"error":"invalid_grant"}"#.utf8)),
+        ]
+        let queue = DispatchQueue(label: "test.codex.desk")
+        let (local, gateway) = createDesk { world in
+            world.run = { queue.async(execute: $0) }
+            world.waitForCodex = 1
+        }
+        let refused = try XCTUnwrap(state.login)
+        let recovery = Locked<CodexGatewayRecovery?>(nil)
+        gateway.unauthorized(refused) { recovery.value = $0 }
+        waitUntil("the renewal was refused") { recovery.value != nil || server.sent.count == 1 }
+        let other = DispatchSemaphore(value: 0)
+
+        local.renew([]) { _ in other.signal() }
+
+        XCTAssertTrue(hasHappened(other, within: 0.4), "other desk work waited behind the wait for Codex's own write")
+        XCTAssertNil(recovery.value)
+        waitUntil("the 401 is answered") { recovery.value != nil }
     }
 }

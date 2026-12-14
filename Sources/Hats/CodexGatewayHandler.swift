@@ -67,7 +67,7 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
     func errorCaught(context: ChannelHandlerContext, error: Error) {
         let isUnreadable = error is HTTPParserError && !line.isClosing
         line.isClosing = true
-        line.owesABadRequest = isUnreadable
+        if isUnreadable { line.owesABadRequest = true }
         guard exchange == nil else { return }
         closeTheLine(context)
     }

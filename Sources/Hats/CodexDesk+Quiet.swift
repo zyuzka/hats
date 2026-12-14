@@ -29,7 +29,7 @@ extension CodexDesk {
         guard case .settled(let outcome) = findTheWornRenewalStep(hat, refused: refused) else {
             return inLine(.renew, isOnTheQueue: true, skipping: nil) { [self] job in
                 let next = getWornRenewalUpToTheWait(hat, refused: refused, hush: job)
-                return { [self] in then(getWornRenewalAfterTheWait(next, for: hat)) }
+                return { [self] in settleWornRenewal(next, for: hat, then: then) }
             }
         }
         rereadTheGatewayLogin?()

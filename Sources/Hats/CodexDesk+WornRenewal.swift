@@ -12,19 +12,18 @@ enum CodexWornStep {
     case settled(CodexWornRenewal)
     case write(Data, CodexAuth)
     case refresh(String, CodexAuth, Date)
+    case afterTheSignInAgain
 }
 
 extension CodexDesk {
     static let codexWriteStep: TimeInterval = 0.5
 
-    func renewWornNow(_ hat: CodexTicket, refused: String? = nil, hush: CodexWriteJob?) -> CodexWornRenewal {
-        getWornRenewalAfterTheWait(getWornRenewalUpToTheWait(hat, refused: refused, hush: hush), for: hat)
-    }
-
     func getWornRenewalUpToTheWait(_ hat: CodexTicket, refused: String?, hush: CodexWriteJob?) -> CodexWornNext {
         switch findTheWornRenewalStep(hat, refused: refused) {
         case .settled(let outcome):
             return .done(outcome)
+        case .afterTheSignInAgain:
+            return .done(.failed("a sign-in again of the hat is still pending"))
         case .write(let data, let old):
             return .done(writeWorn(data, for: hat, replacing: old, hush: hush))
         case .refresh(let refresh, let auth, let now):
@@ -45,7 +44,7 @@ extension CodexDesk {
         }
         guard let auth = CodexAuth(data: live), auth.owner == hat.owner else { return .settled(.elsewhere) }
         if let refused, auth.accessToken != refused { return .settled(.fresh(live)) }
-        if heldFromRelogin[hat.id] != nil { return .settled(.notDue(live)) }
+        if heldFromRelogin[hat.id] != nil { return refused == nil ? .settled(.notDue(live)) : .afterTheSignInAgain }
         if let pending = held[hat.id] { return .write(pending, auth) }
         let now = world.now()
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }

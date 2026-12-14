@@ -1,8 +1,7 @@
 import Foundation
 
 struct CodexLineSkip {
-    let isNeeded: () -> Bool
-    let instead: () -> Void
+    let findTheAnswerInstead: () -> (() -> Void)?
 }
 
 final class CodexQuietDoor: @unchecked Sendable {
@@ -51,8 +50,8 @@ final class CodexQuietDoor: @unchecked Sendable {
     }
 
     private func begin(_ job: CodexWriteJob, on quiet: CodexGatewayQuiet?) {
-        if let skip = job.skip, !skip.isNeeded() {
-            skip.instead()
+        if let instead = job.skip?.findTheAnswerInstead() {
+            instead()
             return finished(job)
         }
         guard let quiet else { return job.work(job) }

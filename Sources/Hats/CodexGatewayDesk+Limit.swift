@@ -7,14 +7,16 @@ extension CodexGatewayDesk {
         world.run { [self] in
             let hats = self.hats
             guard isAWearAhead(refused, tried: tried, among: hats) else {
-                return answerTheLimit(refused, tried, among: hats, hush: nil, then)
+                return answerTheLimit(refused, tried, seen: state.login, among: hats, then)
             }
-            let skip = CodexLineSkip(
-                isNeeded: { [self] in isAWearAhead(refused, tried: tried, among: self.hats) },
-                instead: { [self] in
-                    world.run { [self] in answerTheLimit(refused, tried, among: self.hats, hush: nil, then) }
+            let skip = CodexLineSkip { [self] in
+                let hats = self.hats
+                guard !isAWearAhead(refused, tried: tried, among: hats) else { return nil }
+                let seen = state.login
+                return { [self] in
+                    world.run { [self] in answerTheLimit(refused, tried, seen: seen, among: hats, then) }
                 }
-            )
+            }
             desk.inLine(.wear, isOnTheQueue: true, skipping: skip) { [self] job in
                 let answer = findLimitAnswer(refused, tried, among: self.hats, hush: job)
                 return { answer(then) }
@@ -35,11 +37,16 @@ extension CodexGatewayDesk {
     func answerTheLimit(
         _ refused: CodexGatewayLogin,
         _ tried: Set<String>,
+        seen current: CodexGatewayLogin?,
         among hats: CodexGatewayHats,
-        hush: CodexWriteJob?,
         _ then: @escaping (CodexGatewayLogin?) -> Void
     ) {
-        findLimitAnswer(refused, tried, among: hats, hush: hush)(then)
+        guard let current else { return then(nil) }
+        guard current.shift != refused.shift, !tried.contains(current.hatID) else {
+            tellAllAtLimit(hats, tried: tried.union([refused.hatID]))
+            return then(nil)
+        }
+        then(current)
     }
 
     private func findLimitAnswer(
