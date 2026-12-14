@@ -174,7 +174,10 @@ openai_base_url = "http://127.0.0.1:8788/<secret>/codex"
 
 Every request Codex sends there goes on to ChatGPT with the login of the hat you wear right now, so a
 thread started after the gateway came on changes hats between two requests without noticing. A request
-already streaming finishes on the hat it started with. When the worn hat answers `usage_limit_reached`,
+already streaming finishes on the hat it started with. Writing `auth.json` makes Codex reread its login and
+cut a request it is streaming, so every write — a change of hat, a renewal of the worn hat, a sign-in again —
+waits until the requests in flight have ended (at most 90 seconds) and holds new ones until 2 seconds after
+the write; a Codex turn goes on without a «continue». When the worn hat answers `usage_limit_reached`,
 Hats puts on the next Codex hat that is not on vacation and does not need a sign-in, and sends the
 request again; Codex sees the limit only when every hat refused it; you then get a notification, at most one every 10
 minutes.
