@@ -92,7 +92,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
         try assertTheWriteWaitsForTheFlight("relogin", refreshAfter: "work-fresh") {
             desk.relogin(work, with: fresh, isWorn: true, among: [work, personal]) { _, _ in }
-            XCTAssertNil(keychain.contents[Slot.codexParked(work.id)], "the slot is written with the file, after the wait")
+            XCTAssertEqual(keychain.contents[Slot.codexParked(work.id)], fresh, "the slot is written at once, before the wait")
         }
 
         XCTAssertEqual(keychain.contents[Slot.codexParked(work.id)], fresh)

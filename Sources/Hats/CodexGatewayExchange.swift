@@ -54,7 +54,7 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
     }
 
     func start() {
-        queue.addOperation { [self] in send(on: server.state.login) }
+        queue.addOperation { [self] in send() }
     }
 
     func cancel() {

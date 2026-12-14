@@ -1,34 +1,49 @@
 import Foundation
 
 extension CodexDesk {
-    func whenQuiet(_ writer: CodexQuietWriter, isOnTheQueue: Bool, _ body: @escaping (CodexHush?) -> Void) {
-        guard let quiet = world.quietDoor?.quiet else {
-            if isOnTheQueue { return body(nil) }
-            return world.run { body(nil) }
+    func inLine(
+        _ writer: CodexQuietWriter,
+        isOnTheQueue: Bool,
+        _ body: @escaping (CodexWriteJob?) -> () -> Void
+    ) {
+        guard let door = world.quietDoor, door.quiet != nil else {
+            let goNow = { [self] in
+                let answer = body(nil)
+                rereadTheGatewayLogin?()
+                answer()
+            }
+            return isOnTheQueue ? goNow() : world.run(goNow)
         }
-        quiet.hush(writer) { [world] hush in
-            world.run {
-                body(hush)
-                hush.settle()
+        door.line(writer) { [self] job in
+            world.run { [self] in
+                let answer = body(job)
+                rereadTheGatewayLogin?()
+                answer()
+                job.close()
             }
         }
     }
 
     func renewWorn(_ hat: CodexTicket, refused: String?, then: @escaping (CodexWornRenewal) -> Void) {
         guard case .settled(let outcome) = findTheWornRenewalStep(hat, refused: refused) else {
-            return whenQuiet(.renew, isOnTheQueue: true) { [self] hush in
-                then(renewWornNow(hat, refused: refused, hush: hush))
+            return inLine(.renew, isOnTheQueue: true) { [self] job in
+                let outcome = renewWornNow(hat, refused: refused, hush: job)
+                return { then(outcome) }
             }
         }
+        rereadTheGatewayLogin?()
         then(outcome)
     }
 
-    func swapLive(in incoming: Data, hush: CodexHush?, deciding decide: (Data?) throws -> CodexSwap) throws -> Bool {
+    func swapLive(
+        in incoming: Data,
+        hush: CodexWriteJob?,
+        deciding decide: (Data?) throws -> CodexSwap
+    ) throws -> Bool {
         do {
             return try world.home.swap(in: incoming, deciding: decide)
         } catch let error as CodexError where error.hasReachedTheDisk {
-            hush?.noteTheWrite()
-            onLiveMoved?()
+            hush?.noteTheDiskTouched()
             throw error
         }
     }

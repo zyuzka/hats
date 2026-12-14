@@ -17,7 +17,7 @@ enum CodexWornStep {
 extension CodexDesk {
     static let codexWriteStep: TimeInterval = 0.5
 
-    func renewWornNow(_ hat: CodexTicket, refused: String? = nil, hush: CodexHush?) -> CodexWornRenewal {
+    func renewWornNow(_ hat: CodexTicket, refused: String? = nil, hush: CodexWriteJob?) -> CodexWornRenewal {
         switch findTheWornRenewalStep(hat, refused: refused) {
         case .settled(let outcome):
             return outcome
@@ -57,7 +57,7 @@ extension CodexDesk {
         for hat: CodexTicket,
         sent auth: CodexAuth,
         at now: Date,
-        hush: CodexHush?
+        hush: CodexWriteJob?
     ) -> CodexWornRenewal {
         switch answer {
         case .renewed(let fields):
@@ -83,7 +83,12 @@ extension CodexDesk {
         }
     }
 
-    func writeWorn(_ data: Data, for hat: CodexTicket, replacing old: CodexAuth, hush: CodexHush?) -> CodexWornRenewal {
+    func writeWorn(
+        _ data: Data,
+        for hat: CodexTicket,
+        replacing old: CodexAuth,
+        hush: CodexWriteJob?
+    ) -> CodexWornRenewal {
         var outcome = CodexWornRenewal.fresh(data)
         do {
             let written = try swapLive(in: data, hush: hush) { current in
@@ -103,7 +108,7 @@ extension CodexDesk {
             if written {
                 saveToTheSlot(data, for: hat)
                 world.rereadServiceLogin?(hat.id, data)
-                hush?.noteTheWrite()
+                hush?.noteTheDiskTouched()
             }
         } catch {
             Journal.log("codex.wornRenew.notWritten", [
@@ -132,19 +137,5 @@ extension CodexDesk {
                 "reason": error.localizedDescription,
             ])
         }
-    }
-
-    func codexWrites(after sent: CodexAuth, for hat: CodexTicket) -> Data? {
-        let steps = max(1, Int((world.waitForCodex / Self.codexWriteStep).rounded(.up)))
-        for step in 0...steps {
-            if let live = try? world.home.readLiveChecked(), let auth = CodexAuth(data: live), auth.owner == hat.owner,
-               auth.accessToken != sent.accessToken || auth.refreshToken != sent.refreshToken {
-                Journal.log("codex.wornRenew.tookCodexWrite", ["hat": String(hat.id.prefix(8))])
-                return live
-            }
-            if step < steps { world.pause(Self.codexWriteStep) }
-        }
-
-        return nil
     }
 }

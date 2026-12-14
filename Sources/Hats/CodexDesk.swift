@@ -8,8 +8,8 @@ final class CodexDesk {
     var held: [String: Data] = [:]
     private var heldFields: [String: CodexRenewal.Fields] = [:]
     var backoff = RenewalBackoff()
-    var onLiveWritten: ((String, Data) -> Void)?
-    var onLiveMoved: (() -> Void)?
+    var heldFromRelogin: [String: Data] = [:]
+    var rereadTheGatewayLogin: (() -> Void)?
     private var worn: String?
     private let unsavedLock = NSLock()
     private var unsaved: Set<String> = []
@@ -39,6 +39,7 @@ final class CodexDesk {
     func forget(_ id: String) {
         held.removeValue(forKey: id)
         heldFields.removeValue(forKey: id)
+        heldFromRelogin.removeValue(forKey: id)
         mark(id, unsaved: false)
         backoff.succeeded(id)
     }

@@ -8,24 +8,41 @@ extension CodexDesk {
         among hats: [CodexTicket],
         then: @escaping (_ stored: Bool, Result<CodexWorn?, Error>) -> Void
     ) {
-        guard isWorn else {
-            return world.run { [self] in
-                guard isReloginStored(target, data, isWorn: false, then: then) else { return }
-                world.onMain { then(true, .success(nil)) }
+        world.run { [self] in
+            guard isReloginStored(target, data, isWorn: isWorn, then: then) else { return }
+            guard isWorn else { return world.onMain { then(true, .success(nil)) } }
+            heldFromRelogin[target.id] = data
+            inLine(.relogin, isOnTheQueue: true) { [self] job in
+                let answer = replaceTheWornLogin(of: target, hush: job)
+                return { [world] in world.onMain { then(true, answer) } }
             }
         }
-        whenQuiet(.relogin, isOnTheQueue: false) { [self] hush in
-            guard isReloginStored(target, data, isWorn: true, then: then) else { return }
-            do {
-                let worn = try replaceLive(with: data, for: target, hush: hush)
-                world.onMain { then(true, .success(worn)) }
-            } catch {
-                Journal.log("codex.relogin.liveNotReplaced", [
-                    "target": String(target.id.prefix(8)),
-                    "reason": error.localizedDescription,
-                ])
-                world.onMain { then(true, .failure(error)) }
-            }
+    }
+
+    private func replaceTheWornLogin(of target: CodexTicket, hush job: CodexWriteJob?) -> Result<CodexWorn?, Error> {
+        guard let pending = heldFromRelogin.removeValue(forKey: target.id) else { return .success(nil) }
+        do {
+            let worn = try replaceLive(with: pending, for: target, hush: job)
+            if worn != nil { saveTheRelogin(pending, for: target) }
+            return .success(worn)
+        } catch {
+            Journal.log("codex.relogin.liveNotReplaced", [
+                "target": String(target.id.prefix(8)),
+                "reason": error.localizedDescription,
+            ])
+            return .failure(error)
+        }
+    }
+
+    private func saveTheRelogin(_ data: Data, for target: CodexTicket) {
+        guard (try? world.keychain.read(Slot.codexParked(target.id))) != data else { return }
+        do {
+            try world.keychain.writeVerified(data, to: Slot.codexParked(target.id), label: target.title)
+        } catch {
+            Journal.log("codex.relogin.slotNotSaved", [
+                "target": String(target.id.prefix(8)),
+                "reason": error.localizedDescription,
+            ])
         }
     }
 

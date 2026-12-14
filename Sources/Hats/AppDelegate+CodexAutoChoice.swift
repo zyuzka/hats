@@ -1,0 +1,33 @@
+import AppKit
+
+struct CodexAutoChoice {
+    let record: AutoSwitchRecord
+    let outcome: AutoSwitchOutcome
+    let pick: CodexAutoPick
+    let titles: (String) -> String
+}
+
+extension AppDelegate {
+    func freshCodexAutoChoice() -> CodexAutoChoice? {
+        let policy = settings.codexAutoSwitch
+        guard policy.isOn else { return nil }
+        let rows = codexRows(chromeNames: [:])
+        let outcome = CodexAutoSwitch.outcome(policy: policy, rows: rows, at: Date())
+        switch outcome.decision {
+        case .fire, .fireBlind: break
+        case .hold, .nowhereToGo: return nil
+        }
+        guard let record = outcome.record,
+              codexSwitch.failures.allows(from: record.from, to: record.to),
+              let hat = store.codexHats.first(where: { $0.id == record.to }), hat.vacationSince == nil,
+              let ticket = store.codexTicket(hat), !ticket.needsSignIn else { return nil }
+        let titles = Dictionary(rows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+
+        return CodexAutoChoice(
+            record: record,
+            outcome: outcome,
+            pick: CodexAutoPick(target: ticket, insteadOf: record.from, among: store.codexTickets),
+            titles: { titles[$0] ?? $0 }
+        )
+    }
+}

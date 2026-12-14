@@ -3,12 +3,26 @@ import NIOCore
 import NIOHTTP1
 
 extension CodexGatewayExchange {
-    func send(on login: CodexGatewayLogin?) {
-        guard case .waiting = phase, let session else { return }
-        guard let flight = server.quiet.admit(orHold: { [weak self] in self?.sendAfterTheQuiet() }) else { return }
+    func send() {
+        guard case .waiting = phase, session != nil else { return }
+        server.quiet.admit { [weak self, state = server.state] flight in
+            let login = state.login
+            return {
+                guard let self else { return flight.land() }
+                self.queue.addOperation { self.send(on: login, in: flight) }
+            }
+        }
+    }
+
+    private func send(on login: CodexGatewayLogin?, in flight: CodexGatewayFlight) {
+        guard case .waiting = phase, let session else { return flight.land() }
         self.flight = flight
         isFirstAfterAWrite = flight.isFirstAfterAWrite
         guard let login else { return refuse(CodexHeldAnswer.nothingWorn) }
+        if tried.contains(login.hatID), let (http, held) = limitAnswer {
+            landTheFlight()
+            return passTheLimitOn(http, held, tried: tried)
+        }
         let target = CodexGatewayPaths.upstreamURL(base: server.upstream, path: request.path, query: request.query)
         guard let target else {
             return refuse("the request could not be addressed")
@@ -18,16 +32,6 @@ extension CodexGatewayExchange {
         let task = session.dataTask(with: upstreamRequest(to: target, as: login))
         self.task = task
         task.resume()
-    }
-
-    func sendAfterTheQuiet() {
-        queue.addOperation { [self] in
-            let login = server.state.login
-            guard case .waiting = phase, let login, tried.contains(login.hatID), let (http, held) = limitAnswer else {
-                return send(on: login)
-            }
-            passTheLimitOn(http, held, tried: tried)
-        }
     }
 
     func landTheFlight() {
