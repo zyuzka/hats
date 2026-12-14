@@ -178,7 +178,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let outcome = Locked<CodexAutoWear?>(nil)
 
         try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
-            desk.wear(personal, insteadOf: work.id, among: [work, personal]) { outcome.value = $0 }
+            desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { true }) { outcome.value = $0 }
         }
 
         waitUntil("the wear answers") { outcome.value != nil }
@@ -189,7 +189,7 @@ final class CodexDeskQuietTests: XCTestCase {
         desk.noteWorn(work.id)
         let flight = try XCTUnwrap(quiet.admit {})
         let outcome = Locked<CodexAutoWear?>(nil)
-        desk.wear(personal, insteadOf: work.id, among: [work, personal]) { outcome.value = $0 }
+        desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { true }) { outcome.value = $0 }
         let movedBySomeoneElse = CodexFixture.login(CodexFixture.personal, refresh: "p-elsewhere")
         try movedBySomeoneElse.write(to: home.auth)
 
@@ -198,6 +198,7 @@ final class CodexDeskQuietTests: XCTestCase {
         waitUntil("the wear answers") { outcome.value != nil }
         XCTAssertEqual(outcome.value, .moved)
         XCTAssertEqual(try Data(contentsOf: home.auth), movedBySomeoneElse, "the file someone else wrote stays")
+        XCTAssertEqual(state.login?.hatID, personal.id, "a held request would leave on the hat that is no longer in the file")
         waitUntil("the gate opens at once") { !quiet.isClosed }
     }
 
@@ -276,5 +277,67 @@ final class CodexDeskQuietTests: XCTestCase {
             return XCTFail("expected a retry on the hat in the file, got \(String(describing: recovery.value))")
         }
         XCTAssertEqual(next.hatID, personal.id)
+    }
+
+    func testTheAutomaticWearGivesWayWhenItsTargetIsNoLongerWantedAfterTheWait() throws {
+        desk.noteWorn(work.id)
+        let flight = try XCTUnwrap(quiet.admit {})
+        let wanted = Locked(true)
+        let outcome = Locked<CodexAutoWear?>(nil)
+        desk.wear(personal, insteadOf: work.id, among: [work, personal], isStillWanted: { wanted.value }) {
+            outcome.value = $0
+        }
+        wanted.value = false
+
+        flight.land()
+
+        waitUntil("the wear answers") { outcome.value != nil }
+        XCTAssertEqual(outcome.value, .notWanted)
+        XCTAssertEqual(liveRefresh, "work-1", "a hat sent on vacation during the wait was worn")
+    }
+
+    private func deskWhoseWriteDoesNotReadBack(failingTheRollback: Bool) -> (CodexDesk, CodexGatewayDesk) {
+        var world = server.world(home: home, keychain: keychain)
+        world.quietDoor = door
+        let renames = Locked(0)
+        world.home.rename = { from, to in
+            let count = renames.mutate { value -> Int in
+                value += 1
+                return value
+            }
+            if count > 1, failingTheRollback { throw CodexError.writeFailed("disk full") }
+            try CodexHome.systemRename(from, to)
+            if count == 1 { chmod(to.path, 0o644) }
+        }
+        let rolling = CodexDesk(world: world)
+        let gateway = CodexGatewayDesk(desk: rolling, state: state)
+        gateway.hats = CodexGatewayHats(all: [work, personal], candidates: [work, personal])
+
+        return (rolling, gateway)
+    }
+
+    func testAWriteThatWasRolledBackStillHoldsTheGateForThePause() throws {
+        quiet.afterTheWrite = 1
+        let (rolling, _) = deskWhoseWriteDoesNotReadBack(failingTheRollback: false)
+        let failed = DispatchSemaphore(value: 0)
+
+        rolling.wear(personal, among: [work, personal]) { _, _ in failed.signal() }
+
+        XCTAssertTrue(hasHappened(failed, within: 5))
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertTrue(quiet.isClosed, "the file was written twice, yet the gate opened at once")
+        XCTAssertEqual(liveRefresh, "work-1")
+    }
+
+    func testAFailedRollbackLeavesTheGatewayOnTheLoginInTheFile() throws {
+        let (rolling, gatewayDesk) = deskWhoseWriteDoesNotReadBack(failingTheRollback: true)
+        defer { withExtendedLifetime(gatewayDesk) {} }
+        let failed = DispatchSemaphore(value: 0)
+
+        rolling.wear(personal, among: [work, personal]) { _, _ in failed.signal() }
+
+        XCTAssertTrue(hasHappened(failed, within: 5))
+        XCTAssertEqual(liveRefresh, "p-1", "the new login stayed on the disk")
+        XCTAssertEqual(state.login?.hatID, personal.id, "the gateway still sends with the login that left the file")
     }
 }

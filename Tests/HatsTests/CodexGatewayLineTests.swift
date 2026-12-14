@@ -74,9 +74,10 @@ final class CodexGatewayLineTests: CodexGatewayTestCase {
         let client = try RawHTTPClient.Connection(port: port)
         defer { client.hangUp() }
 
-        try client.send(String(repeating: request(), count: CodexGatewayLine.mostWaiting + 2))
+        try client.send(String(repeating: request(), count: CodexGatewayLine.mostWaiting + 3))
 
         try client.waitUntilTheServerHangsUp()
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertLessThanOrEqual(seen.value.count, 1, "nothing queued was started after the hang-up")
         waitUntil("no flight is left in the air") { gateway.quiet.inFlight == 0 }
     }
@@ -87,7 +88,7 @@ final class CodexGatewayLineTests: CodexGatewayTestCase {
         defer { try? group.syncShutdownGracefully() }
         let listener = try ServerBootstrap(group: group)
             .childChannelInitializer { [gateway] channel in
-                channel.pipeline.configureHTTPServerPipeline(withPipeliningAssistance: false).flatMap {
+                channel.pipeline.configureHTTPServerPipeline(withPipeliningAssistance: false, withErrorHandling: false).flatMap {
                     channel.pipeline.addHandlers([EndRefuser(), CodexGatewayHandler(server: gateway!)])
                 }
             }
@@ -101,5 +102,18 @@ final class CodexGatewayLineTests: CodexGatewayTestCase {
 
         try client.waitUntilTheServerHangsUp(timeout: 5)
         XCTAssertEqual(seen.value.count, 1, "a later request was answered on a broken stream")
+    }
+
+    func testABrokenSecondRequestIsNotAnsweredAheadOfTheFirst() throws {
+        wear("hat-work", workLogin)
+        firstStallsThenOK()
+        let client = try RawHTTPClient.Connection(port: port)
+        defer { client.hangUp() }
+
+        try client.send(request() + "THIS IS NOT HTTP\r\n\r\n")
+
+        try client.waitUntilTheServerHangsUp()
+        XCTAssertTrue(client.received.hasPrefix("HTTP/1.1 200"), "something was answered ahead of the first: \(client.received)")
+        XCTAssertFalse(client.received.contains("400"), client.received)
     }
 }

@@ -14,6 +14,7 @@ struct CodexWorld {
     var now: () -> Date
     var run: (@escaping () -> Void) -> Void
     var onMain: (@escaping () -> Void) -> Void
+    var askOnMain: (() -> Bool) -> Bool = { Thread.isMainThread ? $0() : DispatchQueue.main.sync(execute: $0) }
     var pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     var waitForCodex: TimeInterval = 30
     var sendUsage: ((URLRequest) -> (status: Int, body: Data?))?

@@ -22,4 +22,23 @@ extension CodexDesk {
         }
         then(outcome)
     }
+
+    func swapLive(in incoming: Data, hush: CodexHush?, deciding decide: (Data?) throws -> CodexSwap) throws -> Bool {
+        do {
+            return try world.home.swap(in: incoming, deciding: decide)
+        } catch let error as CodexError where error.hasReachedTheDisk {
+            hush?.noteTheWrite()
+            onLiveMoved?()
+            throw error
+        }
+    }
+}
+
+extension CodexError {
+    var hasReachedTheDisk: Bool {
+        switch self {
+        case .rolledBack, .rollbackFailed, .leftAlone: return true
+        default: return false
+        }
+    }
 }

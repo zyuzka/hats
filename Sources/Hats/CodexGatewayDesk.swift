@@ -18,6 +18,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         self.desk = desk
         self.state = state
         desk.onLiveWritten = { [weak state] id, data in state?.wear(hatID: id, auth: data) }
+        desk.onLiveMoved = { [weak self] in self?.readTheLiveFile() }
     }
 
     var hats: CodexGatewayHats {

@@ -50,12 +50,25 @@ extension AppDelegate {
             return noteTheCodexFailure(record, reason: "the hat is gone", line: line)
         }
         codexSwitch.isWearing = true
-        codex.desk.wear(ticket, insteadOf: record.from, among: store.codexTickets) { [weak self] result in
+        let isStillWanted = { [weak self] () -> Bool in
+            guard let self, self.settings.codexAutoSwitch.isOn,
+                  let hat = self.store.codexHats.first(where: { $0.id == record.to }), hat.vacationSince == nil,
+                  let ticket = self.store.codexTicket(hat) else { return false }
+            return !ticket.needsSignIn
+        }
+        codex.desk.wear(
+            ticket,
+            insteadOf: record.from,
+            among: store.codexTickets,
+            isStillWanted: isStillWanted
+        ) { [weak self] result in
             guard let self else { return }
             self.codexSwitch.isWearing = false
             switch result {
             case .moved, .worn(.alreadyWorn, _):
                 Journal.log("codexAutoSwitch.cancelled", line.merging(["reason": "theWornHatChanged"]) { $1 })
+            case .notWanted:
+                Journal.log("codexAutoSwitch.cancelled", line.merging(["reason": "theTargetIsNoLongerWanted"]) { $1 })
             case .failed(let reason):
                 self.noteTheCodexFailure(record, reason: reason, line: line)
             case .worn(let worn, let renewed):
@@ -121,29 +134,5 @@ extension AppDelegate {
         codexSwitch.lastHold = reason
         guard let reason, reason.isWorthAJournalLine else { return }
         Journal.log("codexAutoSwitch.holding", ["reason": reason.rawValue, "on": "\(call)"])
-    }
-
-    func updateCodexAutoSwitch(_ policy: AutoSwitchPolicy) {
-        let switchedOn = policy.hasJustBeenTurnedOn(from: settings.codexAutoSwitch)
-        settings.codexAutoSwitch = policy
-        saveSettings()
-        if policy.wantsNotifications { Notifier.askOnce() }
-        decideCodexAutoSwitch(from: .theToggleChanged)
-        redraw()
-        if switchedOn { readTheCodexUsage() }
-    }
-
-    func switchBackCodex() {
-        guard let record = settings.codexAutoSwitchRecord else { return }
-        dropTheCodexSwitchBack()
-        wearCodex(record.from)
-    }
-
-    func dropTheCodexSwitchBack() {
-        codexSwitch.lastWarning = nil
-        codexSwitch.lastAnnounced = nil
-        guard settings.codexAutoSwitchRecord != nil else { return }
-        settings.codexAutoSwitchRecord = nil
-        saveSettings()
     }
 }

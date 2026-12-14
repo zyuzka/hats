@@ -77,6 +77,9 @@ extension CodexGatewayExchange {
     func retry(on next: CodexGatewayLogin) {
         guard case .deciding = phase else { return }
         phase = .waiting
+        if tried.contains(next.hatID), let (http, held) = limitAnswer {
+            return passTheLimitOn(http, held, tried: tried)
+        }
         send(on: next)
     }
 

@@ -27,7 +27,7 @@ final class CodexAutoSwitchWearTests: XCTestCase {
 
     private func wear(_ target: CodexTicket, insteadOf expected: String) -> CodexAutoWear? {
         var outcome: CodexAutoWear?
-        desk.wear(target, insteadOf: expected, among: [work, personal, third]) { outcome = $0 }
+        desk.wear(target, insteadOf: expected, among: [work, personal, third], isStillWanted: { true }) { outcome = $0 }
         return outcome
     }
 

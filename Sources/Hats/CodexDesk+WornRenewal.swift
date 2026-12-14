@@ -86,7 +86,7 @@ extension CodexDesk {
     func writeWorn(_ data: Data, for hat: CodexTicket, replacing old: CodexAuth, hush: CodexHush?) -> CodexWornRenewal {
         var outcome = CodexWornRenewal.fresh(data)
         do {
-            let written = try world.home.swap(in: data) { current in
+            let written = try swapLive(in: data, hush: hush) { current in
                 guard let current, let now = CodexAuth(data: current), now.owner == hat.owner else {
                     try world.keychain.writeVerified(data, to: Slot.codexParked(hat.id), label: hat.title)
                     Journal.log("codex.wornRenew.parkedElsewhere", ["hat": String(hat.id.prefix(8))])

@@ -37,6 +37,7 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
     var isFirstAfterAWrite = false
     var onEnd: (() -> Void)?
     var limitAnswer: (HTTPURLResponse, Data)?
+    let progress = CodexGatewayProgress()
 
     init(channel: Channel, server: CodexGatewayServer, request: Request) {
         self.channel = channel

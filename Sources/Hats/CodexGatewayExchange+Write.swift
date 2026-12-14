@@ -52,9 +52,12 @@ extension CodexGatewayExchange {
     }
 
     func write(_ part: HTTPServerResponsePart) {
+        let progress = self.progress
         channel.eventLoop.execute { [channel] in
             guard channel.isActive else { return }
-            channel.writeAndFlush(part, promise: nil)
+            let written = channel.eventLoop.makePromise(of: Void.self)
+            written.futureResult.whenSuccess { progress.note() }
+            channel.writeAndFlush(part, promise: written)
         }
     }
 }
