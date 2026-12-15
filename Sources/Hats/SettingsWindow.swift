@@ -109,7 +109,7 @@ enum SettingsCloseQuestion {
     }
 
     static func findAnswer(_ leftovers: [SettingsLeftover]) -> SettingsCloseQuestion {
-        getAnswer(at: PromptWindow.ask(getPrompt(leftovers)))
+        getAnswer(at: PromptWindow.ask(getPrompt(leftovers), keys: .enterPicksTheFirst))
     }
 
     static func getPrompt(_ leftovers: [SettingsLeftover]) -> HatPrompt {

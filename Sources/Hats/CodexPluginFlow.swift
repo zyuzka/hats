@@ -35,7 +35,7 @@ final class CodexPluginFlow {
             own: own,
             perform: { job in work.perform(job) },
             onMain: { DispatchQueue.main.async(execute: $0) },
-            ask: { PromptWindow.ask($0) == 0 },
+            ask: { PromptWindow.ask($0, keys: .enterPicksTheFirst) == 0 },
             inform: { HatDialogs.inform($0, $1) },
             show: show
         )

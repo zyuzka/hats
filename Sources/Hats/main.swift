@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         own: SessionHandoffProvenance.bundledVersion,
         perform: { [handoffWork] work in handoffWork.perform(work) },
         onMain: { DispatchQueue.main.async(execute: $0) },
-        ask: { PromptWindow.ask($0) == 0 },
+        ask: { PromptWindow.ask($0, keys: .enterPicksTheFirst) == 0 },
         inform: { HatDialogs.inform($0, $1) },
         show: { [weak self] in self?.redraw() }
     )

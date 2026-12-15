@@ -20,7 +20,7 @@ enum PromptButtons {
     static func isCancel(_ index: Int, of count: Int) -> Bool { index == count - 1 }
 
     static func shouldTakeEscapeBesideEnter(_ index: Int, of count: Int, keys: PromptKeys) -> Bool {
-        keys == .enterCancels && isDefault(index, of: count, keys: keys) && isCancel(index, of: count)
+        keys == .enterCancels && isCancel(index, of: count)
     }
 
     static func dismissed(of count: Int) -> Int { count - 1 }
