@@ -277,7 +277,7 @@ enum HatsCopy {
         return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
     }
 
-    static let contextHeader = "Context (experimental)"
+    static let contextHeader = "Context (beta)"
 
     static func getContextLabel(
         title: String?,

@@ -665,7 +665,7 @@ final class SettingsDraftsTests: XCTestCase {
     }
 
     func testALeftoverOfTheContextTabIsNamedAfterTheTabTheUserSees() {
-        XCTAssertEqual(SettingsDrafts.getName(.contextWarn), "Context (experimental) \(HatsCopy.warnAt)")
-        XCTAssertEqual(SettingsDrafts.getName(.contextSave), "Context (experimental) \(HatsCopy.anchorAt)")
+        XCTAssertEqual(SettingsDrafts.getName(.contextWarn), "Context (beta) \(HatsCopy.warnAt)")
+        XCTAssertEqual(SettingsDrafts.getName(.contextSave), "Context (beta) \(HatsCopy.anchorAt)")
     }
 }
