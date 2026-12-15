@@ -10,13 +10,14 @@ final class HandWearTests: XCTestCase {
     private var settled = 0
     private var onConfirm: () -> Void = {}
     private var put: [String] = []
+    private var putOver: [String?] = []
     private var changes = true
     private var redraws = 0
     private var operations: [String] = []
     private var lines: [[String: String]] = []
 
     private func createFlow(
-        putting: ((Account, @escaping (Bool) -> Void) -> Void)? = nil
+        putting: ((Account, String?, @escaping (Bool) -> Void) -> Void)? = nil
     ) -> HandWearFlow {
         HandWearFlow(
             hat: { [unowned self] in hats[$0] },
@@ -30,8 +31,9 @@ final class HandWearTests: XCTestCase {
                 onConfirm()
                 return answer
             },
-            put: putting ?? { [unowned self] hat, done in
+            put: putting ?? { [unowned self] hat, worn, done in
                 put.append(hat.id)
+                putOver.append(worn)
                 done(changes)
             },
             redraw: { [unowned self] in redraws += 1 },
@@ -44,6 +46,10 @@ final class HandWearTests: XCTestCase {
 
     private func createHat(_ id: String, _ tool: Tool, onVacation: Bool) -> Account {
         var hat = Account(id: id, email: "\(id)@example.com", tool: tool)
+        hat.hasStoredCredentials = true
+        hat.identity = CLIIdentity(oauthAccount: [:], userID: "user-\(id)")
+        hat.refreshExpiresAt = Date().addingTimeInterval(30 * 24 * 3600)
+        hat.codexOwner = CodexOwner(userID: "user-\(id)", accountID: "acct-\(id)")
         hat.vacationSince = onVacation ? since : nil
         hats[id] = hat
         worn[tool] = "\(tool.rawValue)-worn-hat"
@@ -57,6 +63,7 @@ final class HandWearTests: XCTestCase {
             worn = [:]
             asked = []
             put = []
+            putOver = []
             operations = []
             lines = []
             redraws = 0
@@ -187,6 +194,43 @@ final class HandWearTests: XCTestCase {
                 XCTAssertEqual(lines.first?["from"], "switchBack")
                 XCTAssertEqual(lines.first?["onVacation"], String(onVacation))
             }
+        }
+    }
+
+    func testOnlyAConfirmedWearNamesTheHatThatMustStillBeOn() {
+        eachTool { tool in
+            let plain = createHat("0123456789ab-\(tool.rawValue)", tool, onVacation: false)
+            let away = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+
+            createFlow().click(plain.id)
+            createFlow().click(away.id)
+            createFlow().wear(away.id, from: .switchBack)
+
+            XCTAssertEqual(putOver, [nil, "\(tool.rawValue)-worn-hat", nil], "\(tool)")
+        }
+    }
+
+    func testALoginThatLapsedWhileTheQuestionWasOpenLeavesTheHatOff() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+            onConfirm = { [unowned self] in hats[hat.id]?.authRefusedAt = Date() }
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(operations, [])
+            XCTAssertEqual(redraws, 1)
+        }
+    }
+
+    func testASwitchBackToAHatNoLongerListedRedrawsTheMenu() {
+        eachTool { tool in
+            createFlow().wear("gone-\(tool.rawValue)", from: .switchBack)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(redraws, 1, "the banner whose record was just dropped goes away")
         }
     }
 

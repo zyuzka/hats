@@ -11,10 +11,11 @@ extension CodexDesk {
     func wear(
         _ target: CodexTicket,
         among hats: [CodexTicket],
+        over expected: CodexOwner?,
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
         inLine(.wear, isOnTheQueue: false, skipping: nil) { [self] job in
-            let result = getWearResult(target, among: hats, hush: job)
+            let result = getWearResult(target, among: hats, over: expected, hush: job)
             return { [self] in
                 switch result {
                 case .success(let worn):

@@ -55,33 +55,33 @@ struct HandWearFlow {
     let worn: (Tool) -> String?
     let settle: (@escaping () -> Void) -> Void
     let confirm: (Account) -> Bool
-    let put: (Account, @escaping (Bool) -> Void) -> Void
+    let put: (Account, String?, @escaping (Bool) -> Void) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
 
     func click(_ id: String) {
         guard let clicked = hat(id) else { return }
-        guard HandWear.shouldAsk(clicked, from: .menu) else { return wear(clicked, from: .menu) }
+        guard HandWear.shouldAsk(clicked, from: .menu) else { return wear(clicked, from: .menu, over: nil) }
         let asked = sighting(of: clicked)
         settle {
             guard confirm(clicked) else {
                 journaling("wear.declined", HandWear.declinedLine(clicked))
                 return redraw()
             }
-            guard let now = hat(id), !HandWear.isStale(asked: asked, now: sighting(of: now)) else {
+            guard let now = hat(id), now.isSwitchable, !HandWear.isStale(asked: asked, now: sighting(of: now)) else {
                 return redraw()
             }
-            wear(now, from: .menu)
+            wear(now, from: .menu, over: asked.worn)
         }
     }
 
     func wear(_ id: String, from: HandWear.From) {
-        guard let chosen = hat(id) else { return }
-        wear(chosen, from: from)
+        guard let chosen = hat(id) else { return redraw() }
+        wear(chosen, from: from, over: nil)
     }
 
-    private func wear(_ chosen: Account, from: HandWear.From) {
-        put(chosen) { hasChanged in
+    private func wear(_ chosen: Account, from: HandWear.From, over worn: String?) {
+        put(chosen, worn) { hasChanged in
             guard hasChanged else { return }
             journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
         }

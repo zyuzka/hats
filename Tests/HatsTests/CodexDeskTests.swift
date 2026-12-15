@@ -19,7 +19,7 @@ final class CodexDeskTests: XCTestCase {
 
     private func wear(_ target: CodexTicket) -> (Result<CodexWorn, Error>, [CodexRenewed]) {
         var outcome: (Result<CodexWorn, Error>, [CodexRenewed])?
-        desk.wear(target, among: [work, personal]) { outcome = ($0, $1) }
+        desk.wear(target, among: [work, personal], over: nil) { outcome = ($0, $1) }
         return outcome ?? (.failure(CodexError.noOwner), [])
     }
 

@@ -717,7 +717,7 @@ final class NowhereToGoWarningTests: XCTestCase {
                           + "the credential actually lands")
         let handWear = sourceOf("AppDelegate+HandWear.swift")
         XCTAssertTrue(handWear.contains("let takenAway = whatTheWearTakesAway()")
-            && handWear.contains("self.putBackWhatTheWearTookAway(takenAway)"),
+            && handWear.contains("putBackWhatTheWearTookAway(takenAway)"),
                       "and a failed wear puts back what it took only while no poll has landed and "
                           + "the same hat is still on - an empty field cannot say which of those "
                           + "two happened")

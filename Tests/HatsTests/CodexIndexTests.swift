@@ -71,7 +71,7 @@ final class CodexIndexTests: XCTestCase {
     func testAClickOnACodexHatLeavesBeforeTheClaudeStateIsTouched() throws {
         let actions = try source("AppDelegate+HandWear.swift")
         let codex = try source("AppDelegate+Codex.swift")
-        let routed = try XCTUnwrap(actions.range(of: "== .codex { return wearCodex(id, then: done) }")).lowerBound
+        let routed = try XCTUnwrap(actions.range(of: "return wearCodex(id, over: codexOwner(of: worn), then: done)")).lowerBound
         let takenAway = try XCTUnwrap(actions.range(of: "let takenAway = whatTheWearTakesAway()")).lowerBound
 
         XCTAssertLessThan(routed, takenAway, "a Codex hat leaves before the Claude warning is taken away")

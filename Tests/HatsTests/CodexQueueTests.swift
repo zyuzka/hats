@@ -30,7 +30,7 @@ final class CodexQueueTests: XCTestCase {
 
         desk.renew([personal]) { _ in renewed.fulfill() }
         XCTAssertEqual(requestSent.wait(timeout: .now() + 5), .success)
-        desk.wear(personal, among: [personal]) { _, _ in worn.signal() }
+        desk.wear(personal, among: [personal], over: nil) { _, _ in worn.signal() }
 
         XCTAssertEqual(worn.wait(timeout: .now() + 0.3), .timedOut,
                        "the click waits while the answer for the same hat is on its way")

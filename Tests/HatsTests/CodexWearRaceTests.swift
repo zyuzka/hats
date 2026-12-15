@@ -47,7 +47,7 @@ final class CodexWearRaceTests: XCTestCase {
         server.answers = [(400, Data(#"{"error":"refresh_token_reused"}"#.utf8))]
 
         var worn: Result<CodexWorn, Error>?
-        desk.wear(personal, among: [work, personal]) { result, _ in worn = result }
+        desk.wear(personal, among: [work, personal], over: nil) { result, _ in worn = result }
 
         XCTAssertNotNil(try worn?.get())
         XCTAssertEqual(CodexFixture.refreshToken(in: keychain.contents[Slot.codexParked(work.id)]), "work-2",
