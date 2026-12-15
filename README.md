@@ -514,7 +514,7 @@ gets neither. «анкор» said by you in a
 turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
-own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context**: **Warn at** and
+own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context (experimental)**: **Warn at** and
 **Anchor at**, each with a switch that turns it off, and **After anchoring** — only tell you, offer
 `/clear`, offer `/exit` and a new session, or clear and go on from the note. Until you change them they
 are 80%, 90% and the `/clear` offer, and the choice survives a restart of Hats. Hats writes them to `window-thresholds.json` in
@@ -532,7 +532,7 @@ compaction comes before the higher threshold that is on, the context thresholds 
 when that changes. Hat limits are not affected. A Claude Code that does not report its window keeps the
 thresholds working, with one line saying the window was not checked. Hats itself reads the
 `autoCompactWindow` setting — the shared key or an entry under `modelSettings` — from the managed settings
-and your `settings.json`, and shows a warning under the switches in **Settings › Context** when none of them
+and your `settings.json`, and shows a warning under the switches in **Settings › Context (experimental)** when none of them
 is a million or more. It does not turn anything off: the switches also serve Codex. Hats reads its own
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
@@ -596,7 +596,7 @@ event; a reload keeps it with its deadline. Hats tells it once per hat, limit an
 `waiting` and `asked`: «… Sessions anchor at the end of their turn, after their background work (up to
 10 min from the first warning on this hat).»
 
-**Hat limit**, the second section of **Settings › Context**, acts on the 5-hour and weekly limits when
+**Hat limit**, the second section of **Settings › Context (experimental)**, acts on the 5-hour and weekly limits when
 Hats will not move you off a limit itself: no other hat is free, auto-switch is off, the switch
 threshold of that limit is off, or Hats has not read the worn hat's usage for 15 minutes (it checks every 5
 minutes and at once after the Mac wakes). Each session reads the usage of
