@@ -214,7 +214,7 @@ final class ContextThresholdsTests: XCTestCase {
                                encoding: .utf8)
 
         XCTAssertTrue(tabs.contains("            ContextThresholdsPanel(model: model, drafts: drafts)\n"
-                                        + "                .tabItem { Text(\"Context (experimental)\") }"))
+                                        + "                .tabItem { Text(\"Context (beta)\") }"))
         let rows = [
             """
                         threshold(

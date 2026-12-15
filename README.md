@@ -261,7 +261,7 @@ choose to trust them there. Hooks trusted before and unchanged are not asked abo
 Codex's trust, so Install of the same plugin opens the next window without a question. Hats never trusts
 them for you and never edits `~/.codex/hooks.json`.
 
-The plugin uses the same window thresholds as the Claude plugin (Settings → Context (experimental); 80% and 90% when Hats
+The plugin uses the same window thresholds as the Claude plugin (Settings → Context (beta); 80% and 90% when Hats
 has never run):
 
 - At the start of a turn past the warning threshold, the hook asks the model to write a resume note to
@@ -298,7 +298,7 @@ without the `# set by Hats` mark belongs to someone else and stays as it is; Hat
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 
-When the Claude plugin of [Session handoff](#session-handoff-experimental) is installed and switched on, a new Codex
+When the Claude plugin of [Session handoff](#session-handoff-beta) is installed and switched on, a new Codex
 session also shows the anchors that closed Claude Code sessions left in its folder, the same list Claude
 Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, and the model is told about them.
 
@@ -306,7 +306,7 @@ Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, 
 
 A Codex thread that ends a turn past the save threshold stops there: Codex compacts it and hands the note
 back only with your next message. Hats can do that step for you, so the work goes on by itself. It is the
-switch "Continue Codex sessions after compaction" in Settings → Context (experimental), on by default; with it off, Hats
+switch "Continue Codex sessions after compaction" in Settings → Context (beta), on by default; with it off, Hats
 does nothing and writes nothing about it.
 
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the
@@ -408,9 +408,9 @@ markers in whichever profile your login shell reads: `~/.zshrc` (or `$ZDOTDIR/.z
 
 </details>
 
-## Session handoff (experimental)
+## Session handoff (beta)
 
-This feature is experimental: whether it works as described is still being checked, and its behaviour may change.
+This feature is in beta: whether it works as described is still being checked, and its behaviour may change.
 
 A Claude Code plugin that ships with Hats: the command «анкор» (`anchor`, or `/hats:anchor`) saves a
 resume note, and the next session in the same folder is offered it. What it writes and where is under
@@ -493,7 +493,7 @@ the number Claude Code's status line shows into
 `~/Library/Application Support/Hats/session-windows/<session>.json`; when the session ends (`/exit`,
 `/clear`, logout) its file is removed. It writes only where Hats has run — the plugin never creates
 `~/Library/Application Support/Hats` — and subagents and sessions without a person (`claude -p`, the
-SDK) write nothing; files older than 30 days are removed. The menu then shows, under **Context (experimental)**, up
+SDK) write nothing; files older than 30 days are removed. The menu then shows, under **Context (beta)**, up
 to five sessions measured in the last hour, the fullest first: the percent, the token count when the
 model's window size is not known, or `compacted` right after a compaction. A session is named by the
 title you gave it with `/rename`, else by its folder; two rows with the same name get the first four
@@ -514,7 +514,7 @@ gets neither. «анкор» said by you in a
 turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
-own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context (experimental)**: **Warn at** and
+own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context (beta)**: **Warn at** and
 **Anchor at**, each with a switch that turns it off, and **After anchoring** — only tell you, offer
 `/clear`, offer `/exit` and a new session, or clear and go on from the note. Until you change them they
 are 80%, 90% and the `/clear` offer, and the choice survives a restart of Hats. Hats writes them to `window-thresholds.json` in
@@ -532,7 +532,7 @@ compaction comes before the higher threshold that is on, the context thresholds 
 when that changes. Hat limits are not affected. A Claude Code that does not report its window keeps the
 thresholds working, with one line saying the window was not checked. Hats itself reads the
 `autoCompactWindow` setting — the shared key or an entry under `modelSettings` — from the managed settings
-and your `settings.json`, and shows a warning under the switches in **Settings › Context (experimental)** when none of them
+and your `settings.json`, and shows a warning under the switches in **Settings › Context (beta)** when none of them
 is a million or more. It does not turn anything off: the switches also serve Codex. Hats reads its own
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
@@ -596,7 +596,7 @@ event; a reload keeps it with its deadline. Hats tells it once per hat, limit an
 `waiting` and `asked`: «… Sessions anchor at the end of their turn, after their background work (up to
 10 min from the first warning on this hat).»
 
-**Hat limit**, the second section of **Settings › Context (experimental)**, acts on the 5-hour and weekly limits when
+**Hat limit**, the second section of **Settings › Context (beta)**, acts on the 5-hour and weekly limits when
 Hats will not move you off a limit itself: no other hat is free, auto-switch is off, the switch
 threshold of that limit is off, or Hats has not read the worn hat's usage for 15 minutes (it checks every 5
 minutes and at once after the Mac wakes). Each session reads the usage of
@@ -779,7 +779,7 @@ ignores it.
   removed. The plugin alone writes the index; do not edit it. So the plugin writes into Claude Code's
   memory folder: it creates `MEMORY.md` with that line when there is none, and asks the session to add
   the line at the top of an existing one. It also keeps one small file per session in
-  `~/Library/Application Support/Hats/session-windows/` (see [Session handoff](#session-handoff-experimental)).
+  `~/Library/Application Support/Hats/session-windows/` (see [Session handoff](#session-handoff-beta)).
   With Claude Code's memory switched off
   the notes live in
   `~/Library/Application Support/Hats/notes/`, one folder per project; deleting that folder deletes
