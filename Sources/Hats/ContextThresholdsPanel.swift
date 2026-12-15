@@ -8,13 +8,13 @@ struct ContextThresholdsPanel: View {
 
     var body: some View {
         ScrollView {
+            ContextPluginRows(model: model).padding(.top, 14)
             content
         }
     }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ContextPluginRows(model: model)
             threshold(
                 HatsCopy.warnAt,
                 field: .contextWarn,

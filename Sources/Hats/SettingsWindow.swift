@@ -38,7 +38,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func show(model: HatsModel, on tab: SettingsTab?) {
         DockPresence.aWindowIsAboutToOpen()
-        if let tab { choice.tab = tab }
+        choice.tab = SettingsTabChoice.getTabOnOpening(
+            asked: tab,
+            shown: choice.tab,
+            isTheWindowOpen: window != nil
+        )
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)

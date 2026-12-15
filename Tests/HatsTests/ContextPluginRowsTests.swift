@@ -17,12 +17,47 @@ final class ContextPluginRowsTests: XCTestCase {
         XCTAssertFalse(general.contains("SessionHandoffRowView("), "the Session handoff row left General")
         XCTAssertFalse(general.contains("CodexPluginRowView("), "the Codex plugin row left General")
         XCTAssertTrue(
-            context.contains("        VStack(alignment: .leading, spacing: 10) {\n            ContextPluginRows(model: model)\n"),
-            "the plugin rows come first on the Context (beta) tab"
+            context.contains("        ScrollView {\n            ContextPluginRows(model: model).padding(.top, 14)\n            content\n"),
+            "the plugin rows come first on the Context (beta) tab, outside the padding of the thresholds"
         )
     }
 
-    func testTheSettingsWindowOpensOnGeneralUntilATabIsAskedFor() {
-        XCTAssertEqual(SettingsTabChoice().tab, .general)
+    func testANewSettingsWindowOpensOnGeneralUnlessATabIsAskedFor() {
+        XCTAssertEqual(
+            SettingsTabChoice.getTabOnOpening(
+                asked: nil,
+                shown: .context,
+                isTheWindowOpen: false
+            ),
+            .general,
+            "the gear after a plugin notification opens General again"
+        )
+        XCTAssertEqual(
+            SettingsTabChoice.getTabOnOpening(
+                asked: .context,
+                shown: .general,
+                isTheWindowOpen: false
+            ),
+            .context
+        )
+    }
+
+    func testAnOpenSettingsWindowKeepsItsTabUnlessATabIsAskedFor() {
+        XCTAssertEqual(
+            SettingsTabChoice.getTabOnOpening(
+                asked: nil,
+                shown: .gateway,
+                isTheWindowOpen: true
+            ),
+            .gateway
+        )
+        XCTAssertEqual(
+            SettingsTabChoice.getTabOnOpening(
+                asked: .context,
+                shown: .gateway,
+                isTheWindowOpen: true
+            ),
+            .context
+        )
     }
 }
