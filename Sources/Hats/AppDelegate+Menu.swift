@@ -9,13 +9,13 @@ extension AppDelegate {
         }
     }
 
-    func showSettings() {
+    func showSettings(on tab: SettingsTab?) {
         popover.close()
         afterThePopoverSettles { [weak self] in
             guard let self else { return }
             self.checkTheAutoCompactWindow()
             self.redraw()
-            self.settingsWindow.show(model: self.popover.model)
+            self.settingsWindow.show(model: self.popover.model, on: tab)
             self.handoff.refresh(then: nil)
             self.codexPlugin.refresh(then: nil)
         }

@@ -68,7 +68,7 @@ final class SessionHandoffWorkTests: XCTestCase {
 
     func testOpeningTheSettingsReadsTheHandoffState() throws {
         let menu = try source("AppDelegate+Menu.swift")
-        let start = try XCTUnwrap(menu.range(of: "func showSettings()"))
+        let start = try XCTUnwrap(menu.range(of: "func showSettings(on tab: SettingsTab?)"))
         let end = try XCTUnwrap(menu.range(of: "func toggleStartAtLogin()", range: start.upperBound..<menu.endIndex))
 
         XCTAssertTrue(menu[start.lowerBound..<end.lowerBound].contains("self.handoff.refresh(then: nil)"))

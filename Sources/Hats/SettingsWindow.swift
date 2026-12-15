@@ -4,19 +4,25 @@ import SwiftUI
 struct SettingsTabs: View {
     @ObservedObject var model: HatsModel
     @ObservedObject var drafts: SettingsDrafts
+    @ObservedObject var choice: SettingsTabChoice
 
     var body: some View {
-        TabView {
+        TabView(selection: $choice.tab) {
             GeneralPanel(model: model)
                 .tabItem { Text("General") }
+                .tag(SettingsTab.general)
             ManageHatsPanel(model: model, open: nil)
                 .tabItem { Text("Hats") }
+                .tag(SettingsTab.hats)
             AutoSwitchPanel(model: model, drafts: drafts)
                 .tabItem { Text("Auto-switch") }
+                .tag(SettingsTab.autoSwitch)
             ContextThresholdsPanel(model: model, drafts: drafts)
                 .tabItem { Text("Context (beta)") }
+                .tag(SettingsTab.context)
             GatewaysPanel(model: model, drafts: drafts)
                 .tabItem { Text("Gateway") }
+                .tag(SettingsTab.gateway)
         }
         .padding(14)
         .frame(width: 460, height: 456)
@@ -28,9 +34,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var model: HatsModel?
     private var drafts = SettingsDrafts()
+    private let choice = SettingsTabChoice()
 
-    func show(model: HatsModel) {
+    func show(model: HatsModel, on tab: SettingsTab?) {
         DockPresence.aWindowIsAboutToOpen()
+        if let tab { choice.tab = tab }
         if let window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -38,7 +46,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         }
         self.model = model
         drafts = SettingsDrafts()
-        let view = SettingsTabs(model: model, drafts: drafts)
+        let view = SettingsTabs(model: model, drafts: drafts, choice: choice)
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Hats Settings"
         window.styleMask = [.titled, .closable]

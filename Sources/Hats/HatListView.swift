@@ -137,7 +137,7 @@ struct HatListView: View {
                 Spacer()
                 footerButton("plus", help: "Add hat…") { model.actions?.addHat(for: tab) }
                     .keyboardShortcut("n", modifiers: .command)
-                footerButton("gearshape.fill", help: "Settings…") { model.actions?.showSettings() }
+                footerButton("gearshape.fill", help: "Settings…") { model.actions?.showSettings(on: nil) }
                 footerButton("power", help: "Quit Hats") { model.actions?.quit() }
                     .keyboardShortcut("q", modifiers: .command)
             }

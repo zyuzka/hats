@@ -186,7 +186,8 @@ final class SessionHandoffNoticeTests: XCTestCase {
         let main = try source("main.swift")
         let handoff = try source("AppDelegate+SessionHandoff.swift")
 
-        XCTAssertTrue(main.contains("Notifier.listen { [weak self] in self?.showSettings() }"))
+        XCTAssertTrue(main.contains("Notifier.listen { [weak self] in self?.showSettings(on: .context) }"),
+                      "a plugin notification opens the tab its row is on")
         XCTAssertTrue(main.contains("own: SessionHandoffProvenance.bundledVersion"))
         XCTAssertTrue(main.contains("        offerThePluginUpdateOnce()\n"), "called at launch")
         XCTAssertTrue(handoff.contains("own: handoff.own"))

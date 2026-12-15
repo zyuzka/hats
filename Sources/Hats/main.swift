@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.blink = blink
 
         Notifier.askOnce()
-        Notifier.listen { [weak self] in self?.showSettings() }
+        Notifier.listen { [weak self] in self?.showSettings(on: .context) }
 
         GatewayProcess.port = settings.gatewayPort
         listenToUsageHeaders()
@@ -125,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let button = statusItem.button else { return }
         switch MarkClick.of(NSApp.currentEvent) {
         case .menu:
-            showSettings()
+            showSettings(on: nil)
         case .popover:
             popover.toggle(relativeTo: button)
         }
