@@ -47,7 +47,7 @@ final class SessionWindowRowsTests: XCTestCase {
         XCTAssertEqual(HatsCopy.getContextValue(window("s", tokens: Int.max)), "\(Int.max / 1000 + 1)k",
                        "no overflow on a count from another program")
         XCTAssertEqual(HatsCopy.getContextValue(window("s", state: .compacted)), "compacted")
-        XCTAssertEqual(HatsCopy.contextHeader, "Context")
+        XCTAssertEqual(HatsCopy.contextHeader, "Context (experimental)")
     }
 
     func testTheMenuShowsTheLastHourLargestPercentFirstAndAtMostFive() {

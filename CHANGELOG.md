@@ -10,6 +10,8 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Session handoff is marked experimental.** The context list in the menu, the Settings tab and the README
+  section now say "experimental": whether the feature works as described is still being checked.
 - **A Codex hat change no longer cuts a Codex turn in progress.** The same holds for a renewal of the worn
   hat's login and for signing the worn hat in again. Before Hats writes the login, the gateway holds new
   requests until the running ones end (at most 90 s). Then Hats writes the login, and the gateway lets the
