@@ -7,6 +7,16 @@ extension HatsCopy {
 
     static let vacationExplained = "Auto-switch skips this hat. You can still put it on from the menu."
 
+    static func wearingOnVacation(_ hat: Account) -> HatPrompt {
+        let named = Account.sameAddress(hat.title, hat.email) ? hat.email : "\(hat.title) (\(hat.email))"
+
+        return HatPrompt(
+            title: "Put on \(named)? It is on vacation",
+            text: "Auto-switch skips this hat. It stays on vacation after you put it on.",
+            buttons: ["Wear it", "Cancel"]
+        )
+    }
+
     static func getUnreadableAndSpentOrOnVacation(
         of hat: String,
         onVacation away: [HatOnVacation]

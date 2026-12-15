@@ -62,7 +62,8 @@ final class ActivateSmokeTests: XCTestCase {
                          payload: CredentialPayload(raw: incoming),
                          identity: identity(of: incomingEmail, userID: "user-incoming"))
 
-        try store.activate(arriving.id, meters: .unavailable, targetMeters: .unavailable)
+        XCTAssertTrue(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable),
+                      "a switch that ran reports a change, which is what the hand-wear line counts")
 
         XCTAssertEqual(keychain.contents[liveSlot], incoming,
                        "the live slot carries the hat that was put on")
@@ -77,6 +78,11 @@ final class ActivateSmokeTests: XCTestCase {
         XCTAssertEqual(written["userID"] as? String, "user-incoming")
         XCTAssertNil(written["cachedUsageUtilization"],
                      "an account-scoped cache left behind belongs to the hat that came off")
+
+        system.status = loggedIn(as: incomingEmail)
+        keychain.contents[Slot.parked(arriving.id)] = incoming
+        XCTAssertFalse(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable),
+                       "the hat already in the live slot is not a change")
     }
 
     func testTheSwitchAsksEveryOutsideSystemThroughItsSeam() throws {
@@ -130,5 +136,32 @@ final class ActivateSmokeTests: XCTestCase {
                            + "/usr/bin/security")
         XCTAssertTrue(keychain.reads.contains(liveSlot),
                       "and the live slot was read back after being written")
+    }
+
+    func testASwitchWhoseListIsNotSavedStillSaysTheHatChanged() throws {
+        let liveSlot = CLIState.credentialService(environment: [:])
+        let keychain = FakeKeychain([liveSlot: outgoing])
+        let system = FakeSystem(home: home.path)
+        system.status = loggedIn(as: outgoingEmail)
+        let store = AccountStore(osAccount: "activate-smoke-unsaved",
+                                 keychain: keychain.world(),
+                                 system: system.world(),
+                                 fetchingTokenIdentity: OfflineProfile.fetch)
+        _ = try store.add(email: outgoingEmail, browser: nil)
+        let arriving = try store.add(email: incomingEmail, browser: nil)
+        keychain.contents[Slot.parked(arriving.id)] = incoming
+        store.noteStored(arriving.id,
+                         payload: CredentialPayload(raw: incoming),
+                         identity: identity(of: incomingEmail, userID: "user-incoming"))
+        let folder = StateDirectory.url.path
+        let permissions = try FileManager.default.attributesOfItem(atPath: folder)[.posixPermissions]
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: permissions ?? 0o700], ofItemAtPath: folder) }
+
+        XCTAssertThrowsError(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable)) {
+            XCTAssertTrue(HandWear.hasChanged(after: $0), "\($0)")
+        }
+        XCTAssertEqual(keychain.contents[liveSlot], incoming, "the hat did change")
+        XCTAssertFalse(HandWear.hasChanged(after: SwitchError.notCaptured("x")))
     }
 }

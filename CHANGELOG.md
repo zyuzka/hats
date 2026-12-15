@@ -10,6 +10,9 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
+  and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
+  every hat change made by hand, from the menu or from "Switch back now".
 - **The plugin rows moved to the Context (beta) tab.** Session handoff and the Codex plugin are installed,
   updated and removed at the top of Settings › Context (beta), next to the thresholds they use, and no longer
   in General. A notification about either plugin opens Settings on that tab.

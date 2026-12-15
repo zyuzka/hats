@@ -125,6 +125,6 @@ extension AppDelegate {
         guard let record = settings.autoSwitchRecord else { return }
         settings.autoSwitchRecord = nil
         saveSettings()
-        wear(record.from)
+        wearByHand(record.from, from: .switchBack)
     }
 }

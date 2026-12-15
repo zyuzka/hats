@@ -1,0 +1,93 @@
+import Foundation
+
+enum HandWear {
+    enum From: String {
+        case menu
+        case switchBack
+    }
+
+    struct Sighting: Equatable {
+        let worn: String?
+        let vacationSince: Date?
+    }
+
+    static func shouldAsk(_ hat: Account, from: From) -> Bool {
+        from == .menu && hat.vacationSince != nil
+    }
+
+    static func isStale(asked: Sighting, now: Sighting) -> Bool { asked != now }
+
+    static func hasChanged(by result: Result<CodexWorn, Error>) -> Bool {
+        guard case .success(.worn) = result else { return false }
+
+        return true
+    }
+
+    static func hasChanged(after error: Error) -> Bool { error is WornButNotSaved }
+
+    static func wornLine(_ hat: Account, from: From) -> [String: String] {
+        [
+            "from": from.rawValue,
+            "hat": String(hat.id.prefix(8)),
+            "onVacation": String(hat.vacationSince != nil),
+            "tool": toolName(hat.wornTool),
+        ]
+    }
+
+    static func declinedLine(_ hat: Account) -> [String: String] {
+        [
+            "hat": String(hat.id.prefix(8)),
+            "reason": "onVacation",
+            "tool": toolName(hat.wornTool),
+        ]
+    }
+
+    static func toolName(_ tool: Tool) -> String {
+        switch tool {
+        case .claudeCode: return "claude"
+        case .codex: return "codex"
+        }
+    }
+}
+
+struct HandWearFlow {
+    let hat: (String) -> Account?
+    let worn: (Tool) -> String?
+    let settle: (@escaping () -> Void) -> Void
+    let confirm: (Account) -> Bool
+    let put: (Account, @escaping (Bool) -> Void) -> Void
+    let redraw: () -> Void
+    let journaling: (String, [String: String]) -> Void
+
+    func click(_ id: String) {
+        guard let clicked = hat(id) else { return }
+        guard HandWear.shouldAsk(clicked, from: .menu) else { return wear(clicked, from: .menu) }
+        let asked = sighting(of: clicked)
+        settle {
+            guard confirm(clicked) else {
+                journaling("wear.declined", HandWear.declinedLine(clicked))
+                return redraw()
+            }
+            guard let now = hat(id), !HandWear.isStale(asked: asked, now: sighting(of: now)) else {
+                return redraw()
+            }
+            wear(now, from: .menu)
+        }
+    }
+
+    func wear(_ id: String, from: HandWear.From) {
+        guard let chosen = hat(id) else { return }
+        wear(chosen, from: from)
+    }
+
+    private func wear(_ chosen: Account, from: HandWear.From) {
+        put(chosen) { hasChanged in
+            guard hasChanged else { return }
+            journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
+        }
+    }
+
+    private func sighting(of hat: Account) -> HandWear.Sighting {
+        HandWear.Sighting(worn: worn(hat.wornTool), vacationSince: hat.vacationSince)
+    }
+}
