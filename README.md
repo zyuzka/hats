@@ -372,7 +372,8 @@ Off by default. Turn it on and the app puts the next hat on when the worn one cr
 when its own limit is reached. The one put on is the first in the order you set that has room; if
 none has room, the first whose usage could not be read. When every hat is spent the app says so in
 its log rather than holding in silence. A hat marked "On vacation" in Settings → Hats is never put on
-by the switch until you clear the mark; you can still put it on yourself from the menu. Its name is
+by the switch until you clear the mark; you can still put it on yourself from the menu, after a question
+that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
 shown in pink in the menu and in Settings.
 
 <details>

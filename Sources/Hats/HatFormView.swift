@@ -96,7 +96,7 @@ struct HatFormView: View {
 
     @ViewBuilder private func action(_ index: Int, _ title: String) -> some View {
         let button = Button(title) { choose(index) }
-        if PromptButtons.isDefault(index, of: prompt.buttons.count) {
+        if PromptButtons.isDefault(index, of: prompt.buttons.count, keys: .enterPicksTheFirst) {
             button.keyboardShortcut(.defaultAction).disabled(!mayGoOn)
         } else if PromptButtons.isCancel(index, of: prompt.buttons.count) {
             button.keyboardShortcut(.cancelAction)

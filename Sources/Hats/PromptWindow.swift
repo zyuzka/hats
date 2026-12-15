@@ -5,8 +5,12 @@ final class PromptWindow: NSObject, NSWindowDelegate {
     private static let keeper = PromptWindow()
 
     static func ask(_ prompt: HatPrompt) -> Int {
+        ask(prompt, keys: .enterPicksTheFirst)
+    }
+
+    static func ask(_ prompt: HatPrompt, keys: PromptKeys) -> Int {
         show(buttons: prompt.buttons.count) { choose in
-            PromptView(prompt: prompt, choose: choose)
+            PromptView(prompt: prompt, keys: keys, choose: choose)
         }
     }
 

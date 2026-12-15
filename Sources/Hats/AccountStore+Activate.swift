@@ -2,6 +2,10 @@ import Foundation
 
 extension AccountStore {
     func activate(_ id: String, meters: MeterReading, targetMeters: MeterReading) throws {
+        _ = try hasSwitched(to: id, meters: meters, targetMeters: targetMeters)
+    }
+
+    func hasSwitched(to id: String, meters: MeterReading, targetMeters: MeterReading) throws -> Bool {
         try requireReadableIndex()
         let configuration = try CLIState.configurationNow(world: system)
         guard let target = claudeHats.first(where: { $0.id == id }) else {
@@ -24,7 +28,7 @@ extension AccountStore {
         if case .theTarget = login {
             Journal.log("activate.alreadyLive", ["target": target.email])
             try capture(into: id)
-            return
+            return false
         }
 
         let stateFile = configuration.stateFile()
@@ -54,6 +58,12 @@ extension AccountStore {
             try CLIState.writeIdentity(incomingIdentity, to: stateFileURL)
         }
 
+        try noteTheSwitchDone(id, target: target, liveAfter: liveAfter)
+
+        return true
+    }
+
+    private func noteTheSwitchDone(_ id: String, target: Account, liveAfter: Data) throws {
         Journal.log("activate.done", [
             "target": target.email,
             "liveNow": Journal.fingerprint(liveAfter),
@@ -64,8 +74,11 @@ extension AccountStore {
             credential: liveAfter,
             at: "activate"
         )
-
-        try noteActivated(id, target: target)
+        do {
+            try noteActivated(id, target: target)
+        } catch {
+            throw WornButNotSaved(cause: error)
+        }
     }
 
     func beginningOfTheSwitch(

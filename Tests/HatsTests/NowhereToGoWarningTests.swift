@@ -715,8 +715,9 @@ final class NowhereToGoWarningTests: XCTestCase {
                           + "gives is built from exactly that list. relogin needs no such line: a "
                           + "settled sign-in already polls from main.swift, which is the moment "
                           + "the credential actually lands")
-        XCTAssertTrue(actions.contains("let takenAway = whatTheWearTakesAway()")
-            && actions.contains("self.putBackWhatTheWearTookAway(takenAway)"),
+        let handWear = sourceOf("AppDelegate+HandWear.swift")
+        XCTAssertTrue(handWear.contains("let takenAway = whatTheWearTakesAway()")
+            && handWear.contains("self.putBackWhatTheWearTookAway(takenAway)"),
                       "and a failed wear puts back what it took only while no poll has landed and "
                           + "the same hat is still on - an empty field cannot say which of those "
                           + "two happened")

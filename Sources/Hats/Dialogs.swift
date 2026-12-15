@@ -16,6 +16,12 @@ enum HatDialogs {
         )) == 0
     }
 
+    static let wearingOnVacationKeys = PromptKeys.enterCancels
+
+    static func hasConfirmedWearingOnVacation(_ hat: Account) -> Bool {
+        PromptWindow.ask(HatsCopy.wearingOnVacation(hat), keys: wearingOnVacationKeys) == 0
+    }
+
     static func hasConfirmedLoginAnyway(for hat: Account) -> Bool {
         PromptWindow.ask(HatPrompt(
             title: HatsCopy.loginAnywayTitle(for: hat),

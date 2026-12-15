@@ -1,31 +1,6 @@
 import AppKit
 
 extension AppDelegate: HatsActions {
-    func wear(_ id: String) {
-        if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex { return wearCodex(id) }
-        changing = id
-        let takenAway = whatTheWearTakesAway()
-        redraw()
-        afterThePopoverSettles { [weak self] in
-            guard let self else { return }
-            do {
-                try self.store.activate(id,
-                                        meters: self.wornMetersForTheJournal(),
-                                        targetMeters: self.metersForTheJournal(of: id))
-                self.settings.autoSwitchRecord = nil
-                self.saveSettings()
-                self.changing = nil
-                self.syncWithWorld()
-                self.usage.poll(self.hatsForUsage())
-            } catch {
-                self.putBackWhatTheWearTookAway(takenAway)
-                self.changing = nil
-                self.redrawAfterTheLiveSlotMayHaveMoved()
-                HatDialogs.present(error)
-            }
-        }
-    }
-
     func addHat(for tool: Tool) {
         popover.close()
         afterThePopoverSettles { [weak self] in

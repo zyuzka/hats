@@ -1,0 +1,235 @@
+import XCTest
+@testable import Hats
+
+final class HandWearTests: XCTestCase {
+    private let since = Date(timeIntervalSince1970: 1_800_000_000)
+    private var hats: [String: Account] = [:]
+    private var worn: [Tool: String] = [:]
+    private var answer = false
+    private var asked: [String] = []
+    private var settled = 0
+    private var onConfirm: () -> Void = {}
+    private var put: [String] = []
+    private var changes = true
+    private var redraws = 0
+    private var operations: [String] = []
+    private var lines: [[String: String]] = []
+
+    private func createFlow(
+        putting: ((Account, @escaping (Bool) -> Void) -> Void)? = nil
+    ) -> HandWearFlow {
+        HandWearFlow(
+            hat: { [unowned self] in hats[$0] },
+            worn: { [unowned self] in worn[$0] },
+            settle: { [unowned self] work in
+                settled += 1
+                work()
+            },
+            confirm: { [unowned self] hat in
+                asked.append(hat.id)
+                onConfirm()
+                return answer
+            },
+            put: putting ?? { [unowned self] hat, done in
+                put.append(hat.id)
+                done(changes)
+            },
+            redraw: { [unowned self] in redraws += 1 },
+            journaling: { [unowned self] operation, line in
+                operations.append(operation)
+                lines.append(line)
+            }
+        )
+    }
+
+    private func createHat(_ id: String, _ tool: Tool, onVacation: Bool) -> Account {
+        var hat = Account(id: id, email: "\(id)@example.com", tool: tool)
+        hat.vacationSince = onVacation ? since : nil
+        hats[id] = hat
+        worn[tool] = "\(tool.rawValue)-worn-hat"
+
+        return hat
+    }
+
+    private func eachTool(_ body: (Tool) throws -> Void) rethrows {
+        for tool in Tool.allCases {
+            hats = [:]
+            worn = [:]
+            asked = []
+            put = []
+            operations = []
+            lines = []
+            redraws = 0
+            settled = 0
+            onConfirm = {}
+            changes = true
+            try body(tool)
+        }
+    }
+
+    func testAnOrdinaryHatIsPutOnWithNoQuestionAndOneLine() {
+        eachTool { tool in
+            let hat = createHat("0123456789ab-\(tool.rawValue)", tool, onVacation: false)
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(asked, [], "\(tool)")
+            XCTAssertEqual(settled, 0, "no dialog, so the popover is not closed for one")
+            XCTAssertEqual(put, [hat.id])
+            XCTAssertEqual(operations, ["wear.byHand"])
+            XCTAssertEqual(lines, [[
+                "from": "menu",
+                "hat": "01234567",
+                "onVacation": "false",
+                "tool": HandWear.toolName(tool),
+            ]])
+        }
+    }
+
+    func testAHatOnVacationIsPutOnAfterWearIt() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(asked, [hat.id], "\(tool)")
+            XCTAssertEqual(settled, 1, "the dialog waits until the popover is closed")
+            XCTAssertEqual(put, [hat.id])
+            XCTAssertEqual(operations, ["wear.byHand"])
+            XCTAssertEqual(lines.first?["onVacation"], "true")
+            XCTAssertEqual(lines.first?["from"], "menu")
+        }
+    }
+
+    func testCancelOnAHatOnVacationChangesNothingAndWritesTheRefusal() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = false
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(hats[hat.id]?.vacationSince, since, "the vacation stays")
+            XCTAssertEqual(operations, ["wear.declined"])
+            XCTAssertEqual(lines, [[
+                "hat": "abcdef01",
+                "reason": "onVacation",
+                "tool": HandWear.toolName(tool),
+            ]])
+        }
+    }
+
+    func testAnotherWornHatAfterTheAnswerLeavesTheHatOff() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+            onConfirm = { [unowned self] in worn[tool] = "someone-else" }
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(operations, [])
+            XCTAssertEqual(redraws, 1, "the menu is drawn again so the click can be repeated")
+        }
+    }
+
+    func testAChangedVacationMarkAfterTheAnswerLeavesTheHatOff() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+            onConfirm = { [unowned self] in hats[hat.id]?.vacationSince = since.addingTimeInterval(60) }
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(operations, [])
+        }
+    }
+
+    func testAHatRemovedBeforeTheAnswerIsNotPutOn() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: true)
+            answer = true
+            onConfirm = { [unowned self] in hats[hat.id] = nil }
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(operations, [])
+        }
+    }
+
+    func testAWearThatChangedNothingWritesNoLine() {
+        eachTool { tool in
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: false)
+            changes = false
+
+            createFlow().click(hat.id)
+
+            XCTAssertEqual(put, [hat.id], "\(tool)")
+            XCTAssertEqual(operations, [], "a put that reports no change writes no hand-wear line")
+        }
+    }
+
+    func testSwitchBackAsksNothingEvenOnVacationAndSaysWhereItCameFrom() {
+        eachTool { tool in
+            for onVacation in [false, true] {
+                operations = []
+                lines = []
+                asked = []
+                let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: onVacation)
+
+                createFlow().wear(hat.id, from: .switchBack)
+
+                XCTAssertEqual(asked, [], "\(tool) \(onVacation)")
+                XCTAssertEqual(operations, ["wear.byHand"])
+                XCTAssertEqual(lines.first?["from"], "switchBack")
+                XCTAssertEqual(lines.first?["onVacation"], String(onVacation))
+            }
+        }
+    }
+
+    func testOnlyTheHandWearFlowWritesTheHandWearLines() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats")
+        let names = try FileManager.default.contentsOfDirectory(atPath: sources.path).filter { $0.hasSuffix(".swift") }
+        var writers: [String] = []
+        for name in names {
+            let text = try String(contentsOf: sources.appendingPathComponent(name), encoding: .utf8)
+            if text.contains("\"wear.byHand\"") || text.contains("\"wear.declined\"") { writers.append(name) }
+        }
+
+        XCTAssertGreaterThan(names.count, 100, "the sources were found")
+        XCTAssertEqual(writers, ["HandWear.swift"],
+                       "an automatic switch reaches activate and the Codex desk, never these lines")
+    }
+
+    func testTheLinesCarryNoAddress() {
+        let hat = createHat("abcdef0123", .codex, onVacation: true)
+
+        for line in [HandWear.wornLine(hat, from: .menu), HandWear.declinedLine(hat)] {
+            XCTAssertFalse(line.values.contains { $0.contains("@") }, "\(line)")
+        }
+    }
+
+    func testOnlyAWornCodexOutcomeIsAChange() {
+        XCTAssertTrue(HandWear.hasChanged(by: .success(.worn(target: "a", outgoing: nil, parked: nil))))
+        XCTAssertFalse(HandWear.hasChanged(by: .success(.alreadyWorn("a"))))
+        XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.noOwner)))
+    }
+
+    func testTheDialogNamesTheHatAndItsAddressWhenTheyDiffer() {
+        var hat = Account(id: "a", email: "a@example.com")
+        XCTAssertEqual(HatsCopy.wearingOnVacation(hat).title, "Put on a@example.com? It is on vacation")
+        hat.name = "Work"
+        let prompt = HatsCopy.wearingOnVacation(hat)
+
+        XCTAssertEqual(prompt.title, "Put on Work (a@example.com)? It is on vacation")
+        XCTAssertEqual(prompt.text, "Auto-switch skips this hat. It stays on vacation after you put it on.")
+        XCTAssertEqual(prompt.buttons, ["Wear it", "Cancel"])
+        XCTAssertEqual(HatDialogs.wearingOnVacationKeys, .enterCancels,
+                       "Return and Escape on this question answer Cancel, not Wear it")
+    }
+}
