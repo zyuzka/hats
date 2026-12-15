@@ -23,11 +23,14 @@ enum SwitchError: LocalizedError {
     case deletionDidNotTake(String)
     case blankAddress
     case liveSlotUnreadableDuringRollback(String, cause: String)
+    case liveMoved(String)
 
     var errorDescription: String? {
         switch self {
         case .unknownAccount(let id):
             return "no account with id \(id)"
+        case .liveMoved(let live):
+            return "the live login moved to \(live) after you were asked, so nothing was changed"
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."

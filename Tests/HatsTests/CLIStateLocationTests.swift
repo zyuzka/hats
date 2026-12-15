@@ -608,7 +608,7 @@ final class CLIStateLocationTests: XCTestCase {
             .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         let writersSweepingForThemselves = try NSRegularExpression(
-            pattern: #"(activate|capture|reconcileWithLiveLogin)[\s\S]{0,400}?"#
+            pattern: #"(hasSwitched|capture|reconcileWithLiveLogin)[\s\S]{0,400}?"#
                 + #"CLIState\.configurationNow\(world: system\)"#
         )
         XCTAssertEqual(

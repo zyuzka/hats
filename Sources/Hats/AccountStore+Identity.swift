@@ -33,4 +33,11 @@ extension AccountStore {
         }
         return Account.sameAddress(email, target.email) ? .theTarget : .another(email)
     }
+
+    func requireStillLive(_ expected: String?, after login: OutgoingLogin) throws {
+        guard let expected else { return }
+        if case .another(let email) = login, Account.sameAddress(email, expected) { return }
+
+        throw SwitchError.liveMoved(liveEmail() ?? "nobody")
+    }
 }

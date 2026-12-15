@@ -225,6 +225,14 @@ final class HandWearTests: XCTestCase {
         }
     }
 
+    func testAClickOnAHatNoLongerListedRedrawsTheMenu() {
+        createFlow().click("gone")
+
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(put, [])
+        XCTAssertEqual(redraws, 1, "the row of a hat that is gone leaves the menu")
+    }
+
     func testASwitchBackToAHatNoLongerListedRedrawsTheMenu() {
         eachTool { tool in
             createFlow().wear("gone-\(tool.rawValue)", from: .switchBack)

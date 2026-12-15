@@ -50,15 +50,24 @@ extension AppDelegate {
         changing = id
         let takenAway = whatTheWearTakesAway()
         redraw()
-        let work: () -> Void = { [weak self] in self?.switchClaude(to: id, puttingBack: takenAway, then: done) }
+        let expected = worn.flatMap { worn in store.accounts.first { $0.id == worn }?.email }
+        let work: () -> Void = { [weak self] in
+            self?.switchClaude(to: id, over: expected, puttingBack: takenAway, then: done)
+        }
         guard popover.isShown else { return work() }
         afterThePopoverSettles(work)
     }
 
-    private func switchClaude(to id: String, puttingBack takenAway: WhatTheWearTookAway, then done: (Bool) -> Void) {
+    private func switchClaude(
+        to id: String,
+        over expected: String?,
+        puttingBack takenAway: WhatTheWearTookAway,
+        then done: (Bool) -> Void
+    ) {
         do {
             let hasChanged = try store.hasSwitched(
                 to: id,
+                over: expected,
                 meters: wornMetersForTheJournal(),
                 targetMeters: metersForTheJournal(of: id)
             )
@@ -73,6 +82,7 @@ extension AppDelegate {
             putBackWhatTheWearTookAway(takenAway)
             changing = nil
             redrawAfterTheLiveSlotMayHaveMoved()
+            if case SwitchError.liveMoved = error, expected != nil { return }
             HatDialogs.present(error)
         }
     }

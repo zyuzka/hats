@@ -62,7 +62,7 @@ final class ActivateSmokeTests: XCTestCase {
                          payload: CredentialPayload(raw: incoming),
                          identity: identity(of: incomingEmail, userID: "user-incoming"))
 
-        XCTAssertTrue(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable),
+        XCTAssertTrue(try store.hasSwitched(to: arriving.id, over: nil, meters: .unavailable, targetMeters: .unavailable),
                       "a switch that ran reports a change, which is what the hand-wear line counts")
 
         XCTAssertEqual(keychain.contents[liveSlot], incoming,
@@ -81,7 +81,7 @@ final class ActivateSmokeTests: XCTestCase {
 
         system.status = loggedIn(as: incomingEmail)
         keychain.contents[Slot.parked(arriving.id)] = incoming
-        XCTAssertFalse(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable),
+        XCTAssertFalse(try store.hasSwitched(to: arriving.id, over: nil, meters: .unavailable, targetMeters: .unavailable),
                        "the hat already in the live slot is not a change")
     }
 
@@ -158,10 +158,44 @@ final class ActivateSmokeTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
         defer { try? FileManager.default.setAttributes([.posixPermissions: permissions ?? 0o700], ofItemAtPath: folder) }
 
-        XCTAssertThrowsError(try store.hasSwitched(to: arriving.id, meters: .unavailable, targetMeters: .unavailable)) {
+        XCTAssertThrowsError(try store.hasSwitched(to: arriving.id, over: nil, meters: .unavailable, targetMeters: .unavailable)) {
             XCTAssertTrue(HandWear.hasChanged(after: $0), "\($0)")
         }
         XCTAssertEqual(keychain.contents[liveSlot], incoming, "the hat did change")
         XCTAssertFalse(HandWear.hasChanged(after: SwitchError.notCaptured("x")))
+    }
+
+    func testASwitchExpectingAnotherLiveLoginChangesNothing() throws {
+        let liveSlot = CLIState.credentialService(environment: [:])
+        let keychain = FakeKeychain([liveSlot: outgoing])
+        let system = FakeSystem(home: home.path)
+        system.status = loggedIn(as: outgoingEmail)
+        let store = AccountStore(osAccount: "activate-smoke-moved",
+                                 keychain: keychain.world(),
+                                 system: system.world(),
+                                 fetchingTokenIdentity: OfflineProfile.fetch)
+        _ = try store.add(email: outgoingEmail, browser: nil)
+        let arriving = try store.add(email: incomingEmail, browser: nil)
+        keychain.contents[Slot.parked(arriving.id)] = incoming
+        store.noteStored(arriving.id,
+                         payload: CredentialPayload(raw: incoming),
+                         identity: identity(of: incomingEmail, userID: "user-incoming"))
+
+        XCTAssertThrowsError(try store.hasSwitched(
+            to: arriving.id,
+            over: "someone-else@example.com",
+            meters: .unavailable,
+            targetMeters: .unavailable
+        )) {
+            guard case SwitchError.liveMoved = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(keychain.contents[liveSlot], outgoing, "the login that moved in stays live")
+
+        XCTAssertTrue(try store.hasSwitched(
+            to: arriving.id,
+            over: outgoingEmail,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        ), "the login asked about is still live, so the switch goes on")
     }
 }
