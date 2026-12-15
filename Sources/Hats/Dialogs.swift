@@ -13,7 +13,7 @@ enum HatDialogs {
             title: "Remove \(hat.title)?",
             text: "Its stored login is deleted from this Mac. You can add the hat again later.",
             buttons: ["Remove", "Cancel"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static let wearingOnVacationKeys = PromptKeys.enterCancels
@@ -27,7 +27,7 @@ enum HatDialogs {
             title: HatsCopy.loginAnywayTitle(for: hat),
             text: HatsCopy.loginAnywayText(for: hat),
             buttons: [HatsCopy.loginAnywayButton(for: hat), "Cancel"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static func hasConfirmedQuit(cost: String) -> Bool {
@@ -35,7 +35,7 @@ enum HatDialogs {
             title: "Quit Hats?",
             text: cost,
             buttons: ["Quit", "Cancel"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static func hasConfirmedStoppingTheGateway(cost: String) -> Bool {
@@ -43,7 +43,7 @@ enum HatDialogs {
             title: "Turn the gateway off?",
             text: cost,
             buttons: ["Turn it off", "Cancel"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static func hasConfirmedRestartingTheGateway(cost: String) -> Bool {
@@ -51,7 +51,7 @@ enum HatDialogs {
             title: "Restart the gateway?",
             text: cost,
             buttons: ["Restart it", "Cancel"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static func hasConfirmedInstallingTheUpdate(cost: String) -> Bool {
@@ -59,7 +59,7 @@ enum HatDialogs {
             title: "Install the update now?",
             text: cost,
             buttons: ["Install", "Later"]
-        )) == 0
+        ), keys: .enterPicksTheFirst) == 0
     }
 
     static func askAboutTheSignInInFlight(_ text: String) -> SignInInFlightChoice {
@@ -67,11 +67,11 @@ enum HatDialogs {
             title: "A sign-in is already running",
             text: text,
             buttons: ["Show it", "Cancel that sign-in", "Cancel"]
-        )))
+        ), keys: .enterPicksTheFirst))
     }
 
     static func inform(_ title: String, _ text: String) {
-        _ = PromptWindow.ask(HatPrompt(title: title, text: text, buttons: ["OK"]))
+        _ = PromptWindow.ask(HatPrompt(title: title, text: text, buttons: ["OK"]), keys: .enterPicksTheFirst)
     }
 
     static func present(_ error: Error, title: String = "Could not put that hat on") {
@@ -79,7 +79,7 @@ enum HatDialogs {
             title: title,
             text: error.localizedDescription,
             buttons: ["OK"]
-        ))
+        ), keys: .enterPicksTheFirst)
     }
 
 }

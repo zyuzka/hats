@@ -62,7 +62,7 @@ final class SessionHandoffWorkTests: XCTestCase {
 
         XCTAssertTrue(main.contains("let handoffWork = SessionHandoffWork(world: .real)"))
         XCTAssertTrue(main.contains("perform: { [handoffWork] work in handoffWork.perform(work) }"))
-        XCTAssertTrue(main.contains("ask: { PromptWindow.ask($0) == 0 }"),
+        XCTAssertTrue(main.contains("ask: { PromptWindow.ask($0, keys: .enterPicksTheFirst) == 0 }"),
                       "Install and Remove are the first buttons, index 0, of their windows")
     }
 
