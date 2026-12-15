@@ -60,7 +60,7 @@ struct HandWearFlow {
     let journaling: (String, [String: String]) -> Void
 
     func click(_ id: String) {
-        guard let clicked = hat(id) else { return }
+        guard let clicked = hat(id) else { return redraw() }
         guard HandWear.shouldAsk(clicked, from: .menu) else { return wear(clicked, from: .menu, over: nil) }
         let asked = sighting(of: clicked)
         settle {

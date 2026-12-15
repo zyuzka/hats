@@ -2,10 +2,15 @@ import Foundation
 
 extension AccountStore {
     func activate(_ id: String, meters: MeterReading, targetMeters: MeterReading) throws {
-        _ = try hasSwitched(to: id, meters: meters, targetMeters: targetMeters)
+        _ = try hasSwitched(to: id, over: nil, meters: meters, targetMeters: targetMeters)
     }
 
-    func hasSwitched(to id: String, meters: MeterReading, targetMeters: MeterReading) throws -> Bool {
+    func hasSwitched(
+        to id: String,
+        over expected: String?,
+        meters: MeterReading,
+        targetMeters: MeterReading
+    ) throws -> Bool {
         try requireReadableIndex()
         let configuration = try CLIState.configurationNow(world: system)
         guard let target = claudeHats.first(where: { $0.id == id }) else {
@@ -30,6 +35,7 @@ extension AccountStore {
             try capture(into: id)
             return false
         }
+        try requireStillLive(expected, after: login)
 
         let stateFile = configuration.stateFile()
         let stateFileURL = try stateFile.require()
@@ -61,24 +67,6 @@ extension AccountStore {
         try noteTheSwitchDone(id, target: target, liveAfter: liveAfter)
 
         return true
-    }
-
-    private func noteTheSwitchDone(_ id: String, target: Account, liveAfter: Data) throws {
-        Journal.log("activate.done", [
-            "target": target.email,
-            "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": liveEmail() ?? "-",
-        ])
-        askWhoseTokenIsInTheSlot(
-            expecting: target.email,
-            credential: liveAfter,
-            at: "activate"
-        )
-        do {
-            try noteActivated(id, target: target)
-        } catch {
-            throw WornButNotSaved(cause: error)
-        }
     }
 
     func beginningOfTheSwitch(
