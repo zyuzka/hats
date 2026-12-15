@@ -261,7 +261,7 @@ choose to trust them there. Hooks trusted before and unchanged are not asked abo
 Codex's trust, so Install of the same plugin opens the next window without a question. Hats never trusts
 them for you and never edits `~/.codex/hooks.json`.
 
-The plugin uses the same window thresholds as the Claude plugin (Settings → Context; 80% and 90% when Hats
+The plugin uses the same window thresholds as the Claude plugin (Settings → Context (experimental); 80% and 90% when Hats
 has never run):
 
 - At the start of a turn past the warning threshold, the hook asks the model to write a resume note to
@@ -306,7 +306,7 @@ Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, 
 
 A Codex thread that ends a turn past the save threshold stops there: Codex compacts it and hands the note
 back only with your next message. Hats can do that step for you, so the work goes on by itself. It is the
-switch "Continue Codex sessions after compaction" in Settings → Context, on by default; with it off, Hats
+switch "Continue Codex sessions after compaction" in Settings → Context (experimental), on by default; with it off, Hats
 does nothing and writes nothing about it.
 
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the
@@ -493,7 +493,7 @@ the number Claude Code's status line shows into
 `~/Library/Application Support/Hats/session-windows/<session>.json`; when the session ends (`/exit`,
 `/clear`, logout) its file is removed. It writes only where Hats has run — the plugin never creates
 `~/Library/Application Support/Hats` — and subagents and sessions without a person (`claude -p`, the
-SDK) write nothing; files older than 30 days are removed. The menu then shows, under **Context**, up
+SDK) write nothing; files older than 30 days are removed. The menu then shows, under **Context (experimental)**, up
 to five sessions measured in the last hour, the fullest first: the percent, the token count when the
 model's window size is not known, or `compacted` right after a compaction. A session is named by the
 title you gave it with `/rename`, else by its folder; two rows with the same name get the first four

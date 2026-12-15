@@ -663,4 +663,9 @@ final class SettingsDraftsTests: XCTestCase {
         XCTAssertTrue(block.contains("PercentField("), "both auto-switch blocks take typed percents")
         XCTAssertFalse(block.contains("Stepper("), "the steppers live in PercentField only")
     }
+
+    func testALeftoverOfTheContextTabIsNamedAfterTheTabTheUserSees() {
+        XCTAssertEqual(SettingsDrafts.getName(.contextWarn), "Context (experimental) \(HatsCopy.warnAt)")
+        XCTAssertEqual(SettingsDrafts.getName(.contextSave), "Context (experimental) \(HatsCopy.anchorAt)")
+    }
 }
