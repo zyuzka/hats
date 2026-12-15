@@ -224,7 +224,7 @@ When a Codex session nears the end of its context window, Codex compacts the win
 and the thread of the work can get lost. The Codex plugin `hats`, in this repository, keeps a resume note
 for that moment.
 
-Install it from Settings → General → Codex plugin, under the row of the Claude plugin. The row reads the
+Install it from Settings → Context (beta) → Codex plugin, under the row of the Claude plugin. The row reads the
 state with Codex's own commands and changes it only after you agree in a window that shows the exact
 commands:
 
@@ -436,7 +436,7 @@ Read and writes, in `state/handoff/taken/` of Claude Code's settings folder (`~/
 that read a note; a read made only to look at the note counts too, and the session stays recorded
 until its `/clear` or until its Claude process exits.
 
-Hats never installs it on its own. Open **Settings › General › Session handoff**: the row says whether
+Hats never installs it on its own. Open **Settings › Context (beta) › Session handoff**: the row says whether
 the plugin is installed, from where, and whether it is switched off in Claude Code. **Install…** first
 checks what the plugin needs, then shows what it will install and into which Claude Code settings
 folder, and runs nothing until you press Install there:

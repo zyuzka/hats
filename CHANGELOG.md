@@ -10,6 +10,9 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The plugin rows moved to the Context (beta) tab.** Session handoff and the Codex plugin are installed,
+  updated and removed at the top of Settings › Context (beta), next to the thresholds they use, and no longer
+  in General. A notification about either plugin opens Settings on that tab.
 - **Session handoff is marked beta.** The context list in the menu, the Settings tab and the README
   section now say "beta": whether the feature works as described is still being checked.
 - **A Codex hat change no longer cuts a Codex turn in progress.** The same holds for a renewal of the worn

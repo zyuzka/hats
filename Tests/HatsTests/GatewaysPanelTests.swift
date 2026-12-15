@@ -27,7 +27,7 @@ final class GatewaysPanelTests: XCTestCase {
 
     func testEveryTabOfTheSettingsWindowScrolls() throws {
         let window = try source("SettingsWindow.swift")
-        let tabView = try XCTUnwrap(window.range(of: "TabView {"))
+        let tabView = try XCTUnwrap(window.range(of: "TabView(selection: $choice.tab) {"))
         let end = try XCTUnwrap(window.range(of: ".padding(14)", range: tabView.upperBound..<window.endIndex))
         let tabs = String(window[tabView.upperBound..<end.lowerBound])
         let names = try NSRegularExpression(pattern: "\\b([A-Z][A-Za-z]*Panel)\\(")

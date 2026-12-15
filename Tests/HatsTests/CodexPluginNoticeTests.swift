@@ -153,7 +153,7 @@ final class CodexPluginNoticeTests: XCTestCase {
         let main = try source("Sources/Hats/main.swift")
         let menu = try source("Sources/Hats/AppDelegate+Menu.swift")
         let codex = try source("Sources/Hats/AppDelegate+Codex.swift")
-        let panel = try source("Sources/Hats/GeneralPanel.swift")
+        let panel = try source("Sources/Hats/ContextPluginRows.swift")
         let flow = try source("Sources/Hats/CodexPluginFlow.swift")
 
         XCTAssertTrue(main.contains("lazy var codexPlugin = CodexPluginFlow.real(CodexPluginProvenance.bundledVersion)"))

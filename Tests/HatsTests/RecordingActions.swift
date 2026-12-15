@@ -71,7 +71,7 @@ final class RecordingActions: HatsActions {
     func refreshCodexPlugin() {}
     func removeCodexPlugin() {}
     func openSessions() {}
-    func showSettings() {}
+    func showSettings(on tab: SettingsTab?) {}
     func checkForUpdates() {}
     func toggleAutomaticUpdateChecks() {}
     func showReleases() {}

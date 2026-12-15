@@ -28,7 +28,7 @@ protocol HatsActions: AnyObject {
     func switchBack()
     func switchBackCodex()
     func openSessions()
-    func showSettings()
+    func showSettings(on tab: SettingsTab?)
     func checkForUpdates()
     func toggleAutomaticUpdateChecks()
     func showReleases()
