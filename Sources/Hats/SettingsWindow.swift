@@ -14,7 +14,7 @@ struct SettingsTabs: View {
             AutoSwitchPanel(model: model, drafts: drafts)
                 .tabItem { Text("Auto-switch") }
             ContextThresholdsPanel(model: model, drafts: drafts)
-                .tabItem { Text("Context") }
+                .tabItem { Text("Context (experimental)") }
             GatewaysPanel(model: model, drafts: drafts)
                 .tabItem { Text("Gateway") }
         }

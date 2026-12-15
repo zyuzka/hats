@@ -298,7 +298,7 @@ without the `# set by Hats` mark belongs to someone else and stays as it is; Hat
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 
-When the Claude plugin of [Session handoff](#session-handoff) is installed and switched on, a new Codex
+When the Claude plugin of [Session handoff](#session-handoff-experimental) is installed and switched on, a new Codex
 session also shows the anchors that closed Claude Code sessions left in its folder, the same list Claude
 Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, and the model is told about them.
 
@@ -408,7 +408,9 @@ markers in whichever profile your login shell reads: `~/.zshrc` (or `$ZDOTDIR/.z
 
 </details>
 
-## Session handoff
+## Session handoff (experimental)
+
+This feature is experimental: whether it works as described is still being checked, and its behaviour may change.
 
 A Claude Code plugin that ships with Hats: the command «анкор» (`anchor`, or `/hats:anchor`) saves a
 resume note, and the next session in the same folder is offered it. What it writes and where is under
@@ -777,7 +779,7 @@ ignores it.
   removed. The plugin alone writes the index; do not edit it. So the plugin writes into Claude Code's
   memory folder: it creates `MEMORY.md` with that line when there is none, and asks the session to add
   the line at the top of an existing one. It also keeps one small file per session in
-  `~/Library/Application Support/Hats/session-windows/` (see [Session handoff](#session-handoff)).
+  `~/Library/Application Support/Hats/session-windows/` (see [Session handoff](#session-handoff-experimental)).
   With Claude Code's memory switched off
   the notes live in
   `~/Library/Application Support/Hats/notes/`, one folder per project; deleting that folder deletes
