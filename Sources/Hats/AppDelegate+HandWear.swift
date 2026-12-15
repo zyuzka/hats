@@ -23,10 +23,16 @@ extension AppDelegate {
                 )
             },
             confirm: { HatDialogs.hasConfirmedWearingOnVacation($0) },
-            put: { [weak self] hat, done in self?.putOn(hat, then: done) },
+            put: { [weak self] hat, worn, done in self?.putOn(hat, over: worn, then: done) },
             redraw: { [weak self] in self?.redraw() },
             journaling: { [weak self] operation, line in self?.store.journaling(operation, line) }
         )
+    }
+
+    private func codexOwner(of id: String?) -> CodexOwner? {
+        guard let id, let hat = store.codexHats.first(where: { $0.id == id }) else { return nil }
+
+        return store.codexTicket(hat)?.owner
     }
 
     private func wornHatID(on tool: Tool) -> String? {
@@ -36,33 +42,38 @@ extension AppDelegate {
         }
     }
 
-    private func putOn(_ hat: Account, then done: @escaping (Bool) -> Void) {
+    private func putOn(_ hat: Account, over worn: String?, then done: @escaping (Bool) -> Void) {
         let id = hat.id
-        if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex { return wearCodex(id, then: done) }
+        if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex {
+            return wearCodex(id, over: codexOwner(of: worn), then: done)
+        }
         changing = id
         let takenAway = whatTheWearTakesAway()
         redraw()
-        afterThePopoverSettles { [weak self] in
-            guard let self else { return }
-            do {
-                let hasChanged = try self.store.hasSwitched(
-                    to: id,
-                    meters: self.wornMetersForTheJournal(),
-                    targetMeters: self.metersForTheJournal(of: id)
-                )
-                done(hasChanged)
-                self.settings.autoSwitchRecord = nil
-                self.saveSettings()
-                self.changing = nil
-                self.syncWithWorld()
-                self.usage.poll(self.hatsForUsage())
-            } catch {
-                done(HandWear.hasChanged(after: error))
-                self.putBackWhatTheWearTookAway(takenAway)
-                self.changing = nil
-                self.redrawAfterTheLiveSlotMayHaveMoved()
-                HatDialogs.present(error)
-            }
+        let work: () -> Void = { [weak self] in self?.switchClaude(to: id, puttingBack: takenAway, then: done) }
+        guard popover.isShown else { return work() }
+        afterThePopoverSettles(work)
+    }
+
+    private func switchClaude(to id: String, puttingBack takenAway: WhatTheWearTookAway, then done: (Bool) -> Void) {
+        do {
+            let hasChanged = try store.hasSwitched(
+                to: id,
+                meters: wornMetersForTheJournal(),
+                targetMeters: metersForTheJournal(of: id)
+            )
+            done(hasChanged)
+            settings.autoSwitchRecord = nil
+            saveSettings()
+            changing = nil
+            syncWithWorld()
+            usage.poll(hatsForUsage())
+        } catch {
+            done(HandWear.hasChanged(after: error))
+            putBackWhatTheWearTookAway(takenAway)
+            changing = nil
+            redrawAfterTheLiveSlotMayHaveMoved()
+            HatDialogs.present(error)
         }
     }
 }

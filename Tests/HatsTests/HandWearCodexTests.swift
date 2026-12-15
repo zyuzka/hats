@@ -11,6 +11,8 @@ final class HandWearCodexTests: XCTestCase {
     private var codexActiveID: String?
     private var answer = false
     private var operations: [String] = []
+    private var onConfirm: () throws -> Void = {}
+    private var outcome: Result<CodexWorn, Error>?
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: home.url)
@@ -21,10 +23,15 @@ final class HandWearCodexTests: XCTestCase {
             hat: { id in hats.first { $0.id == id } },
             worn: { [unowned self] _ in codexActiveID },
             settle: { $0() },
-            confirm: { [unowned self] _ in answer },
-            put: { [unowned self] hat, done in
+            confirm: { [unowned self] _ in
+                try? onConfirm()
+                return answer
+            },
+            put: { [unowned self] hat, worn, done in
                 let target = hat.id == work.id ? work : personal
-                desk.wear(target, among: [work, personal]) { [unowned self] result, _ in
+                let expected = [work, personal].first { $0.id == worn }?.owner
+                desk.wear(target, among: [work, personal], over: expected) { [unowned self] result, _ in
+                    outcome = result
                     if case .success(.worn(let id, _, _)) = result { codexActiveID = id }
                     done(HandWear.hasChanged(by: result))
                 }
@@ -36,6 +43,8 @@ final class HandWearCodexTests: XCTestCase {
 
     private func hatOnVacation() -> Account {
         var hat = Account(id: personal.id, email: CodexFixture.personal.email, tool: .codex)
+        hat.hasStoredCredentials = true
+        hat.codexOwner = personal.owner
         hat.vacationSince = Date(timeIntervalSince1970: 1_800_000_000)
 
         return hat
@@ -71,5 +80,20 @@ final class HandWearCodexTests: XCTestCase {
         XCTAssertEqual(CodexFixture.refreshToken(in: try Data(contentsOf: home.auth)), "p-1")
         XCTAssertEqual(codexActiveID, personal.id)
         XCTAssertEqual(operations, ["wear.byHand"])
+    }
+
+    func testWearItAfterTheGatewayMovedTheLoginLeavesTheGatewaysChoice() throws {
+        _ = try wearingWork()
+        let spare = CodexFixture.Person(user: "user-spare", account: "acct-spare", email: "spare@example.com")
+        let movedByTheGateway = CodexFixture.login(spare, refresh: "s-1")
+        answer = true
+        onConfirm = { [unowned self] in try movedByTheGateway.write(to: home.auth) }
+
+        createFlow([hatOnVacation()]).click(personal.id)
+
+        XCTAssertEqual(try Data(contentsOf: home.auth), movedByTheGateway,
+                       "the hat the gateway put on while the question was open stays on")
+        guard case .failure(CodexError.liveMoved)? = outcome else { return XCTFail("\(String(describing: outcome))") }
+        XCTAssertEqual(operations, [])
     }
 }

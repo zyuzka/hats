@@ -291,7 +291,7 @@ final class CodexWriteLineDeskTests: XCTestCase {
         server.duringSend = { [quiet] in openedDuringTheRenewal.value = Self.isOpening(quiet) }
         let worn = expectation(description: "worn")
 
-        desk.wear(personal, among: hats) { _, _ in worn.fulfill() }
+        desk.wear(personal, among: hats, over: nil) { _, _ in worn.fulfill() }
 
         XCTAssertEqual(XCTWaiter.wait(for: [
             worn,
@@ -361,7 +361,7 @@ final class CodexWriteLineDeskTests: XCTestCase {
         }
         defer { withExtendedLifetime(gateway) {} }
 
-        local.wear(personal, among: hats) { _, _ in }
+        local.wear(personal, among: hats, over: nil) { _, _ in }
 
         XCTAssertEqual(liveRefresh, "p-1")
         XCTAssertTrue(started.isClosed, "the gateway started during the write let requests through at once")

@@ -104,7 +104,7 @@ final class CodexGatewayDeskTests: XCTestCase {
         server.duringSend = { [unowned self] in loginWhenRenewing = state.login?.hatID }
         server.renewed(["access_token": "a", "refresh_token": "work-2"])
 
-        desk.wear(personal, among: [work, personal, third]) { _, _ in }
+        desk.wear(personal, among: [work, personal, third], over: nil) { _, _ in }
 
         XCTAssertEqual(state.login?.hatID, personal.id)
         XCTAssertEqual(loginWhenRenewing, personal.id)

@@ -108,7 +108,7 @@ final class CodexDeskQuietTests: XCTestCase {
 
     func testAChangeOfHatWaitsForTheStreamInTheAir() throws {
         try assertTheWriteWaitsForTheFlight("wear", refreshAfter: "p-1") {
-            desk.wear(personal, among: [work, personal]) { _, _ in }
+            desk.wear(personal, among: [work, personal], over: nil) { _, _ in }
         }
 
         XCTAssertEqual(state.login?.hatID, personal.id)
@@ -120,7 +120,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let worn = expectation(description: "worn")
         let outcome = Locked<CodexWorn?>(nil)
 
-        desk.wear(work, among: [work, personal]) { result, _ in
+        desk.wear(work, among: [work, personal], over: nil) { result, _ in
             outcome.value = try? result.get()
             worn.fulfill()
         }
@@ -145,7 +145,7 @@ final class CodexDeskQuietTests: XCTestCase {
         door.retire(quiet)
         _ = quiet.findAdmittedFlight()
 
-        desk.wear(personal, among: [work, personal]) { _, _ in }
+        desk.wear(personal, among: [work, personal], over: nil) { _, _ in }
 
         XCTAssertEqual(liveRefresh, "p-1", "no gateway, no wait")
         XCTAssertEqual(journaled.value.count, 0)
@@ -161,7 +161,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let worn = DispatchSemaphore(value: 0)
         let renewed = DispatchSemaphore(value: 0)
 
-        queued.wear(personal, among: [work, personal]) { _, _ in worn.signal() }
+        queued.wear(personal, among: [work, personal], over: nil) { _, _ in worn.signal() }
         queued.renew([personal]) { _ in renewed.signal() }
 
         XCTAssertTrue(hasHappened(renewed, within: 2), "other work on the desk waited behind the writer")
@@ -248,7 +248,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let newWork = CodexFixture.login(CodexFixture.work, refresh: "work-new")
         let answered = Locked<Bool>(false)
-        desk.wear(personal, among: [work, personal]) { _, _ in }
+        desk.wear(personal, among: [work, personal], over: nil) { _, _ in }
         desk.relogin(work, with: newWork, isWorn: true, among: [work, personal]) { _, _ in answered.value = true }
 
         flight.land()
@@ -332,7 +332,7 @@ final class CodexDeskQuietTests: XCTestCase {
         let (rolling, _) = deskWhoseWriteDoesNotReadBack(failingTheRollback: false)
         let failed = DispatchSemaphore(value: 0)
 
-        rolling.wear(personal, among: [work, personal]) { _, _ in failed.signal() }
+        rolling.wear(personal, among: [work, personal], over: nil) { _, _ in failed.signal() }
 
         XCTAssertTrue(hasHappened(failed, within: 5))
         Thread.sleep(forTimeInterval: 0.2)
@@ -345,7 +345,7 @@ final class CodexDeskQuietTests: XCTestCase {
         defer { withExtendedLifetime(gatewayDesk) {} }
         let failed = DispatchSemaphore(value: 0)
 
-        rolling.wear(personal, among: [work, personal]) { _, _ in failed.signal() }
+        rolling.wear(personal, among: [work, personal], over: nil) { _, _ in failed.signal() }
 
         XCTAssertTrue(hasHappened(failed, within: 5))
         XCTAssertEqual(liveRefresh, "p-1", "the new login stayed on the disk")

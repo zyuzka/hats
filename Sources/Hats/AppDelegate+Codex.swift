@@ -59,12 +59,12 @@ extension AppDelegate {
         )
     }
 
-    func wearCodex(_ id: String, then done: @escaping (Bool) -> Void) {
+    func wearCodex(_ id: String, over expected: CodexOwner?, then done: @escaping (Bool) -> Void) {
         guard let hat = store.codexHats.first(where: { $0.id == id }),
               let ticket = store.codexTicket(hat) else { return done(false) }
         changing = id
         redraw()
-        codex.desk.wear(ticket, among: store.codexTickets) { [weak self] result, renewed in
+        codex.desk.wear(ticket, among: store.codexTickets, over: expected) { [weak self] result, renewed in
             guard let self else { return }
             self.changing = nil
             done(HandWear.hasChanged(by: result))
@@ -76,6 +76,8 @@ extension AppDelegate {
                 } catch {
                     HatDialogs.present(error)
                 }
+            case .failure(CodexError.liveMoved) where expected != nil:
+                break
             case .failure(let error):
                 HatDialogs.present(error)
             }
