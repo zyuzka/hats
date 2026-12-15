@@ -23,8 +23,8 @@ extension SettingsDrafts {
 
     static func getName(_ field: SettingsField) -> String {
         switch field {
-        case .contextWarn: return "Context \(HatsCopy.warnAt)"
-        case .contextSave: return "Context \(HatsCopy.anchorAt)"
+        case .contextWarn: return "\(HatsCopy.contextHeader) \(HatsCopy.warnAt)"
+        case .contextSave: return "\(HatsCopy.contextHeader) \(HatsCopy.anchorAt)"
         case .limitWarn: return "\(HatsCopy.hatLimit) \(HatsCopy.warnAt)"
         case .limitSave: return "\(HatsCopy.hatLimit) \(HatsCopy.anchorAt)"
         case .sessionSwitch: return "\(Tool.claudeCode.displayName) auto-switch on the 5-hour limit"

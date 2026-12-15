@@ -21,7 +21,7 @@ what it shipped is folded into the single entry below, and public numbering star
   never fired. The plugin now asks Claude Code at the start of every turn for the session's compaction
   window: when it is under a million, or compaction comes before the higher threshold, the context
   thresholds do nothing in that session and one line says so, with the fix — `/autocompact 1000000`, which
-  compacts at about 967 thousand. Settings › Context shows a warning when the `autoCompactWindow` settings
+  compacts at about 967 thousand. Settings › Context (experimental) shows a warning when the `autoCompactWindow` settings
   of Claude Code are under a million or not set. Nothing is turned off by Hats; hat limits and Codex work as
   before.
 - **The context thresholds are 80% and 90% until you change them.** Warn at and Anchor at used to start at
