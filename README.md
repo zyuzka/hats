@@ -286,7 +286,8 @@ model_post_turn_compact_threshold_percent = 90 # set by Hats
 ```
 
 The window is a Hats setting, Settings → Context (beta) → Codex window, from 100 000 to 10 000 000 tokens,
-1 000 000 by default; a new value is written as soon as you press Enter. The percent is the save threshold.
+1 000 000 by default; a new value is written as soon as you press Enter. The window counts for every model,
+but never above that model's own largest window. A new value reaches only threads started after it. The percent is the save threshold.
 Codex takes it of the usable window of the model that runs, so it fits every model, also one picked with
 `-m` in the terminal. Codex compacts after the final answer of a turn. Inside a long turn Codex compacts at
 its own limit, 90% of the model's window. Codex reads the lines when a thread starts, so open threads keep

@@ -100,6 +100,28 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         XCTAssertEqual(lines.last?.1["window"], "400000")
     }
 
+    func testAnotherSavePercentIsWrittenAtOnceWithinTenSeconds() throws {
+        try write("")
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        sync.sync(savePercent: 80, window: 1_000_000)
+
+        XCTAssertEqual(read(), window + "model_post_turn_compact_threshold_percent = 80 # set by Hats\n")
+        XCTAssertEqual(names, ["codexCompact.written", "codexCompact.written"])
+        XCTAssertEqual(lines.last?.1["savePercent"], "80")
+    }
+
+    func testAForeignPercentIsAdoptedWithSaveOn() throws {
+        try write("model_post_turn_compact_threshold_percent = 50\n")
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(read(), percent90 + window)
+        XCTAssertEqual(names, ["codexCompact.adopted", "codexCompact.written"])
+        XCTAssertEqual(lines.first?.1, ["key": "model_post_turn_compact_threshold_percent", "from": "50"])
+    }
+
     func testTheSamePairIsLookedAtOnceInTenSeconds() throws {
         try write("")
         let sync = makeSync()
