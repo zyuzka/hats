@@ -8,7 +8,7 @@ enum CodexServiceError: Error, Equatable {
     case closed
     case badAnswer(String)
 
-    static func of(_ error: Error) -> CodexServiceError {
+    static func create(from error: Error) -> CodexServiceError {
         error as? CodexServiceError ?? .badAnswer(String(describing: error))
     }
 

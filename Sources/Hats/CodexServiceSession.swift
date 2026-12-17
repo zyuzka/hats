@@ -112,7 +112,7 @@ final class CodexServiceSession: CodexServiceLink {
         } catch CodexServiceError.timedOut {
             return timedOut
         } catch {
-            return lost(CodexServiceError.of(error))
+            return lost(CodexServiceError.create(from: error))
         }
     }
 }
