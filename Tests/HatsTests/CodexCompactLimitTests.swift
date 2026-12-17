@@ -33,6 +33,15 @@ final class CodexCompactLimitTests: XCTestCase {
         ])
     }
 
+    func testAForeignPercentIsAdoptedWithSaveOn() {
+        let result = edit("model_post_turn_compact_threshold_percent = 50\n")
+
+        XCTAssertEqual(result.edit, .changed(percent90 + window))
+        XCTAssertEqual(result.adopted, [
+            CodexCompactAdoption(key: "model_post_turn_compact_threshold_percent", from: "50"),
+        ])
+    }
+
     func testOurOldTokenLimitIsRemovedWithoutAnAdoption() {
         let result = edit("model_auto_compact_token_limit = 232560 # set by Hats\n")
 
