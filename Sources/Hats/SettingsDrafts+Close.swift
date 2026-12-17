@@ -34,6 +34,7 @@ extension SettingsDrafts {
         case .port: return "Gateway port"
         case .settle: return HatsCopy.settleLabel
         case .codexPort: return HatsCopy.codexGatewayPortLabel
+        case .codexWindow: return HatsCopy.codexWindowLabel
         }
     }
 }

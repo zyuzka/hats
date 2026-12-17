@@ -64,6 +64,12 @@ final class RecordingActions: HatsActions {
     func switchBackCodex() {}
     func setCodexGateway(enabled: Bool) {}
     func setCodexContinue(_ isOn: Bool) {}
+
+    func applyCodexWindow(_ window: Int) {
+        calls.append("codexWindow \(window)")
+        model.snapshot.settings.codexContextWindow = window
+    }
+
     func setUsageDisplay(_ display: UsageDisplay) {}
     func setPopoverTab(_ tool: Tool) {}
     func installCodexPlugin() {}

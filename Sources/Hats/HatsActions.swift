@@ -22,6 +22,7 @@ protocol HatsActions: AnyObject {
     func updateCodexAutoSwitch(_ policy: AutoSwitchPolicy)
     func updateContextThresholds(_ thresholds: ContextThresholds)
     func setCodexContinue(_ isOn: Bool)
+    func applyCodexWindow(_ window: Int)
     func updateLimitThresholds(_ thresholds: LimitThresholds)
     func setUsageDisplay(_ display: UsageDisplay)
     func setPopoverTab(_ tool: Tool)

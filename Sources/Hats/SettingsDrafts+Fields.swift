@@ -14,6 +14,7 @@ extension SettingsDrafts {
         case .codexSessionSwitch: return settings.codexAutoSwitch.sessionThresholdPercent
         case .codexWeeklySwitch: return settings.codexAutoSwitch.weeklyThresholdPercent
         case .codexPort: return settings.codexGatewayPort
+        case .codexWindow: return settings.codexContextWindow
         }
     }
 
@@ -55,6 +56,8 @@ extension SettingsDrafts {
             return PercentBounds(Self.getRange(.port))
         case .settle:
             return PercentBounds(Self.getRange(.settle))
+        case .codexWindow:
+            return PercentBounds(Self.getRange(.codexWindow))
         }
     }
 
@@ -64,6 +67,7 @@ extension SettingsDrafts {
              .codexSessionSwitch, .codexWeeklySwitch: return nil
         case .port, .codexPort: return .port
         case .settle: return .settle
+        case .codexWindow: return .codexWindow
         }
     }
 
@@ -71,6 +75,7 @@ extension SettingsDrafts {
         switch field {
         case .port: return AppSettings.portRange
         case .settle: return AppSettings.settleRange
+        case .codexWindow: return CodexCompactLimit.windowRange
         }
     }
 

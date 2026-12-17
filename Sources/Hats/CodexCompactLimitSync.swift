@@ -1,17 +1,8 @@
 import Foundation
 
-struct CodexCompactLine: Equatable {
-    let name: String
-    let details: [String: String]
-
-    var outcome: String {
-        let state = [
-            "codexCompact.written": "codexCompact.unchanged",
-            "codexCompact.removed": "codexCompact.notWritten",
-        ]
-
-        return (state[name] ?? name) + (details["value"].map { "=\($0)" } ?? "")
-    }
+struct CodexCompactLook: Equatable {
+    let savePercent: Int?
+    let window: Int
 }
 
 final class CodexCompactLimitSync {
@@ -20,22 +11,18 @@ final class CodexCompactLimitSync {
 
     typealias Log = (String, [String: String]) -> Void
 
-    private let folder: URL
     private let config: CodexConfigFile
     private let log: Log
     private let now: () -> Date
-    private var lastDecision: CodexCompactDecision?
-    private var lastOutcome: String?
-    private var lastLook: (savePercent: Int?, at: Date)?
-    private var lastFailure = NoteOnChange()
+    private var lastLook: CodexCompactLook?
+    private var lastLookAt = Date.distantPast
+    private var lastProblem = NoteOnChange()
 
     init(
-        root: URL = StateDirectory.url,
         config: URL = CodexHome.real.config,
         log: @escaping Log = Journal.log,
         now: @escaping () -> Date = Date.init
     ) {
-        folder = root.appendingPathComponent(Self.folderName)
         var file = CodexConfigFile(url: config)
         file.journalName = "codexCompact.config"
         self.config = file
@@ -43,91 +30,46 @@ final class CodexCompactLimitSync {
         self.now = now
     }
 
-    func sync(savePercent: Int?) {
+    func sync(savePercent: Int?, window: Int) {
         let at = now()
-        if let lastLook, lastLook.savePercent == savePercent, at.timeIntervalSince(lastLook.at) < Self.lookEvery {
-            return
-        }
-        lastLook = (savePercent, at)
-        let decision = CodexCompactLimit.decide(
-            savePercent: savePercent,
-            window: CodexCompactLimit.smallestWindow(in: folder, now: at)
-        )
+        let look = CodexCompactLook(savePercent: savePercent, window: window)
+        if lastLook == look, at.timeIntervalSince(lastLookAt) < Self.lookEvery { return }
+        lastLook = look
+        lastLookAt = at
+        var made: CodexCompactEdit?
         do {
-            let line = try apply(decision, savePercent: savePercent)
-            lastFailure.clear()
-            if isWorthALine(decision, line) { log(line.name, line.details) }
-            lastDecision = decision
-            lastOutcome = line.outcome
+            let outcome = try config.apply { text in
+                let edit = CodexCompactLimit.getEdit(text, window: window, savePercent: savePercent)
+                made = edit
+                return edit.edit
+            }
+            report(outcome, made, savePercent: savePercent, window: window)
         } catch {
-            guard lastFailure.shouldWrite(error.localizedDescription) else { return }
+            guard lastProblem.shouldWrite("failed \(error.localizedDescription)") else { return }
             log("codexCompact.failed", ["reason": error.localizedDescription])
         }
     }
 
-    private func isWorthALine(_ decision: CodexCompactDecision, _ line: CodexCompactLine) -> Bool {
-        guard decision == lastDecision else { return true }
-        if line.name == "codexCompact.written" || line.name == "codexCompact.removed" { return true }
-
-        return line.outcome != lastOutcome
-    }
-
-    private func apply(_ decision: CodexCompactDecision, savePercent: Int?) throws -> CodexCompactLine {
-        switch decision {
-        case .windowUnknown:
-            return try remove(reason: "windowUnknown", [:])
-        case .write(let tokens, let window):
-            let value = CodexCompactLimit.value(tokens)
-            let outcome = try config.apply {
-                CodexConfigText.setting(value, in: $0, key: CodexCompactLimit.key, isOurs: CodexCompactLimit.isOurs)
-            }
-            return line(outcome, [
-                "tokens": String(tokens),
-                "window": String(window),
-                "savePercent": savePercent.map(String.init) ?? "off",
-            ])
-        case .saveOff:
-            return try remove(reason: "saveOff", [:])
-        case .smallWindow(let tokens, let window):
-            return try remove(reason: "smallWindow", [
-                "tokens": String(tokens),
-                "window": String(window),
-                "lowest": String(CodexCompactLimit.lowest),
-            ])
-        }
-    }
-
-    private func remove(reason: String, _ details: [String: String]) throws -> CodexCompactLine {
-        let isOurs = CodexCompactLimit.isOurs
-        let outcome = try config.apply {
-            CodexConfigText.removing(in: $0, key: CodexCompactLimit.key, isOurs: isOurs, mayEmpty: false)
-        }
-        var all = details
-        all["reason"] = reason
-        switch outcome {
-        case .written, .removed:
-            return CodexCompactLine(name: "codexCompact.removed", details: all)
-        case .unchanged:
-            return CodexCompactLine(name: "codexCompact.notWritten", details: all)
-        case .foreign, .unsupported:
-            return line(outcome, all)
-        }
-    }
-
-    private func line(_ outcome: CodexConfigOutcome, _ details: [String: String]) -> CodexCompactLine {
-        var all = details
+    private func report(_ outcome: CodexConfigOutcome, _ made: CodexCompactEdit?, savePercent: Int?, window: Int) {
+        let details = [
+            "window": String(window),
+            "savePercent": savePercent.map(String.init) ?? "off",
+        ]
         switch outcome {
         case .written:
-            return CodexCompactLine(name: "codexCompact.written", details: all)
-        case .unchanged:
-            return CodexCompactLine(name: "codexCompact.unchanged", details: all)
-        case .removed:
-            return CodexCompactLine(name: "codexCompact.removed", details: all)
-        case .foreign(let value):
-            all["value"] = value
-            return CodexCompactLine(name: "codexCompact.foreign", details: all)
+            lastProblem.clear()
+            for adoption in made?.adopted ?? [] {
+                log("codexCompact.adopted", ["key": adoption.key, "from": adoption.from])
+            }
+            guard savePercent == nil, made?.hasRemovedOurs == true else {
+                return log("codexCompact.written", details)
+            }
+            log("codexCompact.removed", details.merging(["reason": "saveOff"]) { _, new in new })
+        case .unchanged, .removed, .foreign:
+            lastProblem.clear()
         case .unsupported:
-            return CodexCompactLine(name: "codexCompact.unsupported", details: all)
+            guard lastProblem.shouldWrite("unsupported") else { return }
+            log("codexCompact.unsupported", details)
         }
     }
 }

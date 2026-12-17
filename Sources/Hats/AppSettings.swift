@@ -41,6 +41,7 @@ struct AppSettings: Codable, Equatable {
     var codexAutoSwitchRecord: AutoSwitchRecord?
     var continuesCodexAfterCompaction = true
     var codexPluginVersionToldAbout: String?
+    var codexContextWindow = CodexCompactLimit.defaultWindow
 
     init(gatewayPort: Int = 8787) {
         self.gatewayPort = gatewayPort
@@ -88,6 +89,9 @@ struct AppSettings: Codable, Equatable {
         continuesCodexAfterCompaction =
             (try? c.decodeIfPresent(Bool.self, forKey: .continuesCodexAfterCompaction)) ?? true
         codexPluginVersionToldAbout = try? c.decodeIfPresent(String.self, forKey: .codexPluginVersionToldAbout)
+        let window = try? c.decodeIfPresent(Int.self, forKey: .codexContextWindow)
+        codexContextWindow = window.flatMap { Self.isAUsableCodexWindow($0) ? $0 : nil }
+            ?? CodexCompactLimit.defaultWindow
     }
 
     static var defaultURL: URL {
@@ -120,6 +124,10 @@ struct AppSettings: Codable, Equatable {
 
     static func isAUsablePort(_ port: Int) -> Bool {
         portRange.contains(port)
+    }
+
+    static func isAUsableCodexWindow(_ window: Int) -> Bool {
+        CodexCompactLimit.windowRange.contains(window)
     }
 
     static func isAUsableSettle(_ seconds: Int) -> Bool {

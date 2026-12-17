@@ -10,6 +10,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Codex compacts after a turn at the save threshold of every model.** Hats now writes the Codex window
+  (a new setting on the Context (beta) tab, 1 000 000 by default) and the save threshold as a percent,
+  which Codex takes of the window of the model that runs. Before, Hats wrote one token limit from the
+  smallest window seen in 7 days, and it was wrong for a larger model. Hats removes that old limit line and
+  takes over such lines written by hand, with one log line each.
 - **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
   and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
   every hat change made by hand, from the menu or from "Switch back now".

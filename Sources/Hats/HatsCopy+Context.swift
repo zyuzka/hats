@@ -27,6 +27,16 @@ extension HatsCopy {
                 + "/autocompact 1000000 in Claude Code fixes it. " + autoCompactWindowScope
         }
     }
+    static let codexWindowLabel = "Codex window"
+
+    static func getCodexWindowNote(savePercent: Int?) -> String {
+        guard let savePercent else {
+            return "With Anchor at off, Codex compacts at its own limit, 90% of the running model's window."
+        }
+        return "Codex compacts after a turn at \(savePercent)% of the running model's usable window. "
+            + "Inside a long turn it compacts at its own limit, 90% of that model's window."
+    }
+
     static let continueCodex = "Continue Codex sessions after compaction"
     static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
     static let continueCodexNote =
