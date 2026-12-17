@@ -16,6 +16,7 @@ struct CodexWindowScan: Equatable {
 }
 
 enum CodexContinue {
+    static let folderName = "codex-windows"
     static let endOfTurn = "Stop"
     static let idleFor: TimeInterval = 20
     static let freshFor: TimeInterval = 10 * 60
@@ -37,7 +38,11 @@ enum CodexContinue {
     }
 
     static func isUnchanged(_ mark: CodexWindowMark, in folder: URL, now: Date) -> Bool {
-        read(folder.appendingPathComponent("\(mark.session).json"), session: mark.session, now: now) == mark
+        findCurrent(
+            of: mark,
+            in: folder,
+            now: now
+        ) == mark
     }
 
     static func hasNewerEndOfTurn(
@@ -45,9 +50,9 @@ enum CodexContinue {
         in folder: URL,
         now: Date
     ) -> Bool {
-        guard let current = read(
-            folder.appendingPathComponent("\(mark.session).json"),
-            session: mark.session,
+        guard let current = findCurrent(
+            of: mark,
+            in: folder,
             now: now
         ) else { return false }
 
@@ -60,6 +65,18 @@ enum CodexContinue {
 
     static func isASessionID(_ text: String) -> Bool {
         (1...80).contains(text.count) && text.allSatisfy { ($0.isASCII && $0.isLetter) || $0.isASCIIDigit || $0 == "-" }
+    }
+
+    private static func findCurrent(
+        of mark: CodexWindowMark,
+        in folder: URL,
+        now: Date
+    ) -> CodexWindowMark? {
+        read(
+            folder.appendingPathComponent("\(mark.session).json"),
+            session: mark.session,
+            now: now
+        )
     }
 
     private static func read(_ url: URL, session: String, now: Date) -> CodexWindowMark? {

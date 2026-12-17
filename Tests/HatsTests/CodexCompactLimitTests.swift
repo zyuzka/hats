@@ -5,8 +5,16 @@ final class CodexCompactLimitTests: XCTestCase {
     private let window = "model_context_window = 1000000 # set by Hats\n"
     private let percent90 = "model_post_turn_compact_threshold_percent = 90 # set by Hats\n"
 
-    private func edit(_ text: String?, window: Int = 1_000_000, save: Int? = 90) -> CodexCompactEdit {
-        CodexCompactLimit.getEdit(text, window: window, savePercent: save)
+    private func edit(
+        _ text: String?,
+        window: Int = 1_000_000,
+        save: Int? = 90
+    ) -> CodexCompactEdit {
+        CodexCompactLimit.getEdit(
+            text,
+            window: window,
+            savePercent: save
+        )
     }
 
     func testAFileWithoutOurLinesGetsTheWindowAndThePercent() {
@@ -60,7 +68,11 @@ final class CodexCompactLimitTests: XCTestCase {
         XCTAssertTrue(mine.hasRemovedOurs)
         XCTAssertEqual(theirs.edit, .changed(foreign + window))
         XCTAssertFalse(theirs.hasRemovedOurs)
-        XCTAssertEqual(theirs.adopted, [], "save off adopts nothing but the window")
+        XCTAssertEqual(
+            theirs.adopted,
+            [],
+            "save off adopts nothing but the window"
+        )
     }
 
     func testTheSaveTokensAreTheUsableWindowAtTheSavePercent() {
@@ -70,13 +82,21 @@ final class CodexCompactLimitTests: XCTestCase {
     }
 
     func testFortyThousandTokensWriteNoPercentLine() {
-        let result = edit("model = \"gpt\"\n", window: 421_053, save: 10)
+        let result = edit(
+            "model = \"gpt\"\n",
+            window: 421_053,
+            save: 10
+        )
 
         XCTAssertEqual(result.edit, .changed("model = \"gpt\"\nmodel_context_window = 421053 # set by Hats\n"))
     }
 
     func testFortyThousandAndOneTokensWriteThePercentLine() {
-        let result = edit("model = \"gpt\"\n", window: 421_064, save: 10)
+        let result = edit(
+            "model = \"gpt\"\n",
+            window: 421_064,
+            save: 10
+        )
 
         XCTAssertEqual(result.edit, .changed(
             "model = \"gpt\"\nmodel_context_window = 421064 # set by Hats\n"
@@ -89,7 +109,11 @@ final class CodexCompactLimitTests: XCTestCase {
         let text = window + "model_post_turn_compact_threshold_percent = 11 # set by Hats\n"
             + "model_auto_compact_token_limit = 232560 # set by Hats\nmodel = \"gpt\"\n"
 
-        let result = edit(text, window: 100_000, save: 11)
+        let result = edit(
+            text,
+            window: 100_000,
+            save: 11
+        )
 
         XCTAssertEqual(result.edit, .changed(small + "model = \"gpt\"\n"))
         XCTAssertTrue(result.hasRemovedOurs)
@@ -98,7 +122,11 @@ final class CodexCompactLimitTests: XCTestCase {
     func testASmallWindowLeavesForeignLinesAlone() {
         let foreign = "model_post_turn_compact_threshold_percent = 50\nmodel_auto_compact_token_limit = 100000\n"
 
-        let result = edit(foreign, window: 100_000, save: 11)
+        let result = edit(
+            foreign,
+            window: 100_000,
+            save: 11
+        )
 
         XCTAssertEqual(result.edit, .changed(foreign + "model_context_window = 100000 # set by Hats\n"))
         XCTAssertFalse(result.hasRemovedOurs)
@@ -149,8 +177,11 @@ final class CodexCompactLimitTests: XCTestCase {
         let result = edit(head + "model_auto_compact_token_limit = 950000\r\n" + tail)
 
         guard case .changed(let text) = result.edit else { return XCTFail("expected a change") }
-        XCTAssertEqual(text, head + "model_context_window = 1000000 # set by Hats\r\n"
-            + "model_post_turn_compact_threshold_percent = 90 # set by Hats\r\n" + tail)
+        XCTAssertEqual(
+            text,
+            head + "model_context_window = 1000000 # set by Hats\r\n"
+                + "model_post_turn_compact_threshold_percent = 90 # set by Hats\r\n" + tail
+        )
     }
 
     func testOnlyANumberWithTheMarkIsOurs() {

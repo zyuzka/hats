@@ -7,6 +7,7 @@ struct CodexThreadState: Equatable {
     let isRoot: Bool
 
     static let idle = "idle"
+    static let active = "active"
 
     static func of(_ result: [String: Any]) -> CodexThreadState? {
         guard let thread = result["thread"] as? [String: Any],
@@ -22,6 +23,10 @@ struct CodexThreadState: Equatable {
         )
     }
 
+    static func isOther(_ status: String) -> Bool {
+        status != idle && status != active
+    }
+
     var refusal: String? {
         if status == "notLoaded" { return "notLoaded" }
         if isEphemeral { return "ephemeral" }
@@ -34,11 +39,18 @@ struct CodexThreadState: Equatable {
 
 protocol CodexServiceLink: AnyObject {
     func read(_ thread: String) throws -> CodexThreadState
-    func findIdle(_ thread: String, within: TimeInterval) throws -> CodexCompaction
+    func findIdle(_ thread: String, within: TimeInterval) throws -> CodexIdleWait
     func findLastTurnItems(_ thread: String) throws -> [String]
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction
     func startTurn(_ thread: String, text: String) throws
     func close()
+}
+
+enum CodexIdleWait: Equatable {
+    case idle
+    case stopped
+    case timedOut
+    case lost(CodexServiceError)
 }
 
 enum CodexCompaction: Equatable {

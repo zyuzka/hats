@@ -22,7 +22,7 @@ final class CodexContinueRunTests: XCTestCase {
         codex = base.appendingPathComponent("codex")
         notes = base.appendingPathComponent(CodexNotes.folderName)
         try FileManager.default.createDirectory(
-            at: root.appendingPathComponent(CodexCompactLimitSync.folderName),
+            at: root.appendingPathComponent(CodexContinue.folderName),
             withIntermediateDirectories: true
         )
         try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true,
@@ -67,7 +67,7 @@ final class CodexContinueRunTests: XCTestCase {
         let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-ago))
         let text = #"{"session": "\#(session)", "window": 475000, "percent": \#(percent), "event": "\#(event)", "#
             + #""written_at": "\#(stamp)"}"#
-        let url = root.appendingPathComponent(CodexCompactLimitSync.folderName).appendingPathComponent("\(session).json")
+        let url = root.appendingPathComponent(CodexContinue.folderName).appendingPathComponent("\(session).json")
         try Data(text.utf8).write(to: url)
     }
 
@@ -221,7 +221,7 @@ final class CodexContinueRunTests: XCTestCase {
         let other = "01a1f45d-1f8b-70d2-9802-e99966ada0d3"
         try Data("note".utf8).write(to: notes.appendingPathComponent("\(other).md"))
         try serviceIsUp()
-        let folder = root.appendingPathComponent(CodexCompactLimitSync.folderName)
+        let folder = root.appendingPathComponent(CodexContinue.folderName)
         let write = { [now] (id: String, percent: Int, ago: TimeInterval) in
             let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-ago))
             let text = #"{"session": "\#(id)", "window": 475000, "percent": \#(percent), "event": "Stop", "#
@@ -263,7 +263,12 @@ final class CodexContinueRunTests: XCTestCase {
         }
     }
 
-    private static let busy = CodexThreadState(status: "active", isEphemeral: false, hasPath: true, isRoot: true)
+    private static let busy = CodexThreadState(
+        status: "active",
+        isEphemeral: false,
+        hasPath: true,
+        isRoot: true
+    )
 
     func testAThreadStillBusyWithTheCompactionOfCodexIsWaitedForAndContinuedWithoutASecondCompaction() throws {
         try serviceIsUp()
@@ -294,7 +299,11 @@ final class CodexContinueRunTests: XCTestCase {
         now += 30
         try window(76, ago: 25)
         run.lookNow()
-        XCTAssertEqual(links.count, 1, "skipping its own compaction still counts as acted on")
+        XCTAssertEqual(
+            links.count,
+            1,
+            "skipping its own compaction still counts as acted on"
+        )
     }
 
     func testAThreadNotIdleWithin60SecondsIsSkippedAsActiveOnce() throws {
@@ -348,7 +357,13 @@ final class CodexContinueRunTests: XCTestCase {
                 "agentMessage",
                 "contextCompaction",
             ])
-            link.onQuiet = { try? self.window(74, "PostToolUse", ago: 2) }
+            link.onQuiet = {
+                try? self.window(
+                    74,
+                    "PostToolUse",
+                    ago: 2
+                )
+            }
         }
         settle(run, on)
         XCTAssertEqual(lines.map(\.0), [
@@ -388,7 +403,11 @@ final class CodexContinueRunTests: XCTestCase {
         now += 30
         try window(76, ago: 25)
         run.lookNow()
-        XCTAssertEqual(links.count, 2, "only that turn end was handled; a later one past the threshold is tried")
+        XCTAssertEqual(
+            links.count,
+            2,
+            "only that turn end was handled; a later one past the threshold is tried"
+        )
     }
 
     func testAThreadCodexCompactedThatTurnsBusyBeforeTheTurnIsSkippedAsActiveAndCountsAsActedOn() throws {
@@ -416,6 +435,10 @@ final class CodexContinueRunTests: XCTestCase {
         now += 30
         try window(76, ago: 25)
         run.lookNow()
-        XCTAssertEqual(links.count, 1, "acted on: nothing until below the warning threshold")
+        XCTAssertEqual(
+            links.count,
+            1,
+            "acted on: nothing until below the warning threshold"
+        )
     }
 }

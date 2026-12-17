@@ -40,7 +40,11 @@ final class CodexWindowSettingTests: XCTestCase {
     func testEnterAppliesTheWindow() {
         let (model, actions) = model()
         let drafts = SettingsDrafts()
-        drafts.setText("400000", of: .codexWindow, in: model.snapshot.settings)
+        drafts.setText(
+            "400000",
+            of: .codexWindow,
+            in: model.snapshot.settings
+        )
 
         drafts.apply(.codexWindow, model)
 
@@ -56,10 +60,18 @@ final class CodexWindowSettingTests: XCTestCase {
         let drafts = SettingsDrafts()
         let stored = model.snapshot.settings
 
-        drafts.setText("99999", of: .codexWindow, in: stored)
+        drafts.setText(
+            "99999",
+            of: .codexWindow,
+            in: stored
+        )
         drafts.apply(.codexWindow, model)
         let below = drafts.getState(.codexWindow, in: stored)
-        drafts.setText("10000001", of: .codexWindow, in: stored)
+        drafts.setText(
+            "10000001",
+            of: .codexWindow,
+            in: stored
+        )
         let above = drafts.getState(.codexWindow, in: stored)
 
         XCTAssertEqual(actions.calls, [])

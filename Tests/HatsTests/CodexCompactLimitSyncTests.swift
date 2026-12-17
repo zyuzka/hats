@@ -30,7 +30,13 @@ final class CodexCompactLimitSyncTests: XCTestCase {
 
     private func read() -> String? { try? String(contentsOf: config, encoding: .utf8) }
 
-    private func write(_ text: String) throws { try text.write(to: config, atomically: true, encoding: .utf8) }
+    private func write(_ text: String) throws {
+        try text.write(
+            to: config,
+            atomically: true,
+            encoding: .utf8
+        )
+    }
 
     private func later() { clock = clock.addingTimeInterval(CodexCompactLimitSync.lookEvery) }
 
@@ -189,7 +195,11 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         try write("model = \"gpt\"\n")
 
         sync.sync(savePercent: 90, window: 1_000_000)
-        XCTAssertEqual(read(), "model = \"gpt\"\n", "the file is not read again within ten seconds")
+        XCTAssertEqual(
+            read(),
+            "model = \"gpt\"\n",
+            "the file is not read again within ten seconds"
+        )
 
         later()
         sync.sync(savePercent: 90, window: 1_000_000)
@@ -209,7 +219,11 @@ final class CodexCompactLimitSyncTests: XCTestCase {
 
         let after = try FileManager.default.attributesOfItem(atPath: config.path)[.modificationDate] as? Date
         XCTAssertNotNil(before)
-        XCTAssertEqual(after, Date(timeIntervalSince1970: 1_000), "the file was not replaced")
+        XCTAssertEqual(
+            after,
+            Date(timeIntervalSince1970: 1_000),
+            "the file was not replaced"
+        )
         XCTAssertEqual(read(), text)
         XCTAssertEqual(names, [])
     }
