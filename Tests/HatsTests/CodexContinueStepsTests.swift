@@ -4,7 +4,7 @@ import XCTest
 final class FakeServiceLink: CodexServiceLink {
     var reads: [Result<CodexThreadState, CodexServiceError>] = []
     var compaction: Result<CodexCompaction, CodexServiceError> = .success(.idle)
-    var quiet: Result<CodexCompaction, CodexServiceError> = .success(.idle)
+    var quiet: Result<CodexIdleWait, CodexServiceError> = .success(.idle)
     var lastTurn: Result<[String], CodexServiceError> = .success([
         "userMessage",
         "reasoning",
@@ -24,7 +24,7 @@ final class FakeServiceLink: CodexServiceLink {
         return try next.get()
     }
 
-    func findIdle(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
+    func findIdle(_ thread: String, within: TimeInterval) throws -> CodexIdleWait {
         steps.append("wait")
         onQuiet()
         return try quiet.get()
@@ -169,6 +169,40 @@ final class CodexContinueStepsTests: XCTestCase {
         let (outcome, compacted) = CodexContinueSteps.run("t", on: link)
         XCTAssertEqual(outcome, .skipped("notLoaded", detail: "-32600 no thread"))
         XCTAssertFalse(compacted)
+    }
+
+    func testAThreadWhoseStatusTurnsNotLoadedDuringTheWaitIsReadAgainAndNotLoaded() {
+        let link = FakeServiceLink()
+        link.reads = [
+            .success(state("active")),
+            .success(state("notLoaded")),
+        ]
+        link.quiet = .success(.stopped)
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link)
+        XCTAssertEqual(outcome, .skipped("notLoaded"))
+        XCTAssertFalse(compacted)
+        XCTAssertEqual(link.steps, [
+            "read",
+            "wait",
+            "read",
+        ])
+    }
+
+    func testAThreadWhoseStatusTurnsSystemErrorDuringTheWaitIsSkippedWithThatStatus() {
+        let link = FakeServiceLink()
+        link.reads = [
+            .success(state("active")),
+            .success(state("systemError")),
+        ]
+        link.quiet = .success(.stopped)
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link)
+        XCTAssertEqual(outcome, .skipped("systemError"))
+        XCTAssertFalse(compacted)
+        XCTAssertEqual(link.steps, [
+            "read",
+            "wait",
+            "read",
+        ])
     }
 
     func testAnotherErrorDuringTheWaitIsAReadFailure() {

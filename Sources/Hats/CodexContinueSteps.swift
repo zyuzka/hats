@@ -7,7 +7,6 @@ enum CodexContinueSteps {
         + "If the note says the task is done, say so in one line and stop."
     static let compactWait: TimeInterval = 60
     static let quietWait: TimeInterval = 60
-    static let active = "active"
     static let compaction = "contextCompaction"
 
     static func run(
@@ -15,7 +14,11 @@ enum CodexContinueSteps {
         on link: CodexServiceLink,
         hasNewTurn: CodexNewTurnCheck = { false }
     ) -> (outcome: CodexContinueOutcome, compacted: Bool) {
-        let (before, hasWaited) = findStopBeforeCompaction(thread, on: link, hasNewTurn: hasNewTurn)
+        let (before, hasWaited) = findStopBeforeCompaction(
+            thread,
+            on: link,
+            hasNewTurn: hasNewTurn
+        )
         if let stop = before { return (stop, false) }
         let (isCompactedByCodex, turnsDetail) = findCodexCompaction(thread, on: link)
         if !isCompactedByCodex {
@@ -54,7 +57,7 @@ enum CodexContinueSteps {
                 idleReads += 1
                 continue
             }
-            guard refusal == active, !hasWaited else { return (.skipped(refusal), hasWaited) }
+            guard refusal == CodexThreadState.active, !hasWaited else { return (.skipped(refusal), hasWaited) }
             hasWaited = true
             idleReads = 0
             if let stop = findStopAfterWaiting(thread, on: link) { return (stop, true) }
@@ -67,10 +70,10 @@ enum CodexContinueSteps {
     private static func findStopAfterWaiting(_ thread: String, on link: CodexServiceLink) -> CodexContinueOutcome? {
         do {
             switch try link.findIdle(thread, within: quietWait) {
-            case .idle:
+            case .idle, .stopped:
                 return nil
             case .timedOut:
-                return .skipped(active, detail: "no idle within \(Int(quietWait)) s")
+                return .skipped(CodexThreadState.active, detail: "no idle within \(Int(quietWait)) s")
             case .lost(let error):
                 return findReadStop(error)
             }
@@ -83,8 +86,7 @@ enum CodexContinueSteps {
         do {
             return (isEndedByCompaction(try link.findLastTurnItems(thread)), nil)
         } catch {
-            let detail = (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
-            return (false, "turnsFailed \(detail)")
+            return (false, "turnsFailed \(getDetail(error))")
         }
     }
 
@@ -133,8 +135,10 @@ enum CodexContinueSteps {
     }
 
     private static func failure(_ reason: String, _ error: Error) -> CodexContinueOutcome {
-        let detail = (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
+        .failed(reason, detail: getDetail(error))
+    }
 
-        return .failed(reason, detail: detail)
+    private static func getDetail(_ error: Error) -> String {
+        (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
     }
 }

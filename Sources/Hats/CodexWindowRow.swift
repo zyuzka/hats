@@ -15,7 +15,13 @@ struct CodexWindowRow: View {
                     text: state.text,
                     placeholder: String(CodexCompactLimit.defaultWindow),
                     label: HatsCopy.codexWindowLabel,
-                    change: { drafts.setText($0, of: .codexWindow, in: settings) },
+                    change: {
+                        drafts.setText(
+                            $0,
+                            of: .codexWindow,
+                            in: settings
+                        )
+                    },
                     submit: { drafts.apply(.codexWindow, model) },
                     cancel: { drafts.reset(.codexWindow) }
                 )

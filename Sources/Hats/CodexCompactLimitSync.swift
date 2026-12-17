@@ -6,7 +6,6 @@ struct CodexCompactLook: Equatable {
 }
 
 final class CodexCompactLimitSync {
-    static let folderName = "codex-windows"
     static let lookEvery: TimeInterval = 10
 
     typealias Log = (String, [String: String]) -> Void

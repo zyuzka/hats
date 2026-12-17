@@ -166,6 +166,43 @@ final class CodexServiceClientTests: XCTestCase {
         XCTAssertEqual(try session.findIdle(thread, within: 1), .timedOut)
     }
 
+    func testWaitingForQuietOfABusyThreadEndsAtOnceWhenItIsUnloaded() throws {
+        try assertWaitForQuietStops(on: "notLoaded")
+    }
+
+    func testWaitingForQuietOfABusyThreadEndsAtOnceOnASystemError() throws {
+        try assertWaitForQuietStops(on: "systemError")
+    }
+
+    func testWaitingForQuietOfABusyThreadStillEndsOnIdleAfterActive() throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            guard call.method == "thread/read" else { return (.result([:]), []) }
+            return (.result(FakeCodexService.thread(thread, status: "active")), [
+                FakeCodexService.status(thread, "active"),
+                FakeCodexService.status(thread, "idle"),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findIdle(thread, within: 3), .idle)
+    }
+
+    private func assertWaitForQuietStops(on status: String) throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            guard call.method == "thread/read" else { return (.result([:]), []) }
+            return (.result(FakeCodexService.thread(thread, status: "active")), [
+                FakeCodexService.status(thread, status),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        let started = Date()
+        XCTAssertEqual(try session.findIdle(thread, within: 5), .stopped)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
     func testTheLastTurnIsAskedNewestFirstWithItsItemsAndComesBackAsItemTypes() throws {
         try service.start()
         service.onCall = { call in

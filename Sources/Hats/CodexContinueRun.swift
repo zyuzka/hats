@@ -36,7 +36,7 @@ final class CodexContinueRun {
         log: @escaping Log = Journal.log,
         now: @escaping () -> Date = Date.init
     ) {
-        folder = root.appendingPathComponent(CodexCompactLimitSync.folderName)
+        folder = root.appendingPathComponent(CodexContinue.folderName)
         socket = codex.appendingPathComponent(Self.socketPath)
         self.notes = notes
         self.lookEvery = lookEvery
@@ -106,7 +106,11 @@ final class CodexContinueRun {
         }
         defer { link.close() }
         let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { [folder, now] in
-            CodexContinue.hasNewerEndOfTurn(than: mark, in: folder, now: now())
+            CodexContinue.hasNewerEndOfTurn(
+                than: mark,
+                in: folder,
+                now: now()
+            )
         }
         if compacted { memory.noteActed(mark) } else { memory.noteHandled(mark) }
         switch outcome {

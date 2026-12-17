@@ -27,25 +27,27 @@ extension HatsCopy {
                 + "/autocompact 1000000 in Claude Code fixes it. " + autoCompactWindowScope
         }
     }
+
     static let codexWindowLabel = "Codex window"
+    private static let codexOwnLimit = "Codex compacts at its own limit, 90% of the running model's window. "
+    private static let codexWindowForEveryModel =
+        "The window counts for every model, up to that model's own largest window. "
+    private static let codexNewValueScope = "A new value reaches only threads started after it."
 
     static func getCodexWindowNote(savePercent: Int?, window: Int) -> String {
         guard let savePercent else {
-            return "With Anchor at off, Codex compacts at its own limit, 90% of the running model's window. "
-                + "The window counts for every model, up to that model's own largest window. "
-                + "A new value reaches only threads started after it."
+            return "With Anchor at off, " + codexOwnLimit + codexWindowForEveryModel + codexNewValueScope
         }
         guard !CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else {
             let tokens = CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)
             return "With this window and Anchor at \(savePercent)%, the save point is \(tokens) tokens, "
                 + "not above \(CodexCompactLimit.lowestSaveTokens), so Hats writes no percent line. "
-                + "Codex compacts at its own limit, 90% of the running model's window. "
-                + "A new value reaches only threads started after it."
+                + codexOwnLimit + codexNewValueScope
         }
+
         return "Codex compacts after a turn at \(savePercent)% of the running model's usable window. "
             + "Inside a long turn it compacts at its own limit, 90% of that model's window. "
-            + "The window counts for every model, up to that model's own largest window. "
-            + "A new value reaches only threads started after it."
+            + codexWindowForEveryModel + codexNewValueScope
     }
 
     static let continueCodex = "Continue Codex sessions after compaction"
