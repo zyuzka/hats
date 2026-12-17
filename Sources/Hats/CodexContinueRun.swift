@@ -3,12 +3,6 @@ import NIOCore
 import NIOPosix
 
 final class CodexContinueRun {
-    struct Wish: Equatable {
-        var isOn: Bool
-        var warnPercent: Int?
-        var savePercent: Int?
-    }
-
     typealias Log = (String, [String: String]) -> Void
     typealias Connect = (String) throws -> CodexServiceLink
 
