@@ -8,6 +8,10 @@ enum CodexServiceError: Error, Equatable {
     case closed
     case badAnswer(String)
 
+    static func of(_ error: Error) -> CodexServiceError {
+        error as? CodexServiceError ?? .badAnswer(String(describing: error))
+    }
+
     var reason: String {
         switch self {
         case .noService: return "noService"

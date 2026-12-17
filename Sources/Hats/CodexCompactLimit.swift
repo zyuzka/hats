@@ -51,9 +51,10 @@ enum CodexCompactLimit {
     static func getEdit(
         _ text: String?,
         window: Int,
-        savePercent: Int?
+        savePercent: Int?,
+        mayCreate: Bool
     ) -> CodexCompactEdit {
-        guard let text else {
+        guard let text = text ?? (mayCreate ? "" : nil) else {
             return CodexCompactEdit(
                 edit: .unchanged,
                 adopted: [],
@@ -92,7 +93,7 @@ private struct CodexCompactLines {
     var hasRemovedOurs = false
 
     mutating func set(_ key: CodexConfigKey, to number: Int) {
-        noteAdoption(of: key)
+        if let found = CodexConfigText.find(in: text, key: key) { noteAdoption(of: key, found: found) }
         let edit = CodexConfigText.setting(
             CodexCompactLimit.value(number),
             in: text,
@@ -106,7 +107,7 @@ private struct CodexCompactLines {
         let isForeign = !CodexCompactLimit.isOurs(found.value ?? "")
         if isForeign {
             guard isAdopting else { return }
-            noteAdoption(of: key)
+            noteAdoption(of: key, found: found)
         }
         let edit = CodexConfigText.removing(
             in: text,
@@ -119,8 +120,7 @@ private struct CodexCompactLines {
         if !isForeign { hasRemovedOurs = true }
     }
 
-    private mutating func noteAdoption(of key: CodexConfigKey) {
-        guard let found = CodexConfigText.find(in: text, key: key) else { return }
+    private mutating func noteAdoption(of key: CodexConfigKey, found: CodexConfigText.Found) {
         let value = found.value ?? "unreadable"
         guard !CodexCompactLimit.isOurs(value) else { return }
         adopted.append(CodexCompactAdoption(key: key.name, from: value))

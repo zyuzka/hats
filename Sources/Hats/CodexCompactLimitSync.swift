@@ -41,7 +41,8 @@ final class CodexCompactLimitSync {
                 let edit = CodexCompactLimit.getEdit(
                     text,
                     window: window,
-                    savePercent: savePercent
+                    savePercent: savePercent,
+                    mayCreate: text != nil || hasCodexHome()
                 )
                 made = edit
                 return edit.edit
@@ -56,6 +57,13 @@ final class CodexCompactLimitSync {
             guard lastProblem.shouldWrite("failed \(error.localizedDescription)") else { return }
             log("codexCompact.failed", ["reason": error.localizedDescription])
         }
+    }
+
+    private func hasCodexHome() -> Bool {
+        var isFolder: ObjCBool = false
+        let path = config.url.deletingLastPathComponent().path
+
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
     }
 
     private func report(

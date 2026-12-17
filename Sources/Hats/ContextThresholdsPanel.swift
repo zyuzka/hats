@@ -4,7 +4,7 @@ struct ContextThresholdsPanel: View {
     @ObservedObject var model: HatsModel
     @ObservedObject var drafts: SettingsDrafts
 
-    private var thresholds: ContextThresholds { model.snapshot.settings.contextThresholds }
+    var thresholds: ContextThresholds { model.snapshot.settings.contextThresholds }
 
     var body: some View {
         ScrollView {
@@ -109,26 +109,6 @@ struct ContextThresholdsPanel: View {
             }
             .disabled(!thresholds.canDrain(limits: model.snapshot.settings.limitThresholds))
             Text(HatsCopy.drainNote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var codexContinue: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Toggle(HatsCopy.continueCodex, isOn: Binding(
-                get: { model.snapshot.settings.continuesCodexAfterCompaction },
-                set: { isOn in model.actions?.setCodexContinue(isOn) }
-            ))
-            .font(.system(size: 13))
-            .disabled(thresholds.savePercent == nil || thresholds.warnPercent == nil)
-            if thresholds.savePercent == nil || thresholds.warnPercent == nil {
-                Text(HatsCopy.continueCodexNeedsThresholds)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-            Text(HatsCopy.continueCodexNote)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
