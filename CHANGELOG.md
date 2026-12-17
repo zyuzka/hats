@@ -24,6 +24,8 @@ what it shipped is folded into the single entry below, and public numbering star
   smallest window seen in 7 days, and it was wrong for a larger model. Hats removes that old limit line.
   A window line written by hand is always taken over. Percent and limit lines written by hand are taken
   over only with the save threshold on; with it off they stay. Each takeover writes one log line.
+  When the window × 95% × the save threshold is 40 000 tokens or less, Hats writes no percent line and
+  removes its own, as with the save threshold off (`codexCompact.removed reason=smallWindow`).
 - **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
   and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
   every hat change made by hand, from the menu or from "Switch back now".

@@ -105,6 +105,37 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         XCTAssertEqual(names, [])
     }
 
+    func testASmallWindowRemovesOurPercentLineWithTheTokens() throws {
+        try write("model = \"gpt\"\n")
+        let sync = makeSync()
+        sync.sync(savePercent: 11, window: 1_000_000)
+
+        sync.sync(savePercent: 11, window: 100_000)
+
+        XCTAssertEqual(read(), "model = \"gpt\"\nmodel_context_window = 100000 # set by Hats\n")
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+            "codexCompact.removed",
+        ])
+        XCTAssertEqual(lines.last?.1, [
+            "window": "100000",
+            "savePercent": "11",
+            "reason": "smallWindow",
+            "tokens": "10450",
+        ])
+    }
+
+    func testASmallWindowWithNothingOfOursToRemoveLogsNoRemoval() throws {
+        let foreign = "model_post_turn_compact_threshold_percent = 50\n"
+        let small = "model_context_window = 100000 # set by Hats\n"
+        try write(foreign + small)
+
+        makeSync().sync(savePercent: 11, window: 100_000)
+
+        XCTAssertEqual(read(), foreign + small)
+        XCTAssertEqual(names, [])
+    }
+
     func testAnotherWindowIsWrittenAtOnceWithinTenSeconds() throws {
         try write("")
         let sync = makeSync()

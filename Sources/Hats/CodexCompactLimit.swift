@@ -15,6 +15,8 @@ enum CodexCompactLimit {
     static let mark = "# set by Hats"
     static let defaultWindow = 1_000_000
     static let windowRange = 100_000...10_000_000
+    static let usablePercent = 95
+    static let lowestSaveTokens = 40_000
 
     static let window = createKey("model_context_window")
     static let percent = createKey("model_post_turn_compact_threshold_percent")
@@ -26,6 +28,14 @@ enum CodexCompactLimit {
             value: { $0.trimmingCharacters(in: .whitespaces) },
             line: { "\(name) = \($0)" }
         )
+    }
+
+    static func getSaveTokens(window: Int, savePercent: Int) -> Int {
+        window * usablePercent / 100 * savePercent / 100
+    }
+
+    static func isTooSmall(window: Int, savePercent: Int) -> Bool {
+        getSaveTokens(window: window, savePercent: savePercent) <= lowestSaveTokens
     }
 
     static func value(_ number: Int) -> String { "\(number) \(mark)" }
@@ -59,7 +69,7 @@ enum CodexCompactLimit {
         }
         var lines = CodexCompactLines(text: text)
         lines.set(Self.window, to: window)
-        if let savePercent {
+        if let savePercent, !isTooSmall(window: window, savePercent: savePercent) {
             lines.set(percent, to: savePercent)
             lines.remove(oldLimit, isAdopting: true)
         } else {

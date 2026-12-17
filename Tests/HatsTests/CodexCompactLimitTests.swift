@@ -63,6 +63,48 @@ final class CodexCompactLimitTests: XCTestCase {
         XCTAssertEqual(theirs.adopted, [], "save off adopts nothing but the window")
     }
 
+    func testTheSaveTokensAreTheUsableWindowAtTheSavePercent() {
+        XCTAssertEqual(CodexCompactLimit.getSaveTokens(window: 100_000, savePercent: 11), 10_450)
+        XCTAssertEqual(CodexCompactLimit.getSaveTokens(window: 421_053, savePercent: 10), 40_000)
+        XCTAssertEqual(CodexCompactLimit.getSaveTokens(window: 421_064, savePercent: 10), 40_001)
+    }
+
+    func testFortyThousandTokensWriteNoPercentLine() {
+        let result = edit("model = \"gpt\"\n", window: 421_053, save: 10)
+
+        XCTAssertEqual(result.edit, .changed("model = \"gpt\"\nmodel_context_window = 421053 # set by Hats\n"))
+    }
+
+    func testFortyThousandAndOneTokensWriteThePercentLine() {
+        let result = edit("model = \"gpt\"\n", window: 421_064, save: 10)
+
+        XCTAssertEqual(result.edit, .changed(
+            "model = \"gpt\"\nmodel_context_window = 421064 # set by Hats\n"
+                + "model_post_turn_compact_threshold_percent = 10 # set by Hats\n"
+        ))
+    }
+
+    func testASmallWindowRemovesOurPercentAndLimitLines() {
+        let small = "model_context_window = 100000 # set by Hats\n"
+        let text = window + "model_post_turn_compact_threshold_percent = 11 # set by Hats\n"
+            + "model_auto_compact_token_limit = 232560 # set by Hats\nmodel = \"gpt\"\n"
+
+        let result = edit(text, window: 100_000, save: 11)
+
+        XCTAssertEqual(result.edit, .changed(small + "model = \"gpt\"\n"))
+        XCTAssertTrue(result.hasRemovedOurs)
+    }
+
+    func testASmallWindowLeavesForeignLinesAlone() {
+        let foreign = "model_post_turn_compact_threshold_percent = 50\nmodel_auto_compact_token_limit = 100000\n"
+
+        let result = edit(foreign, window: 100_000, save: 11)
+
+        XCTAssertEqual(result.edit, .changed(foreign + "model_context_window = 100000 # set by Hats\n"))
+        XCTAssertFalse(result.hasRemovedOurs)
+        XCTAssertEqual(result.adopted, [])
+    }
+
     func testAForeignWindowIsAdoptedEvenWithSaveOff() {
         let result = edit("model_context_window = 272000\n", save: nil)
 
