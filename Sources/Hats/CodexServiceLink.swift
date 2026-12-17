@@ -47,8 +47,13 @@ enum CodexCompaction: Equatable {
     case lost(CodexServiceError)
 }
 
+enum CodexCompactor: String, Equatable {
+    case codex
+    case hats
+}
+
 enum CodexContinueOutcome: Equatable {
-    case done(compactedBy: String, detail: String? = nil)
+    case done(compactedBy: CodexCompactor, detail: String? = nil)
     case skipped(String, detail: String? = nil)
     case failed(String, detail: String)
 }

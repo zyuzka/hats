@@ -81,7 +81,7 @@ final class CodexContinueRunTests: XCTestCase {
         try window(72)
         let run = makeRun()
         settle(run, on)
-        XCTAssertEqual(links.first?.steps, ["read", "read", "turns", "compact", "read", "turn"])
+        XCTAssertEqual(links.first?.steps, ["read", "read", "turns", "read", "compact", "read", "turn"])
         XCTAssertEqual(links.first?.isClosed, true)
         XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
         XCTAssertEqual(lines.first?.1, ["session": session, "percent": "72", "compactedBy": "hats"])
@@ -310,6 +310,7 @@ final class CodexContinueRunTests: XCTestCase {
         try window(72)
         let run = makeShapedRun { [unowned self] link in
             link.reads = [.success(Self.busy)]
+            link.lastTurn = .success(["userMessage", "agentMessage", "contextCompaction"])
             link.onQuiet = { try? self.window(74, "PostToolUse", ago: 2) }
         }
         settle(run, on)
@@ -326,5 +327,40 @@ final class CodexContinueRunTests: XCTestCase {
             "compactedBy": "hats",
             "detail": "turnsFailed timedOut: thread/turns/list",
         ])
+    }
+
+    func testAWaitedThreadCodexDidNotCompactIsSkippedOnceAndNotTriedAgain() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { $0.reads = [.success(Self.busy)] }
+        settle(run, on)
+        run.lookNow()
+        XCTAssertEqual(links.count, 1)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.skipped"])
+        XCTAssertEqual(lines.first?.1["reason"], "busyNotCompacted")
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        now += 30
+        try window(76, ago: 25)
+        run.lookNow()
+        XCTAssertEqual(links.count, 2, "only that turn end was handled; a later one past the threshold is tried")
+    }
+
+    func testAThreadCodexCompactedThatTurnsBusyBeforeTheTurnIsSkippedAsActiveAndCountsAsActedOn() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { link in
+            link.reads = [.success(FakeServiceLink.idle), .success(FakeServiceLink.idle), .success(Self.busy)]
+            link.lastTurn = .success(["userMessage", "agentMessage", "contextCompaction"])
+        }
+        settle(run, on)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.skipped"])
+        XCTAssertEqual(lines.first?.1["reason"], "active")
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        now += 30
+        try window(76, ago: 25)
+        run.lookNow()
+        XCTAssertEqual(links.count, 1, "acted on: nothing until below the warning threshold")
     }
 }

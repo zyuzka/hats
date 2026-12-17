@@ -112,7 +112,11 @@ final class CodexContinueRun {
         switch outcome {
         case .done(let compactedBy, let detail):
             lastLine.clear()
-            var details = ["session": mark.session, "percent": String(mark.percent), "compactedBy": compactedBy]
+            var details = [
+                "session": mark.session,
+                "percent": String(mark.percent),
+                "compactedBy": compactedBy.rawValue,
+            ]
             if let detail { details["detail"] = detail }
             log("codexContinue.done", details)
         case .skipped(let reason, let detail):

@@ -20,15 +20,8 @@ final class CodexServiceSession: CodexServiceLink {
     func findIdle(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
         let idle = client.expectIdle(of: thread, within: .seconds(Int64(within)), hasSeenActive: true)
         if try read(thread).status == CodexThreadState.idle { return .idle }
-        do {
-            try idle.wait()
-        } catch CodexServiceError.timedOut {
-            return .timedOut
-        } catch {
-            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
-        }
 
-        return .idle
+        return findWaitEnd(idle)
     }
 
     func findLastTurnItems(_ thread: String) throws -> [String] {
@@ -45,15 +38,8 @@ final class CodexServiceSession: CodexServiceLink {
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
         let idle = client.expectIdle(of: thread, within: .seconds(Int64(within)), hasSeenActive: false)
         _ = try client.call("thread/compact/start", ["threadId": thread], within: Self.callWait)
-        do {
-            try idle.wait()
-        } catch CodexServiceError.timedOut {
-            return .timedOut
-        } catch {
-            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
-        }
 
-        return .idle
+        return findWaitEnd(idle)
     }
 
     func startTurn(_ thread: String, text: String) throws {
@@ -63,6 +49,18 @@ final class CodexServiceSession: CodexServiceLink {
 
     func close() {
         client.close()
+    }
+
+    private func findWaitEnd(_ idle: EventLoopFuture<Void>) -> CodexCompaction {
+        do {
+            try idle.wait()
+        } catch CodexServiceError.timedOut {
+            return .timedOut
+        } catch {
+            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
+        }
+
+        return .idle
     }
 }
 
