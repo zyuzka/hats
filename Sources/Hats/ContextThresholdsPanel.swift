@@ -33,6 +33,7 @@ struct ContextThresholdsPanel: View {
                 step: { next, percent in next.setSave(percent) }
             )
             afterAnchoring
+            CodexWindowRow(model: model, drafts: drafts)
             if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
                 Text(warning)
                     .font(.system(size: 11))

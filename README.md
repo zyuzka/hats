@@ -267,8 +267,8 @@ has never run):
 - At the start of a turn past the warning threshold, the hook asks the model to write a resume note to
   `$TMPDIR/hats-codex-notes/<session id>.md` and tell you so in one line.
 - At the start of every later turn, until the compaction, it asks the model to update the note, silently.
-- Codex compacts the window by itself at the save threshold. Right after that, the hook hands the note back
-  to the session, and the turn goes on by itself.
+- Codex compacts the window by itself after the turn that passes the save threshold. Right after that, the
+  hook hands the note back to the session, and the turn goes on by itself.
 - After the compaction the warning comes again the next time the window passes the warning threshold.
 
 The fill the hook sees is the input of the last answer over the model's window, from Codex's own session
@@ -277,24 +277,27 @@ before any request reached the model, and there is no note. If a turn ends befor
 the next turn asks it again to write the note and tell you, up to three times in all; after that later turns
 ask it to write the note silently, and the hook journal says `note-missing`.
 
-The save threshold reaches Codex through one line Hats writes at the top of `~/.codex/config.toml`, like
+The save threshold reaches Codex through two lines Hats writes at the top of `~/.codex/config.toml`, like
 the gateway line:
 
 ```toml
-model_auto_compact_token_limit = 427500 # set by Hats
+model_context_window = 1000000 # set by Hats
+model_post_turn_compact_threshold_percent = 90 # set by Hats
 ```
 
-The number is the save threshold of the model's window, which the hook writes for Hats into
-`codex-windows/<session id>.json` in the Hats folder. With several such files from the last 7 days, the
-smallest window counts, so no thread gets a limit above its own window; older files count for nothing. The
-first Codex session after the install teaches Hats the window: until then there is no line, and threads
-started before the line exists compact at Codex's own limit. Codex reads the line when a thread starts, so
-open threads keep the limit they started with.
+The window is a Hats setting, Settings → Context (beta) → Codex window, from 100 000 to 10 000 000 tokens,
+1 000 000 by default; a new value is written as soon as you press Enter. The percent is the save threshold.
+Codex takes it of the usable window of the model that runs, so it fits every model, also one picked with
+`-m` in the terminal. Codex compacts after the final answer of a turn. Inside a long turn Codex compacts at
+its own limit, 90% of the model's window. Codex reads the lines when a thread starts, so open threads keep
+what they started with.
 
-Hats writes no line when the number would be 40 000 or less (a compacted window alone takes about 20 000).
-It removes its line when the save threshold is turned off or no window is known any more, and puts it back
-the next time it looks (at most once in 10 seconds) when someone else deletes it. The line stays in `config.toml` after Hats quits. A line
-without the `# set by Hats` mark belongs to someone else and stays as it is; Hats writes that to its log.
+Hats removes an older `model_auto_compact_token_limit` line, because Codex would compact at that number
+inside a turn. A line of these three keys without the `# set by Hats` mark is taken over: Hats rewrites or
+removes it and writes the old value to its log as `codexCompact.adopted`. With the save threshold off Hats
+removes its own percent and limit lines, leaves such lines of someone else as they are, and keeps the window
+line. Hats does not create `config.toml`; it looks at most once in 10 seconds and puts a deleted line back.
+The lines stay in `config.toml` after Hats quits.
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 
@@ -717,7 +720,7 @@ plugin keeps it, and it does not start in the 10 minutes after the plugin's own 
 | Stored logins | macOS Keychain, one item per hat |
 | The Codex login in use | `~/.codex/auth.json`, Codex's own file |
 | The Codex gateway address | one `openai_base_url` line in `~/.codex/config.toml`, only while the gateway runs |
-| The Codex compaction limit | one `model_auto_compact_token_limit` line in `~/.codex/config.toml`, marked `# set by Hats` |
+| The Codex window and compaction threshold | `model_context_window` and `model_post_turn_compact_threshold_percent` lines in `~/.codex/config.toml`, marked `# set by Hats` |
 | Codex resume notes | `$TMPDIR/hats-codex-notes/<session id>.md`, written by the Codex session itself; beside it `<session id>.state.json`, whether you were told; both removed after 30 days |
 | Codex model windows | `codex-windows/<session id>.json` in the Hats folder: session id, working folder, window and fill; removed after 30 days |
 | Codex hook journal | `codex-hooks.log` in the Hats folder (`hooks.log` in the notes folder when there is no Hats folder) |

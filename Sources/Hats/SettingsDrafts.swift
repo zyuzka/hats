@@ -12,11 +12,13 @@ enum SettingsField: CaseIterable, Hashable {
     case codexSessionSwitch
     case codexWeeklySwitch
     case codexPort
+    case codexWindow
 }
 
 enum PlainSettingsField: Equatable {
     case port
     case settle
+    case codexWindow
 }
 
 struct SettingsDraft: Equatable {
@@ -39,6 +41,7 @@ struct SettingsChanges: Equatable {
     var gatewayPort: Int?
     var codexGatewayPort: Int?
     var gatewaySettleSeconds: Int?
+    var codexContextWindow: Int?
 }
 
 final class SettingsDrafts: ObservableObject {
@@ -84,6 +87,7 @@ final class SettingsDrafts: ObservableObject {
         changes.gatewayPort = value(.port)
         changes.codexGatewayPort = value(.codexPort)
         changes.gatewaySettleSeconds = value(.settle)
+        changes.codexContextWindow = value(.codexWindow)
 
         return changes == SettingsChanges() ? nil : changes
     }
@@ -109,7 +113,7 @@ final class SettingsDrafts: ObservableObject {
         case .limitWarn: return .limitSave
         case .limitSave: return .limitWarn
         case .sessionSwitch, .weeklySwitch, .port, .settle, .codexSessionSwitch, .codexWeeklySwitch,
-             .codexPort: return nil
+             .codexPort, .codexWindow: return nil
         }
     }
 
@@ -131,6 +135,7 @@ final class SettingsDrafts: ObservableObject {
         if let seconds = changes.gatewaySettleSeconds { actions?.applyGatewaySettle(seconds) }
         if let port = changes.gatewayPort { actions?.applyGatewayPort(port) }
         if let port = changes.codexGatewayPort { actions?.applyCodexGatewayPort(port) }
+        if let window = changes.codexContextWindow { actions?.applyCodexWindow(window) }
         if let policy = changes.autoSwitch { actions?.updateAutoSwitch(policy) }
         if let policy = changes.codexAutoSwitch { actions?.updateCodexAutoSwitch(policy) }
         if let thresholds = changes.contextThresholds { actions?.updateContextThresholds(thresholds) }
