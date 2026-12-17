@@ -25,7 +25,10 @@ struct CodexWindowRow: View {
             if let reason = state.reason {
                 Text(reason).font(.system(size: 11)).foregroundStyle(Color.orange)
             }
-            Text(HatsCopy.getCodexWindowNote(savePercent: settings.contextThresholds.savePercent))
+            Text(HatsCopy.getCodexWindowNote(
+                savePercent: settings.contextThresholds.savePercent,
+                window: settings.codexContextWindow
+            ))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

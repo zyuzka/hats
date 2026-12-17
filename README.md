@@ -291,7 +291,9 @@ but never above that model's own largest window. A new value reaches only thread
 Codex takes it of the usable window of the model that runs, so it fits every model, also one picked with
 `-m` in the terminal. Codex compacts after the final answer of a turn. Inside a long turn Codex compacts at
 its own limit, 90% of the model's window. Codex reads the lines when a thread starts, so open threads keep
-what they started with.
+what they started with. When the window × 95% × the save percent is 40 000 tokens or less (window 100 000 at
+11% gives 10 450), Hats writes no percent line, removes its own, and logs `codexCompact.removed
+reason=smallWindow tokens=<n>`.
 
 Hats removes an older `model_auto_compact_token_limit` line, because Codex would compact at that number
 inside a turn. A line of these three keys without the `# set by Hats` mark is taken over: Hats rewrites or

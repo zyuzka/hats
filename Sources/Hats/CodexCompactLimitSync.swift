@@ -81,12 +81,12 @@ final class CodexCompactLimitSync {
                     ]
                 )
             }
-            guard savePercent == nil, made?.hasRemovedOurs == true else {
+            guard
+                made?.hasRemovedOurs == true,
+                let reason = getRemovalReason(savePercent: savePercent, window: window)
+            else {
                 return log("codexCompact.written", details)
             }
-            let reason = [
-                "reason": "saveOff",
-            ]
             log("codexCompact.removed", details.merging(reason) { _, new in new })
         case .unchanged, .removed, .foreign:
             lastProblem.clear()
@@ -94,5 +94,19 @@ final class CodexCompactLimitSync {
             guard lastProblem.shouldWrite("unsupported") else { return }
             log("codexCompact.unsupported", details)
         }
+    }
+
+    private func getRemovalReason(savePercent: Int?, window: Int) -> [String: String]? {
+        guard let savePercent else {
+            return [
+                "reason": "saveOff",
+            ]
+        }
+        guard CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else { return nil }
+
+        return [
+            "reason": "smallWindow",
+            "tokens": String(CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)),
+        ]
     }
 }
