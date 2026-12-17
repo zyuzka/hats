@@ -139,7 +139,7 @@ enum CodexContinueSteps {
     }
 
     private static func getDetail(_ error: Error) -> String {
-        let known = CodexServiceError.of(error)
+        let known = CodexServiceError.create(from: error)
 
         return "\(known.reason): \(known.detail)"
     }
