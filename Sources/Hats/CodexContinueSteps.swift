@@ -12,7 +12,7 @@ enum CodexContinueSteps {
     static func run(
         _ thread: String,
         on link: CodexServiceLink,
-        hasNewTurn: CodexNewTurnCheck = { false }
+        hasNewTurn: CodexNewTurnCheck
     ) -> (outcome: CodexContinueOutcome, compacted: Bool) {
         let (before, hasWaited) = findStopBeforeCompaction(
             thread,
@@ -139,6 +139,8 @@ enum CodexContinueSteps {
     }
 
     private static func getDetail(_ error: Error) -> String {
-        (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
+        let known = CodexServiceError.of(error)
+
+        return "\(known.reason): \(known.detail)"
     }
 }

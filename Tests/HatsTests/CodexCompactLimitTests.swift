@@ -13,7 +13,8 @@ final class CodexCompactLimitTests: XCTestCase {
         CodexCompactLimit.getEdit(
             text,
             window: window,
-            savePercent: save
+            savePercent: save,
+            mayCreate: false
         )
     }
 
@@ -153,8 +154,19 @@ final class CodexCompactLimitTests: XCTestCase {
         XCTAssertEqual(edit(window + "x = 1\n", save: nil).edit, .unchanged)
     }
 
-    func testNoFileStaysNoFile() {
+    func testNoFileStaysNoFileWithoutTheCodexFolder() {
         XCTAssertEqual(edit(nil).edit, .unchanged)
+    }
+
+    func testNoFileBecomesOneWithTheCodexFolder() {
+        let result = CodexCompactLimit.getEdit(
+            nil,
+            window: 1_000_000,
+            savePercent: 90,
+            mayCreate: true
+        )
+
+        XCTAssertEqual(result.edit, .changed(window + percent90))
     }
 
     func testAMultiLineValueOnTopIsUnsupported() {

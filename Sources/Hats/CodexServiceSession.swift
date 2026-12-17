@@ -13,7 +13,9 @@ final class CodexServiceSession: CodexServiceLink {
     func read(_ thread: String) throws -> CodexThreadState {
         let result = try client.call(
             "thread/read",
-            ["threadId": thread],
+            [
+                "threadId": thread,
+            ],
             within: Self.callWait
         )
         guard let state = CodexThreadState.of(result) else { throw CodexServiceError.badAnswer("thread/read") }
@@ -31,12 +33,9 @@ final class CodexServiceSession: CodexServiceLink {
         let status = try read(thread).status
         if status == CodexThreadState.idle { return .idle }
         if CodexThreadState.isOther(status) { return .stopped }
-        do {
-            return try quiet.wait() == CodexThreadState.idle ? .idle : .stopped
-        } catch CodexServiceError.timedOut {
-            return .timedOut
-        } catch {
-            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
+
+        return findWaitEnd(timedOut: .timedOut, lost: CodexIdleWait.lost) {
+            try quiet.wait() == CodexThreadState.idle ? .idle : .stopped
         }
     }
 
@@ -69,11 +68,16 @@ final class CodexServiceSession: CodexServiceLink {
         )
         _ = try client.call(
             "thread/compact/start",
-            ["threadId": thread],
+            [
+                "threadId": thread,
+            ],
             within: Self.callWait
         )
 
-        return findWaitEnd(idle)
+        return findWaitEnd(timedOut: .timedOut, lost: CodexCompaction.lost) {
+            _ = try idle.wait()
+            return .idle
+        }
     }
 
     func startTurn(_ thread: String, text: String) throws {
@@ -98,16 +102,18 @@ final class CodexServiceSession: CodexServiceLink {
         client.close()
     }
 
-    private func findWaitEnd(_ idle: EventLoopFuture<String>) -> CodexCompaction {
+    private func findWaitEnd<End>(
+        timedOut: End,
+        lost: (CodexServiceError) -> End,
+        _ wait: () throws -> End
+    ) -> End {
         do {
-            try idle.wait()
+            return try wait()
         } catch CodexServiceError.timedOut {
-            return .timedOut
+            return timedOut
         } catch {
-            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
+            return lost(CodexServiceError.of(error))
         }
-
-        return .idle
     }
 }
 
@@ -115,7 +121,9 @@ extension CodexServiceSession: CodexLoginLink {
     func findAccountAfterRereadingLogin() throws -> CodexServiceAccount {
         let result = try client.call(
             "account/read",
-            ["refreshToken": true],
+            [
+                "refreshToken": true,
+            ],
             within: Self.callWait
         )
 

@@ -243,11 +243,31 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         ])
     }
 
-    func testNoConfigCreatesNothing() {
+    func testNoConfigWithTheCodexFolderIsCreatedWithBothLines() {
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: config.path))
+        XCTAssertEqual(read(), window + percent90)
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+        ])
+    }
+
+    func testNoConfigWithoutTheCodexFolderCreatesNothing() throws {
+        try FileManager.default.removeItem(at: config.deletingLastPathComponent())
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: config.deletingLastPathComponent().path))
         XCTAssertEqual(names, [])
+    }
+
+    func testNoConfigWithSaveOffIsCreatedWithTheWindowOnly() {
+        makeSync().sync(savePercent: nil, window: 1_000_000)
+
+        XCTAssertEqual(read(), window)
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+        ])
     }
 
     func testALineRemovedByHandIsWrittenBackOnTheNextLook() throws {

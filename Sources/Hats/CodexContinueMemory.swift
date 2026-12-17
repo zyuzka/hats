@@ -6,7 +6,12 @@ struct CodexContinueMemory: Equatable {
 
     var remembered: Set<String> { Set(acted.keys).union(handled.keys) }
 
-    mutating func due(_ scan: CodexWindowScan, warn: Int?, save: Int?, now: Date) -> [CodexWindowMark] {
+    mutating func due(
+        _ scan: CodexWindowScan,
+        warn: Int?,
+        save: Int?,
+        now: Date
+    ) -> [CodexWindowMark] {
         forgetTheGone(scan.present, now: now)
         guard let warn, let save else { return [] }
         for mark in scan.marks where mark.percent < warn {
@@ -14,12 +19,28 @@ struct CodexContinueMemory: Equatable {
         }
 
         return scan.marks
-            .filter { isDue($0, save: save, now: now) }
+            .filter {
+                isDue(
+                    $0,
+                    save: save,
+                    now: now
+                )
+            }
             .sorted { $0.writtenAt < $1.writtenAt }
     }
 
-    mutating func due(_ marks: [CodexWindowMark], warn: Int?, save: Int?, now: Date) -> [CodexWindowMark] {
-        due(CodexWindowScan(marks: marks, present: Set(marks.map(\.session))), warn: warn, save: save, now: now)
+    mutating func due(
+        _ marks: [CodexWindowMark],
+        warn: Int?,
+        save: Int?,
+        now: Date
+    ) -> [CodexWindowMark] {
+        due(
+            CodexWindowScan(marks: marks, present: Set(marks.map(\.session))),
+            warn: warn,
+            save: save,
+            now: now
+        )
     }
 
     mutating func noteActed(_ mark: CodexWindowMark) {
@@ -39,7 +60,11 @@ struct CodexContinueMemory: Equatable {
         handled = handled.filter { isKept($0.key, $0.value) }
     }
 
-    private func isDue(_ mark: CodexWindowMark, save: Int, now: Date) -> Bool {
+    private func isDue(
+        _ mark: CodexWindowMark,
+        save: Int,
+        now: Date
+    ) -> Bool {
         let idle = now.timeIntervalSince(mark.writtenAt)
         let hasEndedATurnAboveSave = mark.event == CodexContinue.endOfTurn && mark.fillAfterTheTurn >= save
         let hasRestedLongEnough = idle >= CodexContinue.idleFor && idle <= CodexContinue.freshFor

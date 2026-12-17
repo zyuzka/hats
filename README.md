@@ -299,7 +299,9 @@ Hats removes an older `model_auto_compact_token_limit` line, because Codex would
 inside a turn. A line of these three keys without the `# set by Hats` mark is taken over: Hats rewrites or
 removes it and writes the old value to its log as `codexCompact.adopted`. With the save threshold off Hats
 removes its own percent and limit lines, leaves such lines of someone else as they are, and keeps the window
-line. Hats does not create `config.toml`; it looks at most once in 10 seconds and puts a deleted line back.
+line. With no `config.toml` but a Codex folder (`~/.codex`, or `CODEX_HOME`), Hats creates the file with
+these lines; with no Codex folder it creates nothing. It looks at most once in 10 seconds and puts a deleted
+line back.
 The lines stay in `config.toml` after Hats quits.
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
