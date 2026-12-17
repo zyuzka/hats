@@ -105,12 +105,16 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noService", mark: nil, detail: detail)
         }
         defer { link.close() }
-        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link)
+        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { [folder, now] in
+            CodexContinue.hasNewerEndOfTurn(than: mark, in: folder, now: now())
+        }
         if compacted { memory.noteActed(mark) } else { memory.noteHandled(mark) }
         switch outcome {
-        case .done:
+        case .done(let compactedBy, let detail):
             lastLine.clear()
-            log("codexContinue.done", ["session": mark.session, "percent": String(mark.percent)])
+            var details = ["session": mark.session, "percent": String(mark.percent), "compactedBy": compactedBy]
+            if let detail { details["detail"] = detail }
+            log("codexContinue.done", details)
         case .skipped(let reason, let detail):
             write("codexContinue.skipped", reason: reason, mark: mark, detail: detail)
         case .failed(let reason, let detail):

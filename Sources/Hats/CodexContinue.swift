@@ -40,6 +40,13 @@ enum CodexContinue {
         read(folder.appendingPathComponent("\(mark.session).json"), session: mark.session, now: now) == mark
     }
 
+    static func hasNewerEndOfTurn(than mark: CodexWindowMark, in folder: URL, now: Date) -> Bool {
+        guard let current = read(folder.appendingPathComponent("\(mark.session).json"), session: mark.session, now: now)
+        else { return false }
+
+        return current.event == endOfTurn && current.writtenAt > mark.writtenAt
+    }
+
     static func isFresh(_ mark: CodexWindowMark, now: Date) -> Bool {
         now.timeIntervalSince(mark.writtenAt) <= freshFor
     }

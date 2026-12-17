@@ -316,12 +316,22 @@ does nothing and writes nothing about it.
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the
 model has written its resume note, and the thread has stayed idle for 20 seconds since, Hats talks to the Codex service over its socket
 (`~/.codex/app-server-control/app-server-control.sock`). Here the fill counts the turn's last answer too
-(`end_percent` in the window file): Codex compacts by Hats' line before any request whose input would pass it,
-so a turn can end past the save threshold only by its last answer, which the lagging fill above does not see yet.
+(`end_percent` in the window file), which the lagging fill above does not see yet. Codex itself compacts a
+thread after a turn that ended past the save threshold, inside that turn and before the thread goes idle;
+Hats compacts only when Codex has not.
 
-1. It reads the thread and goes on only when the thread is idle, kept in a file and not a subagent's.
-2. It reads the thread once more and compacts it ("Context compacted" shows in the window).
-3. It waits up to 60 seconds for the thread to go busy and then idle again, then reads it once more.
+1. It reads the thread and goes on only when the thread is idle, kept in a file and not a subagent's. A busy
+   thread is waited for, up to 60 seconds, once: it is usually Codex still compacting. When the thread is
+   still busy after that, Hats leaves that turn end alone (`skipped reason=active`). When the plugin wrote a
+   newer turn end of that thread during the wait, you took the thread over and Hats leaves it
+   (`skipped reason=newTurn`).
+2. It reads the thread once more and asks the service for its last turn. When a compaction comes after the
+   last answer of the model in that turn, Codex has compacted already, and Hats goes to step 4
+   (`compactedBy=codex` in the log). Otherwise — no compaction, a compaction in the middle of the turn, or
+   the service does not give the turn — Hats compacts the thread ("Context compacted" shows in the window,
+   `compactedBy=hats`).
+3. After its own compaction it waits up to 60 seconds for the thread to go busy and then idle again. Then it
+   reads the thread once more.
 4. It starts a turn with the text "Hats: this thread was compacted at the save threshold. Continue the task
    from your resume note. If the note says the task is done, say so in one line and stop." The window shows this turn as if you had typed it. The plugin hands the note
    back at the start of that turn, and the model goes on from it.
@@ -338,14 +348,18 @@ What to know:
 
 - Only windows in the shared Codex service are reached. A window started with `--no-daemon`, with a `-c`
   flag or by `codex exec` has no socket; it compacts with your next message, as described above.
-- Codex has no way to compact a thread only if it is idle. If you start a turn in the instant between Hats'
+- Codex has no way to compact a thread only if it is idle. This matters only when Hats compacts itself. If you start a turn in the instant between Hats'
   last read and the compaction, the compaction cuts your turn off and your text comes back to the input
   line. The 20 seconds of quiet make this rare, not impossible; the read right before the compaction narrows
   the gap only a little.
 - What happens when the turn Hats started asks for a permission has not been measured. Hats does not answer
   requests from the service; it writes `codexContinue.serviceRequest` with the method to its log.
-- The log says `codexContinue.done`, or `codexContinue.skipped` and `codexContinue.failed` with a reason
-  (`active`, `notLoaded`, `noNote`, `noService`, `compactTimeout` and others). A line is written when the
+- The log says `codexContinue.done` with `compactedBy=codex` or `compactedBy=hats`, or `codexContinue.skipped`
+  and `codexContinue.failed` with a reason (`active`, `newTurn`, `notLoaded`, `noNote`, `noService`,
+  `compactTimeout` and others). When the service did not give the last turn, the `done` line says why in
+  `detail=turnsFailed …`.
+- A `/compact` you typed yourself is a turn of its own with only the compaction in it, and Hats reads it as
+  compacted by Codex too. A line is written when the
   name, reason or thread differs from the previous line; the same line in a row is written once, so two
   threads or two reasons taking turns each write again.
 
