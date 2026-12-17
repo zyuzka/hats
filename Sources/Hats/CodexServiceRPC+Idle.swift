@@ -4,21 +4,27 @@ import NIOCore
 final class CodexServiceIdleWait {
     let thread: String
     let promise: EventLoopPromise<Void>
-    var hasSeenActive = false
+    var hasSeenActive: Bool
 
-    init(thread: String, promise: EventLoopPromise<Void>) {
+    init(thread: String, promise: EventLoopPromise<Void>, hasSeenActive: Bool) {
         self.thread = thread
         self.promise = promise
+        self.hasSeenActive = hasSeenActive
     }
 }
 
 extension CodexServiceRPC {
-    func expectIdleAfterActive(of thread: String, on channel: Channel, within: TimeAmount) -> EventLoopFuture<Void> {
+    func expectIdle(
+        of thread: String,
+        on channel: Channel,
+        within: TimeAmount,
+        hasSeenActive: Bool
+    ) -> EventLoopFuture<Void> {
         let loop = channel.eventLoop
         let promise = loop.makePromise(of: Void.self)
         loop.execute {
             guard !self.isClosed else { return promise.fail(CodexServiceError.closed) }
-            self.waits.append(CodexServiceIdleWait(thread: thread, promise: promise))
+            self.waits.append(CodexServiceIdleWait(thread: thread, promise: promise, hasSeenActive: hasSeenActive))
             let timeout = loop.scheduleTask(in: within) {
                 promise.fail(CodexServiceError.timedOut("idle status"))
             }

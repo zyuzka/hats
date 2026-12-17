@@ -1,0 +1,59 @@
+import Foundation
+
+struct CodexThreadState: Equatable {
+    let status: String
+    let isEphemeral: Bool
+    let hasPath: Bool
+    let isRoot: Bool
+
+    static let idle = "idle"
+
+    static func of(_ result: [String: Any]) -> CodexThreadState? {
+        guard let thread = result["thread"] as? [String: Any],
+              let status = (thread["status"] as? [String: Any])?["type"] as? String
+        else { return nil }
+        let path = thread["path"] as? String
+
+        return CodexThreadState(
+            status: status,
+            isEphemeral: thread["ephemeral"] as? Bool ?? true,
+            hasPath: !(path ?? "").isEmpty,
+            isRoot: thread["parentThreadId"] as? String == nil
+        )
+    }
+
+    var refusal: String? {
+        if status == "notLoaded" { return "notLoaded" }
+        if isEphemeral { return "ephemeral" }
+        if !hasPath { return "noPath" }
+        if !isRoot { return "notRoot" }
+
+        return status == Self.idle ? nil : status
+    }
+}
+
+protocol CodexServiceLink: AnyObject {
+    func read(_ thread: String) throws -> CodexThreadState
+    func findIdle(_ thread: String, within: TimeInterval) throws -> CodexCompaction
+    func findLastTurnItems(_ thread: String) throws -> [String]
+    func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction
+    func startTurn(_ thread: String, text: String) throws
+    func close()
+}
+
+enum CodexCompaction: Equatable {
+    case idle
+    case timedOut
+    case lost(CodexServiceError)
+}
+
+enum CodexContinueOutcome: Equatable {
+    case done(compactedBy: String, detail: String? = nil)
+    case skipped(String, detail: String? = nil)
+    case failed(String, detail: String)
+}
+
+enum CodexThreadRead {
+    case state(CodexThreadState)
+    case stop(CodexContinueOutcome)
+}

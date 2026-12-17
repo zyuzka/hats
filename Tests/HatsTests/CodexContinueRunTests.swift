@@ -81,10 +81,10 @@ final class CodexContinueRunTests: XCTestCase {
         try window(72)
         let run = makeRun()
         settle(run, on)
-        XCTAssertEqual(links.first?.steps, ["read", "read", "compact", "read", "turn"])
+        XCTAssertEqual(links.first?.steps, ["read", "read", "turns", "compact", "read", "turn"])
         XCTAssertEqual(links.first?.isClosed, true)
         XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
-        XCTAssertEqual(lines.first?.1, ["session": session, "percent": "72"])
+        XCTAssertEqual(lines.first?.1, ["session": session, "percent": "72", "compactedBy": "hats"])
         now += 30
         try window(76, ago: 25)
         run.lookNow()
@@ -242,22 +242,89 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertTrue(links.isEmpty)
     }
 
-    func testAUserTurnIsSkippedAsActiveOnceAndTheSameEndOfTurnIsNotTriedAgain() throws {
-        try serviceIsUp()
-        try window(72)
-        let run = makeRun { [made] _ in
+    private func makeShapedRun(_ shape: @escaping (FakeServiceLink) -> Void) -> CodexContinueRun {
+        makeRun { [made] _ in
             let link = FakeServiceLink()
-            link.reads = [.success(FakeServiceLink.idle), .success(CodexThreadState(
-                status: "active", isEphemeral: false, hasPath: true, isRoot: true
-            ))]
+            shape(link)
             made.mutate { $0.append(link) }
             return link
+        }
+    }
+
+    private static let busy = CodexThreadState(status: "active", isEphemeral: false, hasPath: true, isRoot: true)
+
+    func testAThreadStillBusyWithTheCompactionOfCodexIsWaitedForAndContinuedWithoutASecondCompaction() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { link in
+            link.reads = [.success(Self.busy)]
+            link.lastTurn = .success(["userMessage", "agentMessage", "contextCompaction"])
+        }
+        settle(run, on)
+        XCTAssertEqual(links.count, 1)
+        XCTAssertEqual(links[0].steps.filter { $0 == "compact" }.count, 0)
+        XCTAssertEqual(links[0].steps.filter { $0 == "turn" }.count, 1)
+        XCTAssertTrue(links[0].steps.contains("wait"))
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
+        XCTAssertEqual(lines.first?.1, ["session": session, "percent": "72", "compactedBy": "codex"])
+        now += 30
+        try window(76, ago: 25)
+        run.lookNow()
+        XCTAssertEqual(links.count, 1, "skipping its own compaction still counts as acted on")
+    }
+
+    func testAThreadNotIdleWithin60SecondsIsSkippedAsActiveOnce() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { link in
+            link.reads = [.success(Self.busy)]
+            link.quiet = .success(.timedOut)
         }
         settle(run, on)
         run.lookNow()
         XCTAssertEqual(links.count, 1)
         XCTAssertEqual(lines.map(\.0), ["codexContinue.skipped"])
         XCTAssertEqual(lines.first?.1["reason"], "active")
+        XCTAssertEqual(lines.first?.1["detail"], "no idle within 60 s")
         XCTAssertFalse(links[0].steps.contains("compact"))
+    }
+
+    func testAUserTurnEndedDuringTheWaitIsSkippedAsANewTurnAndTheOldEndOfTurnIsNotTriedAgain() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.reads = [.success(FakeServiceLink.idle), .success(Self.busy)]
+            link.onQuiet = { try? self.window(74, ago: 2) }
+        }
+        settle(run, on)
+        run.lookNow()
+        XCTAssertEqual(links.count, 1)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.skipped"])
+        XCTAssertEqual(lines.first?.1["reason"], "newTurn")
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+    }
+
+    func testAMarkOtherThanAnEndOfTurnWrittenDuringTheWaitIsNoNewTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.reads = [.success(Self.busy)]
+            link.onQuiet = { try? self.window(74, "PostToolUse", ago: 2) }
+        }
+        settle(run, on)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
+    }
+
+    func testTurnsTheServiceDoesNotGiveAreLoggedAsADetailOfTheCompactionByHats() throws {
+        try serviceIsUp()
+        try window(72)
+        settle(makeShapedRun { $0.lastTurn = .failure(.timedOut("thread/turns/list")) }, on)
+        XCTAssertEqual(lines.first?.1, [
+            "session": session,
+            "percent": "72",
+            "compactedBy": "hats",
+            "detail": "turnsFailed timedOut: thread/turns/list",
+        ])
     }
 }

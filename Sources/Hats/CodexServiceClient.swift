@@ -120,8 +120,8 @@ final class CodexServiceClient: @unchecked Sendable {
         try rpc.send(data, on: channel).wait()
     }
 
-    func expectIdleAfterActive(of thread: String, within: TimeAmount) -> EventLoopFuture<Void> {
-        rpc.expectIdleAfterActive(of: thread, on: channel, within: within)
+    func expectIdle(of thread: String, within: TimeAmount, hasSeenActive: Bool) -> EventLoopFuture<Void> {
+        rpc.expectIdle(of: thread, on: channel, within: within, hasSeenActive: hasSeenActive)
     }
 
     func close() {
