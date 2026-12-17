@@ -16,7 +16,8 @@ what it shipped is folded into the single entry below, and public numbering star
   Hats waits up to 60 seconds for a busy thread, asks the service for the last turn, and compacts only
   when Codex has not. The log line `codexContinue.done` says who compacted: `compactedBy=codex` or
   `compactedBy=hats`. A turn end written during the wait means you took the thread over
-  (`skipped reason=newTurn`).
+  (`skipped reason=newTurn`). When Hats had to wait and Codex did not compact after that, Hats does nothing
+  (`skipped reason=busyNotCompacted`): it compacts by itself only a thread that was idle from the first read.
 - **Codex compacts after a turn at the save threshold of every model.** Hats now writes the Codex window
   (a new setting on the Context (beta) tab, 1 000 000 by default) and the save threshold as a percent,
   which Codex takes of the window of the model that runs. Before, Hats wrote one token limit from the

@@ -325,11 +325,13 @@ Hats compacts only when Codex has not.
    still busy after that, Hats leaves that turn end alone (`skipped reason=active`). When the plugin wrote a
    newer turn end of that thread during the wait, you took the thread over and Hats leaves it
    (`skipped reason=newTurn`).
-2. It reads the thread once more and asks the service for its last turn. When a compaction comes after the
-   last answer of the model in that turn, Codex has compacted already, and Hats goes to step 4
-   (`compactedBy=codex` in the log). Otherwise — no compaction, a compaction in the middle of the turn, or
-   the service does not give the turn — Hats compacts the thread ("Context compacted" shows in the window,
-   `compactedBy=hats`).
+2. It reads the thread once more and asks the service for its last turn. When a compaction is the last item
+   of that turn, Codex has compacted already, and Hats goes to step 4 (`compactedBy=codex` in the log).
+   When Hats had to wait in step 1 and Codex has not compacted, Hats does nothing with that turn end
+   (`skipped reason=busyNotCompacted`): the busy thread may have been your own turn. Otherwise — no
+   compaction, a compaction in the middle of the turn, or the service does not give the turn — Hats reads
+   the thread once more and compacts it ("Context compacted" shows in the window, `compactedBy=hats`).
+   Hats compacts only a thread that was idle from the first read.
 3. After its own compaction it waits up to 60 seconds for the thread to go busy and then idle again. Then it
    reads the thread once more.
 4. It starts a turn with the text "Hats: this thread was compacted at the save threshold. Continue the task
@@ -348,20 +350,19 @@ What to know:
 
 - Only windows in the shared Codex service are reached. A window started with `--no-daemon`, with a `-c`
   flag or by `codex exec` has no socket; it compacts with your next message, as described above.
-- Codex has no way to compact a thread only if it is idle. This matters only when Hats compacts itself. If you start a turn in the instant between Hats'
-  last read and the compaction, the compaction cuts your turn off and your text comes back to the input
-  line. The 20 seconds of quiet make this rare, not impossible; the read right before the compaction narrows
-  the gap only a little.
+- Codex has no way to compact a thread only if it is idle. This matters only when Hats compacts itself. If
+  you start a turn in the instant between Hats' last read and the compaction, the compaction cuts your turn
+  off and your text comes back to the input line. The 20 seconds of quiet make this rare, not impossible;
+  the read right before the compaction narrows the gap only a little.
 - What happens when the turn Hats started asks for a permission has not been measured. Hats does not answer
   requests from the service; it writes `codexContinue.serviceRequest` with the method to its log.
 - The log says `codexContinue.done` with `compactedBy=codex` or `compactedBy=hats`, or `codexContinue.skipped`
-  and `codexContinue.failed` with a reason (`active`, `newTurn`, `notLoaded`, `noNote`, `noService`,
-  `compactTimeout` and others). When the service did not give the last turn, the `done` line says why in
-  `detail=turnsFailed …`.
+  and `codexContinue.failed` with a reason (`active`, `newTurn`, `busyNotCompacted`, `notLoaded`, `noNote`,
+  `noService`, `compactTimeout` and others). When the service did not give the last turn, the line says why
+  in `detail=turnsFailed …`. A line is written when the name, reason or thread differs from the previous
+  line; the same line in a row is written once, so two threads or two reasons taking turns each write again.
 - A `/compact` you typed yourself is a turn of its own with only the compaction in it, and Hats reads it as
-  compacted by Codex too. A line is written when the
-  name, reason or thread differs from the previous line; the same line in a row is written once, so two
-  threads or two reasons taking turns each write again.
+  compacted by Codex too.
 
 ## The one thing to know before using it
 

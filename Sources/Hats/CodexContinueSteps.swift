@@ -9,16 +9,20 @@ enum CodexContinueSteps {
     static let quietWait: TimeInterval = 60
     static let active = "active"
     static let compaction = "contextCompaction"
-    static let answer = "agentMessage"
 
     static func run(
         _ thread: String,
         on link: CodexServiceLink,
         hasNewTurn: CodexNewTurnCheck = { false }
     ) -> (outcome: CodexContinueOutcome, compacted: Bool) {
-        if let stop = findStopBeforeCompaction(thread, on: link, hasNewTurn: hasNewTurn) { return (stop, false) }
+        let (before, hasWaited) = findStopBeforeCompaction(thread, on: link, hasNewTurn: hasNewTurn)
+        if let stop = before { return (stop, false) }
         let (isCompactedByCodex, turnsDetail) = findCodexCompaction(thread, on: link)
-        if !isCompactedByCodex, let stop = findStopOfHatsCompaction(thread, on: link) { return stop }
+        if !isCompactedByCodex {
+            if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
+            if let stop = check(thread, on: link) { return (stop, false) }
+            if let stop = findStopOfHatsCompaction(thread, on: link) { return stop }
+        }
         if let stop = check(thread, on: link) { return (stop, true) }
         do {
             try link.startTurn(thread, text: text)
@@ -26,41 +30,38 @@ enum CodexContinueSteps {
             return (failure("turnRefused", error), true)
         }
 
-        return (.done(compactedBy: isCompactedByCodex ? "codex" : "hats", detail: turnsDetail), true)
+        return (.done(compactedBy: isCompactedByCodex ? .codex : .hats, detail: turnsDetail), true)
     }
 
-    static func isCompactedAfterLastAnswer(_ items: [String]) -> Bool {
-        guard let compaction = items.lastIndex(of: Self.compaction) else { return false }
-        guard let answer = items.lastIndex(of: Self.answer) else { return true }
-
-        return compaction > answer
+    static func isEndedByCompaction(_ items: [String]) -> Bool {
+        items.last == Self.compaction
     }
 
     private static func findStopBeforeCompaction(
         _ thread: String,
         on link: CodexServiceLink,
         hasNewTurn: CodexNewTurnCheck
-    ) -> CodexContinueOutcome? {
+    ) -> (stop: CodexContinueOutcome?, hasWaited: Bool) {
         var idleReads = 0
         var hasWaited = false
         while idleReads < 2 {
             let state: CodexThreadState
             switch findState(thread, on: link) {
-            case .stop(let stop): return stop
+            case .stop(let stop): return (stop, hasWaited)
             case .state(let read): state = read
             }
             guard let refusal = state.refusal else {
                 idleReads += 1
                 continue
             }
-            guard refusal == active, !hasWaited else { return .skipped(refusal) }
+            guard refusal == active, !hasWaited else { return (.skipped(refusal), hasWaited) }
             hasWaited = true
             idleReads = 0
-            if let stop = findStopAfterWaiting(thread, on: link) { return stop }
-            if hasNewTurn() { return .skipped("newTurn") }
+            if let stop = findStopAfterWaiting(thread, on: link) { return (stop, true) }
+            if hasNewTurn() { return (.skipped("newTurn"), true) }
         }
 
-        return nil
+        return (nil, hasWaited)
     }
 
     private static func findStopAfterWaiting(_ thread: String, on link: CodexServiceLink) -> CodexContinueOutcome? {
@@ -71,16 +72,16 @@ enum CodexContinueSteps {
             case .timedOut:
                 return .skipped(active, detail: "no idle within \(Int(quietWait)) s")
             case .lost(let error):
-                return failure("readFailed", error)
+                return findReadStop(error)
             }
         } catch {
-            return failure("readFailed", error)
+            return findReadStop(error)
         }
     }
 
     private static func findCodexCompaction(_ thread: String, on link: CodexServiceLink) -> (Bool, String?) {
         do {
-            return (isCompactedAfterLastAnswer(try link.findLastTurnItems(thread)), nil)
+            return (isEndedByCompaction(try link.findLastTurnItems(thread)), nil)
         } catch {
             let detail = (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
             return (false, "turnsFailed \(detail)")
@@ -118,11 +119,17 @@ enum CodexContinueSteps {
     ) -> CodexThreadRead {
         do {
             return .state(try link.read(thread))
-        } catch let error as CodexServiceError where error.reason == "refused" {
-            return .stop(.skipped("notLoaded", detail: error.detail))
         } catch {
-            return .stop(failure("readFailed", error))
+            return .stop(findReadStop(error))
         }
+    }
+
+    private static func findReadStop(_ error: Error) -> CodexContinueOutcome {
+        if let refused = error as? CodexServiceError, refused.reason == "refused" {
+            return .skipped("notLoaded", detail: refused.detail)
+        }
+
+        return failure("readFailed", error)
     }
 
     private static func failure(_ reason: String, _ error: Error) -> CodexContinueOutcome {
