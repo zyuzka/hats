@@ -39,18 +39,32 @@ final class CodexCompactLimitSync {
         var made: CodexCompactEdit?
         do {
             let outcome = try config.apply { text in
-                let edit = CodexCompactLimit.getEdit(text, window: window, savePercent: savePercent)
+                let edit = CodexCompactLimit.getEdit(
+                    text,
+                    window: window,
+                    savePercent: savePercent
+                )
                 made = edit
                 return edit.edit
             }
-            report(outcome, made, savePercent: savePercent, window: window)
+            report(
+                outcome,
+                made,
+                savePercent: savePercent,
+                window: window
+            )
         } catch {
             guard lastProblem.shouldWrite("failed \(error.localizedDescription)") else { return }
             log("codexCompact.failed", ["reason": error.localizedDescription])
         }
     }
 
-    private func report(_ outcome: CodexConfigOutcome, _ made: CodexCompactEdit?, savePercent: Int?, window: Int) {
+    private func report(
+        _ outcome: CodexConfigOutcome,
+        _ made: CodexCompactEdit?,
+        savePercent: Int?,
+        window: Int
+    ) {
         let details = [
             "window": String(window),
             "savePercent": savePercent.map(String.init) ?? "off",
@@ -59,12 +73,21 @@ final class CodexCompactLimitSync {
         case .written:
             lastProblem.clear()
             for adoption in made?.adopted ?? [] {
-                log("codexCompact.adopted", ["key": adoption.key, "from": adoption.from])
+                log(
+                    "codexCompact.adopted",
+                    [
+                        "key": adoption.key,
+                        "from": adoption.from,
+                    ]
+                )
             }
             guard savePercent == nil, made?.hasRemovedOurs == true else {
                 return log("codexCompact.written", details)
             }
-            log("codexCompact.removed", details.merging(["reason": "saveOff"]) { _, new in new })
+            let reason = [
+                "reason": "saveOff",
+            ]
+            log("codexCompact.removed", details.merging(reason) { _, new in new })
         case .unchanged, .removed, .foreign:
             lastProblem.clear()
         case .unsupported:

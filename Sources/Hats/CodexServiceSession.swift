@@ -18,7 +18,11 @@ final class CodexServiceSession: CodexServiceLink {
     }
 
     func findIdle(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
-        let idle = client.expectIdle(of: thread, within: .seconds(Int64(within)), hasSeenActive: true)
+        let idle = client.expectIdle(
+            of: thread,
+            within: .seconds(Int64(within)),
+            hasSeenActive: true
+        )
         if try read(thread).status == CodexThreadState.idle { return .idle }
 
         return findWaitEnd(idle)
@@ -26,8 +30,17 @@ final class CodexServiceSession: CodexServiceLink {
 
     func findLastTurnItems(_ thread: String) throws -> [String] {
         let method = "thread/turns/list"
-        let params: [String: Any] = ["threadId": thread, "limit": 1, "sortDirection": "desc", "itemsView": "full"]
-        let result = try client.call(method, params, within: Self.callWait)
+        let params: [String: Any] = [
+            "threadId": thread,
+            "limit": 1,
+            "sortDirection": "desc",
+            "itemsView": "full",
+        ]
+        let result = try client.call(
+            method,
+            params,
+            within: Self.callWait
+        )
         guard let turns = result["data"] as? [[String: Any]] else { throw CodexServiceError.badAnswer(method) }
         guard let last = turns.first else { return [] }
         guard let items = last["items"] as? [[String: Any]] else { throw CodexServiceError.badAnswer(method) }
@@ -36,7 +49,11 @@ final class CodexServiceSession: CodexServiceLink {
     }
 
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
-        let idle = client.expectIdle(of: thread, within: .seconds(Int64(within)), hasSeenActive: false)
+        let idle = client.expectIdle(
+            of: thread,
+            within: .seconds(Int64(within)),
+            hasSeenActive: false
+        )
         _ = try client.call("thread/compact/start", ["threadId": thread], within: Self.callWait)
 
         return findWaitEnd(idle)
