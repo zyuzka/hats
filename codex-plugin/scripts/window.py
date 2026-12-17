@@ -28,7 +28,8 @@ compact by Hats' line, and without a warning threshold there is no point at whic
 
 On both events, when the Hats folder exists, the hook writes <Hats folder>/codex-windows/<session id>.json
 (session, window, tokens, percent, end_percent, cwd, event, written_at; mode 600, whole or not at all), from
-which Hats takes the model window and, by event "Stop", sees that the session ended a turn. end_percent is
+which Hats reads the fill (percent, end_percent) and, by event "Stop", sees that the session ended a turn;
+Hats takes the model window from its own setting, not from this file. end_percent is
 the fill after the last answer, last_token_usage.total_tokens / model_context_window (input and output), or
 null without a usable total: the answer is in the window when the next request goes out, and Codex
 compacts by its line before any request whose input would pass it, so a turn can end past the save

@@ -44,7 +44,9 @@ final class CodexWindowSettingTests: XCTestCase {
 
         drafts.apply(.codexWindow, model)
 
-        XCTAssertEqual(actions.calls, ["codexWindow 400000"])
+        XCTAssertEqual(actions.calls, [
+            "codexWindow 400000",
+        ])
         XCTAssertEqual(model.snapshot.settings.codexContextWindow, 400_000)
         XCTAssertEqual(drafts.drafts, [:])
     }
@@ -65,7 +67,9 @@ final class CodexWindowSettingTests: XCTestCase {
         XCTAssertTrue(below.isRefusedDraft)
         XCTAssertTrue(above.isRefusedDraft)
         XCTAssertNil(drafts.getChanges(.codexWindow, in: stored))
-        XCTAssertEqual(drafts.getLeftovers(in: stored).map(\.name), ["Codex window"])
+        XCTAssertEqual(drafts.getLeftovers(in: stored).map(\.name), [
+            "Codex window",
+        ])
     }
 
     func testTheNoteNamesTheSavePercent() {

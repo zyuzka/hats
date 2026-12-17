@@ -6,7 +6,11 @@ final class CodexServiceIdleWait {
     let promise: EventLoopPromise<Void>
     var hasSeenActive: Bool
 
-    init(thread: String, promise: EventLoopPromise<Void>, hasSeenActive: Bool) {
+    init(
+        thread: String,
+        promise: EventLoopPromise<Void>,
+        hasSeenActive: Bool
+    ) {
         self.thread = thread
         self.promise = promise
         self.hasSeenActive = hasSeenActive
@@ -24,7 +28,12 @@ extension CodexServiceRPC {
         let promise = loop.makePromise(of: Void.self)
         loop.execute {
             guard !self.isClosed else { return promise.fail(CodexServiceError.closed) }
-            self.waits.append(CodexServiceIdleWait(thread: thread, promise: promise, hasSeenActive: hasSeenActive))
+            let wait = CodexServiceIdleWait(
+                thread: thread,
+                promise: promise,
+                hasSeenActive: hasSeenActive
+            )
+            self.waits.append(wait)
             let timeout = loop.scheduleTask(in: within) {
                 promise.fail(CodexServiceError.timedOut("idle status"))
             }

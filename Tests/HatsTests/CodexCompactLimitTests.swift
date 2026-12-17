@@ -67,7 +67,9 @@ final class CodexCompactLimitTests: XCTestCase {
         let result = edit("model_context_window = 272000\n", save: nil)
 
         XCTAssertEqual(result.edit, .changed(window))
-        XCTAssertEqual(result.adopted, [CodexCompactAdoption(key: "model_context_window", from: "272000")])
+        XCTAssertEqual(result.adopted, [
+            CodexCompactAdoption(key: "model_context_window", from: "272000"),
+        ])
     }
 
     func testAnotherWindowRewritesOurLine() {

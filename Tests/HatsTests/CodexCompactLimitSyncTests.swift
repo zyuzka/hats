@@ -42,8 +42,13 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), "model = \"gpt\"\n" + window + percent90)
-        XCTAssertEqual(names, ["codexCompact.written"])
-        XCTAssertEqual(lines.first?.1, ["window": "1000000", "savePercent": "90"])
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+        ])
+        XCTAssertEqual(lines.first?.1, [
+            "window": "1000000",
+            "savePercent": "90",
+        ])
     }
 
     func testTodaysFileIsAdoptedWithOneLinePerForeignKey() throws {
@@ -52,9 +57,19 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), "model = \"gpt\"\n" + window + percent90 + "[tui]\nx = 1\n")
-        XCTAssertEqual(names, ["codexCompact.adopted", "codexCompact.adopted", "codexCompact.written"])
-        XCTAssertEqual(lines[0].1, ["key": "model_context_window", "from": "1000000"])
-        XCTAssertEqual(lines[1].1, ["key": "model_auto_compact_token_limit", "from": "950000"])
+        XCTAssertEqual(names, [
+            "codexCompact.adopted",
+            "codexCompact.adopted",
+            "codexCompact.written",
+        ])
+        XCTAssertEqual(lines[0].1, [
+            "key": "model_context_window",
+            "from": "1000000",
+        ])
+        XCTAssertEqual(lines[1].1, [
+            "key": "model_auto_compact_token_limit",
+            "from": "950000",
+        ])
     }
 
     func testOurOldTokenLimitIsRemovedAsAWrite() throws {
@@ -63,7 +78,9 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), window + percent90)
-        XCTAssertEqual(names, ["codexCompact.written"])
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+        ])
     }
 
     func testSaveOffRemovesOurLinesAndKeepsTheWindow() throws {
@@ -96,7 +113,10 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         sync.sync(savePercent: 90, window: 400_000)
 
         XCTAssertEqual(read(), "model_context_window = 400000 # set by Hats\n" + percent90)
-        XCTAssertEqual(names, ["codexCompact.written", "codexCompact.written"])
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+            "codexCompact.written",
+        ])
         XCTAssertEqual(lines.last?.1["window"], "400000")
     }
 
@@ -108,7 +128,10 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         sync.sync(savePercent: 80, window: 1_000_000)
 
         XCTAssertEqual(read(), window + "model_post_turn_compact_threshold_percent = 80 # set by Hats\n")
-        XCTAssertEqual(names, ["codexCompact.written", "codexCompact.written"])
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+            "codexCompact.written",
+        ])
         XCTAssertEqual(lines.last?.1["savePercent"], "80")
     }
 
@@ -118,8 +141,14 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), percent90 + window)
-        XCTAssertEqual(names, ["codexCompact.adopted", "codexCompact.written"])
-        XCTAssertEqual(lines.first?.1, ["key": "model_post_turn_compact_threshold_percent", "from": "50"])
+        XCTAssertEqual(names, [
+            "codexCompact.adopted",
+            "codexCompact.written",
+        ])
+        XCTAssertEqual(lines.first?.1, [
+            "key": "model_post_turn_compact_threshold_percent",
+            "from": "50",
+        ])
     }
 
     func testTheSamePairIsLookedAtOnceInTenSeconds() throws {
@@ -140,7 +169,10 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         let text = "model = \"gpt\"\n" + window + percent90
         try write(text)
         let before = try FileManager.default.attributesOfItem(atPath: config.path)[.modificationDate] as? Date
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000)], ofItemAtPath: config.path)
+        let dated: [FileAttributeKey: Any] = [
+            .modificationDate: Date(timeIntervalSince1970: 1_000),
+        ]
+        try FileManager.default.setAttributes(dated, ofItemAtPath: config.path)
 
         makeSync().sync(savePercent: 90, window: 1_000_000)
 
@@ -161,7 +193,9 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         sync.sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), text)
-        XCTAssertEqual(names, ["codexCompact.unsupported"])
+        XCTAssertEqual(names, [
+            "codexCompact.unsupported",
+        ])
     }
 
     func testNoConfigCreatesNothing() {
@@ -181,6 +215,9 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         sync.sync(savePercent: 90, window: 1_000_000)
 
         XCTAssertEqual(read(), "model = \"gpt\"\n" + window + percent90)
-        XCTAssertEqual(names, ["codexCompact.written", "codexCompact.written"])
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+            "codexCompact.written",
+        ])
     }
 }

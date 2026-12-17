@@ -171,15 +171,37 @@ final class CodexServiceClientTests: XCTestCase {
         service.onCall = { call in
             guard call.method == "thread/turns/list" else { return (.result([:]), []) }
             let items: [[String: Any]] = [
-                ["type": "userMessage", "id": "1"],
-                ["type": "agentMessage", "id": "2", "text": "ok"],
-                ["type": "contextCompaction", "id": "3"],
+                [
+                    "type": "userMessage",
+                    "id": "1",
+                ],
+                [
+                    "type": "agentMessage",
+                    "id": "2",
+                    "text": "ok",
+                ],
+                [
+                    "type": "contextCompaction",
+                    "id": "3",
+                ],
             ]
-            return (.result(["data": [["id": "turn", "items": items, "itemsView": "full"]]]), [])
+            return (.result([
+                "data": [
+                    [
+                        "id": "turn",
+                        "items": items,
+                        "itemsView": "full",
+                    ],
+                ],
+            ]), [])
         }
         let session = CodexServiceSession(client: try connect())
         defer { session.close() }
-        XCTAssertEqual(try session.findLastTurnItems(thread), ["userMessage", "agentMessage", "contextCompaction"])
+        XCTAssertEqual(try session.findLastTurnItems(thread), [
+            "userMessage",
+            "agentMessage",
+            "contextCompaction",
+        ])
         let call = try XCTUnwrap(service.received.last)
         XCTAssertEqual(call.method, "thread/turns/list")
         XCTAssertEqual(call.params["threadId"] as? String, thread)
@@ -190,7 +212,19 @@ final class CodexServiceClientTests: XCTestCase {
 
     func testAThreadWithoutTurnsHasNoItemsAndAnAnswerWithoutTurnsIsBad() throws {
         try service.start()
-        let answers = Locked<[[String: Any]]>([["data": []], [:], ["data": [["id": "turn"]]]])
+        let answers = Locked<[[String: Any]]>([
+            [
+                "data": [],
+            ],
+            [:],
+            [
+                "data": [
+                    [
+                        "id": "turn",
+                    ],
+                ],
+            ],
+        ])
         service.onCall = { call in
             guard call.method == "thread/turns/list" else { return (.result([:]), []) }
             var next: [String: Any] = [:]

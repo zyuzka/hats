@@ -16,11 +16,11 @@ enum CodexCompactLimit {
     static let defaultWindow = 1_000_000
     static let windowRange = 100_000...10_000_000
 
-    static let window = makeKey("model_context_window")
-    static let percent = makeKey("model_post_turn_compact_threshold_percent")
-    static let oldLimit = makeKey("model_auto_compact_token_limit")
+    static let window = createKey("model_context_window")
+    static let percent = createKey("model_post_turn_compact_threshold_percent")
+    static let oldLimit = createKey("model_auto_compact_token_limit")
 
-    static func makeKey(_ name: String) -> CodexConfigKey {
+    static func createKey(_ name: String) -> CodexConfigKey {
         CodexConfigKey(
             name: name,
             value: { $0.trimmingCharacters(in: .whitespaces) },
@@ -38,10 +38,24 @@ enum CodexCompactLimit {
         return !number.isEmpty && number.allSatisfy(\.isASCIIDigit) && "# \(comment)" == mark
     }
 
-    static func getEdit(_ text: String?, window: Int, savePercent: Int?) -> CodexCompactEdit {
-        guard let text else { return CodexCompactEdit(edit: .unchanged, adopted: [], hasRemovedOurs: false) }
+    static func getEdit(
+        _ text: String?,
+        window: Int,
+        savePercent: Int?
+    ) -> CodexCompactEdit {
+        guard let text else {
+            return CodexCompactEdit(
+                edit: .unchanged,
+                adopted: [],
+                hasRemovedOurs: false
+            )
+        }
         guard !CodexConfigText.hasAMultiLineValueOnTop(text) else {
-            return CodexCompactEdit(edit: .unsupported, adopted: [], hasRemovedOurs: false)
+            return CodexCompactEdit(
+                edit: .unsupported,
+                adopted: [],
+                hasRemovedOurs: false
+            )
         }
         var lines = CodexCompactLines(text: text)
         lines.set(Self.window, to: window)
@@ -54,7 +68,11 @@ enum CodexCompactLimit {
         }
         let edit: CodexConfigEdit = lines.text == text ? .unchanged : .changed(lines.text)
 
-        return CodexCompactEdit(edit: edit, adopted: lines.adopted, hasRemovedOurs: lines.hasRemovedOurs)
+        return CodexCompactEdit(
+            edit: edit,
+            adopted: lines.adopted,
+            hasRemovedOurs: lines.hasRemovedOurs
+        )
     }
 }
 
@@ -65,7 +83,11 @@ private struct CodexCompactLines {
 
     mutating func set(_ key: CodexConfigKey, to number: Int) {
         noteAdoption(of: key)
-        let edit = CodexConfigText.setting(CodexCompactLimit.value(number), in: text, key: key) { _ in true }
+        let edit = CodexConfigText.setting(
+            CodexCompactLimit.value(number),
+            in: text,
+            key: key
+        ) { _ in true }
         if case .changed(let next) = edit { text = next }
     }
 
@@ -76,7 +98,12 @@ private struct CodexCompactLines {
             guard isAdopting else { return }
             noteAdoption(of: key)
         }
-        let edit = CodexConfigText.removing(in: text, key: key, isOurs: { _ in true }, mayEmpty: false)
+        let edit = CodexConfigText.removing(
+            in: text,
+            key: key,
+            isOurs: { _ in true },
+            mayEmpty: false
+        )
         guard case .changed(let next) = edit else { return }
         text = next
         if !isForeign { hasRemovedOurs = true }
