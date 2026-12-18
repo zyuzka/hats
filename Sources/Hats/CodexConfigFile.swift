@@ -56,22 +56,18 @@ struct CodexConfigFile {
         attempt: Int
     ) throws -> Bool {
         let temporary = try writeTemporary(text, beside: path)
+        defer { unlink(temporary.path) }
         beforeRename?()
         guard try read(path) == original else {
-            unlink(temporary.path)
             Journal.log("\(journalName).changedMeanwhile", [
                 "attempt": String(attempt),
             ])
             return false
         }
-        guard mayFollowALink || !isALink(url) else {
-            unlink(temporary.path)
-            throw createFailure("\(name) is a link Hats does not follow")
-        }
+        guard mayFollowALink || !isALink(url) else { throw createFailure("\(name) is a link Hats does not follow") }
         do {
             try rename(temporary, path)
         } catch {
-            unlink(temporary.path)
             throw createWriteFailure(from: error)
         }
         guard try read(path) == text else {
@@ -114,6 +110,7 @@ struct CodexConfigFile {
     }
 
     func read(_ path: URL) throws -> String? {
+        guard mayFollowALink || !isALink(path) else { throw createFailure("\(name) is a link Hats does not follow") }
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
         let data = try Data(contentsOf: path)
         guard let text = String(data: data, encoding: .utf8) else {

@@ -39,7 +39,7 @@ final class CodexServiceSession: CodexServiceLink {
         }
     }
 
-    func findLastTurnItems(_ thread: String) throws -> [String] {
+    func findLastTurnItems(_ thread: String) throws -> [CodexTurnItem] {
         let method = "thread/turns/list"
         let params: [String: Any] = [
             "threadId": thread,
@@ -56,7 +56,7 @@ final class CodexServiceSession: CodexServiceLink {
         guard let last = turns.first else { return [] }
         guard let items = last["items"] as? [[String: Any]] else { throw CodexServiceError.badAnswer(method) }
 
-        return items.map { $0["type"] as? String ?? "" }
+        return items.map(CodexTurnItem.of)
     }
 
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction {

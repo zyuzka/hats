@@ -23,14 +23,14 @@ enum CodexContinueSteps {
         let (isCompactedByCodex, turnsDetail) = findCodexCompaction(thread, on: link)
         if !isCompactedByCodex {
             if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
-            if let stop = check(thread, on: link) { return (stop, false) }
+            if let stop = check(thread, on: link) { return (getOutcome(stop, keeping: turnsDetail), false) }
             if let reason = findStop(false) { return (.skipped(reason), false) }
             if let stop = findStopOfHatsCompaction(thread, on: link) {
                 return (getOutcome(stop.outcome, keeping: turnsDetail), stop.compacted)
             }
         }
         let hasCompacted = !isCompactedByCodex
-        if let stop = check(thread, on: link) { return (stop, true) }
+        if let stop = check(thread, on: link) { return (getOutcome(stop, keeping: turnsDetail), true) }
         if let reason = findStop(hasCompacted) { return (.skipped(reason), hasCompacted) }
         do {
             try link.startTurn(thread, text: text)
@@ -41,8 +41,12 @@ enum CodexContinueSteps {
         return (.done(compactedBy: isCompactedByCodex ? .codex : .hats, detail: turnsDetail), true)
     }
 
-    static func isEndedByCompaction(_ items: [String]) -> Bool {
-        items.last == Self.compaction
+    static func isEndedByCompaction(_ items: [CodexTurnItem]) -> Bool {
+        guard let answer = items.lastIndex(where: \.isAFinalAnswer) else {
+            return !items.isEmpty && items.allSatisfy { $0.type == Self.compaction }
+        }
+
+        return items[(answer + 1)...].contains { $0.type == Self.compaction }
     }
 
     private static func findStopBeforeCompaction(

@@ -5,7 +5,6 @@ final class CodexContinueRun {
     typealias Connect = (String) throws -> CodexServiceLink
 
     static let socketPath = "app-server-control/app-server-control.sock"
-    static let switchedOff = "switchedOff"
 
     private let queue = DispatchQueue(label: "dev.tmk.hats.codex-continue")
     private let folder: URL
@@ -46,7 +45,7 @@ final class CodexContinueRun {
     }
 
     func configure(_ wish: Wish) {
-        onOff.set(wish.isOn && wish.warnPercent != nil && wish.savePercent != nil)
+        onOff.set(savePercent: wish.isOn && wish.warnPercent != nil ? wish.savePercent : nil)
         queue.async { [self] in
             self.wish = wish
             guard timer == nil else { return }
@@ -59,7 +58,7 @@ final class CodexContinueRun {
     }
 
     func stop() {
-        onOff.set(false)
+        onOff.set(savePercent: nil)
         queue.sync {
             timer?.cancel()
             timer = nil
@@ -90,8 +89,9 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noNote", mark: mark)
         }
         let link: CodexServiceLink
+        let path = socket.path
         do {
-            link = try connect(socket.path)
+            link = CodexTurnsRelink(try connect(path)) { [self] in try connect(path) }
         } catch {
             let detail = (error as? CodexServiceError)?.detail ?? String(describing: error)
             guard case CodexServiceError.noService = error else {
@@ -104,7 +104,7 @@ final class CodexContinueRun {
         let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { findStop(mark, hasCompacted: $0) }
         if compacted {
             memory.noteActed(mark)
-        } else if outcome != .skipped(Self.switchedOff) {
+        } else if outcome != .skipped(Self.switchedOff), outcome != .skipped(Self.belowThreshold) {
             memory.noteHandled(mark)
         }
         switch outcome {
@@ -125,7 +125,8 @@ final class CodexContinueRun {
     }
 
     private func findStop(_ mark: CodexWindowMark, hasCompacted: Bool) -> String? {
-        guard onOff.isOn else { return Self.switchedOff }
+        guard let save = onOff.savePercent else { return Self.switchedOff }
+        guard hasCompacted || mark.fillAfterTheTurn >= save else { return Self.belowThreshold }
         guard hasCompacted || CodexContinue.isFresh(mark, now: now()) else { return "stale" }
         let hasNewTurn = CodexContinue.hasNewerEndOfTurn(
             than: mark,

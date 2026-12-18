@@ -90,8 +90,15 @@ final class CodexCompactLimitSync {
             return
         }
         isLookingAtTheProjects = true
+        let auth = CodexHome(url: config.url.deletingLastPathComponent()).auth
         inTheBackground { [weak self] in
-            let found = text.map { CodexTrustedProjects.findOverrides(mainConfig: path, mainText: $0) } ?? []
+            let found = text.map {
+                CodexTrustedProjects.findOverrides(
+                    mainConfig: path,
+                    auth: auth,
+                    mainText: $0
+                )
+            } ?? []
             self?.onMain { [weak self] in self?.show(found) }
         }
     }

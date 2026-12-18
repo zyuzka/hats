@@ -49,8 +49,11 @@ enum CodexTrustedProjects {
         return statement.keys.first == trustKey && statement.value == trusted
     }
 
-    static func findOverrides(mainConfig: URL, mainText: String) -> [CodexCompactOverride] {
-        let auth = CodexHome(url: mainConfig.deletingLastPathComponent()).auth
+    static func findOverrides(
+        mainConfig: URL,
+        auth: URL,
+        mainText: String
+    ) -> [CodexCompactOverride] {
         let refused = Set([
             mainConfig,
             auth,

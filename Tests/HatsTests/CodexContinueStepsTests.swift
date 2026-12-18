@@ -5,7 +5,7 @@ final class FakeServiceLink: CodexServiceLink {
     var reads: [Result<CodexThreadState, CodexServiceError>] = []
     var compaction: Result<CodexCompaction, CodexServiceError> = .success(.idle)
     var quiet: Result<CodexIdleWait, CodexServiceError> = .success(.idle)
-    var lastTurn: Result<[String], CodexServiceError> = .success([
+    var lastTurn: Result<[CodexTurnItem], CodexServiceError> = .success([
         "userMessage",
         "reasoning",
         "agentMessage",
@@ -32,7 +32,7 @@ final class FakeServiceLink: CodexServiceLink {
         return try quiet.get()
     }
 
-    func findLastTurnItems(_ thread: String) throws -> [String] {
+    func findLastTurnItems(_ thread: String) throws -> [CodexTurnItem] {
         steps.append("turns")
         onTurns()
         return try lastTurn.get()

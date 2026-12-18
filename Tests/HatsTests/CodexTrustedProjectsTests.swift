@@ -136,6 +136,7 @@ final class CodexTrustedProjectsTests: XCTestCase {
 
         let overrides = CodexTrustedProjects.findOverrides(
             mainConfig: folder.appendingPathComponent("codex/config.toml"),
+            auth: folder.appendingPathComponent("codex/auth.json"),
             mainText: "[projects.\"\(folder.path)/p\"]\ntrust_level = \"trusted\"\n"
         )
 

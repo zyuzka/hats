@@ -2,18 +2,18 @@ import Foundation
 
 final class CodexContinueSwitch {
     private let lock = NSLock()
-    private var value = false
+    private var save: Int?
 
-    var isOn: Bool {
+    var savePercent: Int? {
         lock.lock()
         defer { lock.unlock() }
 
-        return value
+        return save
     }
 
-    func set(_ isOn: Bool) {
+    func set(savePercent: Int?) {
         lock.lock()
-        value = isOn
+        save = savePercent
         lock.unlock()
     }
 }
