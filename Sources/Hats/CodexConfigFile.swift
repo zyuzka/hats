@@ -44,7 +44,7 @@ struct CodexConfigFile {
                     try rename(temporary, path)
                 } catch {
                     unlink(temporary.path)
-                    throw error
+                    throw Self.createWriteFailure(from: error)
                 }
                 guard try read(path) == text else {
                     Journal.log("\(journalName).readBackDiffered", ["attempt": String(attempt)])
@@ -54,7 +54,13 @@ struct CodexConfigFile {
             }
         }
         Journal.log("\(journalName).gaveUp")
-        throw CodexError.writeFailed("config.toml kept changing while Hats wrote it")
+        throw CodexError.configWriteFailed("config.toml kept changing while Hats wrote it")
+    }
+
+    static func createWriteFailure(from error: Error) -> CodexError {
+        if case .writeFailed(let why) = error as? CodexError { return .configWriteFailed(why) }
+
+        return .configWriteFailed(error.localizedDescription)
     }
 
     func target() throws -> URL {
@@ -66,14 +72,14 @@ struct CodexConfigFile {
             current = URL(fileURLWithPath: destination, relativeTo: current.deletingLastPathComponent())
                 .standardizedFileURL
         }
-        throw CodexError.writeFailed("config.toml is a chain of links Hats does not follow")
+        throw CodexError.configWriteFailed("config.toml is a chain of links Hats does not follow")
     }
 
     func read(_ path: URL) throws -> String? {
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
         let data = try Data(contentsOf: path)
         guard let text = String(data: data, encoding: .utf8) else {
-            throw CodexError.writeFailed("config.toml is not UTF-8 text")
+            throw CodexError.configWriteFailed("config.toml is not UTF-8 text")
         }
         return text
     }
@@ -85,7 +91,7 @@ struct CodexConfigFile {
         let mode = stat(path.path, &info) == 0 ? mode_t(info.st_mode & 0o700) : 0o600
         let temporary = folder.appendingPathComponent(".config-hats-\(UUID().uuidString)")
         let fd = Darwin.open(temporary.path, O_CREAT | O_EXCL | O_WRONLY, mode)
-        guard fd >= 0 else { throw CodexError.writeFailed(String(cString: strerror(errno))) }
+        guard fd >= 0 else { throw CodexError.configWriteFailed(String(cString: strerror(errno))) }
         let data = Data(text.utf8)
         var failure: String?
         data.withUnsafeBytes { raw in
@@ -103,6 +109,6 @@ struct CodexConfigFile {
         Darwin.close(fd)
         guard let failure else { return temporary }
         unlink(temporary.path)
-        throw CodexError.writeFailed(failure)
+        throw CodexError.configWriteFailed(failure)
     }
 }

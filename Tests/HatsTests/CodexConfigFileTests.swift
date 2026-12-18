@@ -106,6 +106,20 @@ final class CodexConfigFileTests: XCTestCase {
         XCTAssertEqual(read(config), "model = \"v\(CodexConfigFile.attempts)\"\n")
     }
 
+    func testARenameThatFailsIsReportedAsAConfigWriteFailure() throws {
+        try "model = \"x\"\n".write(
+            to: config,
+            atomically: true,
+            encoding: .utf8
+        )
+        var file = CodexConfigFile(url: config)
+        file.rename = { _, _ in throw CodexError.writeFailed("disk full") }
+
+        XCTAssertThrowsError(try file.apply(setting)) { error in
+            XCTAssertEqual(error as? CodexError, .configWriteFailed("disk full"))
+        }
+    }
+
     func testAForeignKeyIsLeftAlone() throws {
         let theirs = "openai_base_url = \"https://proxy.example\"\n"
         try theirs.write(to: config, atomically: true, encoding: .utf8)
