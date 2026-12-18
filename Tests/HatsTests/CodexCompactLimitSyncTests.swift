@@ -46,7 +46,7 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         try Data(bytes).write(to: config)
     }
 
-    private var notTextReason: String { CodexError.writeFailed("config.toml is not UTF-8 text").localizedDescription }
+    private var notTextReason: String { CodexError.configWriteFailed("config.toml is not UTF-8 text").localizedDescription }
 
     private func later() { clock = clock.addingTimeInterval(CodexCompactLimitSync.lookEvery) }
 
@@ -310,6 +310,16 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         XCTAssertEqual(lines.first?.1, [
             "reason": notTextReason,
         ])
+    }
+
+    func testAFailureReasonNamesConfigTomlAndNotAuthJson() throws {
+        try writeNotText()
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        let reason = lines.first?.1["reason"] ?? ""
+        XCTAssertTrue(reason.contains("~/.codex/config.toml"), reason)
+        XCTAssertFalse(reason.contains("auth.json"), reason)
     }
 
     func testASuccessBetweenTwoFailuresLetsTheSecondBeJournaled() throws {
