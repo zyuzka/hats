@@ -10,29 +10,19 @@ enum CodexTrustedProjects {
     static let trustKey = "trust_level"
     static let trusted = "trusted"
     static let ownConfig = ".codex/config.toml"
-    static let escapes: [Character: Character] = [
-        "b": "\u{08}",
-        "t": "\t",
-        "n": "\n",
-        "f": "\u{0C}",
-        "r": "\r",
-        "\"": "\"",
-        "\\": "\\",
-    ]
 
     static func findPaths(in text: String) -> [String] {
         var paths: [String] = []
         var current: String?
         var lines = CodexTomlLines()
         for raw in text.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
             if !lines.isInsideAValue, CodexTomlLines.isAHeader(line) {
                 current = findPath(header: line)
                 continue
             }
-            let wasInsideAValue = lines.isInsideAValue
-            lines.findCode(line)
-            guard let path = current, !wasInsideAValue, isTrusted(line) else { continue }
+            let statement = lines.read(line)
+            guard let path = current, isTrusted(statement) else { continue }
             paths.append(path)
             current = nil
         }
@@ -41,75 +31,21 @@ enum CodexTrustedProjects {
     }
 
     static func findPath(header: String) -> String? {
-        guard header.hasPrefix("["), !header.hasPrefix("[[") else { return nil }
-        let opened = header.dropFirst().drop(while: \.isWhitespace)
-        guard opened.hasPrefix(tableName) else { return nil }
-        let named = opened.dropFirst(tableName.count).drop(while: \.isWhitespace)
-        guard named.hasPrefix(".") else { return nil }
-        let rest = named.dropFirst().drop(while: \.isWhitespace)
-        guard let quote = rest.first, quote == "\"" || quote == "'" else { return nil }
-        var path = ""
-        var index = rest.index(after: rest.startIndex)
-        while index < rest.endIndex, rest[index] != quote {
-            guard quote == "\"", rest[index] == "\\" else {
-                path.append(rest[index])
-                index = rest.index(after: index)
-                continue
-            }
-            guard let escape = findEscape(in: rest, at: index) else { return nil }
-            path.append(escape.decoded)
-            index = escape.next
-        }
-        guard index < rest.endIndex else { return nil }
-        let tail = rest[rest.index(after: index)...].trimmingCharacters(in: .whitespaces)
-        guard tail.hasPrefix("]") else { return nil }
-        let after = tail.dropFirst().trimmingCharacters(in: .whitespaces)
-        guard after.isEmpty || after.hasPrefix("#"), path.hasPrefix("/") else { return nil }
+        let text = Substring(header).unicodeScalars.drop(while: CodexTomlString.isBlank)
+        guard text.first == "[", text.dropFirst().first != "[" else { return nil }
+        guard let key = CodexTomlLines.findKey(text.dropFirst()), key.rest.first == "]" else { return nil }
+        let after = key.rest.dropFirst().drop(while: CodexTomlString.isBlank)
+        guard after.isEmpty || after.first == "#" else { return nil }
+        guard key.keys.count == 2, key.keys.first == tableName else { return nil }
+        let path = key.keys[1]
 
-        return path
+        return path.hasPrefix("/") ? path : nil
     }
 
-    static func findEscape(
-        in text: Substring,
-        at slash: Substring.Index
-    ) -> (decoded: Character, next: Substring.Index)? {
-        let letter = text.index(after: slash)
-        guard letter < text.endIndex else { return nil }
-        let digits = text.index(after: letter)
-        if let simple = escapes[text[letter]] { return (simple, digits) }
-        let width = text[letter] == "u" ? 4 : 8
-        guard
-            text[letter] == "u" || text[letter] == "U",
-            let end = text.index(
-                digits,
-                offsetBy: width,
-                limitedBy: text.endIndex
-            ),
-            text[digits..<end].allSatisfy(\.isASCII),
-            text[digits..<end].allSatisfy(\.isHexDigit),
-            let code = UInt32(text[digits..<end], radix: 16),
-            let scalar = Unicode.Scalar(code)
-        else {
-            return nil
-        }
+    static func isTrusted(_ statement: CodexTomlStatement?) -> Bool {
+        guard let statement, statement.keys.count == 1 else { return false }
 
-        return (Character(scalar), end)
-    }
-
-    static func isTrusted(_ line: String) -> Bool {
-        guard let equals = line.firstIndex(of: "=") else { return false }
-        let name = line[..<equals].trimmingCharacters(in: .whitespaces)
-        guard
-            [
-                trustKey,
-                "\"\(trustKey)\"",
-                "'\(trustKey)'",
-            ].contains(name)
-        else {
-            return false
-        }
-
-        return CodexConfigText.quoted(String(line[line.index(after: equals)...])) == trusted
+        return statement.keys.first == trustKey && statement.value == trusted
     }
 
     static func findOverrides(mainConfig: URL, mainText: String) -> [CodexCompactOverride] {
