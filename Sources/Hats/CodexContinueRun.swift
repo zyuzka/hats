@@ -1,6 +1,4 @@
 import Foundation
-import NIOCore
-import NIOPosix
 
 final class CodexContinueRun {
     typealias Log = (String, [String: String]) -> Void
@@ -17,6 +15,7 @@ final class CodexContinueRun {
     private let log: Log
     private let now: () -> Date
     private var wish: Wish?
+    private let onOff = CodexContinueSwitch()
     private var memory = CodexContinueMemory()
     private var lastLine = NoteOnChange()
     private var timer: DispatchSourceTimer?
@@ -46,6 +45,7 @@ final class CodexContinueRun {
     }
 
     func configure(_ wish: Wish) {
+        onOff.set(wish.isOn)
         queue.async { [self] in
             self.wish = wish
             guard timer == nil else { return }
@@ -58,6 +58,7 @@ final class CodexContinueRun {
     }
 
     func stop() {
+        onOff.set(false)
         queue.sync {
             timer?.cancel()
             timer = nil
@@ -99,13 +100,7 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noService", mark: nil, detail: detail)
         }
         defer { link.close() }
-        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { [folder, now] in
-            CodexContinue.hasNewerEndOfTurn(
-                than: mark,
-                in: folder,
-                now: now()
-            )
-        }
+        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { [self] in findStop(for: mark) }
         if compacted { memory.noteActed(mark) } else { memory.noteHandled(mark) }
         switch outcome {
         case .done(let compactedBy, let detail):
@@ -124,6 +119,18 @@ final class CodexContinueRun {
         }
     }
 
+    private func findStop(for mark: CodexWindowMark) -> String? {
+        guard onOff.isOn else { return "switchedOff" }
+        guard CodexContinue.isFresh(mark, now: now()) else { return "stale" }
+        let hasNewTurn = CodexContinue.hasNewerEndOfTurn(
+            than: mark,
+            in: folder,
+            now: now()
+        )
+
+        return hasNewTurn ? "newTurn" : nil
+    }
+
     private func write(_ name: String, reason: String, mark: CodexWindowMark?, detail: String? = nil) {
         guard lastLine.shouldWrite("\(name) \(reason) \(mark?.session ?? "")") else { return }
         var details = ["reason": reason]
@@ -133,14 +140,5 @@ final class CodexContinueRun {
         }
         if let detail { details["detail"] = detail }
         log(name, details)
-    }
-
-    static let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-
-    private static func connectToTheService(
-        _ path: String,
-        onRequest: @escaping (String) -> Void
-    ) throws -> CodexServiceLink {
-        CodexServiceSession(client: try CodexServiceClient.connect(path: path, group: group, onRequest: onRequest))
     }
 }

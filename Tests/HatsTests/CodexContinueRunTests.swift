@@ -441,4 +441,69 @@ final class CodexContinueRunTests: XCTestCase {
             "acted on: nothing until below the warning threshold"
         )
     }
+
+    func testAUserTurnEndedWhileHatsReadTheTurnsIsSkippedAsANewTurnBeforeTheCompaction() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.onTurns = { try? self.window(74, ago: 2) }
+        }
+        settle(run, on)
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.skipped",
+        ])
+        XCTAssertEqual(lines.first?.1["reason"], "newTurn")
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+    }
+
+    func testTheSwitchTurnedOffDuringTheWaitStartsNoTurnAndSaysWhy() throws {
+        try serviceIsUp()
+        try window(72)
+        let holder = Locked<CodexContinueRun?>(nil)
+        let off = CodexContinueRun.Wish(
+            isOn: false,
+            warnPercent: 60,
+            savePercent: 70
+        )
+        let run = makeShapedRun { link in
+            link.reads = [
+                .success(Self.busy),
+            ]
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onQuiet = { holder.value?.configure(off) }
+        }
+        holder.value = run
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.skipped",
+        ])
+        XCTAssertEqual(lines.first?.1["reason"], "switchedOff")
+    }
+
+    func testAnEndOfTurnThatAgedPastTenMinutesDuringTheWaitIsLeftAlone() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.reads = [
+                .success(Self.busy),
+            ]
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onQuiet = { self.now += CodexContinue.freshFor }
+        }
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        XCTAssertEqual(lines.first?.1["reason"], "stale")
+    }
 }

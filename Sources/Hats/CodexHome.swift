@@ -30,10 +30,17 @@ struct CodexHome {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
 
         return names
-            .filter { $0.count > profileSuffix.count && $0.hasSuffix(profileSuffix) && !$0.hasPrefix(".") }
+            .filter(isAProfileName)
             .sorted()
             .map { folder.appendingPathComponent($0) }
             .filter(isAPlainFile)
+    }
+
+    static func isAProfileName(_ name: String) -> Bool {
+        guard name.hasSuffix(profileSuffix) else { return false }
+        let profile = name.dropLast(profileSuffix.count).unicodeScalars
+
+        return !profile.isEmpty && profile.allSatisfy(CodexTomlLines.bareKey.contains)
     }
 
     static func isAPlainFile(_ url: URL) -> Bool {

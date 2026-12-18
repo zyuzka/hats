@@ -61,6 +61,30 @@ final class CodexTrustedProjectsFileTests: XCTestCase {
         ])
     }
 
+    func testAKeyAfterAMultiLineStringHoldingAHeaderIsFound() throws {
+        try "developer_instructions = \"\"\"\n[example]\n\"\"\"\nmodel_context_window = 272000\n".write(
+            to: getOwnConfig(),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        XCTAssertEqual(try findOverridesWithin(seconds: 5), [
+            CodexCompactOverride(file: getOwnConfig().path, keys: [
+                "model_context_window",
+            ]),
+        ])
+    }
+
+    func testAKeyInsideAMultiLineStringIsNotASetting() throws {
+        try "developer_instructions = '''\nmodel_context_window = 272000\n'''\n".write(
+            to: getOwnConfig(),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        XCTAssertEqual(try findOverridesWithin(seconds: 5), [])
+    }
+
     private func getOwnConfig() -> URL {
         folder.appendingPathComponent("p/.codex/config.toml")
     }

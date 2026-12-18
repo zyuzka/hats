@@ -245,4 +245,65 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
         XCTAssertEqual(sync.overrides, [])
         XCTAssertEqual(overridesChanged, 2)
     }
+
+    func testOnlyAFileNamedAsCodexNamesAProfileIsEdited() throws {
+        try write(right, to: config)
+        let named = codex.appendingPathComponent("work-old.config.toml")
+        let backup = codex.appendingPathComponent("work.old.config.toml")
+        try write("model = \"x\"\n", to: named)
+        try write("model = \"x\"\n", to: backup)
+        let before = try Data(contentsOf: backup)
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(read(named), "model = \"x\"\n" + right)
+        XCTAssertEqual(try Data(contentsOf: backup), before)
+    }
+
+    func testAKeyWrittenWithAnEscapeIsTheSameKeyAndStaysOneLine() throws {
+        let escaped = "\"model\\u005Fcontext_window\" = 272000\n"
+        try write(escaped, to: config)
+        try write(escaped, to: fast)
+        let sync = makeSync()
+
+        sync.sync(savePercent: 90, window: 1_000_000)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        for file in [
+            config,
+            fast,
+        ] {
+            let windows = (read(file) ?? "").components(separatedBy: "\n").filter { $0.contains("context_window") }
+            XCTAssertEqual(windows, [
+                "model_context_window = 1000000 # set by Hats",
+            ], file.lastPathComponent)
+        }
+    }
+
+    func testAProfileSwappedForALinkBeforeTheRenameLeavesBothFilesAlone() throws {
+        try write("model = \"x\"\n", to: fast)
+        let other = folder.appendingPathComponent("p/.codex/config.toml")
+        try write("model = \"y\"\n", to: other)
+        var file = CodexCompactLimitSync.createFile(fast, isAProfile: true)
+        let fast = fast
+        file.beforeRename = {
+            try? FileManager.default.removeItem(at: fast)
+            try? FileManager.default.createSymbolicLink(at: fast, withDestinationURL: other)
+        }
+
+        XCTAssertThrowsError(
+            try file.apply { text in
+                CodexCompactLimit.getEdit(
+                    text,
+                    window: 1_000_000,
+                    savePercent: 90,
+                    mayCreate: false
+                ).edit
+            }
+        )
+
+        XCTAssertEqual(read(other), "model = \"y\"\n")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fast.path), other.path)
+    }
 }

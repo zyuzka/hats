@@ -56,14 +56,28 @@ enum CodexTrustedProjects {
             let file = URL(fileURLWithPath: path).appendingPathComponent(ownConfig)
             guard file.resolvingSymlinksInPath().standardizedFileURL.path != main else { continue }
             guard let text = findText(at: file) else { continue }
+            let found = findTopKeys(in: text)
             let keys = CodexCompactLimit.keys
-                .filter { CodexConfigText.find(in: text, key: $0) != nil }
                 .map(\.name)
+                .filter(found.contains)
             guard !keys.isEmpty, !overrides.contains(where: { $0.file == file.path }) else { continue }
             overrides.append(CodexCompactOverride(file: file.path, keys: keys))
         }
 
         return overrides
+    }
+
+    static func findTopKeys(in text: String) -> Set<String> {
+        var keys: Set<String> = []
+        var lines = CodexTomlLines()
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            if !lines.isInsideAValue, CodexTomlLines.isAHeader(line) { break }
+            guard let statement = lines.read(line), statement.keys.count == 1 else { continue }
+            keys.formUnion(statement.keys)
+        }
+
+        return keys
     }
 
     static func findText(at file: URL) -> String? {

@@ -35,10 +35,15 @@ enum CodexConfigText {
         for (index, raw) in lines.enumerated() {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.hasPrefix("[") { return nil }
-            guard let equals = line.firstIndex(of: "=") else { continue }
-            let name = line[..<equals].trimmingCharacters(in: .whitespaces)
-            guard [key.name, "\"\(key.name)\"", "'\(key.name)'"].contains(name) else { continue }
-            return Found(line: index, value: key.value(String(line[line.index(after: equals)...])))
+            guard
+                let found = CodexTomlLines.findKey(Substring(line).unicodeScalars),
+                found.keys.count == 1,
+                found.keys.first == key.name,
+                found.rest.first == "="
+            else {
+                continue
+            }
+            return Found(line: index, value: key.value(String(Substring(found.rest.dropFirst()))))
         }
 
         return nil
