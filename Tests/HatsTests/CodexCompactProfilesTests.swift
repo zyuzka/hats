@@ -29,7 +29,9 @@ final class CodexCompactProfilesTests: XCTestCase {
         CodexCompactLimitSync(
             config: config ?? self.config,
             log: { [weak self] name, details in self?.lines.append((name, details)) },
-            now: { [unowned self] in clock }
+            now: { [unowned self] in clock },
+            inTheBackground: { $0() },
+            onMain: { $0() }
         )
     }
 
@@ -68,7 +70,7 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.written",
         ])
         XCTAssertEqual(lines.first?.1, [
-            "file": "fast.config.toml",
+            "profile": "fast.config.toml",
             "window": "1000000",
             "savePercent": "90",
         ])
@@ -87,9 +89,9 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.adopted",
             "codexCompact.written",
         ])
-        XCTAssertNil(lines.first?.1["file"], "the main file keeps its lines without a file detail")
+        XCTAssertNil(lines.first?.1["profile"], "the main file keeps its lines without a file detail")
         XCTAssertEqual(lines.dropFirst().first?.1, [
-            "file": "fast.config.toml",
+            "profile": "fast.config.toml",
             "key": "model_context_window",
             "from": "272000",
         ])
@@ -106,7 +108,7 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.removed",
         ])
         XCTAssertEqual(lines.first?.1["reason"], "saveOff")
-        XCTAssertEqual(lines.first?.1["file"], "fast.config.toml")
+        XCTAssertEqual(lines.first?.1["profile"], "fast.config.toml")
     }
 
     func testNoProfileFileCreatesNoProfile() throws {
@@ -161,8 +163,8 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.failed",
             "codexCompact.written",
         ])
-        XCTAssertEqual(lines.first?.1["file"], "a.config.toml")
-        XCTAssertNotNil(lines.first?.1["reason"])
+        XCTAssertEqual(lines.first?.1["profile"], "a.config.toml")
+        XCTAssertEqual(lines.first?.1["reason"], "~/.codex/a.config.toml could not be written: a.config.toml is not UTF-8 text")
     }
 
     func testAFailedProfileDoesNotHideAFailureOfTheMainFile() throws {
@@ -179,7 +181,7 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.failed",
             "codexCompact.failed",
         ])
-        XCTAssertEqual(lines.map { $0.1["file"] }, [
+        XCTAssertEqual(lines.map { $0.1["profile"] }, [
             nil,
             "fast.config.toml",
         ])
@@ -258,27 +260,5 @@ final class CodexCompactProfilesTests: XCTestCase {
 
         XCTAssertEqual(names, [])
         XCTAssertEqual(sync.overrides, [])
-    }
-
-    func testTheWarningNamesEveryFileAndItsKeys() {
-        let warning = HatsCopy.getCodexWindowOverrideWarning(
-            [
-                CodexCompactOverride(
-                    file: "/p/.codex/config.toml",
-                    keys: [
-                        "model_context_window",
-                        "model_post_turn_compact_threshold_percent",
-                    ]
-                ),
-            ]
-        )
-
-        XCTAssertEqual(
-            warning,
-            "In a trusted project Codex reads its own .codex/config.toml over the lines Hats writes: "
-                + "/p/.codex/config.toml sets model_context_window, model_post_turn_compact_threshold_percent. "
-                + "Hats does not change project files; remove these lines there to let the Hats window count."
-        )
-        XCTAssertNil(HatsCopy.getCodexWindowOverrideWarning([]))
     }
 }

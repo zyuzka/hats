@@ -37,4 +37,15 @@ final class CodexWindowWiringTests: XCTestCase {
         XCTAssertTrue(apply.contains("saveSettings()"), "without it the window is lost at the next start")
         XCTAssertTrue(apply.contains("syncTheCodexWindow()"), "without it the line waits for the next redraw")
     }
+
+    func testTheRedrawCopiesTheProjectOverridesIntoTheSnapshotBeforeShowingIt() throws {
+        let redraw = try getBody(of: "func redraw() {", in: sourceOf("AppDelegate+Redraw.swift"))
+
+        let copy = try XCTUnwrap(
+            redraw.range(of: "snapshot.codexWindowOverrides = codexCompact.overrides"),
+            "without it the warning under the Codex window field never shows"
+        )
+        let show = try XCTUnwrap(redraw.range(of: "popover.model.snapshot = snapshot"))
+        XCTAssertLessThan(copy.lowerBound, show.lowerBound, "a copy after the snapshot is shown reaches nobody")
+    }
 }

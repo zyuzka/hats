@@ -12,10 +12,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **The Codex window and percent reach Codex profiles too, and a project that overrides them is shown.** A
   profile file `~/.codex/<name>.config.toml` (`codex -p <name>`) replaced the lines of `config.toml`, so the
-  Hats settings did not count in it. Hats now writes them into every such file that exists, by the same
-  rules, with `file=<name>` in the log lines; it creates no profile. A trusted project's
-  `.codex/config.toml` that sets one of the three keys is left alone: the Codex window field shows a
-  warning with its path, and the log gets `codexCompact.overridden`.
+  Hats settings did not count in it. Hats now writes them into every such plain file that exists, by the
+  same rules, with `profile=<file name>` in the log lines; it creates no profile and follows no link. A
+  trusted project's `.codex/config.toml` that sets `model_context_window`,
+  `model_post_turn_compact_threshold_percent` or `model_auto_compact_token_limit` is left alone: the Codex
+  window field shows a warning with its path, and the log gets `codexCompact.overridden`.
 - **Continuing a Codex session waits for Codex's own compaction and does not compact twice.** Codex now
   compacts after a turn at the save threshold by itself. Before, Hats skipped a thread still busy with that
   compaction for good (`skipped reason=active`), and compacted a thread Codex had compacted already. Now

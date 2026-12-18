@@ -18,6 +18,7 @@ enum CodexError: LocalizedError, Equatable {
     case lockTimedOut(String)
     case writeFailed(String)
     case configWriteFailed(String)
+    case profileWriteFailed(file: String, why: String)
     case rolledBack(String)
     case rollbackFailed(cause: String, rollback: String)
     case leftAlone(String)
@@ -64,6 +65,8 @@ enum CodexError: LocalizedError, Equatable {
             return "the new login could not be written to ~/.codex/auth.json: \(why)"
         case .configWriteFailed(let why):
             return "~/.codex/config.toml could not be written: \(why)"
+        case .profileWriteFailed(let file, let why):
+            return "~/.codex/\(file) could not be written: \(why)"
         case .rolledBack(let why):
             return "the new login did not take (\(why)); the previous login was put back"
         case .rollbackFailed(let cause, let rollback):

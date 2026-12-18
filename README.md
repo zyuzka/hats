@@ -305,12 +305,15 @@ line back.
 The lines stay in `config.toml` after Hats quits.
 
 A Codex profile, the file `~/.codex/<name>.config.toml` that `codex -p <name>` reads over `config.toml`, gets
-the same lines by the same rules; Hats does not create such a file, and its log lines carry `file=<name>`.
+the same lines by the same rules; Hats does not create such a file, takes only plain files (not links), and
+its log lines carry `profile=<file name>`, for example `profile=fast.config.toml`.
 A trusted project's own `.codex/config.toml` overrides both. Hats does not change it: for every
 `[projects."<path>"]` table of `config.toml` with `trust_level = "trusted"` it reads
 `<path>/.codex/config.toml`, and when that file sets one of the three keys, the Codex window field shows a
 warning with the file's path and the log gets one `codexCompact.overridden file=<path> keys=<keys>` line.
-The warning goes away once the keys are removed from that file.
+The warning goes away once the keys are removed from that file. Only the table form `[projects."<path>"]`
+that Codex writes itself is read, and only `<path>/.codex/config.toml` at the root of the trusted folder is
+checked.
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 

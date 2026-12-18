@@ -1,0 +1,193 @@
+import XCTest
+@testable import Hats
+
+final class CodexCompactProfileEdgesTests: XCTestCase {
+    private typealias Line = (String, [String: String])
+
+    private let folder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("hats-codex-compact-edges-\(UUID().uuidString.prefix(8))")
+    private var lines: [Line] = []
+    private var clock = Date(timeIntervalSince1970: 1_800_000_000)
+    private var jobs: [() -> Void] = []
+
+    private var codex: URL { folder.appendingPathComponent("codex") }
+    private var config: URL { codex.appendingPathComponent("config.toml") }
+    private var fast: URL { codex.appendingPathComponent("fast.config.toml") }
+
+    private let right = "model_context_window = 1000000 # set by Hats\n"
+        + "model_post_turn_compact_threshold_percent = 90 # set by Hats\n"
+    private let unsupported = "notify = [\n  \"x\",\n]\n"
+
+    override func setUpWithError() throws {
+        try FileManager.default.createDirectory(at: codex, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func makeSync(isDeferred: Bool = false) -> CodexCompactLimitSync {
+        CodexCompactLimitSync(
+            config: config,
+            log: { [weak self] name, details in self?.lines.append((name, details)) },
+            now: { [unowned self] in clock },
+            inTheBackground: { [unowned self] job in isDeferred ? jobs.append(job) : job() },
+            onMain: { $0() }
+        )
+    }
+
+    private func read(_ url: URL) -> String? { try? String(contentsOf: url, encoding: .utf8) }
+
+    private func write(_ text: String, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(
+            to: url,
+            atomically: true,
+            encoding: .utf8
+        )
+    }
+
+    private func writeNotText(to url: URL) throws {
+        let bytes: [UInt8] = [
+            0xFF,
+            0xFE,
+        ]
+        try Data(bytes).write(to: url)
+    }
+
+    private func later() { clock = clock.addingTimeInterval(CodexCompactLimitSync.lookEvery) }
+
+    private var names: [String] { lines.map(\.0) }
+
+    private func writeAnOverridingProject() throws -> URL {
+        let project = folder.appendingPathComponent("p")
+        let own = project.appendingPathComponent(".codex/config.toml")
+        try write("model_context_window = 272000\n", to: own)
+        try write(right + "[projects.\"\(project.path)\"]\ntrust_level = \"trusted\"\n", to: config)
+
+        return own
+    }
+
+    func testADanglingProfileLinkCreatesNothing() throws {
+        try write(right, to: config)
+        let gone = folder.appendingPathComponent("gone/x.toml")
+        try FileManager.default.createSymbolicLink(
+            at: codex.appendingPathComponent("x.config.toml"),
+            withDestinationURL: gone
+        )
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gone.path))
+        XCTAssertEqual(names, [])
+    }
+
+    func testAProfileLinkToAnotherFileLeavesThatFileAlone() throws {
+        try write(right, to: config)
+        let other = folder.appendingPathComponent("p/.codex/config.toml")
+        try write("model = \"x\"\n", to: other)
+        try FileManager.default.createSymbolicLink(
+            at: codex.appendingPathComponent("x.config.toml"),
+            withDestinationURL: other
+        )
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(read(other), "model = \"x\"\n")
+        XCTAssertEqual(names, [])
+    }
+
+    func testAnUnsupportedProfileIsJournaledOncePerFile() throws {
+        try write(right, to: config)
+        try write(unsupported, to: codex.appendingPathComponent("a.config.toml"))
+        try write(unsupported, to: fast)
+        let sync = makeSync()
+
+        sync.sync(savePercent: 90, window: 1_000_000)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.unsupported",
+            "codexCompact.unsupported",
+        ])
+        XCTAssertEqual(lines.map { $0.1["profile"] }, [
+            "a.config.toml",
+            "fast.config.toml",
+        ])
+    }
+
+    func testAProfileWithoutAMainFileIsEditedAndTheMainFileCreated() throws {
+        try write("model = \"x\"\n", to: fast)
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(read(config), right)
+        XCTAssertEqual(read(fast), "model = \"x\"\n" + right)
+        XCTAssertEqual(names, [
+            "codexCompact.written",
+            "codexCompact.written",
+        ])
+    }
+
+    func testABrokenProfileMadeAgainAfterItWasGoneIsJournaledAgain() throws {
+        try write(right, to: config)
+        try writeNotText(to: fast)
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try FileManager.default.removeItem(at: fast)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try writeNotText(to: fast)
+
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.failed",
+            "codexCompact.failed",
+        ])
+    }
+
+    func testAnUnreadableMainFileKeepsTheOverridesAndJournalsNoPairAgain() throws {
+        let own = try writeAnOverridingProject()
+        let text = try XCTUnwrap(read(config))
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try writeNotText(to: config)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        XCTAssertEqual(sync.overrides.map(\.file), [
+            own.path,
+        ])
+
+        try write(text, to: config)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.overridden",
+            "codexCompact.failed",
+        ])
+    }
+
+    func testTheProjectsAreReadInTheBackgroundOneLookAtATime() throws {
+        let own = try writeAnOverridingProject()
+        let sync = makeSync(isDeferred: true)
+
+        sync.sync(savePercent: 90, window: 1_000_000)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        XCTAssertEqual(jobs.count, 1, "a second look waits until the first is shown")
+        XCTAssertEqual(sync.overrides, [])
+
+        jobs.removeFirst()()
+
+        XCTAssertEqual(sync.overrides.map(\.file), [
+            own.path,
+        ])
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        XCTAssertEqual(jobs.count, 1, "after the first look is shown the next one runs")
+    }
+}

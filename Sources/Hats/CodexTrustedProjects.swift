@@ -6,7 +6,7 @@ struct CodexCompactOverride: Equatable {
 }
 
 enum CodexTrustedProjects {
-    static let table = "[projects."
+    static let tableName = "projects"
     static let trustKey = "trust_level"
     static let trusted = "trusted"
     static let ownConfig = ".codex/config.toml"
@@ -29,8 +29,12 @@ enum CodexTrustedProjects {
     }
 
     static func findPath(header: String) -> String? {
-        guard header.hasPrefix(table) else { return nil }
-        let rest = header.dropFirst(table.count)
+        guard header.hasPrefix("["), !header.hasPrefix("[[") else { return nil }
+        let opened = header.dropFirst().drop(while: \.isWhitespace)
+        guard opened.hasPrefix(tableName) else { return nil }
+        let named = opened.dropFirst(tableName.count).drop(while: \.isWhitespace)
+        guard named.hasPrefix(".") else { return nil }
+        let rest = named.dropFirst().drop(while: \.isWhitespace)
         guard let quote = rest.first, quote == "\"" || quote == "'" else { return nil }
         var path = ""
         var index = rest.index(after: rest.startIndex)
