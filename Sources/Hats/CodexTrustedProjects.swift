@@ -30,8 +30,9 @@ enum CodexTrustedProjects {
                 current = findPath(header: line)
                 continue
             }
+            let wasInsideAValue = lines.isInsideAValue
             lines.findCode(line)
-            guard let path = current, isTrusted(line) else { continue }
+            guard let path = current, !wasInsideAValue, isTrusted(line) else { continue }
             paths.append(path)
             current = nil
         }
