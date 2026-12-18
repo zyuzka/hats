@@ -3,12 +3,13 @@ import XCTest
 
 final class CodexCompactProfileEdgesTests: XCTestCase {
     private typealias Line = (String, [String: String])
+    private typealias Job = () -> Void
 
     private let folder = FileManager.default.temporaryDirectory
         .appendingPathComponent("hats-codex-compact-edges-\(UUID().uuidString.prefix(8))")
     private var lines: [Line] = []
     private var clock = Date(timeIntervalSince1970: 1_800_000_000)
-    private var jobs: [() -> Void] = []
+    private var jobs: [Job] = []
 
     private var codex: URL { folder.appendingPathComponent("codex") }
     private var config: URL { codex.appendingPathComponent("config.toml") }
@@ -178,7 +179,11 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
         sync.sync(savePercent: 90, window: 1_000_000)
         later()
         sync.sync(savePercent: 90, window: 1_000_000)
-        XCTAssertEqual(jobs.count, 1, "a second look waits until the first is shown")
+        XCTAssertEqual(
+            jobs.count,
+            1,
+            "a second look waits until the first is shown"
+        )
         XCTAssertEqual(sync.overrides, [])
 
         jobs.removeFirst()()
@@ -188,6 +193,10 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
         ])
         later()
         sync.sync(savePercent: 90, window: 1_000_000)
-        XCTAssertEqual(jobs.count, 1, "after the first look is shown the next one runs")
+        XCTAssertEqual(
+            jobs.count,
+            1,
+            "after the first look is shown the next one runs"
+        )
     }
 }
