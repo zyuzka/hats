@@ -12,6 +12,7 @@ final class FakeServiceLink: CodexServiceLink {
     ])
     var onQuiet: () -> Void = {}
     var onTurns: () -> Void = {}
+    var onCompact: () -> Void = {}
     var turn: Result<Void, CodexServiceError> = .success(())
     private(set) var steps: [String] = []
     private(set) var turnText: String?
@@ -39,6 +40,7 @@ final class FakeServiceLink: CodexServiceLink {
 
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
         steps.append("compact")
+        onCompact()
         return try compaction.get()
     }
 
@@ -58,7 +60,7 @@ final class CodexContinueStepsTests: XCTestCase {
 
     func testAnIdleThreadNotCompactedByCodexIsReadTwiceCompactedReadAgainAndToldToGoOn() {
         let link = FakeServiceLink()
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .hats))
         XCTAssertTrue(compacted)
         XCTAssertEqual(link.steps, [
@@ -84,7 +86,7 @@ final class CodexContinueStepsTests: XCTestCase {
             "agentMessage",
             "contextCompaction",
         ])
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .codex))
         XCTAssertTrue(compacted, "a skipped compaction of its own still counts as acted on")
         XCTAssertEqual(link.steps, [
@@ -106,7 +108,7 @@ final class CodexContinueStepsTests: XCTestCase {
             "agentMessage",
             "contextCompaction",
         ])
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .codex))
         XCTAssertTrue(compacted)
         XCTAssertEqual(link.steps, [
@@ -123,7 +125,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testAThreadThatTurnsBusyOnTheSecondReadIsWaitedForAndLeftAloneWhenCodexDidNotCompact() {
         let link = FakeServiceLink()
         link.reads = [.success(FakeServiceLink.idle), .success(state("active"))]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("busyNotCompacted"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -142,7 +144,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("active")),
         ]
         link.lastTurn = .failure(.timedOut("thread/turns/list"))
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("busyNotCompacted", detail: "turnsFailed timedOut: thread/turns/list"))
         XCTAssertFalse(compacted)
         XCTAssertFalse(link.steps.contains("compact"))
@@ -153,7 +155,7 @@ final class CodexContinueStepsTests: XCTestCase {
         link.reads = [
             .success(state("active")),
         ]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { "newTurn" }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in "newTurn" }
         XCTAssertEqual(outcome, .skipped("newTurn"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -168,7 +170,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("active")),
         ]
         link.quiet = .failure(.refused(code: -32600, message: "no thread"))
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("notLoaded", detail: "-32600 no thread"))
         XCTAssertFalse(compacted)
     }
@@ -180,7 +182,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("notLoaded")),
         ]
         link.quiet = .success(.stopped)
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("notLoaded"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -197,7 +199,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("systemError")),
         ]
         link.quiet = .success(.stopped)
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("systemError"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -213,7 +215,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("active")),
         ]
         link.quiet = .failure(.timedOut("thread/read"))
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .failed("readFailed", detail: "timedOut: thread/read"))
         XCTAssertFalse(compacted)
     }
@@ -225,7 +227,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(FakeServiceLink.idle),
             .success(state("active")),
         ]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("active"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -242,7 +244,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("active")),
         ]
         link.quiet = .success(.timedOut)
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("active", detail: "no idle within 60 s"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -257,7 +259,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(state("active")),
             .success(state("active")),
         ]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("active"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -273,7 +275,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(FakeServiceLink.idle),
             .success(state("active")),
         ]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { "newTurn" }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in "newTurn" }
         XCTAssertEqual(outcome, .skipped("newTurn"))
         XCTAssertFalse(compacted)
         XCTAssertEqual(link.steps, [
@@ -286,7 +288,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testTheStopIsAskedRightBeforeTheCompactionAndRightBeforeTheTurn() {
         let link = FakeServiceLink()
         let asked = Locked<[[String]]>([])
-        _ = CodexContinueSteps.run("t", on: link) {
+        _ = CodexContinueSteps.run("t", on: link) { _ in
             asked.mutate { $0.append(link.steps) }
             return nil
         }
@@ -310,7 +312,7 @@ final class CodexContinueStepsTests: XCTestCase {
 
     func testAStopFoundRightBeforeTheCompactionStartsNothing() {
         let link = FakeServiceLink()
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { "newTurn" }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in "newTurn" }
         XCTAssertEqual(outcome, .skipped("newTurn"))
         XCTAssertFalse(compacted)
         XCTAssertFalse(link.steps.contains("compact"))
@@ -324,7 +326,7 @@ final class CodexContinueStepsTests: XCTestCase {
         ]
         link.quiet = .success(.lost(.closed))
         XCTAssertEqual(
-            CodexContinueSteps.run("t", on: link) { nil }.outcome,
+            CodexContinueSteps.run("t", on: link) { _ in nil }.outcome,
             .failed("readFailed", detail: "closed: the service closed the connection")
         )
     }
@@ -337,7 +339,7 @@ final class CodexContinueStepsTests: XCTestCase {
             "reasoning",
             "agentMessage",
         ])
-        let (outcome, _) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, _) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .hats))
         XCTAssertTrue(link.steps.contains("compact"))
     }
@@ -350,7 +352,7 @@ final class CodexContinueStepsTests: XCTestCase {
             "reasoning",
             "commandExecution",
         ])
-        let (outcome, _) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, _) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .hats))
         XCTAssertTrue(link.steps.contains("compact"))
     }
@@ -358,7 +360,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testTurnsTheServiceDoesNotGiveAreCompactedAsBefore() {
         let link = FakeServiceLink()
         link.lastTurn = .failure(.refused(code: -32601, message: "no such method"))
-        let (outcome, _) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, _) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .done(compactedBy: .hats, detail: "turnsFailed refused: -32601 no such method"))
         XCTAssertEqual(link.steps, [
             "read",
@@ -399,9 +401,9 @@ final class CodexContinueStepsTests: XCTestCase {
     func testAMissingThreadIsNotLoaded() {
         let link = FakeServiceLink()
         link.reads = [.failure(.refused(code: -32600, message: "no thread"))]
-        XCTAssertEqual(CodexContinueSteps.run("t", on: link) { nil }.outcome, .skipped("notLoaded", detail: "-32600 no thread"))
+        XCTAssertEqual(CodexContinueSteps.run("t", on: link) { _ in nil }.outcome, .skipped("notLoaded", detail: "-32600 no thread"))
         link.reads = [.success(state("notLoaded"))]
-        XCTAssertEqual(CodexContinueSteps.run("t", on: link) { nil }.outcome, .skipped("notLoaded"))
+        XCTAssertEqual(CodexContinueSteps.run("t", on: link) { _ in nil }.outcome, .skipped("notLoaded"))
     }
 
     func testAThreadWithoutAFileOrOfASubagentIsLeftAlone() {
@@ -413,7 +415,7 @@ final class CodexContinueStepsTests: XCTestCase {
         ] {
             let link = FakeServiceLink()
             link.reads = [.success(read)]
-            XCTAssertEqual(CodexContinueSteps.run("t", on: link) { nil }.outcome, .skipped(reason))
+            XCTAssertEqual(CodexContinueSteps.run("t", on: link) { _ in nil }.outcome, .skipped(reason))
             XCTAssertEqual(link.steps, ["read"])
         }
     }
@@ -421,7 +423,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testACompactionThatDoesNotEndIn60SecondsStartsNoTurn() {
         let link = FakeServiceLink()
         link.compaction = .success(.timedOut)
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .failed("compactTimeout", detail: "no idle within 60 s"))
         XCTAssertTrue(compacted)
         XCTAssertFalse(link.steps.contains("turn"))
@@ -430,7 +432,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testAConnectionLostAfterTheCompactionStartedCountsAsCompacted() {
         let link = FakeServiceLink()
         link.compaction = .success(.lost(.closed))
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .failed("compactLost", detail: "closed: the service closed the connection"))
         XCTAssertTrue(compacted)
         XCTAssertFalse(link.steps.contains("turn"))
@@ -439,7 +441,7 @@ final class CodexContinueStepsTests: XCTestCase {
     func testARefusedCompactionStartsNoTurn() {
         let link = FakeServiceLink()
         link.compaction = .failure(.refused(code: 1, message: "busy"))
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .failed("compactRefused", detail: "refused: 1 busy"))
         XCTAssertFalse(compacted)
         XCTAssertFalse(link.steps.contains("turn"))
@@ -453,7 +455,7 @@ final class CodexContinueStepsTests: XCTestCase {
             .success(FakeServiceLink.idle),
             .success(state("active")),
         ]
-        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { nil }
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
         XCTAssertEqual(outcome, .skipped("active"))
         XCTAssertTrue(compacted)
         XCTAssertFalse(link.steps.contains("wait"), "after the compaction a busy thread is the user's turn")
@@ -464,7 +466,7 @@ final class CodexContinueStepsTests: XCTestCase {
         let link = FakeServiceLink()
         link.turn = .failure(.closed)
         XCTAssertEqual(
-            CodexContinueSteps.run("t", on: link) { nil }.outcome,
+            CodexContinueSteps.run("t", on: link) { _ in nil }.outcome,
             .failed("turnRefused", detail: "closed: the service closed the connection")
         )
     }
@@ -473,7 +475,7 @@ final class CodexContinueStepsTests: XCTestCase {
         let link = FakeServiceLink()
         link.reads = [.failure(.timedOut("thread/read"))]
         XCTAssertEqual(
-            CodexContinueSteps.run("t", on: link) { nil }.outcome,
+            CodexContinueSteps.run("t", on: link) { _ in nil }.outcome,
             .failed("readFailed", detail: "timedOut: thread/read")
         )
     }

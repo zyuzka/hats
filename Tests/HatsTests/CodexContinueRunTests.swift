@@ -487,6 +487,59 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertEqual(lines.first?.1["reason"], "switchedOff")
     }
 
+    func testAnEndOfTurnThatAgesPastTenMinutesDuringTheCompactionByHatsIsStillContinued() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.onCompact = { self.now += CodexContinue.freshFor }
+        }
+        settle(run, on)
+        XCTAssertEqual(links[0].steps.filter { $0 == "compact" }.count, 1)
+        XCTAssertTrue(links[0].steps.contains("turn"), "a thread Hats compacted itself must get the continue turn")
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.done",
+        ])
+        XCTAssertEqual(lines.first?.1["compactedBy"], "hats")
+    }
+
+    func testAnEndOfTurnLeftAloneBecauseTheSwitchWentOffIsActedOnWhenItIsBackOn() throws {
+        try serviceIsUp()
+        try window(72)
+        let holder = Locked<CodexContinueRun?>(nil)
+        let switchOffs = Locked(0)
+        let off = CodexContinueRun.Wish(
+            isOn: false,
+            warnPercent: 60,
+            savePercent: 70
+        )
+        let run = makeShapedRun { link in
+            link.reads = [
+                .success(Self.busy),
+            ]
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onQuiet = {
+                guard switchOffs.value == 0 else { return }
+                switchOffs.value = 1
+                holder.value?.configure(off)
+            }
+        }
+        holder.value = run
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        now += 30
+        settle(run, on)
+        let second = try XCTUnwrap(links.dropFirst().first, "the end of turn left alone while switched off must be read again")
+        XCTAssertTrue(second.steps.contains("turn"), "the end of turn left alone while switched off must be acted on")
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.skipped",
+            "codexContinue.done",
+        ])
+    }
+
     func testAnEndOfTurnThatAgedPastTenMinutesDuringTheWaitIsLeftAlone() throws {
         try serviceIsUp()
         try window(72)
