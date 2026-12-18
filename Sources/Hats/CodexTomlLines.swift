@@ -1,64 +1,94 @@
 import Foundation
 
-struct CodexTomlLines {
-    private(set) var depth = 0
-    private(set) var openQuote: String?
+struct CodexTomlStatement: Equatable {
+    let keys: [String]
+    let value: String?
+}
 
-    var isInsideAValue: Bool { depth > 0 || openQuote != nil }
+struct CodexTomlLines {
+    static let bareKey = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
+
+    private(set) var depth = 0
+    private var string: CodexTomlString?
+    private var keys: [String]?
+    private var value: String?
+    private var isReadingValue = false
+
+    var isInsideAValue: Bool { depth > 0 || string != nil }
 
     static func isAHeader(_ line: String) -> Bool {
-        var probe = CodexTomlLines()
-        let code = probe.findCode(line).trimmingCharacters(in: .whitespaces)
-
-        return code.hasPrefix("[")
-            && code.hasSuffix("]")
-            && !probe.isInsideAValue
+        Substring(line).unicodeScalars.drop(while: CodexTomlString.isBlank).first == "["
     }
 
-    @discardableResult
-    mutating func findCode(_ line: String) -> Substring {
-        var rest = Substring(line)
-        while let next = rest.first {
-            if let quote = openQuote {
-                rest = findRestAfterClosing(quote, in: rest)
-                continue
-            }
-            if next == "#" { return line[..<rest.startIndex] }
-            if next == "\"" || next == "'" {
-                rest = findRestAfterOpening(next, in: rest)
-                continue
-            }
-            if next == "[" { depth += 1 }
-            if next == "]" { depth = max(0, depth - 1) }
-            rest = rest.dropFirst()
-        }
-        if openQuote?.count == 1 { openQuote = nil }
-
-        return Substring(line)
-    }
-
-    private mutating func findRestAfterOpening(_ quote: Character, in text: Substring) -> Substring {
-        let triple = String(repeating: quote, count: 3)
-        let opened = text.hasPrefix(triple) ? triple : String(quote)
-        openQuote = opened
-
-        return findRestAfterClosing(opened, in: text.dropFirst(opened.count))
-    }
-
-    private mutating func findRestAfterClosing(_ quote: String, in text: Substring) -> Substring {
+    static func findKey(_ text: CodexTomlText) -> (keys: [String], rest: CodexTomlText)? {
+        var keys: [String] = []
         var rest = text
-        while !rest.isEmpty {
-            if quote.hasPrefix("\""), rest.first == "\\" {
-                rest = rest.dropFirst(2)
-                continue
-            }
-            if rest.hasPrefix(quote) {
-                openQuote = nil
-                return rest.dropFirst(quote.count)
-            }
+        while let part = findKeyPart(rest.drop(while: CodexTomlString.isBlank)) {
+            keys.append(part.key)
+            rest = part.rest.drop(while: CodexTomlString.isBlank)
+            guard rest.first == "." else { return (keys, rest) }
             rest = rest.dropFirst()
         }
 
-        return rest
+        return nil
+    }
+
+    static func findKeyPart(_ text: CodexTomlText) -> (key: String, rest: CodexTomlText)? {
+        let bare = text.prefix(while: bareKey.contains)
+        if !bare.isEmpty { return (String(Substring(bare)), text.dropFirst(bare.count)) }
+        guard
+            var opened = CodexTomlString.createOpening(text),
+            !opened.string.isMultiLine,
+            let rest = opened.string.findRestAfterClosing(in: opened.rest),
+            let key = opened.string.decoded
+        else {
+            return nil
+        }
+
+        return (key, rest)
+    }
+
+    mutating func read(_ line: String) -> CodexTomlStatement? {
+        let text = Substring(line).unicodeScalars
+        guard !isInsideAValue else { return findStatement(after: text) }
+        guard let key = Self.findKey(text), key.rest.first == "=" else {
+            keys = nil
+            return findStatement(after: text)
+        }
+        let rest = key.rest.dropFirst().drop(while: CodexTomlString.isBlank)
+        keys = key.keys
+        value = nil
+        isReadingValue = rest.first == "\"" || rest.first == "'"
+
+        return findStatement(after: rest)
+    }
+
+    private mutating func findStatement(after text: CodexTomlText) -> CodexTomlStatement? {
+        var rest = text
+        while let next = rest.first {
+            if string != nil {
+                guard let after = string?.findRestAfterClosing(in: rest) else { break }
+                if isReadingValue { value = string?.decoded }
+                isReadingValue = false
+                string = nil
+                rest = after
+                continue
+            }
+            if next == "#" { break }
+            if let opened = CodexTomlString.createOpening(rest) {
+                string = opened.string
+                rest = opened.rest
+                continue
+            }
+            if next == "[" || next == "{" { depth += 1 }
+            if next == "]" || next == "}" { depth = max(0, depth - 1) }
+            rest = rest.dropFirst()
+        }
+        string?.endLine()
+        if string?.isMultiLine == false { string = nil }
+        guard !isInsideAValue, let keys else { return nil }
+        self.keys = nil
+
+        return CodexTomlStatement(keys: keys, value: value)
     }
 }
