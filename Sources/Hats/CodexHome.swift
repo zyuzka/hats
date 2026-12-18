@@ -24,6 +24,23 @@ struct CodexHome {
     var locks: [URL] { [url.appendingPathComponent("auth.lock"), url.appendingPathComponent("auth.json.lock")] }
 
     static let storeKey = "cli_auth_credentials_store"
+    static let profileSuffix = ".config.toml"
+
+    static func findProfiles(in folder: URL) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+
+        return names
+            .filter { $0.count > profileSuffix.count && $0.hasSuffix(profileSuffix) && !$0.hasPrefix(".") }
+            .sorted()
+            .map { folder.appendingPathComponent($0) }
+            .filter { !isAFolder($0) }
+    }
+
+    static func isAFolder(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+    }
 
     static func systemRename(_ from: URL, _ to: URL) throws {
         guard Darwin.rename(from.path, to.path) == 0 else {

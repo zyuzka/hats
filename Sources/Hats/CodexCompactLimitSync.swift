@@ -11,22 +11,28 @@ final class CodexCompactLimitSync {
     typealias Log = (String, [String: String]) -> Void
 
     private let config: CodexConfigFile
-    private let log: Log
+    let log: Log
     private let now: () -> Date
     private var lastLook: CodexCompactLook?
     private var lastLookAt = Date.distantPast
-    private var lastProblem = NoteOnChange()
+    private var lastProblems: [String: NoteOnChange] = [:]
+    private(set) var overrides: [CodexCompactOverride] = []
 
     init(
         config: URL = CodexHome.real.config,
         log: @escaping Log = Journal.log,
         now: @escaping () -> Date = Date.init
     ) {
-        var file = CodexConfigFile(url: config)
-        file.journalName = "codexCompact.config"
-        self.config = file
+        self.config = Self.createFile(config)
         self.log = log
         self.now = now
+    }
+
+    static func createFile(_ url: URL) -> CodexConfigFile {
+        var file = CodexConfigFile(url: url)
+        file.journalName = "codexCompact.config"
+
+        return file
     }
 
     func sync(savePercent: Int?, window: Int) {
@@ -35,14 +41,34 @@ final class CodexCompactLimitSync {
         if lastLook == look, at.timeIntervalSince(lastLookAt) < Self.lookEvery { return }
         lastLook = look
         lastLookAt = at
+        apply(
+            to: config,
+            name: nil,
+            look: look
+        )
+        for profile in CodexHome.findProfiles(in: config.url.deletingLastPathComponent()) {
+            apply(
+                to: Self.createFile(profile),
+                name: profile.lastPathComponent,
+                look: look
+            )
+        }
+        lookAtTheProjects()
+    }
+
+    private func apply(
+        to file: CodexConfigFile,
+        name: String?,
+        look: CodexCompactLook
+    ) {
         var made: CodexCompactEdit?
         do {
-            let outcome = try config.apply { text in
+            let outcome = try file.apply { text in
                 let edit = CodexCompactLimit.getEdit(
                     text,
-                    window: window,
-                    savePercent: savePercent,
-                    mayCreate: text != nil || hasCodexHome()
+                    window: look.window,
+                    savePercent: look.savePercent,
+                    mayCreate: name == nil && hasCodexHome()
                 )
                 made = edit
                 return edit.edit
@@ -50,70 +76,53 @@ final class CodexCompactLimitSync {
             report(
                 outcome,
                 made,
-                savePercent: savePercent,
-                window: window
+                name: name,
+                look: look
             )
         } catch {
-            guard lastProblem.shouldWrite("failed \(error.localizedDescription)") else { return }
-            log("codexCompact.failed", ["reason": error.localizedDescription])
+            guard shouldWrite("failed \(error.localizedDescription)", name: name) else { return }
+            let reason = [
+                "reason": error.localizedDescription,
+            ]
+            log("codexCompact.failed", getFileDetails(name).merging(reason) { _, new in new })
         }
+    }
+
+    private func lookAtTheProjects() {
+        guard
+            let path = try? config.target(),
+            let text = try? config.read(path)
+        else {
+            overrides = []
+            return
+        }
+        let found = CodexTrustedProjects.findOverrides(mainConfig: path, mainText: text)
+        for override in found where !overrides.contains(override) {
+            log(
+                "codexCompact.overridden",
+                [
+                    "file": override.file,
+                    "keys": override.keys.joined(separator: ","),
+                ]
+            )
+        }
+        overrides = found
     }
 
     private func hasCodexHome() -> Bool {
-        var isFolder: ObjCBool = false
-        let path = config.url.deletingLastPathComponent().path
-
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isFolder) && isFolder.boolValue
+        CodexHome.isAFolder(config.url.deletingLastPathComponent())
     }
 
-    private func report(
-        _ outcome: CodexConfigOutcome,
-        _ made: CodexCompactEdit?,
-        savePercent: Int?,
-        window: Int
-    ) {
-        let details = [
-            "window": String(window),
-            "savePercent": savePercent.map(String.init) ?? "off",
-        ]
-        switch outcome {
-        case .written:
-            lastProblem.clear()
-            for adoption in made?.adopted ?? [] {
-                log(
-                    "codexCompact.adopted",
-                    [
-                        "key": adoption.key,
-                        "from": adoption.from,
-                    ]
-                )
-            }
-            guard
-                made?.hasRemovedOurs == true,
-                let reason = getRemovalReason(savePercent: savePercent, window: window)
-            else {
-                return log("codexCompact.written", details)
-            }
-            log("codexCompact.removed", details.merging(reason) { _, new in new })
-        case .unchanged, .removed, .foreign:
-            lastProblem.clear()
-        case .unsupported:
-            guard lastProblem.shouldWrite("unsupported") else { return }
-            log("codexCompact.unsupported", details)
-        }
+    func shouldWrite(_ observation: String, name: String?) -> Bool {
+        let key = name ?? ""
+        var note = lastProblems[key] ?? NoteOnChange()
+        let should = note.shouldWrite(observation)
+        lastProblems[key] = note
+
+        return should
     }
 
-    private func getRemovalReason(savePercent: Int?, window: Int) -> [String: String]? {
-        guard let savePercent else {
-            return [
-                "reason": "saveOff",
-            ]
-        }
-        guard CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else { return nil }
-
-        return [
-            "reason": "smallWindow",
-            "tokens": String(CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)),
-        ]
+    func clearTheProblem(of name: String?) {
+        lastProblems[name ?? ""]?.clear()
     }
 }

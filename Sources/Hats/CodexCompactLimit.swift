@@ -21,6 +21,11 @@ enum CodexCompactLimit {
     static let window = createKey("model_context_window")
     static let percent = createKey("model_post_turn_compact_threshold_percent")
     static let oldLimit = createKey("model_auto_compact_token_limit")
+    static let keys = [
+        window,
+        percent,
+        oldLimit,
+    ]
 
     static func createKey(_ name: String) -> CodexConfigKey {
         CodexConfigKey(
