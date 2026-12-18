@@ -25,14 +25,17 @@ enum CodexContinueSteps {
             if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
             if let stop = check(thread, on: link) { return (stop, false) }
             if let reason = findStop(false) { return (.skipped(reason), false) }
-            if let stop = findStopOfHatsCompaction(thread, on: link) { return stop }
+            if let stop = findStopOfHatsCompaction(thread, on: link) {
+                return (getOutcome(stop.outcome, keeping: turnsDetail), stop.compacted)
+            }
         }
+        let hasCompacted = !isCompactedByCodex
         if let stop = check(thread, on: link) { return (stop, true) }
-        if let reason = findStop(true) { return (.skipped(reason), true) }
+        if let reason = findStop(hasCompacted) { return (.skipped(reason), hasCompacted) }
         do {
             try link.startTurn(thread, text: text)
         } catch {
-            return (failure("turnRefused", error), true)
+            return (getOutcome(failure("turnRefused", error), keeping: turnsDetail), true)
         }
 
         return (.done(compactedBy: isCompactedByCodex ? .codex : .hats, detail: turnsDetail), true)
@@ -134,15 +137,5 @@ enum CodexContinueSteps {
         }
 
         return failure("readFailed", error)
-    }
-
-    private static func failure(_ reason: String, _ error: Error) -> CodexContinueOutcome {
-        .failed(reason, detail: getDetail(error))
-    }
-
-    private static func getDetail(_ error: Error) -> String {
-        let known = CodexServiceError.create(from: error)
-
-        return "\(known.reason): \(known.detail)"
     }
 }

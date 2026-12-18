@@ -559,4 +559,119 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertFalse(links[0].steps.contains("turn"))
         XCTAssertEqual(lines.first?.1["reason"], "stale")
     }
+
+    private func makeRunThatGetsAWishWhileWaiting(_ wish: CodexContinueRun.Wish) -> CodexContinueRun {
+        let holder = Locked<CodexContinueRun?>(nil)
+        let run = makeShapedRun { link in
+            link.reads = [
+                .success(Self.busy),
+            ]
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onQuiet = { holder.value?.configure(wish) }
+        }
+        holder.value = run
+
+        return run
+    }
+
+    func testTheWarningTurnedOffDuringTheWaitStartsNoTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeRunThatGetsAWishWhileWaiting(CodexContinueRun.Wish(
+            isOn: true,
+            warnPercent: nil,
+            savePercent: 70
+        ))
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"), "no warning threshold: the continue is off")
+        XCTAssertEqual(lines.first?.1["reason"], "switchedOff")
+    }
+
+    func testTheSaveThresholdTurnedOffDuringTheWaitStartsNoTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeRunThatGetsAWishWhileWaiting(CodexContinueRun.Wish(
+            isOn: true,
+            warnPercent: 60,
+            savePercent: nil
+        ))
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"), "no save threshold: the continue is off")
+        XCTAssertEqual(lines.first?.1["reason"], "switchedOff")
+    }
+
+    func testAUserMessageSentWhileHatsReadTheTurnsIsANewTurnEvenWithoutAStop() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.onTurns = {
+                try? self.window(
+                    74,
+                    CodexContinue.turnStart,
+                    ago: 2
+                )
+            }
+        }
+        settle(run, on)
+        XCTAssertEqual(lines.first?.1["reason"], "newTurn")
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"))
+    }
+
+    func testAnEndOfTurnThatAgedPastTenMinutesWhileHatsReadTheCompactionOfCodexIsLeftAlone() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [unowned self] link in
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onTurns = { self.now += CodexContinue.freshFor }
+        }
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("turn"), "Hats compacted nothing itself, so a stale end of turn is not continued")
+        XCTAssertEqual(lines.first?.1["reason"], "stale")
+    }
+
+    func testAnEndOfTurnLeftAloneAfterTheCompactionOfCodexBecauseTheSwitchWentOffIsActedOnWhenItIsBackOn() throws {
+        try serviceIsUp()
+        try window(72)
+        let holder = Locked<CodexContinueRun?>(nil)
+        let switchOffs = Locked(0)
+        let off = CodexContinueRun.Wish(
+            isOn: false,
+            warnPercent: 60,
+            savePercent: 70
+        )
+        let run = makeShapedRun { link in
+            link.lastTurn = .success([
+                "userMessage",
+                "agentMessage",
+                "contextCompaction",
+            ])
+            link.onTurns = {
+                guard switchOffs.value == 0 else { return }
+                switchOffs.value = 1
+                holder.value?.configure(off)
+            }
+        }
+        holder.value = run
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("turn"))
+        now += 30
+        settle(run, on)
+        let second = try XCTUnwrap(links.dropFirst().first, "the end of turn left alone while switched off must be read again")
+        XCTAssertTrue(second.steps.contains("turn"), "the end of turn left alone while switched off must be acted on")
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.skipped",
+            "codexContinue.done",
+        ])
+    }
 }

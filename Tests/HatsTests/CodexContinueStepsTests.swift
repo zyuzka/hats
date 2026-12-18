@@ -462,6 +462,26 @@ final class CodexContinueStepsTests: XCTestCase {
         XCTAssertFalse(link.steps.contains("turn"))
     }
 
+    func testAFailedReadOfTheTurnsIsKeptWhenTheCompactionThenFails() {
+        let link = FakeServiceLink()
+        link.lastTurn = .failure(.timedOut("thread/turns/list"))
+        link.compaction = .failure(.refused(code: 1, message: "busy"))
+        XCTAssertEqual(
+            CodexContinueSteps.run("t", on: link) { _ in nil }.outcome,
+            .failed("compactRefused", detail: "turnsFailed timedOut: thread/turns/list; refused: 1 busy")
+        )
+    }
+
+    func testAFailedReadOfTheTurnsIsKeptWhenTheTurnThenFails() {
+        let link = FakeServiceLink()
+        link.lastTurn = .failure(.timedOut("thread/turns/list"))
+        link.turn = .failure(.closed)
+        XCTAssertEqual(
+            CodexContinueSteps.run("t", on: link) { _ in nil }.outcome,
+            .failed("turnRefused", detail: "turnsFailed timedOut: thread/turns/list; closed: the service closed the connection")
+        )
+    }
+
     func testARefusedTurnIsAFailure() {
         let link = FakeServiceLink()
         link.turn = .failure(.closed)

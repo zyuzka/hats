@@ -196,6 +196,43 @@ final class CodexCompactLimitTests: XCTestCase {
         )
     }
 
+    func testAnInlineTableOverTwoLinesWithABraceInAStringStaysByteForByte() {
+        let text = "shell_environment_policy.set = { END = \"}\",\nmodel_context_window = \"old\" }\n"
+
+        XCTAssertEqual(edit(text).edit, .unsupported)
+    }
+
+    func testARealKeyAfterABraceInAStringIsStillEdited() {
+        let head = "shell_environment_policy.set = { END = \"{\" }\n"
+
+        let result = edit(head + "model_context_window = 272000\n")
+
+        XCTAssertEqual(result.edit, .changed(head + window + percent90))
+        XCTAssertEqual(result.adopted, [
+            CodexCompactAdoption(key: "model_context_window", from: "272000"),
+        ])
+    }
+
+    func testTheSaveTokensAreRoundedUpLikeCodexAtTheFortyThousandBoundary() {
+        XCTAssertEqual(CodexCompactLimit.getSaveTokens(window: 105_264, savePercent: 40), 40_000)
+        XCTAssertTrue(CodexCompactLimit.isTooSmall(window: 105_264, savePercent: 40))
+        XCTAssertEqual(CodexCompactLimit.getSaveTokens(window: 105_265, savePercent: 40), 40_001)
+        XCTAssertFalse(CodexCompactLimit.isTooSmall(window: 105_265, savePercent: 40))
+    }
+
+    func testAnAdoptedValueIsJournaledWithoutTheUsersComment() {
+        let result = edit("model_context_window = 272000 # личная заметка\n")
+
+        XCTAssertEqual(result.adopted, [
+            CodexCompactAdoption(key: "model_context_window", from: "272000"),
+        ])
+        XCTAssertEqual(
+            edit("model_context_window = \"a#b\" # note\n").adopted.first?.from,
+            "\"a#b\"",
+            "a # inside a string is part of the value"
+        )
+    }
+
     func testOnlyANumberWithTheMarkIsOurs() {
         XCTAssertTrue(CodexCompactLimit.isOurs("332500 # set by Hats"))
         XCTAssertTrue(CodexCompactLimit.isOurs("332500    #   set by Hats"))

@@ -306,4 +306,41 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
         XCTAssertEqual(read(other), "model = \"y\"\n")
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fast.path), other.path)
     }
+
+    func testAnInlineTableOverTwoLinesStaysByteForByteInTheMainFileAndAProfile() throws {
+        let text = "shell_environment_policy.set = { END = \"}\",\nmodel_context_window = \"old\" }\n"
+        try write(text, to: config)
+        try write(text, to: fast)
+
+        makeSync().sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(read(config), text)
+        XCTAssertEqual(read(fast), text)
+    }
+
+    func testAProfileSwappedForALinkToTheSameTextBeforeTheRenameStaysALink() throws {
+        try write("model = \"x\"\n", to: fast)
+        let other = folder.appendingPathComponent("p/.codex/config.toml")
+        try write("model = \"x\"\n", to: other)
+        var file = CodexCompactLimitSync.createFile(fast, isAProfile: true)
+        let fast = fast
+        file.beforeRename = {
+            try? FileManager.default.removeItem(at: fast)
+            try? FileManager.default.createSymbolicLink(at: fast, withDestinationURL: other)
+        }
+
+        XCTAssertThrowsError(
+            try file.apply { text in
+                CodexCompactLimit.getEdit(
+                    text,
+                    window: 1_000_000,
+                    savePercent: 90,
+                    mayCreate: false
+                ).edit
+            }
+        )
+
+        XCTAssertEqual(read(other), "model = \"x\"\n")
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: fast.path), other.path)
+    }
 }

@@ -46,7 +46,7 @@ final class CodexContinueRun {
     }
 
     func configure(_ wish: Wish) {
-        onOff.set(wish.isOn)
+        onOff.set(wish.isOn && wish.warnPercent != nil && wish.savePercent != nil)
         queue.async { [self] in
             self.wish = wish
             guard timer == nil else { return }
