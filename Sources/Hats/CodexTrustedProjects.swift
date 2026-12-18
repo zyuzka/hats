@@ -10,6 +10,7 @@ enum CodexTrustedProjects {
     static let trustKey = "trust_level"
     static let trusted = "trusted"
     static let ownConfig = ".codex/config.toml"
+    static let ownConfigLimit = 64 * 1024
 
     static func findPaths(in text: String) -> [String] {
         var paths: [String] = []
@@ -54,7 +55,7 @@ enum CodexTrustedProjects {
         for path in findPaths(in: mainText) {
             let file = URL(fileURLWithPath: path).appendingPathComponent(ownConfig)
             guard file.resolvingSymlinksInPath().standardizedFileURL.path != main else { continue }
-            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            guard let text = findText(at: file) else { continue }
             let keys = CodexCompactLimit.keys
                 .filter { CodexConfigText.find(in: text, key: $0) != nil }
                 .map(\.name)
@@ -63,5 +64,23 @@ enum CodexTrustedProjects {
         }
 
         return overrides
+    }
+
+    static func findText(at file: URL) -> String? {
+        let target = file.resolvingSymlinksInPath()
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey,
+            .fileSizeKey,
+        ]
+        guard let values = try? target.resourceValues(forKeys: keys),
+              values.isRegularFile == true,
+              (values.fileSize ?? .max) <= ownConfigLimit,
+              let handle = try? FileHandle(forReadingFrom: target)
+        else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: ownConfigLimit + 1)) ?? Data()
+        guard data.count <= ownConfigLimit else { return nil }
+
+        return String(data: data, encoding: .utf8)
     }
 }
