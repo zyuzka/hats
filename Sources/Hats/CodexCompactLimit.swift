@@ -36,7 +36,7 @@ enum CodexCompactLimit {
     }
 
     static func getSaveTokens(window: Int, savePercent: Int) -> Int {
-        window * usablePercent / 100 * savePercent / 100
+        (window * usablePercent / 100 * savePercent + 99) / 100
     }
 
     static func isTooSmall(window: Int, savePercent: Int) -> Bool {
@@ -66,7 +66,7 @@ enum CodexCompactLimit {
                 hasRemovedOurs: false
             )
         }
-        guard !CodexConfigText.hasAMultiLineValueOnTop(text) else {
+        guard !CodexTomlLines.findTop(in: text).hasAMultiLineValue else {
             return CodexCompactEdit(
                 edit: .unsupported,
                 adopted: [],
@@ -99,7 +99,7 @@ private struct CodexCompactLines {
 
     mutating func set(_ key: CodexConfigKey, to number: Int) {
         if let found = CodexConfigText.find(in: text, key: key) { noteAdoption(of: key, found: found) }
-        let edit = CodexConfigText.setting(
+        let edit = CodexConfigText.createSetting(
             CodexCompactLimit.value(number),
             in: text,
             key: key
@@ -114,7 +114,7 @@ private struct CodexCompactLines {
             guard isAdopting else { return }
             noteAdoption(of: key, found: found)
         }
-        let edit = CodexConfigText.removing(
+        let edit = CodexConfigText.createRemoval(
             in: text,
             key: key,
             isOurs: { _ in true },
@@ -128,7 +128,7 @@ private struct CodexCompactLines {
     private mutating func noteAdoption(of key: CodexConfigKey, found: CodexConfigText.Found) {
         let value = found.value ?? "unreadable"
         guard !CodexCompactLimit.isOurs(value) else { return }
-        adopted.append(CodexCompactAdoption(key: key.name, from: value))
+        adopted.append(CodexCompactAdoption(key: key.name, from: CodexTomlLines.getValueWithoutComment(value)))
     }
 }
 

@@ -31,22 +31,12 @@ enum CodexConfigText {
     }
 
     static func find(in text: String, key: CodexConfigKey = .baseURL) -> Found? {
-        let lines = text.components(separatedBy: "\n")
-        for (index, raw) in lines.enumerated() {
-            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.hasPrefix("[") { return nil }
-            guard
-                let found = CodexTomlLines.findKey(Substring(line).unicodeScalars),
-                found.keys.count == 1,
-                found.keys.first == key.name,
-                found.rest.first == "="
-            else {
-                continue
-            }
-            return Found(line: index, value: key.value(String(Substring(found.rest.dropFirst()))))
-        }
+        let wanted = [
+            key.name,
+        ]
+        let found = CodexTomlLines.findTop(in: text).statements.first { $0.keys == wanted }
 
-        return nil
+        return found.map { Found(line: $0.line, value: key.value($0.rest)) }
     }
 
     static func quoted(_ rest: String) -> String? {
@@ -84,9 +74,24 @@ enum CodexConfigText {
         key: CodexConfigKey = .baseURL,
         isOurs: CodexIsOurs
     ) -> CodexConfigEdit {
+        if let text, hasAMultiLineValueOnTop(text) { return .unsupported }
+
+        return createSetting(
+            value,
+            in: text,
+            key: key,
+            isOurs: isOurs
+        )
+    }
+
+    static func createSetting(
+        _ value: String,
+        in text: String?,
+        key: CodexConfigKey,
+        isOurs: CodexIsOurs
+    ) -> CodexConfigEdit {
         let line = key.line
         guard let text else { return .changed(line(value) + "\n") }
-        guard !hasAMultiLineValueOnTop(text) else { return .unsupported }
         let carriage = isCRLF(text) ? "\r" : ""
         var lines = text.components(separatedBy: "\n")
         if let found = find(in: text, key: key) {
@@ -95,8 +100,7 @@ enum CodexConfigText {
             lines[found.line] = line(value) + (lines[found.line].hasSuffix("\r") ? "\r" : "")
             return .changed(lines.joined(separator: "\n"))
         }
-        let firstTable = lines.firstIndex { $0.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("[") }
-        guard let firstTable else {
+        guard let firstTable = CodexTomlLines.findTop(in: text).header else {
             let ended = text.isEmpty || text.hasSuffix("\n") || text.hasSuffix("\r\n")
             let joined = ended ? text : text + carriage + "\n"
             return .changed(joined + line(value) + carriage + "\n")
@@ -112,8 +116,23 @@ enum CodexConfigText {
         isOurs: CodexIsOurs,
         mayEmpty: Bool
     ) -> CodexConfigEdit {
+        if let text, hasAMultiLineValueOnTop(text) { return .unsupported }
+
+        return createRemoval(
+            in: text,
+            key: key,
+            isOurs: isOurs,
+            mayEmpty: mayEmpty
+        )
+    }
+
+    static func createRemoval(
+        in text: String?,
+        key: CodexConfigKey,
+        isOurs: CodexIsOurs,
+        mayEmpty: Bool
+    ) -> CodexConfigEdit {
         guard let text else { return .unchanged }
-        guard !hasAMultiLineValueOnTop(text) else { return .unsupported }
         guard let found = find(in: text, key: key) else { return .unchanged }
         guard let current = found.value, isOurs(current) else { return .foreign(found.value ?? "unreadable") }
         var lines = text.components(separatedBy: "\n")

@@ -85,6 +85,23 @@ final class CodexTrustedProjectsFileTests: XCTestCase {
         XCTAssertEqual(try findOverridesWithin(seconds: 5), [])
     }
 
+    func testALinkToTheLoginFileOfCodexIsNotRead() throws {
+        let auth = CodexHome(url: folder.appendingPathComponent("codex")).auth
+        try FileManager.default.createDirectory(at: auth.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "model_context_window = 1\n".write(
+            to: auth,
+            atomically: true,
+            encoding: .utf8
+        )
+        try FileManager.default.createSymbolicLink(at: getOwnConfig(), withDestinationURL: auth)
+
+        XCTAssertEqual(
+            try findOverridesWithin(seconds: 5),
+            [],
+            "the stand-in login file must not be read as a config"
+        )
+    }
+
     private func getOwnConfig() -> URL {
         folder.appendingPathComponent("p/.codex/config.toml")
     }

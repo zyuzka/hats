@@ -50,11 +50,15 @@ enum CodexTrustedProjects {
     }
 
     static func findOverrides(mainConfig: URL, mainText: String) -> [CodexCompactOverride] {
-        let main = mainConfig.resolvingSymlinksInPath().standardizedFileURL.path
+        let auth = CodexHome(url: mainConfig.deletingLastPathComponent()).auth
+        let refused = Set([
+            mainConfig,
+            auth,
+        ].map { $0.resolvingSymlinksInPath().standardizedFileURL.path })
         var overrides: [CodexCompactOverride] = []
         for path in findPaths(in: mainText) {
             let file = URL(fileURLWithPath: path).appendingPathComponent(ownConfig)
-            guard file.resolvingSymlinksInPath().standardizedFileURL.path != main else { continue }
+            guard !refused.contains(file.resolvingSymlinksInPath().standardizedFileURL.path) else { continue }
             guard let text = findText(at: file) else { continue }
             let found = findTopKeys(in: text)
             let keys = CodexCompactLimit.keys

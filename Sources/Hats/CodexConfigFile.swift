@@ -34,23 +34,12 @@ struct CodexConfigFile {
                 try FileManager.default.removeItem(at: path)
                 return .removed
             case .changed(let text):
-                let temporary = try writeTemporary(text, beside: path)
-                beforeRename?()
-                guard try read(path) == original else {
-                    unlink(temporary.path)
-                    Journal.log("\(journalName).changedMeanwhile", ["attempt": String(attempt)])
-                    continue
-                }
-                do {
-                    try rename(temporary, path)
-                } catch {
-                    unlink(temporary.path)
-                    throw createWriteFailure(from: error)
-                }
-                guard try read(path) == text else {
-                    Journal.log("\(journalName).readBackDiffered", ["attempt": String(attempt)])
-                    continue
-                }
+                guard try hasWritten(
+                    text,
+                    over: original,
+                    at: path,
+                    attempt: attempt
+                ) else { continue }
                 return .written
             }
         }
@@ -59,6 +48,41 @@ struct CodexConfigFile {
     }
 
     var name: String { url.lastPathComponent }
+
+    func hasWritten(
+        _ text: String,
+        over original: String?,
+        at path: URL,
+        attempt: Int
+    ) throws -> Bool {
+        let temporary = try writeTemporary(text, beside: path)
+        beforeRename?()
+        guard try read(path) == original else {
+            unlink(temporary.path)
+            Journal.log("\(journalName).changedMeanwhile", [
+                "attempt": String(attempt),
+            ])
+            return false
+        }
+        guard mayFollowALink || !isALink(url) else {
+            unlink(temporary.path)
+            throw createFailure("\(name) is a link Hats does not follow")
+        }
+        do {
+            try rename(temporary, path)
+        } catch {
+            unlink(temporary.path)
+            throw createWriteFailure(from: error)
+        }
+        guard try read(path) == text else {
+            Journal.log("\(journalName).readBackDiffered", [
+                "attempt": String(attempt),
+            ])
+            return false
+        }
+
+        return true
+    }
 
     func createFailure(_ why: String) -> CodexError {
         .configWriteFailed(path: (url.path as NSString).abbreviatingWithTildeInPath, why: why)
@@ -96,33 +120,5 @@ struct CodexConfigFile {
             throw createFailure("\(name) is not UTF-8 text")
         }
         return text
-    }
-
-    func writeTemporary(_ text: String, beside path: URL) throws -> URL {
-        let folder = path.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var info = stat()
-        let mode = stat(path.path, &info) == 0 ? mode_t(info.st_mode & 0o700) : 0o600
-        let temporary = folder.appendingPathComponent(".config-hats-\(UUID().uuidString)")
-        let fd = Darwin.open(temporary.path, O_CREAT | O_EXCL | O_WRONLY, mode)
-        guard fd >= 0 else { throw createFailure(String(cString: strerror(errno))) }
-        let data = Data(text.utf8)
-        var failure: String?
-        data.withUnsafeBytes { raw in
-            var sent = 0
-            while sent < raw.count {
-                let count = Darwin.write(fd, raw.baseAddress?.advanced(by: sent), raw.count - sent)
-                guard count > 0 else {
-                    failure = String(cString: strerror(errno))
-                    return
-                }
-                sent += count
-            }
-        }
-        if failure == nil, fchmod(fd, mode) != 0 || fsync(fd) != 0 { failure = String(cString: strerror(errno)) }
-        Darwin.close(fd)
-        guard let failure else { return temporary }
-        unlink(temporary.path)
-        throw createFailure(failure)
     }
 }

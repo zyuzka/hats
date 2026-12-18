@@ -18,6 +18,7 @@ struct CodexWindowScan: Equatable {
 enum CodexContinue {
     static let folderName = "codex-windows"
     static let endOfTurn = "Stop"
+    static let turnStart = "UserPromptSubmit"
     static let idleFor: TimeInterval = 20
     static let freshFor: TimeInterval = 10 * 60
     static let largestFile = 64 * 1024
@@ -56,7 +57,9 @@ enum CodexContinue {
             now: now
         ) else { return false }
 
-        return current.event == endOfTurn && current.writtenAt > mark.writtenAt
+        let isATurnMark = current.event == endOfTurn || current.event == turnStart
+
+        return isATurnMark && current.writtenAt > mark.writtenAt
     }
 
     static func isFresh(_ mark: CodexWindowMark, now: Date) -> Bool {

@@ -5,6 +5,18 @@ struct CodexTomlStatement: Equatable {
     let value: String?
 }
 
+struct CodexTomlTopLine: Equatable {
+    let line: Int
+    let keys: [String]
+    let rest: String
+}
+
+struct CodexTomlTop: Equatable {
+    var statements: [CodexTomlTopLine] = []
+    var header: Int?
+    var hasAMultiLineValue = false
+}
+
 struct CodexTomlLines {
     static let bareKey = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")
 
@@ -46,6 +58,48 @@ struct CodexTomlLines {
         }
 
         return (key, rest)
+    }
+
+    static func findTop(in text: String) -> CodexTomlTop {
+        var top = CodexTomlTop()
+        var scanner = CodexTomlLines()
+        for (index, raw) in text.components(separatedBy: "\n").enumerated() {
+            let line = raw.hasSuffix("\r") ? String(raw.dropLast()) : raw
+            let isOutside = !scanner.isInsideAValue
+            if isOutside, isAHeader(line) {
+                top.header = index
+                return top
+            }
+            let key = isOutside ? findKey(Substring(line).unicodeScalars) : nil
+            _ = scanner.read(line)
+            if scanner.isInsideAValue { top.hasAMultiLineValue = true }
+            guard let key, key.rest.first == "=" else { continue }
+            let rest = String(Substring(key.rest.dropFirst()))
+            top.statements.append(CodexTomlTopLine(
+                line: index,
+                keys: key.keys,
+                rest: rest
+            ))
+        }
+
+        return top
+    }
+
+    static func getValueWithoutComment(_ value: String) -> String {
+        var rest = Substring(value).unicodeScalars
+        var kept = String.UnicodeScalarView()
+        while let next = rest.first, next != "#" {
+            guard var opened = CodexTomlString.createOpening(rest) else {
+                kept.append(next)
+                rest = rest.dropFirst()
+                continue
+            }
+            guard let after = opened.string.findRestAfterClosing(in: opened.rest) else { return value }
+            kept.append(contentsOf: rest[..<after.startIndex])
+            rest = after
+        }
+
+        return String(kept).trimmingCharacters(in: .whitespaces)
     }
 
     mutating func read(_ line: String) -> CodexTomlStatement? {
