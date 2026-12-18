@@ -8,8 +8,10 @@ gets an answer's count only after the answer; that is why the request comes at t
 not after each tool call. The file is read from its end, at most its last 16 MiB.
 
 Thresholds: warn_percent and save_percent of window-thresholds.json in the Hats folder (hats_codex.py),
-80 and 90 without a usable file. Hats asks Codex to compact at the save threshold through the
-model_auto_compact_token_limit line in ~/.codex/config.toml, where it can; the texts do not promise it.
+80 and 90 without a usable file. Hats writes the save threshold to ~/.codex/config.toml as
+model_post_turn_compact_threshold_percent, and Codex compacts after a turn that passes it; Hats writes no
+such line when the save point is 40 000 tokens or less. Inside a turn Codex compacts at its own limit.
+The texts do not promise either compaction.
 
 On UserPromptSubmit, at or past the warning threshold, the hook adds a text for the model
 (hookSpecificOutput.additionalContext): on the first turn of an arming, to write the note to
@@ -23,16 +25,17 @@ is armed again and the count starts over. The state lives beside the note, <sess
 ({"announced": bool, "loud": the loud requests given in this arming, "before": the note's st_mtime_ns at
 the first request, or null without a note}); a state written by an earlier version counts one loud
 request when announced and has no "before", so the note as it is now becomes the one to change.
-With either threshold off (null) the hook asks for nothing: without a save threshold Codex does not
-compact by Hats' line, and without a warning threshold there is no point at which to ask.
+With either threshold off (null) the hook asks for nothing: without a save threshold Hats writes no
+percent line and Codex compacts only at its own limit, and without a warning threshold there is no point
+at which to ask.
 
 On both events, when the Hats folder exists, the hook writes <Hats folder>/codex-windows/<session id>.json
 (session, window, tokens, percent, end_percent, cwd, event, written_at; mode 600, whole or not at all), from
-which Hats takes the model window and, by event "Stop", sees that the session ended a turn. end_percent is
+which Hats reads the fill (percent, end_percent) and, by event "Stop", sees that the session ended a turn;
+Hats takes the model window from its own setting, not from this file. end_percent is
 the fill after the last answer, last_token_usage.total_tokens / model_context_window (input and output), or
-null without a usable total: the answer is in the window when the next request goes out, and Codex
-compacts by its line before any request whose input would pass it, so a turn can end past the save
-threshold only by its last answer, which percent does not count yet; a failed
+null without a usable total: the answer is in the window when the next request goes out, and percent
+does not count it yet, so a turn can end past the save threshold by its last answer alone; a failed
 write goes to the journal as window-not-recorded and the hook goes on. On Stop it removes such files
 older than 30 days and temporary files older than 10 minutes, and in the notes folder notes, state files
 and temporary files older than 30 days.

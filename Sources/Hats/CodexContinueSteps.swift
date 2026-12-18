@@ -1,69 +1,112 @@
 import Foundation
-import NIOCore
 
-struct CodexThreadState: Equatable {
-    let status: String
-    let isEphemeral: Bool
-    let hasPath: Bool
-    let isRoot: Bool
-
-    static let idle = "idle"
-
-    static func of(_ result: [String: Any]) -> CodexThreadState? {
-        guard let thread = result["thread"] as? [String: Any],
-              let status = (thread["status"] as? [String: Any])?["type"] as? String
-        else { return nil }
-        let path = thread["path"] as? String
-
-        return CodexThreadState(
-            status: status,
-            isEphemeral: thread["ephemeral"] as? Bool ?? true,
-            hasPath: !(path ?? "").isEmpty,
-            isRoot: thread["parentThreadId"] as? String == nil
-        )
-    }
-
-    var refusal: String? {
-        if status == "notLoaded" { return "notLoaded" }
-        if isEphemeral { return "ephemeral" }
-        if !hasPath { return "noPath" }
-        if !isRoot { return "notRoot" }
-
-        return status == Self.idle ? nil : status
-    }
-}
-
-protocol CodexServiceLink: AnyObject {
-    func read(_ thread: String) throws -> CodexThreadState
-    func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction
-    func startTurn(_ thread: String, text: String) throws
-    func close()
-}
-
-enum CodexCompaction: Equatable {
-    case idle
-    case timedOut
-    case lost(CodexServiceError)
-}
-
-enum CodexContinueOutcome: Equatable {
-    case done
-    case skipped(String, detail: String? = nil)
-    case failed(String, detail: String)
-}
+typealias CodexStopCheck = (_ hasCompacted: Bool) -> String?
 
 enum CodexContinueSteps {
     static let text = "Hats: this thread was compacted at the save threshold. Continue the task from your resume note. "
         + "If the note says the task is done, say so in one line and stop."
     static let compactWait: TimeInterval = 60
+    static let quietWait: TimeInterval = 60
+    static let compaction = "contextCompaction"
 
-    static func run(_ thread: String, on link: CodexServiceLink) -> (outcome: CodexContinueOutcome, compacted: Bool) {
-        if let stop = check(thread, on: link) { return (stop, false) }
-        if let stop = check(thread, on: link) { return (stop, false) }
+    static func run(
+        _ thread: String,
+        on link: CodexServiceLink,
+        findStop: CodexStopCheck
+    ) -> (outcome: CodexContinueOutcome, compacted: Bool) {
+        let (before, hasWaited) = findStopBeforeCompaction(
+            thread,
+            on: link,
+            findStop: findStop
+        )
+        if let stop = before { return (stop, false) }
+        let (isCompactedByCodex, turnsDetail) = findCodexCompaction(thread, on: link)
+        if !isCompactedByCodex {
+            if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
+            if let stop = check(thread, on: link) { return (getOutcome(stop, keeping: turnsDetail), false) }
+            if let reason = findStop(false) { return (.skipped(reason), false) }
+            if let stop = findStopOfHatsCompaction(thread, on: link) {
+                return (getOutcome(stop.outcome, keeping: turnsDetail), stop.compacted)
+            }
+        }
+        let hasCompacted = !isCompactedByCodex
+        if let stop = check(thread, on: link) { return (getOutcome(stop, keeping: turnsDetail), true) }
+        if let reason = findStop(hasCompacted) { return (.skipped(reason), hasCompacted) }
+        do {
+            try link.startTurn(thread, text: text)
+        } catch {
+            return (getOutcome(failure("turnRefused", error), keeping: turnsDetail), true)
+        }
+
+        return (.done(compactedBy: isCompactedByCodex ? .codex : .hats, detail: turnsDetail), true)
+    }
+
+    static func isEndedByCompaction(_ items: [CodexTurnItem]) -> Bool {
+        guard let answer = items.lastIndex(where: \.isAFinalAnswer) else {
+            return !items.isEmpty && items.allSatisfy { $0.type == Self.compaction }
+        }
+
+        return items[(answer + 1)...].contains { $0.type == Self.compaction }
+    }
+
+    private static func findStopBeforeCompaction(
+        _ thread: String,
+        on link: CodexServiceLink,
+        findStop: CodexStopCheck
+    ) -> (stop: CodexContinueOutcome?, hasWaited: Bool) {
+        var idleReads = 0
+        var hasWaited = false
+        while idleReads < 2 {
+            let state: CodexThreadState
+            switch findState(thread, on: link) {
+            case .stop(let stop): return (stop, hasWaited)
+            case .state(let read): state = read
+            }
+            guard let refusal = state.refusal else {
+                idleReads += 1
+                continue
+            }
+            guard refusal == CodexThreadState.active, !hasWaited else { return (.skipped(refusal), hasWaited) }
+            hasWaited = true
+            idleReads = 0
+            if let stop = findStopAfterWaiting(thread, on: link) { return (stop, true) }
+            if let reason = findStop(false) { return (.skipped(reason), true) }
+        }
+
+        return (nil, hasWaited)
+    }
+
+    private static func findStopAfterWaiting(_ thread: String, on link: CodexServiceLink) -> CodexContinueOutcome? {
+        do {
+            switch try link.findIdle(thread, within: quietWait) {
+            case .idle, .stopped:
+                return nil
+            case .timedOut:
+                return .skipped(CodexThreadState.active, detail: "no idle within \(Int(quietWait)) s")
+            case .lost(let error):
+                return findReadStop(error)
+            }
+        } catch {
+            return findReadStop(error)
+        }
+    }
+
+    private static func findCodexCompaction(_ thread: String, on link: CodexServiceLink) -> (Bool, String?) {
+        do {
+            return (isEndedByCompaction(try link.findLastTurnItems(thread)), nil)
+        } catch {
+            return (false, "turnsFailed \(getDetail(error))")
+        }
+    }
+
+    private static func findStopOfHatsCompaction(
+        _ thread: String,
+        on link: CodexServiceLink
+    ) -> (outcome: CodexContinueOutcome, compacted: Bool)? {
         do {
             switch try link.compact(thread, within: compactWait) {
             case .idle:
-                break
+                return nil
             case .timedOut:
                 return (.failed("compactTimeout", detail: "no idle within \(Int(compactWait)) s"), true)
             case .lost(let error):
@@ -72,75 +115,31 @@ enum CodexContinueSteps {
         } catch {
             return (failure("compactRefused", error), false)
         }
-        if let stop = check(thread, on: link) { return (stop, true) }
-        do {
-            try link.startTurn(thread, text: text)
-        } catch {
-            return (failure("turnRefused", error), true)
-        }
-
-        return (.done, true)
     }
 
     private static func check(_ thread: String, on link: CodexServiceLink) -> CodexContinueOutcome? {
-        do {
-            return try link.read(thread).refusal.map { .skipped($0) }
-        } catch let error as CodexServiceError where error.reason == "refused" {
-            return .skipped("notLoaded", detail: error.detail)
-        } catch {
-            return failure("readFailed", error)
+        switch findState(thread, on: link) {
+        case .stop(let stop): return stop
+        case .state(let state): return state.refusal.map { .skipped($0) }
         }
     }
 
-    private static func failure(_ reason: String, _ error: Error) -> CodexContinueOutcome {
-        let detail = (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
-
-        return .failed(reason, detail: detail)
-    }
-}
-
-final class CodexServiceSession: CodexServiceLink {
-    static let callWait: TimeAmount = .seconds(10)
-
-    private let client: CodexServiceClient
-
-    init(client: CodexServiceClient) {
-        self.client = client
-    }
-
-    func read(_ thread: String) throws -> CodexThreadState {
-        let result = try client.call("thread/read", ["threadId": thread], within: Self.callWait)
-        guard let state = CodexThreadState.of(result) else { throw CodexServiceError.badAnswer("thread/read") }
-
-        return state
-    }
-
-    func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction {
-        let idle = client.expectIdleAfterActive(of: thread, within: .seconds(Int64(within)))
-        _ = try client.call("thread/compact/start", ["threadId": thread], within: Self.callWait)
+    private static func findState(
+        _ thread: String,
+        on link: CodexServiceLink
+    ) -> CodexThreadRead {
         do {
-            try idle.wait()
-        } catch CodexServiceError.timedOut {
-            return .timedOut
+            return .state(try link.read(thread))
         } catch {
-            return .lost(error as? CodexServiceError ?? .badAnswer(String(describing: error)))
+            return .stop(findReadStop(error))
+        }
+    }
+
+    private static func findReadStop(_ error: Error) -> CodexContinueOutcome {
+        if let refused = error as? CodexServiceError, refused.reason == "refused" {
+            return .skipped("notLoaded", detail: refused.detail)
         }
 
-        return .idle
-    }
-
-    func startTurn(_ thread: String, text: String) throws {
-        let input: [[String: Any]] = [["type": "text", "text": text]]
-        _ = try client.call("turn/start", ["threadId": thread, "input": input], within: Self.callWait)
-    }
-
-    func close() {
-        client.close()
-    }
-}
-
-extension CodexServiceSession: CodexLoginLink {
-    func findAccountAfterRereadingLogin() throws -> CodexServiceAccount {
-        CodexServiceAccount.of(try client.call("account/read", ["refreshToken": true], within: Self.callWait))
+        return failure("readFailed", error)
     }
 }

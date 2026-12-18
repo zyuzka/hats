@@ -267,8 +267,8 @@ has never run):
 - At the start of a turn past the warning threshold, the hook asks the model to write a resume note to
   `$TMPDIR/hats-codex-notes/<session id>.md` and tell you so in one line.
 - At the start of every later turn, until the compaction, it asks the model to update the note, silently.
-- Codex compacts the window by itself at the save threshold. Right after that, the hook hands the note back
-  to the session, and the turn goes on by itself.
+- Codex compacts the window by itself after the turn that passes the save threshold. Right after that, the
+  hook hands the note back to the session, and the turn goes on by itself.
 - After the compaction the warning comes again the next time the window passes the warning threshold.
 
 The fill the hook sees is the input of the last answer over the model's window, from Codex's own session
@@ -277,24 +277,43 @@ before any request reached the model, and there is no note. If a turn ends befor
 the next turn asks it again to write the note and tell you, up to three times in all; after that later turns
 ask it to write the note silently, and the hook journal says `note-missing`.
 
-The save threshold reaches Codex through one line Hats writes at the top of `~/.codex/config.toml`, like
+The save threshold reaches Codex through two lines Hats writes at the top of `~/.codex/config.toml`, like
 the gateway line:
 
 ```toml
-model_auto_compact_token_limit = 427500 # set by Hats
+model_context_window = 1000000 # set by Hats
+model_post_turn_compact_threshold_percent = 90 # set by Hats
 ```
 
-The number is the save threshold of the model's window, which the hook writes for Hats into
-`codex-windows/<session id>.json` in the Hats folder. With several such files from the last 7 days, the
-smallest window counts, so no thread gets a limit above its own window; older files count for nothing. The
-first Codex session after the install teaches Hats the window: until then there is no line, and threads
-started before the line exists compact at Codex's own limit. Codex reads the line when a thread starts, so
-open threads keep the limit they started with.
+The window is a Hats setting, Settings → Context (beta) → Codex window, from 100 000 to 10 000 000 tokens,
+1 000 000 by default; a new value is written as soon as you press Enter. The window counts for every model,
+but never above that model's own largest window. A new value reaches only threads started after it. The percent is the save threshold.
+Codex takes it of the usable window of the model that runs, so it fits every model, also one picked with
+`-m` in the terminal. Codex compacts after the final answer of a turn. Inside a long turn Codex compacts at
+its own limit, 90% of the model's window. Codex reads the lines when a thread starts, so open threads keep
+what they started with. When the window × 95% × the save percent is 40 000 tokens or less (window 100 000 at
+11% gives 10 450), Hats writes no percent line, removes its own, and logs `codexCompact.removed
+reason=smallWindow tokens=<n>`.
 
-Hats writes no line when the number would be 40 000 or less (a compacted window alone takes about 20 000).
-It removes its line when the save threshold is turned off or no window is known any more, and puts it back
-the next time it looks (at most once in 10 seconds) when someone else deletes it. The line stays in `config.toml` after Hats quits. A line
-without the `# set by Hats` mark belongs to someone else and stays as it is; Hats writes that to its log.
+Hats removes an older `model_auto_compact_token_limit` line, because Codex would compact at that number
+inside a turn. A line of these three keys without the `# set by Hats` mark is taken over: Hats rewrites or
+removes it and writes the old value to its log as `codexCompact.adopted`. With the save threshold off Hats
+removes its own percent and limit lines, leaves such lines of someone else as they are, and keeps the window
+line. With no `config.toml` but a Codex folder (`~/.codex`, or `CODEX_HOME`), Hats creates the file with
+these lines; with no Codex folder it creates nothing. It looks at most once in 10 seconds and puts a deleted
+line back.
+The lines stay in `config.toml` after Hats quits.
+
+A Codex profile, the file `~/.codex/<name>.config.toml` that `codex -p <name>` reads over `config.toml`, gets
+the same lines by the same rules; Hats does not create such a file, takes only plain files (not links), and
+its log lines carry `profile=<file name>`, for example `profile=fast.config.toml`.
+A trusted project's own `.codex/config.toml` overrides both. Hats does not change it: for every
+`[projects."<path>"]` table of `config.toml` with `trust_level = "trusted"` it reads
+`<path>/.codex/config.toml`, and when that file sets one of the three keys, the Codex window field shows a
+warning with the file's path and the log gets one `codexCompact.overridden file=<path> keys=<keys>` line.
+The warning goes away once the keys are removed from that file. Only the table form `[projects."<path>"]`
+that Codex writes itself is read, and only `<path>/.codex/config.toml` at the root of the trusted folder is
+checked.
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 
@@ -312,12 +331,24 @@ does nothing and writes nothing about it.
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the
 model has written its resume note, and the thread has stayed idle for 20 seconds since, Hats talks to the Codex service over its socket
 (`~/.codex/app-server-control/app-server-control.sock`). Here the fill counts the turn's last answer too
-(`end_percent` in the window file): Codex compacts by Hats' line before any request whose input would pass it,
-so a turn can end past the save threshold only by its last answer, which the lagging fill above does not see yet.
+(`end_percent` in the window file), which the lagging fill above does not see yet. Codex itself compacts a
+thread after a turn that ended past the save threshold, inside that turn and before the thread goes idle;
+Hats compacts only when Codex has not.
 
-1. It reads the thread and goes on only when the thread is idle, kept in a file and not a subagent's.
-2. It reads the thread once more and compacts it ("Context compacted" shows in the window).
-3. It waits up to 60 seconds for the thread to go busy and then idle again, then reads it once more.
+1. It reads the thread and goes on only when the thread is idle, kept in a file and not a subagent's. A busy
+   thread is waited for, up to 60 seconds, once: it is usually Codex still compacting. When the thread is
+   still busy after that, Hats leaves that turn end alone (`skipped reason=active`). When the plugin wrote a
+   newer turn end of that thread during the wait, you took the thread over and Hats leaves it
+   (`skipped reason=newTurn`).
+2. It reads the thread once more and asks the service for its last turn. When a compaction is the last item
+   of that turn, Codex has compacted already, and Hats goes to step 4 (`compactedBy=codex` in the log).
+   When Hats had to wait in step 1 and Codex has not compacted, Hats does nothing with that turn end
+   (`skipped reason=busyNotCompacted`): the busy thread may have been your own turn. Otherwise — no
+   compaction, a compaction in the middle of the turn, or the service does not give the turn — Hats reads
+   the thread once more and compacts it ("Context compacted" shows in the window, `compactedBy=hats`).
+   Hats compacts only a thread that was idle from the first read.
+3. After its own compaction it waits up to 60 seconds for the thread to go busy and then idle again. Then it
+   reads the thread once more.
 4. It starts a turn with the text "Hats: this thread was compacted at the save threshold. Continue the task
    from your resume note. If the note says the task is done, say so in one line and stop." The window shows this turn as if you had typed it. The plugin hands the note
    back at the start of that turn, and the model goes on from it.
@@ -334,16 +365,19 @@ What to know:
 
 - Only windows in the shared Codex service are reached. A window started with `--no-daemon`, with a `-c`
   flag or by `codex exec` has no socket; it compacts with your next message, as described above.
-- Codex has no way to compact a thread only if it is idle. If you start a turn in the instant between Hats'
-  last read and the compaction, the compaction cuts your turn off and your text comes back to the input
-  line. The 20 seconds of quiet make this rare, not impossible; the read right before the compaction narrows
-  the gap only a little.
+- Codex has no way to compact a thread only if it is idle. This matters only when Hats compacts itself. If
+  you start a turn in the instant between Hats' last read and the compaction, the compaction cuts your turn
+  off and your text comes back to the input line. The 20 seconds of quiet make this rare, not impossible;
+  the read right before the compaction narrows the gap only a little.
 - What happens when the turn Hats started asks for a permission has not been measured. Hats does not answer
   requests from the service; it writes `codexContinue.serviceRequest` with the method to its log.
-- The log says `codexContinue.done`, or `codexContinue.skipped` and `codexContinue.failed` with a reason
-  (`active`, `notLoaded`, `noNote`, `noService`, `compactTimeout` and others). A line is written when the
-  name, reason or thread differs from the previous line; the same line in a row is written once, so two
-  threads or two reasons taking turns each write again.
+- The log says `codexContinue.done` with `compactedBy=codex` or `compactedBy=hats`, or `codexContinue.skipped`
+  and `codexContinue.failed` with a reason (`active`, `newTurn`, `busyNotCompacted`, `notLoaded`, `noNote`,
+  `noService`, `compactTimeout` and others). When the service did not give the last turn, the line says why
+  in `detail=turnsFailed …`. A line is written when the name, reason or thread differs from the previous
+  line; the same line in a row is written once, so two threads or two reasons taking turns each write again.
+- A `/compact` you typed yourself is a turn of its own with only the compaction in it, and Hats reads it as
+  compacted by Codex too.
 
 ## The one thing to know before using it
 
@@ -717,7 +751,7 @@ plugin keeps it, and it does not start in the 10 minutes after the plugin's own 
 | Stored logins | macOS Keychain, one item per hat |
 | The Codex login in use | `~/.codex/auth.json`, Codex's own file |
 | The Codex gateway address | one `openai_base_url` line in `~/.codex/config.toml`, only while the gateway runs |
-| The Codex compaction limit | one `model_auto_compact_token_limit` line in `~/.codex/config.toml`, marked `# set by Hats` |
+| The Codex window and compaction threshold | `model_context_window` and `model_post_turn_compact_threshold_percent` lines in `~/.codex/config.toml` and in every existing profile file `~/.codex/<name>.config.toml`, marked `# set by Hats` |
 | Codex resume notes | `$TMPDIR/hats-codex-notes/<session id>.md`, written by the Codex session itself; beside it `<session id>.state.json`, whether you were told; both removed after 30 days |
 | Codex model windows | `codex-windows/<session id>.json` in the Hats folder: session id, working folder, window and fill; removed after 30 days |
 | Codex hook journal | `codex-hooks.log` in the Hats folder (`hooks.log` in the notes folder when there is no Hats folder) |

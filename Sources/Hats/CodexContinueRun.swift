@@ -1,14 +1,6 @@
 import Foundation
-import NIOCore
-import NIOPosix
 
 final class CodexContinueRun {
-    struct Wish: Equatable {
-        var isOn: Bool
-        var warnPercent: Int?
-        var savePercent: Int?
-    }
-
     typealias Log = (String, [String: String]) -> Void
     typealias Connect = (String) throws -> CodexServiceLink
 
@@ -23,6 +15,7 @@ final class CodexContinueRun {
     private let log: Log
     private let now: () -> Date
     private var wish: Wish?
+    private let onOff = CodexContinueSwitch()
     private var memory = CodexContinueMemory()
     private var lastLine = NoteOnChange()
     private var timer: DispatchSourceTimer?
@@ -36,7 +29,7 @@ final class CodexContinueRun {
         log: @escaping Log = Journal.log,
         now: @escaping () -> Date = Date.init
     ) {
-        folder = root.appendingPathComponent(CodexCompactLimitSync.folderName)
+        folder = root.appendingPathComponent(CodexContinue.folderName)
         socket = codex.appendingPathComponent(Self.socketPath)
         self.notes = notes
         self.lookEvery = lookEvery
@@ -52,6 +45,7 @@ final class CodexContinueRun {
     }
 
     func configure(_ wish: Wish) {
+        onOff.set(savePercent: wish.isOn && wish.warnPercent != nil ? wish.savePercent : nil)
         queue.async { [self] in
             self.wish = wish
             guard timer == nil else { return }
@@ -64,6 +58,7 @@ final class CodexContinueRun {
     }
 
     func stop() {
+        onOff.set(savePercent: nil)
         queue.sync {
             timer?.cancel()
             timer = nil
@@ -94,8 +89,9 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noNote", mark: mark)
         }
         let link: CodexServiceLink
+        let path = socket.path
         do {
-            link = try connect(socket.path)
+            link = CodexTurnsRelink(try connect(path)) { [self] in try connect(path) }
         } catch {
             let detail = (error as? CodexServiceError)?.detail ?? String(describing: error)
             guard case CodexServiceError.noService = error else {
@@ -105,17 +101,40 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noService", mark: nil, detail: detail)
         }
         defer { link.close() }
-        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link)
-        if compacted { memory.noteActed(mark) } else { memory.noteHandled(mark) }
+        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { findStop(mark, hasCompacted: $0) }
+        if compacted {
+            memory.noteActed(mark)
+        } else if outcome != .skipped(Self.switchedOff), outcome != .skipped(Self.belowThreshold) {
+            memory.noteHandled(mark)
+        }
         switch outcome {
-        case .done:
+        case .done(let compactedBy, let detail):
             lastLine.clear()
-            log("codexContinue.done", ["session": mark.session, "percent": String(mark.percent)])
+            var details = [
+                "session": mark.session,
+                "percent": String(mark.percent),
+                "compactedBy": compactedBy.rawValue,
+            ]
+            if let detail { details["detail"] = detail }
+            log("codexContinue.done", details)
         case .skipped(let reason, let detail):
             write("codexContinue.skipped", reason: reason, mark: mark, detail: detail)
         case .failed(let reason, let detail):
             write("codexContinue.failed", reason: reason, mark: mark, detail: detail)
         }
+    }
+
+    private func findStop(_ mark: CodexWindowMark, hasCompacted: Bool) -> String? {
+        guard let save = onOff.savePercent else { return Self.switchedOff }
+        guard hasCompacted || mark.fillAfterTheTurn >= save else { return Self.belowThreshold }
+        guard hasCompacted || CodexContinue.isFresh(mark, now: now()) else { return "stale" }
+        let hasNewTurn = CodexContinue.hasNewerEndOfTurn(
+            than: mark,
+            in: folder,
+            now: now()
+        )
+
+        return hasNewTurn ? "newTurn" : nil
     }
 
     private func write(_ name: String, reason: String, mark: CodexWindowMark?, detail: String? = nil) {
@@ -127,14 +146,5 @@ final class CodexContinueRun {
         }
         if let detail { details["detail"] = detail }
         log(name, details)
-    }
-
-    static let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
-
-    private static func connectToTheService(
-        _ path: String,
-        onRequest: @escaping (String) -> Void
-    ) throws -> CodexServiceLink {
-        CodexServiceSession(client: try CodexServiceClient.connect(path: path, group: group, onRequest: onRequest))
     }
 }

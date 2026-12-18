@@ -106,11 +106,34 @@ final class CodexConfigFileTests: XCTestCase {
         XCTAssertEqual(read(config), "model = \"v\(CodexConfigFile.attempts)\"\n")
     }
 
+    func testARenameThatFailsIsReportedAsAConfigWriteFailure() throws {
+        try "model = \"x\"\n".write(
+            to: config,
+            atomically: true,
+            encoding: .utf8
+        )
+        var file = CodexConfigFile(url: config)
+        file.rename = { _, _ in throw CodexError.writeFailed("disk full") }
+
+        XCTAssertThrowsError(try file.apply(setting)) { error in
+            XCTAssertEqual(error as? CodexError, .configWriteFailed(path: self.config.path, why: "disk full"))
+        }
+    }
+
     func testAForeignKeyIsLeftAlone() throws {
         let theirs = "openai_base_url = \"https://proxy.example\"\n"
         try theirs.write(to: config, atomically: true, encoding: .utf8)
 
         XCTAssertEqual(try CodexConfigFile(url: config).apply(setting), .foreign("https://proxy.example"))
         XCTAssertEqual(read(config), theirs)
+    }
+
+    func testAFailureNamesTheFileWhereItIsWithTheHomeFolderShortened() {
+        let elsewhere = CodexConfigFile(url: config).createFailure("disk full")
+        let home = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("other-codex/work.config.toml")
+        let atHome = CodexConfigFile(url: home).createFailure("disk full")
+
+        XCTAssertEqual(elsewhere.localizedDescription, "\(config.path) could not be written: disk full")
+        XCTAssertEqual(atHome.localizedDescription, "~/other-codex/work.config.toml could not be written: disk full")
     }
 }

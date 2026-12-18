@@ -636,6 +636,7 @@ final class SettingsDraftsTests: XCTestCase {
             ("GatewaySettleRow", ".settle"),
             ("GatewayPanel", ".port"),
             ("CodexGatewayPanel", ".codexPort"),
+            ("CodexWindowRow", ".codexWindow"),
         ]
 
         // Act

@@ -21,12 +21,22 @@ extension AppDelegate {
     }
 
     func syncTheCodexWindow() {
-        codexCompact.sync(savePercent: settings.contextThresholds.savePercent)
+        codexCompact.sync(
+            savePercent: settings.contextThresholds.savePercent,
+            window: settings.codexContextWindow
+        )
         codexContinue.configure(CodexContinueRun.Wish(
             isOn: settings.continuesCodexAfterCompaction,
             warnPercent: settings.contextThresholds.warnPercent,
             savePercent: settings.contextThresholds.savePercent
         ))
+    }
+
+    func applyCodexWindow(_ window: Int) {
+        guard AppSettings.isAUsableCodexWindow(window), window != settings.codexContextWindow else { return }
+        settings.codexContextWindow = window
+        saveSettings()
+        redraw()
     }
 
     func setCodexContinue(_ isOn: Bool) {

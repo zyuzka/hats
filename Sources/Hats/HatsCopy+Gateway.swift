@@ -44,6 +44,9 @@ extension HatsCopy {
             return "from \(AppSettings.portRange.lowerBound) to \(AppSettings.portRange.upperBound)"
         case .settle:
             return "from \(AppSettings.settleRange.lowerBound) to \(AppSettings.settleRange.upperBound) s"
+        case .codexWindow:
+            let range = CodexCompactLimit.windowRange
+            return "from \(range.lowerBound) to \(range.upperBound) tokens"
         }
     }
 

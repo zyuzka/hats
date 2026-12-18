@@ -10,6 +10,29 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The Codex window and percent reach Codex profiles too, and a project that overrides them is shown.** A
+  profile file `~/.codex/<name>.config.toml` (`codex -p <name>`) replaced the lines of `config.toml`, so the
+  Hats settings did not count in it. Hats now writes them into every such plain file that exists, by the
+  same rules, with `profile=<file name>` in the log lines; it creates no profile and follows no link. A
+  trusted project's `.codex/config.toml` that sets `model_context_window`,
+  `model_post_turn_compact_threshold_percent` or `model_auto_compact_token_limit` is left alone: the Codex
+  window field shows a warning with its path, and the log gets `codexCompact.overridden`.
+- **Continuing a Codex session waits for Codex's own compaction and does not compact twice.** Codex now
+  compacts after a turn at the save threshold by itself. Before, Hats skipped a thread still busy with that
+  compaction for good (`skipped reason=active`), and compacted a thread Codex had compacted already. Now
+  Hats waits up to 60 seconds for a busy thread, asks the service for the last turn, and compacts only
+  when Codex has not. The log line `codexContinue.done` says who compacted: `compactedBy=codex` or
+  `compactedBy=hats`. A turn end written during the wait means you took the thread over
+  (`skipped reason=newTurn`). When Hats had to wait and Codex did not compact after that, Hats does nothing
+  (`skipped reason=busyNotCompacted`): it compacts by itself only a thread that was idle from the first read.
+- **Codex compacts after a turn at the save threshold of every model.** Hats now writes the Codex window
+  (a new setting on the Context (beta) tab, 1 000 000 by default) and the save threshold as a percent,
+  which Codex takes of the window of the model that runs. Before, Hats wrote one token limit from the
+  smallest window seen in 7 days, and it was wrong for a larger model. Hats removes that old limit line.
+  A window line written by hand is always taken over. Percent and limit lines written by hand are taken
+  over only with the save threshold on; with it off they stay. Each takeover writes one log line.
+  When the window × 95% × the save threshold is 40 000 tokens or less, Hats writes no percent line and
+  removes its own, as with the save threshold off (`codexCompact.removed reason=smallWindow`).
 - **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
   and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
   every hat change made by hand, from the menu or from "Switch back now".

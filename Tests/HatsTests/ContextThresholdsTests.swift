@@ -210,8 +210,13 @@ final class ContextThresholdsTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let tabs = try String(contentsOf: root.appendingPathComponent("Sources/Hats/SettingsWindow.swift"), encoding: .utf8)
-        let panel = try String(contentsOf: root.appendingPathComponent("Sources/Hats/ContextThresholdsPanel.swift"),
-                               encoding: .utf8)
+        let panelFiles = [
+            "ContextThresholdsPanel.swift",
+            "ContextThresholdsPanel+CodexContinue.swift",
+        ]
+        let panel = try panelFiles
+            .map { try String(contentsOf: root.appendingPathComponent("Sources/Hats/" + $0), encoding: .utf8) }
+            .joined()
 
         XCTAssertTrue(tabs.contains("            ContextThresholdsPanel(model: model, drafts: drafts)\n"
                                         + "                .tabItem { Text(\"Context (beta)\") }"))
@@ -235,6 +240,7 @@ final class ContextThresholdsTests: XCTestCase {
                             step: { next, percent in next.setSave(percent) }
                         )
                         afterAnchoring
+                        CodexWindowRow(model: model, drafts: drafts)
                         if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
                             Text(warning)
                                 .font(.system(size: 11))

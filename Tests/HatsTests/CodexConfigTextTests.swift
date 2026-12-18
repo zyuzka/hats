@@ -92,6 +92,18 @@ final class CodexConfigTextTests: XCTestCase {
                           .unsupported, "one line on top and a long value under a table are fine")
     }
 
+    func testALineInsideAnInlineTableOverTwoLinesIsNotTheGatewayKey() {
+        let text = "t = { END = \"}\",\nopenai_base_url = \"https://proxy.example/v1\" }\n"
+
+        XCTAssertNil(CodexConfigText.find(in: text))
+        let removal = CodexConfigText.removing(
+            in: text,
+            isOurs: isOurs,
+            mayEmpty: true
+        )
+        XCTAssertEqual(removal, .unchanged)
+    }
+
     func testRemovingEmptiesOnlyAFileHatsCreated() {
         let only = "openai_base_url = \"\(ours)\"\n"
         XCTAssertEqual(CodexConfigText.removing(in: only, isOurs: isOurs, mayEmpty: true), .emptied)

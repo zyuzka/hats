@@ -27,6 +27,7 @@ extension HatsCopy {
                 + "/autocompact 1000000 in Claude Code fixes it. " + autoCompactWindowScope
         }
     }
+
     static let continueCodex = "Continue Codex sessions after compaction"
     static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
     static let continueCodexNote =

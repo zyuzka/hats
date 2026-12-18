@@ -132,6 +132,152 @@ final class CodexServiceClientTests: XCTestCase {
         XCTAssertEqual(try session.compact(thread, within: 3), .lost(.closed))
     }
 
+    func testWaitingForQuietOfAnIdleThreadEndsAtOnce() throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            call.method == "thread/read" ? (.result(FakeCodexService.thread(thread, status: "idle")), []) : (.result([:]), [])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findIdle(thread, within: 1), .idle)
+    }
+
+    func testWaitingForQuietOfABusyThreadEndsOnItsIdleStatusWithoutAnActiveOneFirst() throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            guard call.method == "thread/read" else { return (.result([:]), []) }
+            return (.result(FakeCodexService.thread(thread, status: "active")), [
+                FakeCodexService.status("another-thread", "idle"),
+                FakeCodexService.status(thread, "idle"),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findIdle(thread, within: 3), .idle)
+    }
+
+    func testWaitingForQuietOfAThreadThatStaysBusyTimesOut() throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            call.method == "thread/read" ? (.result(FakeCodexService.thread(thread, status: "active")), []) : (.result([:]), [])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findIdle(thread, within: 1), .timedOut)
+    }
+
+    func testWaitingForQuietOfABusyThreadEndsAtOnceWhenItIsUnloaded() throws {
+        try assertWaitForQuietStops(on: "notLoaded")
+    }
+
+    func testWaitingForQuietOfABusyThreadEndsAtOnceOnASystemError() throws {
+        try assertWaitForQuietStops(on: "systemError")
+    }
+
+    func testWaitingForQuietOfABusyThreadStillEndsOnIdleAfterActive() throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            guard call.method == "thread/read" else { return (.result([:]), []) }
+            return (.result(FakeCodexService.thread(thread, status: "active")), [
+                FakeCodexService.status(thread, "active"),
+                FakeCodexService.status(thread, "idle"),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findIdle(thread, within: 3), .idle)
+    }
+
+    private func assertWaitForQuietStops(on status: String) throws {
+        try service.start()
+        service.onCall = { [thread] call in
+            guard call.method == "thread/read" else { return (.result([:]), []) }
+            return (.result(FakeCodexService.thread(thread, status: "active")), [
+                FakeCodexService.status(thread, status),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        let started = Date()
+        XCTAssertEqual(try session.findIdle(thread, within: 5), .stopped)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+    }
+
+    func testTheLastTurnIsAskedNewestFirstWithItsItemsAndComesBackAsItemTypes() throws {
+        try service.start()
+        service.onCall = { call in
+            guard call.method == "thread/turns/list" else { return (.result([:]), []) }
+            let items: [[String: Any]] = [
+                [
+                    "type": "userMessage",
+                    "id": "1",
+                ],
+                [
+                    "type": "agentMessage",
+                    "id": "2",
+                    "text": "ok",
+                ],
+                [
+                    "type": "contextCompaction",
+                    "id": "3",
+                ],
+            ]
+            return (.result([
+                "data": [
+                    [
+                        "id": "turn",
+                        "items": items,
+                        "itemsView": "full",
+                    ],
+                ],
+            ]), [])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findLastTurnItems(thread), [
+            "userMessage",
+            "agentMessage",
+            "contextCompaction",
+        ])
+        let call = try XCTUnwrap(service.received.last)
+        XCTAssertEqual(call.method, "thread/turns/list")
+        XCTAssertEqual(call.params["threadId"] as? String, thread)
+        XCTAssertEqual(call.params["limit"] as? Int, 1)
+        XCTAssertEqual(call.params["sortDirection"] as? String, "desc")
+        XCTAssertEqual(call.params["itemsView"] as? String, "full")
+    }
+
+    func testAThreadWithoutTurnsHasNoItemsAndAnAnswerWithoutTurnsIsBad() throws {
+        try service.start()
+        let answers = Locked<[[String: Any]]>([
+            [
+                "data": [],
+            ],
+            [:],
+            [
+                "data": [
+                    [
+                        "id": "turn",
+                    ],
+                ],
+            ],
+        ])
+        service.onCall = { call in
+            guard call.method == "thread/turns/list" else { return (.result([:]), []) }
+            var next: [String: Any] = [:]
+            answers.mutate { next = $0.removeFirst() }
+            return (.result(next), [])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        XCTAssertEqual(try session.findLastTurnItems(thread), [])
+        for _ in 0..<2 {
+            XCTAssertThrowsError(try session.findLastTurnItems(thread)) {
+                XCTAssertEqual($0 as? CodexServiceError, .badAnswer("thread/turns/list"))
+            }
+        }
+    }
+
     func testARequestFromTheServiceIsReportedAndNotAnswered() throws {
         try service.start()
         let methods = Locked<[String]>([])

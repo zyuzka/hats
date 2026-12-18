@@ -4,40 +4,9 @@ import NIOHTTP1
 import NIOPosix
 import NIOWebSocket
 
-enum CodexServiceError: Error, Equatable {
-    case noService(String)
-    case handshake(String)
-    case refused(code: Int, message: String)
-    case timedOut(String)
-    case closed
-    case badAnswer(String)
-
-    var reason: String {
-        switch self {
-        case .noService: return "noService"
-        case .handshake: return "handshake"
-        case .refused: return "refused"
-        case .timedOut: return "timedOut"
-        case .closed: return "closed"
-        case .badAnswer: return "badAnswer"
-        }
-    }
-
-    var detail: String {
-        switch self {
-        case .noService(let text), .handshake(let text), .timedOut(let text), .badAnswer(let text):
-            return text
-        case .refused(let code, let message):
-            return "\(code) \(message)"
-        case .closed:
-            return "the service closed the connection"
-        }
-    }
-}
-
 final class CodexServiceClient: @unchecked Sendable {
     static let clientName = "hats"
-    static let maxFrame = 1 << 24
+    static let maxFrame = 64 * 1024 * 1024
 
     private let channel: Channel
     private let rpc: CodexServiceRPC
@@ -120,8 +89,19 @@ final class CodexServiceClient: @unchecked Sendable {
         try rpc.send(data, on: channel).wait()
     }
 
-    func expectIdleAfterActive(of thread: String, within: TimeAmount) -> EventLoopFuture<Void> {
-        rpc.expectIdleAfterActive(of: thread, on: channel, within: within)
+    func expectIdle(
+        of thread: String,
+        within: TimeAmount,
+        hasSeenActive: Bool,
+        isEndedByOtherStatus: Bool
+    ) -> EventLoopFuture<String> {
+        rpc.expectIdle(
+            of: thread,
+            on: channel,
+            within: within,
+            hasSeenActive: hasSeenActive,
+            isEndedByOtherStatus: isEndedByOtherStatus
+        )
     }
 
     func close() {
