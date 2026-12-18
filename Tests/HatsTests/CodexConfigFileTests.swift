@@ -116,7 +116,7 @@ final class CodexConfigFileTests: XCTestCase {
         file.rename = { _, _ in throw CodexError.writeFailed("disk full") }
 
         XCTAssertThrowsError(try file.apply(setting)) { error in
-            XCTAssertEqual(error as? CodexError, .configWriteFailed("disk full"))
+            XCTAssertEqual(error as? CodexError, .configWriteFailed(path: self.config.path, why: "disk full"))
         }
     }
 
@@ -126,5 +126,14 @@ final class CodexConfigFileTests: XCTestCase {
 
         XCTAssertEqual(try CodexConfigFile(url: config).apply(setting), .foreign("https://proxy.example"))
         XCTAssertEqual(read(config), theirs)
+    }
+
+    func testAFailureNamesTheFileWhereItIsWithTheHomeFolderShortened() {
+        let elsewhere = CodexConfigFile(url: config).createFailure("disk full")
+        let home = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("other-codex/work.config.toml")
+        let atHome = CodexConfigFile(url: home).createFailure("disk full")
+
+        XCTAssertEqual(elsewhere.localizedDescription, "\(config.path) could not be written: disk full")
+        XCTAssertEqual(atHome.localizedDescription, "~/other-codex/work.config.toml could not be written: disk full")
     }
 }

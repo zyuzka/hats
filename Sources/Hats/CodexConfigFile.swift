@@ -16,6 +16,7 @@ struct CodexConfigFile {
     var rename: (URL, URL) throws -> Void = CodexHome.systemRename
     var beforeRename: (() -> Void)?
     var journalName = "codexGateway.config"
+    var mayFollowALink = true
 
     func apply(_ edit: (String?) -> CodexConfigEdit) throws -> CodexConfigOutcome {
         for attempt in 1...Self.attempts {
@@ -60,9 +61,7 @@ struct CodexConfigFile {
     var name: String { url.lastPathComponent }
 
     func createFailure(_ why: String) -> CodexError {
-        guard name != "config.toml" else { return .configWriteFailed(why) }
-
-        return .profileWriteFailed(file: name, why: why)
+        .configWriteFailed(path: (url.path as NSString).abbreviatingWithTildeInPath, why: why)
     }
 
     func createWriteFailure(from error: Error) -> CodexError {
@@ -72,6 +71,7 @@ struct CodexConfigFile {
     }
 
     func target() throws -> URL {
+        guard mayFollowALink || !isALink(url) else { throw createFailure("\(name) is a link Hats does not follow") }
         var current = url
         for _ in 0..<8 {
             guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: current.path) else {
@@ -81,6 +81,12 @@ struct CodexConfigFile {
                 .standardizedFileURL
         }
         throw createFailure("\(name) is a chain of links Hats does not follow")
+    }
+
+    func isALink(_ path: URL) -> Bool {
+        var info = stat()
+
+        return lstat(path.path, &info) == 0 && info.st_mode & S_IFMT == S_IFLNK
     }
 
     func read(_ path: URL) throws -> String? {

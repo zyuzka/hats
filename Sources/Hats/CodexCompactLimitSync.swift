@@ -33,7 +33,7 @@ final class CodexCompactLimitSync {
         onMain: @escaping Run = { DispatchQueue.main.async(execute: $0) },
         whenOverridesChange: @escaping () -> Void
     ) {
-        self.config = Self.createFile(config)
+        self.config = Self.createFile(config, isAProfile: false)
         self.log = log
         self.now = now
         self.inTheBackground = inTheBackground
@@ -41,9 +41,10 @@ final class CodexCompactLimitSync {
         self.whenOverridesChange = whenOverridesChange
     }
 
-    static func createFile(_ url: URL) -> CodexConfigFile {
+    static func createFile(_ url: URL, isAProfile: Bool) -> CodexConfigFile {
         var file = CodexConfigFile(url: url)
         file.journalName = "codexCompact.config"
+        file.mayFollowALink = !isAProfile
 
         return file
     }
@@ -64,7 +65,7 @@ final class CodexCompactLimitSync {
         lastProblems = lastProblems.filter { $0.key.isEmpty || names.contains($0.key) }
         for profile in profiles {
             apply(
-                to: Self.createFile(profile),
+                to: Self.createFile(profile, isAProfile: true),
                 name: profile.lastPathComponent,
                 look: look
             )

@@ -165,7 +165,10 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.written",
         ])
         XCTAssertEqual(lines.first?.1["profile"], "a.config.toml")
-        XCTAssertEqual(lines.first?.1["reason"], "~/.codex/a.config.toml could not be written: a.config.toml is not UTF-8 text")
+        XCTAssertEqual(
+            lines.first?.1["reason"],
+            "\(codex.appendingPathComponent("a.config.toml").path) could not be written: a.config.toml is not UTF-8 text"
+        )
     }
 
     func testAFailedProfileDoesNotHideAFailureOfTheMainFile() throws {

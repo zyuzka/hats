@@ -1,6 +1,6 @@
 import Foundation
 
-typealias CodexNewTurnCheck = () -> Bool
+typealias CodexStopCheck = () -> String?
 
 enum CodexContinueSteps {
     static let text = "Hats: this thread was compacted at the save threshold. Continue the task from your resume note. "
@@ -12,21 +12,23 @@ enum CodexContinueSteps {
     static func run(
         _ thread: String,
         on link: CodexServiceLink,
-        hasNewTurn: CodexNewTurnCheck
+        findStop: CodexStopCheck
     ) -> (outcome: CodexContinueOutcome, compacted: Bool) {
         let (before, hasWaited) = findStopBeforeCompaction(
             thread,
             on: link,
-            hasNewTurn: hasNewTurn
+            findStop: findStop
         )
         if let stop = before { return (stop, false) }
         let (isCompactedByCodex, turnsDetail) = findCodexCompaction(thread, on: link)
         if !isCompactedByCodex {
             if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
             if let stop = check(thread, on: link) { return (stop, false) }
+            if let reason = findStop() { return (.skipped(reason), false) }
             if let stop = findStopOfHatsCompaction(thread, on: link) { return stop }
         }
         if let stop = check(thread, on: link) { return (stop, true) }
+        if let reason = findStop() { return (.skipped(reason), true) }
         do {
             try link.startTurn(thread, text: text)
         } catch {
@@ -43,7 +45,7 @@ enum CodexContinueSteps {
     private static func findStopBeforeCompaction(
         _ thread: String,
         on link: CodexServiceLink,
-        hasNewTurn: CodexNewTurnCheck
+        findStop: CodexStopCheck
     ) -> (stop: CodexContinueOutcome?, hasWaited: Bool) {
         var idleReads = 0
         var hasWaited = false
@@ -61,7 +63,7 @@ enum CodexContinueSteps {
             hasWaited = true
             idleReads = 0
             if let stop = findStopAfterWaiting(thread, on: link) { return (stop, true) }
-            if hasNewTurn() { return (.skipped("newTurn"), true) }
+            if let reason = findStop() { return (.skipped(reason), true) }
         }
 
         return (nil, hasWaited)
