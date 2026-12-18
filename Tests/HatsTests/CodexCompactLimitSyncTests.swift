@@ -38,6 +38,16 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         )
     }
 
+    private func writeNotText() throws {
+        let bytes: [UInt8] = [
+            0xFF,
+            0xFE,
+        ]
+        try Data(bytes).write(to: config)
+    }
+
+    private var notTextReason: String { CodexError.writeFailed("config.toml is not UTF-8 text").localizedDescription }
+
     private func later() { clock = clock.addingTimeInterval(CodexCompactLimitSync.lookEvery) }
 
     private var names: [String] { lines.map(\.0) }
@@ -283,6 +293,57 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         XCTAssertEqual(names, [
             "codexCompact.written",
             "codexCompact.written",
+        ])
+    }
+
+    func testTheSameFailureIsJournaledOnceWithItsReason() throws {
+        try writeNotText()
+        let sync = makeSync()
+
+        sync.sync(savePercent: 90, window: 1_000_000)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.failed",
+        ])
+        XCTAssertEqual(lines.first?.1, [
+            "reason": notTextReason,
+        ])
+    }
+
+    func testASuccessBetweenTwoFailuresLetsTheSecondBeJournaled() throws {
+        try writeNotText()
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try write("")
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try writeNotText()
+
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.failed",
+            "codexCompact.written",
+            "codexCompact.failed",
+        ])
+        XCTAssertEqual(lines.last?.1["reason"], notTextReason)
+    }
+
+    func testAnUnsupportedTextAndThenAFailureAreBothJournaled() throws {
+        try write("notify = [\n  \"x\",\n]\n")
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try writeNotText()
+
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(names, [
+            "codexCompact.unsupported",
+            "codexCompact.failed",
         ])
     }
 }
