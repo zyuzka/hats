@@ -89,6 +89,25 @@ final class CodexTrustedProjectsTests: XCTestCase {
         ])
     }
 
+    func testATrustLevelInsideAStringOrAnArrayIsNotTheTables() {
+        let text = [
+            "[projects.\"/a\"]",
+            "notes = \"\"\"",
+            "trust_level = \"trusted\"",
+            "\"\"\"",
+            "[projects.\"/b\"]",
+            "x = [",
+            "trust_level = \"trusted\"",
+            "]",
+            "[projects.\"/c\"]",
+            "trust_level = \"trusted\"",
+        ].joined(separator: "\n")
+
+        XCTAssertEqual(CodexTrustedProjects.findPaths(in: text), [
+            "/c",
+        ])
+    }
+
     func testAHeaderAfterAClosedArrayAndACommentIsAHeader() {
         let text = [
             "[projects.\"/a\"]",
