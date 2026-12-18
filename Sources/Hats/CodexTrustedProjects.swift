@@ -10,16 +10,27 @@ enum CodexTrustedProjects {
     static let trustKey = "trust_level"
     static let trusted = "trusted"
     static let ownConfig = ".codex/config.toml"
+    static let escapes: [Character: Character] = [
+        "b": "\u{08}",
+        "t": "\t",
+        "n": "\n",
+        "f": "\u{0C}",
+        "r": "\r",
+        "\"": "\"",
+        "\\": "\\",
+    ]
 
     static func findPaths(in text: String) -> [String] {
         var paths: [String] = []
         var current: String?
+        var lines = CodexTomlLines()
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.hasPrefix("[") {
+            if !lines.isInsideAValue, CodexTomlLines.isAHeader(line) {
                 current = findPath(header: line)
                 continue
             }
+            lines.findCode(line)
             guard let path = current, isTrusted(line) else { continue }
             paths.append(path)
             current = nil
@@ -39,12 +50,14 @@ enum CodexTrustedProjects {
         var path = ""
         var index = rest.index(after: rest.startIndex)
         while index < rest.endIndex, rest[index] != quote {
-            if quote == "\"", rest[index] == "\\" {
+            guard quote == "\"", rest[index] == "\\" else {
+                path.append(rest[index])
                 index = rest.index(after: index)
-                guard index < rest.endIndex, rest[index] == "\\" || rest[index] == "\"" else { return nil }
+                continue
             }
-            path.append(rest[index])
-            index = rest.index(after: index)
+            guard let escape = findEscape(in: rest, at: index) else { return nil }
+            path.append(escape.decoded)
+            index = escape.next
         }
         guard index < rest.endIndex else { return nil }
         let tail = rest[rest.index(after: index)...].trimmingCharacters(in: .whitespaces)
@@ -53,6 +66,33 @@ enum CodexTrustedProjects {
         guard after.isEmpty || after.hasPrefix("#"), path.hasPrefix("/") else { return nil }
 
         return path
+    }
+
+    static func findEscape(
+        in text: Substring,
+        at slash: Substring.Index
+    ) -> (decoded: Character, next: Substring.Index)? {
+        let letter = text.index(after: slash)
+        guard letter < text.endIndex else { return nil }
+        let digits = text.index(after: letter)
+        if let simple = escapes[text[letter]] { return (simple, digits) }
+        let width = text[letter] == "u" ? 4 : 8
+        guard
+            text[letter] == "u" || text[letter] == "U",
+            let end = text.index(
+                digits,
+                offsetBy: width,
+                limitedBy: text.endIndex
+            ),
+            text[digits..<end].allSatisfy(\.isASCII),
+            text[digits..<end].allSatisfy(\.isHexDigit),
+            let code = UInt32(text[digits..<end], radix: 16),
+            let scalar = Unicode.Scalar(code)
+        else {
+            return nil
+        }
+
+        return (Character(scalar), end)
     }
 
     static func isTrusted(_ line: String) -> Bool {

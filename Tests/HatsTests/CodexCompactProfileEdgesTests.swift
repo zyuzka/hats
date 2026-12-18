@@ -10,6 +10,7 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
     private var lines: [Line] = []
     private var clock = Date(timeIntervalSince1970: 1_800_000_000)
     private var jobs: [Job] = []
+    private var overridesChanged = 0
 
     private var codex: URL { folder.appendingPathComponent("codex") }
     private var config: URL { codex.appendingPathComponent("config.toml") }
@@ -33,7 +34,8 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
             log: { [weak self] name, details in self?.lines.append((name, details)) },
             now: { [unowned self] in clock },
             inTheBackground: { [unowned self] job in isDeferred ? jobs.append(job) : job() },
-            onMain: { $0() }
+            onMain: { $0() },
+            whenOverridesChange: { [unowned self] in overridesChanged += 1 }
         )
     }
 
@@ -170,6 +172,7 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
             "codexCompact.overridden",
             "codexCompact.failed",
         ])
+        XCTAssertEqual(overridesChanged, 1)
     }
 
     func testTheProjectsAreReadInTheBackgroundOneLookAtATime() throws {
@@ -198,5 +201,48 @@ final class CodexCompactProfileEdgesTests: XCTestCase {
             1,
             "after the first look is shown the next one runs"
         )
+    }
+
+    func testAChangedListOfOverridesIsAnnouncedOnce() throws {
+        _ = try writeAnOverridingProject()
+        let sync = makeSync()
+
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(
+            overridesChanged,
+            1,
+            "a new warning is drawn without waiting for another redraw"
+        )
+    }
+
+    func testTheSameListOfOverridesIsNotAnnounced() throws {
+        _ = try writeAnOverridingProject()
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(
+            overridesChanged,
+            1,
+            "an announcement redraws, and a redraw looks again: the same list must end it"
+        )
+    }
+
+    func testAMainFileThatIsGoneClearsTheOverridesAndAnnouncesIt() throws {
+        _ = try writeAnOverridingProject()
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try FileManager.default.removeItem(at: codex)
+
+        later()
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(sync.overrides, [])
+        XCTAssertEqual(overridesChanged, 2)
     }
 }

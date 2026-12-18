@@ -24,7 +24,8 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         CodexCompactLimitSync(
             config: config,
             log: { [weak self] name, details in self?.lines.append((name, details)) },
-            now: { [unowned self] in clock }
+            now: { [unowned self] in clock },
+            whenOverridesChange: {}
         )
     }
 
@@ -214,6 +215,22 @@ final class CodexCompactLimitSyncTests: XCTestCase {
         later()
         sync.sync(savePercent: 90, window: 1_000_000)
         XCTAssertEqual(read(), "model = \"gpt\"\n" + window + percent90)
+    }
+
+    func testAClockMovedBackLooksAgain() throws {
+        try write("")
+        let sync = makeSync()
+        sync.sync(savePercent: 90, window: 1_000_000)
+        try write("model = \"gpt\"\n")
+
+        clock = clock.addingTimeInterval(-3_600)
+        sync.sync(savePercent: 90, window: 1_000_000)
+
+        XCTAssertEqual(
+            read(),
+            "model = \"gpt\"\n" + window + percent90,
+            "a negative interval is not a look within ten seconds"
+        )
     }
 
     func testAFileAlreadyRightIsNotWrittenAndNotJournaled() throws {

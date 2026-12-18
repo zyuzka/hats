@@ -35,11 +35,72 @@ final class CodexTrustedProjectsTests: XCTestCase {
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[projectsx.\"/a\"]"))
     }
 
+    func testTheEscapesOfABasicStringAreDecoded() {
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.\"/caf\\u00e9\"]"), "/caf\u{e9}")
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.\"/a\\U0001F3A9\"]"), "/a\u{1F3A9}")
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.\"/a\\tb\"]"), "/a\tb")
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.\"/a\\b\\f\\n\\r\"]"), "/a\u{08}\u{0C}\n\r")
+    }
+
+    func testALiteralStringKeepsItsBackslashes() {
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.'/a\\tb']"), "/a\\tb")
+    }
+
     func testAnUnknownEscapeOrAnUnclosedHeaderIsNoPath() {
-        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\tb\"]"))
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\qb\"]"))
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\u00g9\"]"))
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\u+0e9\"]"))
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\uD800\"]"))
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\u00e\"]"))
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a"))
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\"] x"))
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[[projects.\"/a\"]]"))
+    }
+
+    func testAnArrayInsideAMultiLineArrayIsNotAHeader() {
+        let text = [
+            "[projects.\"/a\"]",
+            "x = [",
+            "  [ \"a\", \"b\" ],",
+            "[1, 2]",
+            "]",
+            "trust_level = \"trusted\"",
+        ].joined(separator: "\n")
+
+        XCTAssertEqual(CodexTrustedProjects.findPaths(in: text), [
+            "/a",
+        ])
+    }
+
+    func testAHeaderInsideATripleQuotedStringIsNotAHeader() {
+        let text = [
+            "[projects.\"/a\"]",
+            "note = \"\"\"",
+            "[projects.\"/b\"]",
+            "\"\"\"",
+            "y = '''",
+            "[projects.'/c']",
+            "'''",
+            "trust_level = \"trusted\"",
+        ].joined(separator: "\n")
+
+        XCTAssertEqual(CodexTrustedProjects.findPaths(in: text), [
+            "/a",
+        ])
+    }
+
+    func testAHeaderAfterAClosedArrayAndACommentIsAHeader() {
+        let text = [
+            "[projects.\"/a\"]",
+            "x = [ \"]\", # [",
+            "]",
+            "[projects.\"/b\"] # a [note]",
+            "trust_level = \"trusted\"",
+        ].joined(separator: "\n")
+
+        XCTAssertEqual(CodexTrustedProjects.findPaths(in: text), [
+            "/b",
+        ])
     }
 
     func testAKeyInsideATableOfTheProjectFileIsNotAnOverride() throws {

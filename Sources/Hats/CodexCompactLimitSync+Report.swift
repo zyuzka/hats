@@ -9,6 +9,38 @@ extension CodexCompactLimitSync {
         ]
     }
 
+    func apply(
+        to file: CodexConfigFile,
+        name: String?,
+        look: CodexCompactLook
+    ) {
+        var made: CodexCompactEdit?
+        do {
+            let outcome = try file.apply { text in
+                let edit = CodexCompactLimit.getEdit(
+                    text,
+                    window: look.window,
+                    savePercent: look.savePercent,
+                    mayCreate: name == nil && hasCodexHome()
+                )
+                made = edit
+                return edit.edit
+            }
+            report(
+                outcome,
+                made,
+                name: name,
+                look: look
+            )
+        } catch {
+            guard shouldWrite("failed \(error.localizedDescription)", name: name) else { return }
+            let reason = [
+                "reason": error.localizedDescription,
+            ]
+            log("codexCompact.failed", getProfileDetails(name).merging(reason) { _, new in new })
+        }
+    }
+
     func report(
         _ outcome: CodexConfigOutcome,
         _ made: CodexCompactEdit?,
