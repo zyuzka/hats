@@ -28,6 +28,13 @@ final class CodexTrustedProjectsTests: XCTestCase {
         XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects.\"/a\\\\b\\\"c\"]"), "/a\\b\"c")
     }
 
+    func testSpacesInAHeaderAreSkipped() {
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[ projects.\"/a\" ]"), "/a")
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects. \"/a\"]"), "/a")
+        XCTAssertEqual(CodexTrustedProjects.findPath(header: "[projects .\"/a\"]"), "/a")
+        XCTAssertNil(CodexTrustedProjects.findPath(header: "[projectsx.\"/a\"]"))
+    }
+
     func testAnUnknownEscapeOrAnUnclosedHeaderIsNoPath() {
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a\\tb\"]"))
         XCTAssertNil(CodexTrustedProjects.findPath(header: "[projects.\"/a"))

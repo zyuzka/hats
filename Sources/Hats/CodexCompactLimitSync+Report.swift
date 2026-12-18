@@ -1,11 +1,11 @@
 import Foundation
 
 extension CodexCompactLimitSync {
-    func getFileDetails(_ name: String?) -> [String: String] {
+    func getProfileDetails(_ name: String?) -> [String: String] {
         guard let name else { return [:] }
 
         return [
-            "file": name,
+            "profile": name,
         ]
     }
 
@@ -17,8 +17,8 @@ extension CodexCompactLimitSync {
     ) {
         let savePercent = look.savePercent
         let window = look.window
-        let file = getFileDetails(name)
-        let details = file.merging(
+        let profile = getProfileDetails(name)
+        let details = profile.merging(
             [
                 "window": String(window),
                 "savePercent": savePercent.map(String.init) ?? "off",
@@ -30,7 +30,7 @@ extension CodexCompactLimitSync {
             for adoption in made?.adopted ?? [] {
                 log(
                     "codexCompact.adopted",
-                    file.merging(
+                    profile.merging(
                         [
                             "key": adoption.key,
                             "from": adoption.from,

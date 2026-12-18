@@ -33,7 +33,13 @@ struct CodexHome {
             .filter { $0.count > profileSuffix.count && $0.hasSuffix(profileSuffix) && !$0.hasPrefix(".") }
             .sorted()
             .map { folder.appendingPathComponent($0) }
-            .filter { !isAFolder($0) }
+            .filter(isAPlainFile)
+    }
+
+    static func isAPlainFile(_ url: URL) -> Bool {
+        let kind = try? FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+
+        return kind == .typeRegular
     }
 
     static func isAFolder(_ url: URL) -> Bool {
