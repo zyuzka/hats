@@ -50,6 +50,16 @@ extension HatsCopy {
             + codexWindowForEveryModel + codexNewValueScope
     }
 
+    static func getCodexWindowOverrideWarning(_ overrides: [CodexCompactOverride]) -> String? {
+        guard !overrides.isEmpty else { return nil }
+        let files = overrides
+            .map { "\($0.file) sets \($0.keys.joined(separator: ", "))" }
+            .joined(separator: "; ")
+
+        return "In a trusted project Codex reads its own .codex/config.toml over the lines Hats writes: \(files). "
+            + "Hats does not change project files; remove these lines there to let the Hats window count."
+    }
+
     static let continueCodex = "Continue Codex sessions after compaction"
     static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
     static let continueCodexNote =

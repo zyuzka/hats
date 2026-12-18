@@ -38,6 +38,12 @@ struct CodexWindowRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let warning = HatsCopy.getCodexWindowOverrideWarning(model.snapshot.codexWindowOverrides) {
+                Text(warning)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

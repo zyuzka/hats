@@ -49,10 +49,11 @@ extension AppDelegate {
         syncTheCodexGatewayIfItsInputsMoved()
         snapshot.codexGateway = codexGatewayFace
         snapshot.autoCompactWindow = autoCompactWindow
+        syncTheCodexWindow()
+        snapshot.codexWindowOverrides = codexCompact.overrides
         popover.model.snapshot = snapshot
         writeTheHatUsage()
         contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())
-        syncTheCodexWindow()
 
         if let blink {
             blink.show(snapshot.markState, blinking: settings.blinksTheCursorInTheMenuBar)

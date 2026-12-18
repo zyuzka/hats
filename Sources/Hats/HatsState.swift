@@ -105,6 +105,7 @@ struct HatsSnapshot: Equatable {
     var contextRows: [ContextRow] = []
     var codexGateway = CodexGatewayFace()
     var autoCompactWindow: AutoCompactWindowCheck?
+    var codexWindowOverrides: [CodexCompactOverride] = []
 
     var wearing: HatRowState? { rows.first(where: \.isWearing) }
 

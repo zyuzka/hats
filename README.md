@@ -303,6 +303,14 @@ line. With no `config.toml` but a Codex folder (`~/.codex`, or `CODEX_HOME`), Ha
 these lines; with no Codex folder it creates nothing. It looks at most once in 10 seconds and puts a deleted
 line back.
 The lines stay in `config.toml` after Hats quits.
+
+A Codex profile, the file `~/.codex/<name>.config.toml` that `codex -p <name>` reads over `config.toml`, gets
+the same lines by the same rules; Hats does not create such a file, and its log lines carry `file=<name>`.
+A trusted project's own `.codex/config.toml` overrides both. Hats does not change it: for every
+`[projects."<path>"]` table of `config.toml` with `trust_level = "trusted"` it reads
+`<path>/.codex/config.toml`, and when that file sets one of the three keys, the Codex window field shows a
+warning with the file's path and the log gets one `codexCompact.overridden file=<path> keys=<keys>` line.
+The warning goes away once the keys are removed from that file.
 With either threshold off, the hook asks for no note. The hooks never stop a turn: on any error they stay
 silent and write a line to `codex-hooks.log` in the Hats folder.
 
@@ -740,7 +748,7 @@ plugin keeps it, and it does not start in the 10 minutes after the plugin's own 
 | Stored logins | macOS Keychain, one item per hat |
 | The Codex login in use | `~/.codex/auth.json`, Codex's own file |
 | The Codex gateway address | one `openai_base_url` line in `~/.codex/config.toml`, only while the gateway runs |
-| The Codex window and compaction threshold | `model_context_window` and `model_post_turn_compact_threshold_percent` lines in `~/.codex/config.toml`, marked `# set by Hats` |
+| The Codex window and compaction threshold | `model_context_window` and `model_post_turn_compact_threshold_percent` lines in `~/.codex/config.toml` and in every existing profile file `~/.codex/<name>.config.toml`, marked `# set by Hats` |
 | Codex resume notes | `$TMPDIR/hats-codex-notes/<session id>.md`, written by the Codex session itself; beside it `<session id>.state.json`, whether you were told; both removed after 30 days |
 | Codex model windows | `codex-windows/<session id>.json` in the Hats folder: session id, working folder, window and fill; removed after 30 days |
 | Codex hook journal | `codex-hooks.log` in the Hats folder (`hooks.log` in the notes folder when there is no Hats folder) |
