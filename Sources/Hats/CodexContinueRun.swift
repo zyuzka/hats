@@ -5,6 +5,7 @@ final class CodexContinueRun {
     typealias Connect = (String) throws -> CodexServiceLink
 
     static let socketPath = "app-server-control/app-server-control.sock"
+    static let switchedOff = "switchedOff"
 
     private let queue = DispatchQueue(label: "dev.tmk.hats.codex-continue")
     private let folder: URL
@@ -100,8 +101,12 @@ final class CodexContinueRun {
             return write("codexContinue.skipped", reason: "noService", mark: nil, detail: detail)
         }
         defer { link.close() }
-        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { [self] in findStop(for: mark) }
-        if compacted { memory.noteActed(mark) } else { memory.noteHandled(mark) }
+        let (outcome, compacted) = CodexContinueSteps.run(mark.session, on: link) { findStop(mark, hasCompacted: $0) }
+        if compacted {
+            memory.noteActed(mark)
+        } else if outcome != .skipped(Self.switchedOff) {
+            memory.noteHandled(mark)
+        }
         switch outcome {
         case .done(let compactedBy, let detail):
             lastLine.clear()
@@ -119,9 +124,9 @@ final class CodexContinueRun {
         }
     }
 
-    private func findStop(for mark: CodexWindowMark) -> String? {
-        guard onOff.isOn else { return "switchedOff" }
-        guard CodexContinue.isFresh(mark, now: now()) else { return "stale" }
+    private func findStop(_ mark: CodexWindowMark, hasCompacted: Bool) -> String? {
+        guard onOff.isOn else { return Self.switchedOff }
+        guard hasCompacted || CodexContinue.isFresh(mark, now: now()) else { return "stale" }
         let hasNewTurn = CodexContinue.hasNewerEndOfTurn(
             than: mark,
             in: folder,

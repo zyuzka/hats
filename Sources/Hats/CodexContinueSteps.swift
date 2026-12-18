@@ -1,6 +1,6 @@
 import Foundation
 
-typealias CodexStopCheck = () -> String?
+typealias CodexStopCheck = (_ hasCompacted: Bool) -> String?
 
 enum CodexContinueSteps {
     static let text = "Hats: this thread was compacted at the save threshold. Continue the task from your resume note. "
@@ -24,11 +24,11 @@ enum CodexContinueSteps {
         if !isCompactedByCodex {
             if hasWaited { return (.skipped("busyNotCompacted", detail: turnsDetail), false) }
             if let stop = check(thread, on: link) { return (stop, false) }
-            if let reason = findStop() { return (.skipped(reason), false) }
+            if let reason = findStop(false) { return (.skipped(reason), false) }
             if let stop = findStopOfHatsCompaction(thread, on: link) { return stop }
         }
         if let stop = check(thread, on: link) { return (stop, true) }
-        if let reason = findStop() { return (.skipped(reason), true) }
+        if let reason = findStop(true) { return (.skipped(reason), true) }
         do {
             try link.startTurn(thread, text: text)
         } catch {
@@ -63,7 +63,7 @@ enum CodexContinueSteps {
             hasWaited = true
             idleReads = 0
             if let stop = findStopAfterWaiting(thread, on: link) { return (stop, true) }
-            if let reason = findStop() { return (.skipped(reason), true) }
+            if let reason = findStop(false) { return (.skipped(reason), true) }
         }
 
         return (nil, hasWaited)
