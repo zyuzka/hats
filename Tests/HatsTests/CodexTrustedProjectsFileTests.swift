@@ -112,7 +112,11 @@ final class CodexTrustedProjectsFileTests: XCTestCase {
         let done = expectation(description: "the scan ended")
         var found: [CodexCompactOverride]?
         DispatchQueue.global().async {
-            found = CodexTrustedProjects.findOverrides(mainConfig: main, mainText: text)
+            found = CodexTrustedProjects.findOverrides(
+                mainConfig: main,
+                auth: CodexHome(url: main.deletingLastPathComponent()).auth,
+                mainText: text
+            )
             done.fulfill()
         }
         wait(for: [

@@ -40,7 +40,7 @@ struct CodexThreadState: Equatable {
 protocol CodexServiceLink: AnyObject {
     func read(_ thread: String) throws -> CodexThreadState
     func findIdle(_ thread: String, within: TimeInterval) throws -> CodexIdleWait
-    func findLastTurnItems(_ thread: String) throws -> [String]
+    func findLastTurnItems(_ thread: String) throws -> [CodexTurnItem]
     func compact(_ thread: String, within: TimeInterval) throws -> CodexCompaction
     func startTurn(_ thread: String, text: String) throws
     func close()

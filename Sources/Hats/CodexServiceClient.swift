@@ -6,7 +6,7 @@ import NIOWebSocket
 
 final class CodexServiceClient: @unchecked Sendable {
     static let clientName = "hats"
-    static let maxFrame = 1 << 24
+    static let maxFrame = 64 * 1024 * 1024
 
     private let channel: Channel
     private let rpc: CodexServiceRPC

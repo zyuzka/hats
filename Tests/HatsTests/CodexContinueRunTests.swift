@@ -674,4 +674,57 @@ final class CodexContinueRunTests: XCTestCase {
             "codexContinue.done",
         ])
     }
+
+    func testASaveThresholdRaisedAboveTheFillDuringTheWaitStartsNoTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeRunThatGetsAWishWhileWaiting(CodexContinueRun.Wish(
+            isOn: true,
+            warnPercent: 60,
+            savePercent: 80
+        ))
+        settle(run, on)
+        XCTAssertFalse(links[0].steps.contains("compact"))
+        XCTAssertFalse(links[0].steps.contains("turn"), "72% is below the new save threshold of 80%")
+        XCTAssertEqual(lines.first?.1["reason"], CodexContinueRun.belowThreshold)
+    }
+
+    func testAConnectionClosedWhileReadingTheTurnsIsMadeAgainAndHatsCompactsAsWhenTheTurnsFail() throws {
+        try serviceIsUp()
+        try window(72)
+        let run = makeShapedRun { [made] link in
+            guard made.value.isEmpty else { return }
+            link.reads = [
+                .success(FakeServiceLink.idle),
+                .success(FakeServiceLink.idle),
+                .failure(.closed),
+            ]
+            link.lastTurn = .failure(.closed)
+        }
+        settle(run, on)
+        XCTAssertEqual(
+            links.count,
+            2,
+            "the closed connection must be made again"
+        )
+        XCTAssertEqual(links.first?.isClosed, true)
+        XCTAssertEqual(links.last?.steps, [
+            "read",
+            "compact",
+            "read",
+            "turn",
+        ])
+        XCTAssertEqual(lines.map(\.0), [
+            "codexContinue.done",
+        ])
+        XCTAssertEqual(lines.first?.1["detail"], "turnsFailed closed: the service closed the connection")
+        now += 30
+        try window(76, ago: 25)
+        run.lookNow()
+        XCTAssertEqual(
+            links.count,
+            2,
+            "the end of turn was acted on"
+        )
+    }
 }
