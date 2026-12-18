@@ -87,8 +87,8 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.adopted",
             "codexCompact.written",
         ])
-        XCTAssertNil(lines[0].1["file"], "the main file keeps its lines without a file detail")
-        XCTAssertEqual(lines[1].1, [
+        XCTAssertNil(lines.first?.1["file"], "the main file keeps its lines without a file detail")
+        XCTAssertEqual(lines.dropFirst().first?.1, [
             "file": "fast.config.toml",
             "key": "model_context_window",
             "from": "272000",
@@ -179,8 +179,10 @@ final class CodexCompactProfilesTests: XCTestCase {
             "codexCompact.failed",
             "codexCompact.failed",
         ])
-        XCTAssertNil(lines[0].1["file"])
-        XCTAssertEqual(lines[1].1["file"], "fast.config.toml")
+        XCTAssertEqual(lines.map { $0.1["file"] }, [
+            nil,
+            "fast.config.toml",
+        ])
     }
 
     func testATrustedProjectThatSetsAKeyIsJournaledOnceAndLeftAlone() throws {
