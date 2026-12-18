@@ -46,6 +46,10 @@ final class CodexWindowWiringTests: XCTestCase {
             "without it the warning under the Codex window field never shows"
         )
         let show = try XCTUnwrap(redraw.range(of: "popover.model.snapshot = snapshot"))
-        XCTAssertLessThan(copy.lowerBound, show.lowerBound, "a copy after the snapshot is shown reaches nobody")
+        XCTAssertLessThan(
+            copy.lowerBound,
+            show.lowerBound,
+            "a copy after the snapshot is shown reaches nobody"
+        )
     }
 }
