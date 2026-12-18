@@ -36,7 +36,6 @@ extension AppDelegate {
         guard AppSettings.isAUsableCodexWindow(window), window != settings.codexContextWindow else { return }
         settings.codexContextWindow = window
         saveSettings()
-        syncTheCodexWindow()
         redraw()
     }
 

@@ -35,7 +35,23 @@ final class CodexWindowWiringTests: XCTestCase {
 
         XCTAssertTrue(apply.contains("settings.codexContextWindow = window"))
         XCTAssertTrue(apply.contains("saveSettings()"), "without it the window is lost at the next start")
-        XCTAssertTrue(apply.contains("syncTheCodexWindow()"), "without it the line waits for the next redraw")
+        XCTAssertTrue(apply.contains("redraw()"), "the redraw syncs the window and shows it")
+        XCTAssertFalse(apply.contains("syncTheCodexWindow()"), "the redraw already syncs; a second call is a second look")
+    }
+
+    func testTheRedrawSyncsTheCodexWindow() throws {
+        let redraw = try getBody(of: "func redraw() {", in: sourceOf("AppDelegate+Redraw.swift"))
+
+        XCTAssertTrue(redraw.contains("syncTheCodexWindow()"), "without it a new window waits for nothing")
+    }
+
+    func testANewListOfProjectOverridesRedraws() {
+        let source = sourceOf("main.swift")
+
+        XCTAssertTrue(
+            source.contains("CodexCompactLimitSync(whenOverridesChange: { [weak self] in self?.redraw() })"),
+            "the projects are read in the background; without a redraw the warning lags"
+        )
     }
 
     func testTheRedrawCopiesTheProjectOverridesIntoTheSnapshotBeforeShowingIt() throws {

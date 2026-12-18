@@ -22,6 +22,7 @@ final class CodexCompactLimitSync {
     private let inTheBackground: Run
     private let onMain: Run
     private var isLookingAtTheProjects = false
+    private let whenOverridesChange: () -> Void
     private(set) var overrides: [CodexCompactOverride] = []
 
     init(
@@ -29,13 +30,15 @@ final class CodexCompactLimitSync {
         log: @escaping Log = Journal.log,
         now: @escaping () -> Date = Date.init,
         inTheBackground: @escaping Run = { projectsQueue.async(execute: $0) },
-        onMain: @escaping Run = { DispatchQueue.main.async(execute: $0) }
+        onMain: @escaping Run = { DispatchQueue.main.async(execute: $0) },
+        whenOverridesChange: @escaping () -> Void
     ) {
         self.config = Self.createFile(config)
         self.log = log
         self.now = now
         self.inTheBackground = inTheBackground
         self.onMain = onMain
+        self.whenOverridesChange = whenOverridesChange
     }
 
     static func createFile(_ url: URL) -> CodexConfigFile {
@@ -48,7 +51,7 @@ final class CodexCompactLimitSync {
     func sync(savePercent: Int?, window: Int) {
         let at = now()
         let look = CodexCompactLook(savePercent: savePercent, window: window)
-        if lastLook == look, at.timeIntervalSince(lastLookAt) < Self.lookEvery { return }
+        if isTooSoon(look, at: at) { return }
         lastLook = look
         lastLookAt = at
         apply(
@@ -69,55 +72,32 @@ final class CodexCompactLimitSync {
         lookAtTheProjects()
     }
 
-    private func apply(
-        to file: CodexConfigFile,
-        name: String?,
-        look: CodexCompactLook
-    ) {
-        var made: CodexCompactEdit?
-        do {
-            let outcome = try file.apply { text in
-                let edit = CodexCompactLimit.getEdit(
-                    text,
-                    window: look.window,
-                    savePercent: look.savePercent,
-                    mayCreate: name == nil && hasCodexHome()
-                )
-                made = edit
-                return edit.edit
-            }
-            report(
-                outcome,
-                made,
-                name: name,
-                look: look
-            )
-        } catch {
-            guard shouldWrite("failed \(error.localizedDescription)", name: name) else { return }
-            let reason = [
-                "reason": error.localizedDescription,
-            ]
-            log("codexCompact.failed", getProfileDetails(name).merging(reason) { _, new in new })
-        }
+    private func isTooSoon(_ look: CodexCompactLook, at: Date) -> Bool {
+        let since = at.timeIntervalSince(lastLookAt)
+
+        return lastLook == look
+            && since >= 0
+            && since < Self.lookEvery
     }
 
     private func lookAtTheProjects() {
-        guard
-            !isLookingAtTheProjects,
-            let path = try? config.target(),
-            let text = try? config.read(path)
-        else {
+        guard !isLookingAtTheProjects, let path = try? config.target() else { return }
+        let text: String?
+        do {
+            text = try config.read(path)
+        } catch {
             return
         }
         isLookingAtTheProjects = true
         inTheBackground { [weak self] in
-            let found = CodexTrustedProjects.findOverrides(mainConfig: path, mainText: text)
+            let found = text.map { CodexTrustedProjects.findOverrides(mainConfig: path, mainText: $0) } ?? []
             self?.onMain { [weak self] in self?.show(found) }
         }
     }
 
     private func show(_ found: [CodexCompactOverride]) {
         isLookingAtTheProjects = false
+        guard found != overrides else { return }
         for override in found where !overrides.contains(override) {
             log(
                 "codexCompact.overridden",
@@ -128,9 +108,10 @@ final class CodexCompactLimitSync {
             )
         }
         overrides = found
+        whenOverridesChange()
     }
 
-    private func hasCodexHome() -> Bool {
+    func hasCodexHome() -> Bool {
         CodexHome.isAFolder(config.url.deletingLastPathComponent())
     }
 

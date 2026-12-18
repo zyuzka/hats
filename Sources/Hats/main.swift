@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var lastHatUsageFailure = NoteOnChange()
     let sessionWindows = SessionWindows(folder: SessionWindows.defaultFolder)
     let contextChannel = ContextThresholdsChannel(launchedAt: Date())
-    let codexCompact = CodexCompactLimitSync()
+    lazy var codexCompact = CodexCompactLimitSync(whenOverridesChange: { [weak self] in self?.redraw() })
     let codexContinue = CodexContinueRun()
     var lastSyncFailure: String?
     var lastAutoSwitchHold: AutoSwitchHold?

@@ -31,7 +31,8 @@ final class CodexCompactProfilesTests: XCTestCase {
             log: { [weak self] name, details in self?.lines.append((name, details)) },
             now: { [unowned self] in clock },
             inTheBackground: { $0() },
-            onMain: { $0() }
+            onMain: { $0() },
+            whenOverridesChange: {}
         )
     }
 
