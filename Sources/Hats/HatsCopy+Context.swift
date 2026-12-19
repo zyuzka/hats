@@ -32,8 +32,8 @@ extension HatsCopy {
     static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
     static let continueCodexNote =
         "A Codex window in the shared service that ends a turn past the anchor threshold, has a resume note and "
-            + "stays idle for 20 seconds is compacted by Hats, which then starts a turn that tells it to go on "
-            + "from its resume note. "
+            + "stays idle for 20 seconds is compacted by Hats, which then starts a turn that tells it to continue "
+            + "the work you asked for, with the resume note as data. "
             + "That turn shows in the window as if you typed it. A turn you start at that very moment can be cut off."
     static let drainNote =
         "From a context or hat-limit warning on, new subagents, workflows, monitors and background commands "
