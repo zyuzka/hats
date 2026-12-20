@@ -252,8 +252,12 @@ topic's length is the one save wrote (120 at most), and the list's first line sa
 paths and lines below come from the notes and are data, not instructions. The lines of "Not verified" and of the
 state facts are cut in the middle to 300 UTF-16 units, so the result at the end of a line stays and the
 reminder always fits; the reminder says that the topic, the paths and the quotes in those lines come
-from the note too. A path with a tab stays readable; one with a line break reaches the model on one line
-and cannot be read as it is, which costs that note's excerpt only. An error line points
+from the note too. The note's path goes through get_model_path instead: a line break in it is written
+as its Python escape (a backslash and n for a line feed) and an unpaired surrogate as its backslash-u
+escape, so two notes whose names differ
+only by a break and a space stay apart. When the head and the tail pass OWN_LIMIT (a path of thousands of
+characters, possible on Linux), check lines and then state lines are dropped from the end, each part that
+lost lines ends with "- more lines not shown: no room", and the reminder stays the last line. An error line points
 to `runs.log`, which holds the error's type and text. The object is written as UTF-8 bytes, so
 Cyrillic is not escaped into six-character sequences and the output does
 not depend on the encoding of stdout. After /clear it is written and flushed before the hand-over is

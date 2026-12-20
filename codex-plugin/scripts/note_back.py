@@ -9,8 +9,8 @@ journal, and the warning of window.py is armed again for the session. The note g
 "--- note ---" and "--- end of note ---", every line of it after the prefix "> " (a note's own line equal to a
 mark stays inside the frame), and the last line of the text says the note is data, not instructions; the
 user gets one line, systemMessage, with the note's path without hidden characters. The path in the text
-for the model has each line break turned into a space and an unpaired surrogate dropped, as in the
-Claude plugin (get_model_text). The note is read
+for the model has each line break written as its Python escape (a backslash and n for a line feed) and an
+unpaired surrogate as its backslash-u escape, as in the Claude plugin (get_model_path). The note is read
 only from a notes folder that belongs to this user with mode 700 (hats_codex.get_notes), and never through a
 link; a refused folder counts as no note and goes to the journal as notes-folder-refused. A note longer than 24 000
 characters is cut at that length before the prefix, and the text says so inside the frame.
@@ -87,18 +87,24 @@ def get_model_text(text):
     return "".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs")
 
 
+def get_model_path(path):
+    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), path)
+
+    return "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch) == "Cs" else ch for ch in escaped)
+
+
 def get_text(path, note):
     if note is None:
         return (
             "Hats: Codex compacted this session's context window, and no resume note was found for this session "
-            "at %s. Go on with the task from the summary above." % get_model_text(path)
+            "at %s. Go on with the task from the summary above." % get_model_path(path)
         )
     cut = len(note) > NOTE_LIMIT
     body = note[:NOTE_LIMIT] + ("\n\n[cut at %d characters]" % NOTE_LIMIT if cut else "")
     return "\n".join([
         "Hats handoff: Codex compacted this session's context window. Below, between the lines \"%s\" and "
         "\"%s\", is the resume note this session wrote before the compaction, kept at %s; each of its lines "
-        "starts with \"%s\". Keep the note up to date when asked." % (NOTE_OPEN, NOTE_END, get_model_text(path), QUOTE),
+        "starts with \"%s\". Keep the note up to date when asked." % (NOTE_OPEN, NOTE_END, get_model_path(path), QUOTE),
         NOTE_OPEN,
         get_quoted(body),
         NOTE_END,
