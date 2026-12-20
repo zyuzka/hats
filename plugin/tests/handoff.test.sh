@@ -493,6 +493,12 @@ same "startup: пользователю — сколько записок и к�
 1. \"закрытая\" — $real_note" "$(told)"
 has "startup: не задерживает просьбу пользователя" "Do not hold up the user's request" "$out"
 has "startup: упомянуть записки одной строкой на языке пользователя" "in one short line, in the user's language" "$out"
+reset; python3 -I -c 'print("## NOW\n\n- git /tmp/a\u202eevil" + "z" * 3000 + " main = abc1234")' >"$note"
+marker a "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"
+out=$(CMP=0 start startup)
+lacks "startup: факт из записки — без знаков направления" "$(printf '\342\200\256')" "$out"
+long=$(printf '%s' "$out" | python3 -I -c 'import sys; print(sum(1 for line in sys.stdin.read().split("\n") if line.startswith("   - git") and len(line.encode("utf-16-le")) // 2 > 303))')
+same "startup: факт из записки — не длиннее 300 единиц после отступа" "0" "$long"
 has "startup: продолжать записку — только по выбору пользователя" "Continue a note only if the user picks it" "$out"
 lacks "startup: больше не велит сначала спрашивать" "не начинай работу" "$out"
 reset; marker a "$me_pid" "$me_started" "$proj" "$note" "живая"
