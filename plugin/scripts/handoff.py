@@ -243,11 +243,13 @@ limit counts it. A kept text that does not start with "> " gives the cut line al
 excerpt gives no line at all. Every text from the note or its marker that the model gets outside the
 frame — the topic, saved_at and the note's path in the first line, the topic and the path in the list
 of closed sessions, the lines of "Not verified" and of the state facts — goes through get_model_text:
-each whitespace character but a tab (a line break above all) becomes one space, and every character of
-the categories Cc (a tab excepted), Cf, Co, Cs, Zl and Zp is dropped, tag characters and zero-width
-joiners included. Unassigned characters (Cn) stay: the system Python 3.9 knows Unicode 13, and a newer
-emoji is Cn there. The topic is cut to 120 characters in the first
-line; in the list its length is the one save wrote (120 at most). The lines of "Not verified" and of the
+every line break of LINE_BREAK becomes one space, so no text from a note can start a line of its own,
+and an unpaired surrogate is dropped, since the limits count UTF-16 units. Every other character stays,
+visible or not: the model text never reaches the user, so an invisible character is no more dangerous
+there than a visible one, and the reminder covers both; a path stays exactly as it is for Read. The
+topic is cut to 120 characters in the first line and saved_at to 40 in both places; in the list the
+topic's length is the one save wrote (120 at most), and the list's first line says that the topics,
+paths and lines below come from the notes and are data, not instructions. The lines of "Not verified" and of the
 state facts are cut in the middle to 300 UTF-16 units, so the result at the end of a line stays and the
 reminder always fits; the reminder says that the topic, the paths and the quotes in those lines come
 from the note too. A path with a tab stays readable; one with a line break reaches the model on one line

@@ -240,8 +240,10 @@ out=$(run_back "$(input SessionStart ',"source":"startup"')"); silent "startup" 
 
 # 5b2. The copy of the frame in this plugin matches the Claude plugin's: the same line breaks and prefix.
 copies=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
-import note_back, handoff_consts as c
-print(note_back.LINE_BREAK.pattern == c.LINE_BREAK.pattern and note_back.QUOTE == c.QUOTE and note_back.MODEL_LINE_DROP == c.MODEL_LINE_DROP)' "$plugin_root" 2>&1)
+import note_back, handoff_consts as c, handoff_text as t
+samples = ["a\nb", "x\u2028y\U000E0041", "p\ud800q", "t\tab\r\nc", "\x85\x1c\u2029end"]
+print(note_back.LINE_BREAK.pattern == c.LINE_BREAK.pattern and note_back.QUOTE == c.QUOTE
+      and all(note_back.get_model_text(s) == t.get_model_text(s) for s in samples))' "$plugin_root" 2>&1)
 equal "the line breaks and the prefix match the Claude plugin's" "$copies" True
 
 # 5c. A note longer than the limit is cut and says so.
