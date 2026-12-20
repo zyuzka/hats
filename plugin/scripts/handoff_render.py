@@ -2,6 +2,7 @@
 
 Part of handoff.py, which holds the contract of the whole hook."""
 import os
+import re
 
 from handoff_check import checked_counted, get_verdict_line, problem_lines, state_lines
 from handoff_consts import (
@@ -68,6 +69,10 @@ def fetch_hint(facts):
     return []
 
 
+def get_saved_at(marker):
+    return get_model_text(marker["saved_at"])[:SAVED_AT_LIMIT]
+
+
 def get_quoted(text):
     if not text:
         return text
@@ -96,7 +101,7 @@ def get_tail_line(line):
 def render_own(marker, text):
     head = [
         f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
-        f"{get_model_text(marker['saved_at'])[:SAVED_AT_LIMIT]} by this same Claude process: {get_model_text(marker['note'])}",
+        f"{get_saved_at(marker)} by this same Claude process: {get_model_text(marker['note'])}",
         "Below is the NOW section (or the start of the note); read the rest in the file.",
         NOTE_OPEN,
     ]
@@ -114,7 +119,8 @@ def render_own(marker, text):
         tail.extend(fetch_hint(facts))
     tail.append(NOTE_DATA)
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
-    excerpt = get_fitted_excerpt(get_quoted(note_head(text)), room, QUOTE + CUT_LINE)
+    head_text = re.sub(f"(?:{LINE_BREAK.pattern})+\\Z", "", note_head(text))
+    excerpt = get_fitted_excerpt(get_quoted(head_text), room, QUOTE + CUT_LINE)
 
     return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 
@@ -132,7 +138,7 @@ def get_list_blocks(markers):
     for index, marker in enumerate(markers, 1):
         text = read_regular(marker["note"], SOURCE_SIZE_LIMIT)
         topic = get_model_text(marker['topic'])
-        out = [f"{index}. \"{topic}\" — saved {get_model_text(marker['saved_at'])[:SAVED_AT_LIMIT]}: {get_model_text(marker['note'])}"]
+        out = [f"{index}. \"{topic}\" — saved {get_saved_at(marker)}: {get_model_text(marker['note'])}"]
         if text is None:
             out.append(f"   {UNREADABLE_NOTE}: no permission, over the size limit or not a regular file")
             blocks.append(out)
