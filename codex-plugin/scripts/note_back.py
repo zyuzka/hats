@@ -70,7 +70,11 @@ def get_quoted(text):
 def is_hidden(ch):
     code = ord(ch)
 
-    return unicodedata.category(ch) in HIDDEN or 0x202A <= code <= 0x202E or 0x2066 <= code <= 0x2069
+    return (
+        unicodedata.category(ch) in HIDDEN
+        or 0x202A <= code <= 0x202E
+        or 0x2066 <= code <= 0x2069
+    )
 
 
 def get_shown(text):

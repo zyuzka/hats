@@ -5,7 +5,7 @@ import json
 import re
 import unicodedata
 
-from handoff_consts import CONTROL, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
+from handoff_consts import CONTROL, MODEL_LINE_DROP, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
 
 
 def clip(value):
@@ -52,6 +52,27 @@ def get_shown(text):
 
 def get_topic(marker):
     return get_shown(marker["topic"])[:TOPIC_LIMIT]
+
+
+def get_model_text(text):
+    spaced = (" " if ch.isspace() else ch for ch in text)
+
+    return "".join(ch for ch in spaced if unicodedata.category(ch) not in MODEL_LINE_DROP)
+
+
+def get_model_topic(marker):
+    return get_model_text(marker["topic"])[:TOPIC_LIMIT]
+
+
+def cap_middle(text, limit):
+    if get_units(text) <= limit:
+        return text
+    head = cap_utf16(text, limit // 3)
+    room = max(0, limit - get_units(head) - 1)
+    encoded = text.encode("utf-16-le")
+    tail = encoded[len(encoded) - room * 2:].decode("utf-16-le", errors="ignore") if room else ""
+
+    return f"{head}…{tail}"
 
 
 def get_note_noun(count):
