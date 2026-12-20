@@ -57,7 +57,10 @@ def note_head(text):
             break
         kept.append(line)
         size += len(line) + 1
-    return "\n".join(kept).lstrip("\n").rstrip()
+    pieces = LINE_BREAK.split("\n".join(kept).rstrip())
+    first = next((i for i in range(0, len(pieces), 2) if pieces[i].strip()), len(pieces))
+
+    return "".join(pieces[first:])
 
 
 def fetch_hint(facts):
