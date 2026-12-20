@@ -2,7 +2,6 @@
 
 Part of handoff.py, which holds the contract of the whole hook."""
 import os
-import re
 
 from handoff_check import checked_counted, get_verdict_line, problem_lines, state_lines
 from handoff_consts import (
@@ -58,7 +57,7 @@ def note_head(text):
             break
         kept.append(line)
         size += len(line) + 1
-    return "\n".join(kept).strip("\n")
+    return "\n".join(kept).lstrip("\n").rstrip()
 
 
 def fetch_hint(facts):
@@ -119,8 +118,7 @@ def render_own(marker, text):
         tail.extend(fetch_hint(facts))
     tail.append(NOTE_DATA)
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
-    head_text = re.sub(f"(?:{LINE_BREAK.pattern})+\\Z", "", note_head(text))
-    excerpt = get_fitted_excerpt(get_quoted(head_text), room, QUOTE + CUT_LINE)
+    excerpt = get_fitted_excerpt(get_quoted(note_head(text)), room, QUOTE + CUT_LINE)
 
     return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 
