@@ -10,6 +10,7 @@ from handoff_consts import (
     HEAD_LIMIT,
     LINE_BREAK,
     MARK_INDENT,
+    NO_ROOM_LINE,
     NOTE_DATA,
     NOTE_END,
     NOTE_OPEN,
@@ -31,6 +32,7 @@ from handoff_text import (
     body_start,
     cap_middle,
     cap_utf16,
+    get_model_path,
     get_model_text,
     get_model_topic,
     get_note_noun,
@@ -100,26 +102,41 @@ def get_tail_line(line):
     return cap_middle(get_model_text(line), TAIL_LINE_LIMIT)
 
 
+def get_state(facts, shown):
+    if not facts:
+        return []
+
+    return ["State compared with the system:", *shown, *fetch_hint(facts)]
+
+
+def get_tail(problems, claims, checks, state):
+    if problems:
+        verdict = ["Not verified (check against the source before relying on it):", *checks]
+    else:
+        verdict = [get_verdict_line(claims)]
+
+    return [NOTE_END, *verdict, *state, NOTE_DATA]
+
+
 def render_own(marker, text):
     head = [
         f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
-        f"{get_saved_at(marker)} by this same Claude process: {get_model_text(marker['note'])}",
+        f"{get_saved_at(marker)} by this same Claude process: {get_model_path(marker['note'])}",
         "Below is the NOW section (or the start of the note); read the rest in the file.",
         NOTE_OPEN,
     ]
-    tail = [NOTE_END]
     problems, claims = checked_counted(text, marker["cwd"], os.path.realpath(marker["note"]))
-    if problems:
-        tail.append("Not verified (check against the source before relying on it):")
-        tail.extend(get_tail_line(line) for line in problem_lines(problems))
-    else:
-        tail.append(get_verdict_line(claims))
+    checks = [get_tail_line(line) for line in problem_lines(problems)]
     facts = state_lines(text)
-    if facts:
-        tail.append("State compared with the system:")
-        tail.extend(get_tail_line(fact) for fact in facts)
-        tail.extend(fetch_hint(facts))
-    tail.append(NOTE_DATA)
+    shown = [get_tail_line(fact) for fact in facts]
+    tail = get_tail(problems, claims, checks, get_state(facts, shown))
+    cut_checks = len(checks)
+    cut_facts = len(shown)
+    while (checks or shown) and get_units("\n".join(head + tail)) + get_units(QUOTE + CUT_LINE) + 2 > OWN_LIMIT:
+        (checks or shown).pop()
+        checks_more = [NO_ROOM_LINE] if len(checks) < cut_checks else []
+        facts_more = [NO_ROOM_LINE] if len(shown) < cut_facts else []
+        tail = get_tail(problems, claims, checks + checks_more, get_state(facts, shown + facts_more))
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
     excerpt = get_fitted_excerpt(get_quoted(note_head(text)), room, QUOTE + CUT_LINE)
 
@@ -139,7 +156,7 @@ def get_list_blocks(markers):
     for index, marker in enumerate(markers, 1):
         text = read_regular(marker["note"], SOURCE_SIZE_LIMIT)
         topic = get_model_text(marker['topic'])
-        out = [f"{index}. \"{topic}\" — saved {get_saved_at(marker)}: {get_model_text(marker['note'])}"]
+        out = [f"{index}. \"{topic}\" — saved {get_saved_at(marker)}: {get_model_path(marker['note'])}"]
         if text is None:
             out.append(f"   {UNREADABLE_NOTE}: no permission, over the size limit or not a regular file")
             blocks.append(out)

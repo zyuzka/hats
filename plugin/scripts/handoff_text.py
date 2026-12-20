@@ -58,6 +58,12 @@ def get_model_text(text):
     return "".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs")
 
 
+def get_model_path(path):
+    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), path)
+
+    return "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch) == "Cs" else ch for ch in escaped)
+
+
 def get_model_topic(marker):
     return get_model_text(marker["topic"])[:TOPIC_LIMIT]
 
