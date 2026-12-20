@@ -130,7 +130,7 @@ def get_list_blocks(markers):
             out.append(f"   unverified lines: {len(problems)}")
         facts = state_lines(text)
         all_facts.extend(facts)
-        out.extend("   " + fact for fact in facts)
+        out.extend("   " + get_tail_line(fact) for fact in facts)
         blocks.append(out)
     blocks.append(fetch_hint(all_facts))
     if get_units(get_joined(blocks)) > OUTPUT_LIMIT:
