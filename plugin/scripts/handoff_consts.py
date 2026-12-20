@@ -75,7 +75,6 @@ CONTROL = {
 MODEL_LINE_DROP = {
     "Cc",
     "Cf",
-    "Cn",
     "Co",
     "Cs",
     "Zl",
