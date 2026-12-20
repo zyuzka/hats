@@ -233,6 +233,12 @@ has "TMPDIR with U+202E and \\x01: the note still goes back" "$(printf '%s' "$ou
 # 5b. Another source of SessionStart is not this hook's.
 out=$(run_back "$(input SessionStart ',"source":"startup"')"); silent "startup" "$out" $?
 
+# 5b2. The copy of the frame in this plugin matches the Claude plugin's: the same line breaks and prefix.
+copies=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
+import note_back, handoff_consts as c
+print(note_back.LINE_BREAK.pattern == c.LINE_BREAK.pattern and note_back.QUOTE == c.QUOTE)' "$plugin_root" 2>&1)
+equal "the line breaks and the prefix match the Claude plugin's" "$copies" True
+
 # 5c. A note longer than the limit is cut and says so.
 python3 -c 'print("x" * 30000)' > "$note"
 ctx=$(run_back "$(input SessionStart ',"source":"compact"')" | context)

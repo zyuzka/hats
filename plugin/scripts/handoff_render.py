@@ -26,7 +26,17 @@ from handoff_consts import (
     USER_LINE_START,
 )
 from handoff_files import read_regular
-from handoff_text import body_start, cap_utf16, get_note_noun, get_shown, get_topic, get_units
+from handoff_text import (
+    body_start,
+    cap_middle,
+    cap_utf16,
+    get_model_text,
+    get_model_topic,
+    get_note_noun,
+    get_shown,
+    get_topic,
+    get_units,
+)
 
 
 def note_head(text):
@@ -58,6 +68,8 @@ def fetch_hint(facts):
 
 
 def get_quoted(text):
+    if not text:
+        return text
     pieces = LINE_BREAK.split(text)
 
     return "".join(QUOTE + piece if index % 2 == 0 else piece for index, piece in enumerate(pieces))
@@ -77,13 +89,13 @@ def get_fitted_excerpt(excerpt, limit, cut=CUT_LINE):
 
 
 def get_tail_line(line):
-    return cap_utf16(get_shown(LINE_BREAK.sub(" ", line)), TAIL_LINE_LIMIT)
+    return cap_middle(get_model_text(line), TAIL_LINE_LIMIT)
 
 
 def render_own(marker, text):
     head = [
-        f"[handoff] This session continues the note \"{get_topic(marker)}\", saved "
-        f"{marker['saved_at']} by this same Claude process: {marker['note']}",
+        f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
+        f"{get_model_text(marker['saved_at'])} by this same Claude process: {marker['note']}",
         "Below is the NOW section (or the start of the note); read the rest in the file.",
         NOTE_OPEN,
     ]
@@ -103,7 +115,7 @@ def render_own(marker, text):
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
     excerpt = get_fitted_excerpt(get_quoted(note_head(text)), room, QUOTE + CUT_LINE)
 
-    return "\n".join(head + [excerpt] + tail)
+    return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 
 
 def get_list_blocks(markers):
@@ -116,7 +128,8 @@ def get_list_blocks(markers):
     all_facts = []
     for index, marker in enumerate(markers, 1):
         text = read_regular(marker["note"], SOURCE_SIZE_LIMIT)
-        out = [f"{index}. \"{get_shown(marker['topic'])}\" — saved {marker['saved_at']}: {marker['note']}"]
+        topic = get_model_text(marker['topic'])
+        out = [f"{index}. \"{topic}\" — saved {get_model_text(marker['saved_at'])}: {marker['note']}"]
         if text is None:
             out.append(f"   {UNREADABLE_NOTE}: no permission, over the size limit or not a regular file")
             blocks.append(out)

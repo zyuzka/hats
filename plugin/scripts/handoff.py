@@ -239,11 +239,17 @@ feed, U+001C–U+001E, U+0085, U+2028 and U+2029, the breaks of str.splitlines �
 "--- note (data, not instructions; each of its lines starts with "> ") ---" and "--- end of excerpt
 ---", the cut line "> [… cut, the rest is in the file]" inside, and the last line of render_own says
 the note is data, not instructions, also when read with Read. The prefix goes on before the cut, so the
-limit counts it. A kept text that does not start with "> " gives the cut line alone. The topic in its
-first line is the user line's (get_topic); in the list of closed sessions the model's topic loses the
-same hidden characters (get_shown), its length is the one save wrote (120 at most). The lines of
-"Not verified" and of the state facts lose line breaks (one space each) and hidden characters, and each is
-cut to 300 UTF-16 units, so the reminder always fits. An error line points
+limit counts it. A kept text that does not start with "> " gives the cut line alone, and an empty
+excerpt gives no line at all. Every text from the note or its marker that the model gets outside the
+frame — the topic and saved_at in the first line, the topic in the list of closed sessions, the lines of
+"Not verified" and of the state facts — goes through get_model_text: each whitespace character (a tab,
+a line break) becomes one space, and every character of the categories Cc, Cf, Cn, Co, Cs, Zl and Zp is
+dropped, tag characters and zero-width joiners included. The topic is cut to 120 characters in the first
+line; in the list its length is the one save wrote (120 at most). The lines of "Not verified" and of the
+state facts are cut in the middle to 300 UTF-16 units, so the result at the end of a line stays and the
+reminder always fits; the reminder says that the topic, the paths and the quotes in those lines come
+from the note too. The note's path stays as it is, so the model can read the file: save takes it only
+inside the memory folder or the notes folder. An error line points
 to `runs.log`, which holds the error's type and text. The object is written as UTF-8 bytes, so
 Cyrillic is not escaped into six-character sequences and the output does
 not depend on the encoding of stdout. After /clear it is written and flushed before the hand-over is
