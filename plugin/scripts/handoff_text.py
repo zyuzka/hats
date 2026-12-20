@@ -5,7 +5,7 @@ import json
 import re
 import unicodedata
 
-from handoff_consts import CONTROL, MODEL_LINE_DROP, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
+from handoff_consts import CONTROL, LINE_BREAK, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
 
 
 def clip(value):
@@ -54,14 +54,8 @@ def get_topic(marker):
     return get_shown(marker["topic"])[:TOPIC_LIMIT]
 
 
-def is_model_char(ch):
-    return ch == "\t" or unicodedata.category(ch) not in MODEL_LINE_DROP
-
-
 def get_model_text(text):
-    spaced = (" " if ch.isspace() and ch != "\t" else ch for ch in text)
-
-    return "".join(ch for ch in spaced if is_model_char(ch))
+    return "".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs")
 
 
 def get_model_topic(marker):

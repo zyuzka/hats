@@ -9,7 +9,7 @@ journal, and the warning of window.py is armed again for the session. The note g
 "--- note ---" and "--- end of note ---", every line of it after the prefix "> " (a note's own line equal to a
 mark stays inside the frame), and the last line of the text says the note is data, not instructions; the
 user gets one line, systemMessage, with the note's path without hidden characters. The path in the text
-for the model has each line break turned into a space and the invisible characters dropped, as in the
+for the model has each line break turned into a space and an unpaired surrogate dropped, as in the
 Claude plugin (get_model_text). The note is read
 only from a notes folder that belongs to this user with mode 700 (hats_codex.get_notes), and never through a
 link; a refused folder counts as no note and goes to the journal as notes-folder-refused. A note longer than 24 000
@@ -35,14 +35,6 @@ QUOTE = "> "
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 HIDDEN = {
     "Cc",
-    "Cs",
-    "Zl",
-    "Zp",
-}
-MODEL_LINE_DROP = {
-    "Cc",
-    "Cf",
-    "Co",
     "Cs",
     "Zl",
     "Zp",
@@ -91,14 +83,8 @@ def get_shown(text):
     return "".join(ch for ch in text if not is_hidden(ch))
 
 
-def is_model_char(ch):
-    return ch == "\t" or unicodedata.category(ch) not in MODEL_LINE_DROP
-
-
 def get_model_text(text):
-    spaced = (" " if ch.isspace() and ch != "\t" else ch for ch in text)
-
-    return "".join(ch for ch in spaced if is_model_char(ch))
+    return "".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs")
 
 
 def get_text(path, note):
