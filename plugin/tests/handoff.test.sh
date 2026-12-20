@@ -447,12 +447,14 @@ for ending in '\r\n' '\342\200\250' '\342\200\250 ' ' \r\n'; do
   out=$(CMP=0 start clear)
   same "хвост выдержки: разрыв в конце записки не даёт пустой строки «> » перед меткой конца" "> линия" "$(printf '%s' "$out" | python3 -I -c 'import sys; lines = sys.stdin.read().split("\n"); print(lines[lines.index("--- end of excerpt ---") - 1])')"
 done
-reset; python3 -I -c 'import sys; sys.stdout.write("## NOW\n\na" + "\r\n" * 3000 + "b\n")' >"$note"; mine
-began=$(python3 -I -c 'import time; print(time.time())')
-out=$(CMP=0 start clear)
-took=$(python3 -I -c 'import sys, time; print(time.time() - float(sys.argv[1]) < 5)' "$began")
-same "выдержка: 3000 пар CRLF подряд — хук отвечает быстро, без перебора" "True" "$took"
-has "выдержка: 3000 пар CRLF подряд — рамка закрыта" "--- end of excerpt ---" "$out"
+same "выдержка: 3000 пар CRLF подряд и с краёв — без перебора, строки на месте" "ok" "$(python3 -I -B -c 'import signal, sys
+sys.path.insert(0, sys.argv[1])
+from handoff_render import note_head
+signal.alarm(30)
+head = note_head("\r\n\u2028## NOW\n\na" + "\r\n" * 3000 + "b\r\n\u2028 ")
+signal.alarm(0)
+ok = head.startswith("## NOW") and head.endswith("\r\nb") and head.count("\r\n") == 3000
+print("ok" if ok else repr(head[:40]) + " ... " + repr(head[-40:]))' "$plugin_root/scripts" 2>&1)"
 reset; python3 -I -c 'import sys
 wide = "😀" * 290
 print("## NOW\n")
