@@ -54,10 +54,14 @@ def get_topic(marker):
     return get_shown(marker["topic"])[:TOPIC_LIMIT]
 
 
-def get_model_text(text):
-    spaced = (" " if ch.isspace() else ch for ch in text)
+def is_model_char(ch):
+    return ch == "\t" or unicodedata.category(ch) not in MODEL_LINE_DROP
 
-    return "".join(ch for ch in spaced if unicodedata.category(ch) not in MODEL_LINE_DROP)
+
+def get_model_text(text):
+    spaced = (" " if ch.isspace() and ch != "\t" else ch for ch in text)
+
+    return "".join(ch for ch in spaced if is_model_char(ch))
 
 
 def get_model_topic(marker):

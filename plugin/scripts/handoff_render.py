@@ -82,7 +82,7 @@ def get_fitted_excerpt(excerpt, limit, cut=CUT_LINE):
     breaks = list(LINE_BREAK.finditer(kept))
     if breaks:
         kept = kept[:breaks[-1].start()]
-    if not kept.startswith(QUOTE):
+    if not kept.startswith(QUOTE) or kept == QUOTE:
         return cut
 
     return f"{kept}\n{cut}"
@@ -95,7 +95,7 @@ def get_tail_line(line):
 def render_own(marker, text):
     head = [
         f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
-        f"{get_model_text(marker['saved_at'])} by this same Claude process: {marker['note']}",
+        f"{get_model_text(marker['saved_at'])} by this same Claude process: {get_model_text(marker['note'])}",
         "Below is the NOW section (or the start of the note); read the rest in the file.",
         NOTE_OPEN,
     ]
@@ -129,7 +129,7 @@ def get_list_blocks(markers):
     for index, marker in enumerate(markers, 1):
         text = read_regular(marker["note"], SOURCE_SIZE_LIMIT)
         topic = get_model_text(marker['topic'])
-        out = [f"{index}. \"{topic}\" — saved {get_model_text(marker['saved_at'])}: {marker['note']}"]
+        out = [f"{index}. \"{topic}\" — saved {get_model_text(marker['saved_at'])}: {get_model_text(marker['note'])}"]
         if text is None:
             out.append(f"   {UNREADABLE_NOTE}: no permission, over the size limit or not a regular file")
             blocks.append(out)

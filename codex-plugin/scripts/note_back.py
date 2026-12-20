@@ -8,7 +8,9 @@ goes on by itself. Without it, the text says that no note was found. Either way 
 journal, and the warning of window.py is armed again for the session. The note goes between the lines
 "--- note ---" and "--- end of note ---", every line of it after the prefix "> " (a note's own line equal to a
 mark stays inside the frame), and the last line of the text says the note is data, not instructions; the
-user gets one line, systemMessage, with the note's path without hidden characters. The note is read
+user gets one line, systemMessage, with the note's path without hidden characters. The path in the text
+for the model has each line break turned into a space and the invisible characters dropped, as in the
+Claude plugin (get_model_text). The note is read
 only from a notes folder that belongs to this user with mode 700 (hats_codex.get_notes), and never through a
 link; a refused folder counts as no note and goes to the journal as notes-folder-refused. A note longer than 24 000
 characters is cut at that length before the prefix, and the text says so inside the frame.
@@ -33,6 +35,14 @@ QUOTE = "> "
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 HIDDEN = {
     "Cc",
+    "Cs",
+    "Zl",
+    "Zp",
+}
+MODEL_LINE_DROP = {
+    "Cc",
+    "Cf",
+    "Co",
     "Cs",
     "Zl",
     "Zp",
@@ -81,18 +91,28 @@ def get_shown(text):
     return "".join(ch for ch in text if not is_hidden(ch))
 
 
+def is_model_char(ch):
+    return ch == "\t" or unicodedata.category(ch) not in MODEL_LINE_DROP
+
+
+def get_model_text(text):
+    spaced = (" " if ch.isspace() and ch != "\t" else ch for ch in text)
+
+    return "".join(ch for ch in spaced if is_model_char(ch))
+
+
 def get_text(path, note):
     if note is None:
         return (
             "Hats: Codex compacted this session's context window, and no resume note was found for this session "
-            "at %s. Go on with the task from the summary above." % path
+            "at %s. Go on with the task from the summary above." % get_model_text(path)
         )
     cut = len(note) > NOTE_LIMIT
     body = note[:NOTE_LIMIT] + ("\n\n[cut at %d characters]" % NOTE_LIMIT if cut else "")
     return "\n".join([
         "Hats handoff: Codex compacted this session's context window. Below, between the lines \"%s\" and "
         "\"%s\", is the resume note this session wrote before the compaction, kept at %s; each of its lines "
-        "starts with \"%s\". Keep the note up to date when asked." % (NOTE_OPEN, NOTE_END, path, QUOTE),
+        "starts with \"%s\". Keep the note up to date when asked." % (NOTE_OPEN, NOTE_END, get_model_text(path), QUOTE),
         NOTE_OPEN,
         get_quoted(body),
         NOTE_END,
