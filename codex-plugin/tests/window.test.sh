@@ -565,6 +565,12 @@ out=$(run_back "$(input SessionStart ',"source":"compact"')")
 equal "requests: only the Hats turn — no block" "$(printf '%s' "$out" | block_of)" "<none>"
 equal "requests: only the Hats turn — the user line as before" "$(printf '%s' "$out" | user_line)" \
   "Hats handoff: gave the resume note back after the compaction — $note"
+old_turn="Hats: this thread was compacted at the save threshold. Continue the task from your resume note. If the note says the task is done, say so in one line and stop."
+events "$(python3 -I -c 'import json, sys; print(json.dumps([["user", "real one"], ["final", "earlier"], ["user", sys.argv[1]]]))' "$old_turn")" > "$tr"
+block=$(run_back "$(input SessionStart ',"source":"compact"')" | block_of)
+lacks "requests: a Hats turn of an older build is not the user's either" "$block" "Continue the task from your resume note"
+equal "requests: with an older Hats turn last, the newest user message is the real one" "$(printf '%s\n' "$block" | grep '^| user: ' | tail -1)" "| user: real one"
+equal "requests: the Hats turn starts with the fixed opening the hook skips" "$(case "$hats_turn" in ("Hats: this thread was compacted at the save threshold."*) echo yes ;; (*) echo no ;; esac)" yes
 
 # No path, a path to nothing, a folder, a link, another thread's file: no block, the output as without.
 events "$spec" > "$tr"
