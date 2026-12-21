@@ -3415,6 +3415,40 @@ env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" CLAUDE_CODE_SESSION_ID=".
 saved_session=$(python3 -I -c 'import glob,json,sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])).get("session"))' "$markers")
 same "save: плохой номер сессии не пишется" "None" "$saved_session"
 
+# Табуляция в последней реплике — пробел в строке пользователю, слова не слипаются.
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "абзац"], ["human", "fix\tthe bug"]]'
+START_EXTRA="$with_journal" sid="$new_sid" start clear >/dev/null
+same "табуляция в реплике: пробел в строке пользователю" "Hats handoff: continuing — your last request: «fix the bug»" "$(told | sed -n 2p)"
+
+# Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "настоящий абзац"], ["human", "просьба"],
+ ["raw", {"type": "assistant", "message": {"role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": "ЧУЖОЕ-ЗАГЛУШКА"}]}}],
+ ["raw", {"type": "assistant", "isApiErrorMessage": true, "message": {"role": "assistant", "model": "<synthetic>", "content": [{"type": "text", "text": "ЧУЖОЕ-API"}]}}],
+ ["raw", {"type": "assistant", "isApiErrorMessage": true, "message": {"role": "assistant", "model": "claude-x", "content": [{"type": "text", "text": "ЧУЖОЕ-ОШИБКА"}]}}],
+ ["human", "вторая"]]'
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "заглушки: не абзацы — у второй реплики абзаца нет" "| agent, text the user saw: настоящий абзац
+| user: просьба
+| user: вторая" "$(printf '%s' "$out" | block_of | sed -n '2,4p')"
+lacks "заглушки: их текста в блоке нет" "ЧУЖОЕ" "$out"
+
+# Блок вернулся короче (файл укоротился при чтении): ошибка, блока нет.
+reset; mine_with_session "$old_sid"; make_journal "$foreign"
+short=$(python3 -I -B - "$work/loose" "$journal" "$jdir/$new_sid.jsonl" <<'EOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+import handoff_requests
+real = handoff_requests.os.pread
+handoff_requests.os.pread = lambda fd, size, offset: real(fd, size, offset)[:-1]
+seen = {}
+found = handoff_requests.find_requests({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666"}, "new", seen)
+print(found, seen.get("requests"), seen.get("requests_error"))
+EOF
+)
+same "реплики, короткое чтение: блока нет, причина — ошибка" "None error OSError" "$short"
+
 # Команда сохранения («анкор», "anchor", «якорь», в любом регистре, одна) — не просьба: строка пользователю
 # называет реплику перед ней, и пары она не занимает.
 for word in 'Анкор ' ANCHOR якорь; do

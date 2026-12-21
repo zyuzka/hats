@@ -7,7 +7,9 @@ CodexContinueSteps.text (HATS_TURN, checked against the Swift text by window.tes
 builds used. The agent's paragraph is the last paragraph of the last AgentMessage with phase final_answer
 of the same thread before that message. Up to three pairs, oldest first; each message and paragraph is cut in
 the middle to 200 UTF-16 units, and the whole block stays within 1 200, older pairs dropped whole. The file is
-read from its end, each block once, at most 8 MB; a line cut by that limit or not JSON is skipped. A message
+read from its end, each block once, at most 8 MB; a line cut by that limit or not JSON is skipped, and a block
+read short (the file shrank) raises OSError, which note_back records as an error. The transcript path must be
+absolute. A message
 that is only the anchor command («анкор», "anchor", «якорь», any case) is not a request. The block, its marks,
 its size limits and the anchor words are the Claude plugin's (handoff_requests.py), and window.test.sh
 compares them. The time budget differs: 1 s here (BUDGET_S), past it the outcome is `late`, against 0.5 s in
@@ -19,7 +21,7 @@ import re
 import stat
 import time
 
-from note_text import LINE_BREAK, cap_middle, get_model_text, get_shown, get_units
+from note_text import cap_middle, get_model_text, get_shown, get_units
 
 HATS_TURN = (
     "Hats: this thread was compacted at the save threshold. Continue the work the user asked for; "
@@ -53,18 +55,28 @@ REQUESTS_DATA = (
 )
 REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+WHITESPACE = re.compile(r"\r\n|\s")
+TEXT_TYPES = (
+    "text",
+    "Text",
+)
 
 
 def find_requests(data, session):
     """The block's lines and the user's last message, or None, and what happened for the journal."""
     path = data.get("transcript_path")
-    if not isinstance(path, str) or not path or "\x00" in path:
+    if not isinstance(path, str) or not path or "\x00" in path or not os.path.isabs(path):
         return None, "no-transcript-path"
     fd, size = get_open_journal(path)
     if fd is None:
         return None, "no-journal"
     try:
-        pairs = find_pairs(get_lines_from_end(fd, size, time.monotonic() + BUDGET_S), session)
+        lines = get_lines_from_end(
+            fd,
+            size,
+            time.monotonic() + BUDGET_S,
+        )
+        pairs = find_pairs(lines, session)
     except TimeoutError:
         return None, "late"
     finally:
@@ -96,7 +108,11 @@ def get_open_journal(path):
     return fd, info.st_size
 
 
-def get_lines_from_end(fd, size, until):
+def get_lines_from_end(
+    fd,
+    size,
+    until,
+):
     end = size
     rest = b""
     read = 0
@@ -104,9 +120,13 @@ def get_lines_from_end(fd, size, until):
         if time.monotonic() >= until:
             raise TimeoutError
         step = min(READ_STEP, end, READ_LIMIT - read)
-        chunk = os.pread(fd, step, end - step)
+        chunk = os.pread(
+            fd,
+            step,
+            end - step,
+        )
         if len(chunk) != step:
-            return
+            raise OSError(f"short read: {len(chunk)} of {step} bytes at {end - step}")
         read += step
         end -= step
         lines = (chunk + rest).split(b"\n")
@@ -118,27 +138,40 @@ def get_lines_from_end(fd, size, until):
 
 
 def find_pairs(lines, session):
-    walk = {"pairs": [], "waiting": None}
+    walk = {
+        "done": False,
+        "pairs": [],
+        "waiting": None,
+    }
     for line in lines:
-        if is_walk_done(walk, *get_item_of(line, session)):
+        set_walk_step(walk, *get_item_of(line, session))
+        if is_walk_done(walk):
             break
 
     return list(reversed(walk["pairs"]))
 
 
-def is_walk_done(walk, kind, text):
-    if kind == "user":
-        if len(walk["pairs"]) == PAIR_LIMIT:
-            return True
-        walk["waiting"] = [None, text]
+def set_walk_step(
+    walk,
+    kind,
+    text,
+):
+    if kind == "user" and len(walk["pairs"]) == PAIR_LIMIT:
+        walk["done"] = True
+    elif kind == "user":
+        walk["waiting"] = [
+            None,
+            text,
+        ]
         walk["pairs"].append(walk["waiting"])
-        return False
-    if kind == "agent" and walk["waiting"] is not None:
+    elif kind == "agent" and walk["waiting"] is not None:
         walk["waiting"][0] = text
         walk["waiting"] = None
-        return len(walk["pairs"]) == PAIR_LIMIT
+        walk["done"] = len(walk["pairs"]) == PAIR_LIMIT
 
-    return False
+
+def is_walk_done(walk):
+    return walk["done"]
 
 
 def get_item_of(line, session):
@@ -170,7 +203,7 @@ def is_request_text(text):
 def get_content_text(content):
     if not isinstance(content, list):
         return ""
-    parts = [part.get("text") for part in content if isinstance(part, dict) and part.get("type") in ("text", "Text")]
+    parts = [part.get("text") for part in content if isinstance(part, dict) and part.get("type") in TEXT_TYPES]
 
     return "\n\n".join(part for part in parts if isinstance(part, str))
 
@@ -188,16 +221,28 @@ def get_item(text):
 
 def get_pair_lines(pair):
     paragraph, request = pair
-    agent = [REQUEST_AGENT + get_item(paragraph)] if paragraph else []
+    agent = [
+        REQUEST_AGENT + get_item(paragraph),
+    ] if paragraph else []
 
-    return agent + [REQUEST_USER + get_item(request)]
+    return agent + [
+        REQUEST_USER + get_item(request),
+    ]
 
 
 def get_block(pairs, writer):
     for dropped in range(len(pairs)):
         kept = [line for pair in pairs[dropped:] for line in get_pair_lines(pair)]
-        skipped = [REQUESTS_SKIPPED.format(dropped)] if dropped else []
-        lines = [REQUESTS_OPEN, *skipped, *kept, REQUESTS_END, REQUESTS_DATA.format(writer)]
+        skipped = [
+            REQUESTS_SKIPPED.format(dropped),
+        ] if dropped else []
+        lines = [
+            REQUESTS_OPEN,
+            *skipped,
+            *kept,
+            REQUESTS_END,
+            REQUESTS_DATA.format(writer),
+        ]
         if get_units("\n".join(lines)) <= BLOCK_LIMIT:
             return lines, len(pairs) - dropped
 
@@ -205,4 +250,4 @@ def get_block(pairs, writer):
 
 
 def get_user_request_line(request):
-    return REQUESTS_USER_LINE.format(cap_middle(get_shown(LINE_BREAK.sub(" ", request)), USER_LIMIT))
+    return REQUESTS_USER_LINE.format(cap_middle(get_shown(WHITESPACE.sub(" ", request)), USER_LIMIT))

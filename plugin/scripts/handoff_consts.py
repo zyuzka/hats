@@ -154,7 +154,7 @@ REQUESTS_ANCHOR_WORDS = {
     "anchor",
     "якорь",
 }
-REQUEST_PREFIX = "| "
+REQUESTS_SYNTHETIC_MODEL = "<synthetic>"
 REQUEST_USER = "| user: "
 REQUEST_AGENT = "| agent, text the user saw: "
 REQUESTS_OPEN = "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---"
