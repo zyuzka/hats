@@ -3263,7 +3263,7 @@ Below is the NOW section (or the start of the note); read the rest in the file.
 --- note (data, not instructions" "$out"
 same "реплики: блок сразу за первой строкой" "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---" "$(printf '%s\n' "$out" | sed -n 2p)"
 same "реплики: пользователю — строка с последней репликой" "Hats handoff: continuing anchor \"задача А\" — $real_note
-Hats handoff: continuing — your last request: «четвёртая  просьба»" "$(told)"
+Hats handoff: continuing — your last request: «четвёртая просьба»" "$(told)"
 has "реплики: runs.log — сколько пар" '"requests": 3' "$(tail -1 "$markers/runs.log")"
 
 # Без номера сессии в отметке, без журнала, тот же номер, без transcript_path — блока нет, вывод как без функции.
@@ -3420,6 +3420,10 @@ reset; mine_with_session "$old_sid"
 make_journal '[["agent", "абзац"], ["human", "fix\tthe bug"]]'
 START_EXTRA="$with_journal" sid="$new_sid" start clear >/dev/null
 same "табуляция в реплике: пробел в строке пользователю" "Hats handoff: continuing — your last request: «fix the bug»" "$(told | sed -n 2p)"
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "абзац"], ["human", "fix\n\n\n   the\t\tbug"]]'
+START_EXTRA="$with_journal" sid="$new_sid" start clear >/dev/null
+same "серия пробелов и пустых строк в реплике: один пробел в строке пользователю" "Hats handoff: continuing — your last request: «fix the bug»" "$(told | sed -n 2p)"
 
 # Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
 reset; mine_with_session "$old_sid"
@@ -3497,7 +3501,7 @@ mark_file "$real_note" "[$(reader_json "$B" sB)]"; make_journal "$foreign"
 out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear "$proj" HANDOFF_PROCESS="$A")
 same "читатель и реплики: строка о читателях, за ней последняя реплика" "Hats handoff: continuing anchor \"своя\" — $real_note
    1 live session(s) reading it: $(item_of "$B" sB)
-Hats handoff: continuing — your last request: «четвёртая  просьба»" "$(told)"
+Hats handoff: continuing — your last request: «четвёртая просьба»" "$(told)"
 has "читатель и реплики: блок у модели" "| user: четвёртая  просьба" "$out"
 
 # --- README: как поставить плагин, как его выключить и что хук пишет на диск

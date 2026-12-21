@@ -630,6 +630,9 @@ has "requests, a block read short: journal says error" "$(tail -1 "$journal")" '
 events '[["final","before"],["user","fix\tthe bug"]]' > "$tr"
 equal "requests: a tab in the last message becomes a space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
   "Hats handoff: continuing — your last request: «fix the bug»"
+events '[["final","before"],["user","fix\n\n\n   the\t\tbug"]]' > "$tr"
+equal "requests: a run of whitespace in the last message becomes one space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
+  "Hats handoff: continuing — your last request: «fix the bug»"
 events "$spec" > "$tr"
 ln -sf "$tr" "$work/link.jsonl"
 equal "requests, a link: not read" "$(run_back "$(input SessionStart ',"source":"compact"' "$work/link.jsonl")" | block_of)" "<none>"

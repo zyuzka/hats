@@ -55,7 +55,7 @@ REQUESTS_DATA = (
 )
 REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
-WHITESPACE = re.compile(r"\r\n|\s")
+WHITESPACE = re.compile(r"\s+")
 TEXT_TYPES = (
     "text",
     "Text",
