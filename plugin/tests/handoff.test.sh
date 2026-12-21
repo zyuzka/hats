@@ -3652,6 +3652,40 @@ reset; marker a 4242 "$own_started" "$proj" "$mem/resume-$gh.md" "тема $gh"
 CMP=0 start clear >/dev/null
 same "секрет, отказ start: тема и путь со скрытым значением" "Hats handoff: anchor \"тема [possible secret withheld: github token]\" not given — its note is gone: $mem/resume-[possible secret withheld: github token].md" "$(told)"
 no_leak "секрет, отказ start" "$gh" "$(told)"
+# старая строка индекса с секретом в теме и папке: следующий save другой записки переписывает её со скрытыми значениями
+reset; printf '## NOW\n\nчисто\n' >"$note"; printf '## NOW\n\nчисто\n' >"$mem/resume-old.md"
+save "$proj" "$mem/resume-old.md" "старая" >/dev/null
+python3 -I -c 'import sys
+path, secret = sys.argv[1:]
+text = open(path, encoding="utf-8").read()
+lines = [line.replace("[старая]", "[старая " + secret + "]") + "/" + secret if "(<resume-old.md>)" in line else line for line in text.split("\n")]
+open(path, "w", encoding="utf-8").write("\n".join(lines))' "$mem/resume-index.md" "$gh"
+same "секрет, старая строка индекса: до save секрет в ней есть" "1" "$(grep -c "$gh" "$mem/resume-index.md")"
+save "$proj" "$note" "новая" >/dev/null
+has "секрет, старая строка индекса: тема со скрытым значением" "- [старая possible secret withheld: github token](<resume-old.md>)" "$(cat "$mem/resume-index.md")"
+has "секрет, старая строка индекса: папка со скрытым значением" "/[possible secret withheld: github token]" "$(grep -F "(<resume-old.md>)" "$mem/resume-index.md")"
+no_leak "секрет, старая строка индекса" "$gh" "$(cat "$mem/resume-index.md")"
+# сверка git на строке с секретом, репозиторий есть: только номер строки и исход, без пути, ветки и SHA
+reset; secret_repo="$work/repo-$gh"; git init -q "$secret_repo"
+git -C "$work/repo-$gh" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m x
+secret_sha=$(git -C "$work/repo-$gh" rev-parse HEAD)
+printf '## NOW\n\n- git %s HEAD = %s\n- git %s HEAD = 0000000\n' "$secret_repo" "$secret_sha" "$secret_repo" >"$note"; mine
+out=$(CMP=0 start clear)
+has "секрет, git: совпал" "- git, line 3: matches$hidden_gh" "$out"
+has "секрет, git: разошёлся, без нового SHA" "- git, line 4: differs$hidden_gh" "$out"
+no_leak "секрет, git" "$gh" "$(heard)"
+rm -rf "$secret_repo"
+# ключ без END: скрыт до конца записки
+reset; printf '## NOW\n\nдо ключа\n-----BEGIN RSA PRIVATE KEY-----\n%s\n\nпосле\n' "$body" >"$note"; mine
+out=$(CMP=0 start clear)
+has "секрет, ключ без END: скрыт" "> [possible secret withheld: private key]" "$out"
+lacks "секрет, ключ без END: и текст после него" "после" "$out"
+no_leak "секрет, ключ без END" "$body" "$(heard)"
+# навык: записку из индекса или MEMORY.md сначала проверить; при совпадении не открывать, писать новую
+skill_flat=$(tr '\n' ' ' <"$plugin_root/skills/anchor/SKILL.md" | tr -s ' ')
+has "навык: записка из индекса — только после check" "A note found through \`resume-index.md\` or \`MEMORY.md\` counts only after this command ran on it, before you open it: \`sh \"\${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" \"\${CLAUDE_PLUGIN_ROOT}/scripts/handoff.py\" check \"<note path>\"\`" "$skill_flat"
+has "навык: совпадение — не открывать, новая записка" "When it prints a line that starts with \`possible secret on line\`, do not open that note and do not edit it: create a new one as in point 2." "$skill_flat"
+has "навык: не копировать секреты" "Never copy a credential, token, key or password into the note or its topic" "$skill_flat"
 # край обрезки темы: пометка уходит целиком
 reset; printf '## NOW\n\nчисто\n' >"$note"
 long_topic="$(printf 'a%.0s' $(seq 1 100)) redis://:pw@cache"

@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from handoff_consts import CONTROL, LINE_BREAK, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
-from handoff_secrets import MARK_START, get_head_whole, get_tail_whole, get_withheld
+from handoff_secrets import get_head_whole, get_tail_whole, get_withheld
 
 
 def clip(value):
@@ -76,10 +76,6 @@ def cap_chars(text, limit):
 
 def get_safe(text):
     return get_withheld(text)
-
-
-def has_mark(text):
-    return MARK_START in text
 
 
 def cap_middle(text, limit):
