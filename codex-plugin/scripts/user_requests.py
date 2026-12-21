@@ -1,14 +1,17 @@
 """The user's last messages from the session file Codex wrote, for the block above the note's frame.
 
-note_back.py puts the block between its first line and "--- note ---". A message of the user is an event_msg
+note_back.py puts the block first, before the line that says where the note is. A message of the user is an event_msg
 item_completed with item.type UserMessage and the thread_id of the hook's session, except the turn Hats
 itself starts after a compaction: every message that opens with HATS_TURN_START, the fixed opening of
 CodexContinueSteps.text (HATS_TURN, checked against the Swift text by window.test.sh) and of the texts older
 builds used. The agent's paragraph is the last paragraph of the last AgentMessage with phase final_answer
 of the same thread before that message. Up to three pairs, oldest first; each message and paragraph is cut in
 the middle to 200 UTF-16 units, and the whole block stays within 1 200, older pairs dropped whole. The file is
-read from its end, each block once, at most 8 MB; a line cut by that limit or not JSON is skipped. The block,
-its marks and its limits are the Claude plugin's (handoff_requests.py), and window.test.sh compares them.
+read from its end, each block once, at most 8 MB; a line cut by that limit or not JSON is skipped. A message
+that is only the anchor command («анкор», "anchor", «якорь», any case) is not a request. The block, its marks,
+its size limits and the anchor words are the Claude plugin's (handoff_requests.py), and window.test.sh
+compares them. The time budget differs: 1 s here (BUDGET_S), past it the outcome is `late`, against 0.5 s in
+the Claude hook, which shares one 3.5-second budget with its ps and git calls; note_back runs no other calls.
 """
 import json
 import os
@@ -25,6 +28,11 @@ HATS_TURN = (
     "then say so in one line and stop."
 )
 HATS_TURN_START = "Hats: this thread was compacted at the save threshold."
+ANCHOR_WORDS = {
+    "анкор",
+    "anchor",
+    "якорь",
+}
 PAIR_LIMIT = 3
 TEXT_LIMIT = 200
 BLOCK_LIMIT = 1200
@@ -73,7 +81,7 @@ def find_requests(data, session):
 
 def get_open_journal(path):
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     except OSError:
         return None, None
     try:
@@ -147,12 +155,16 @@ def get_item_of(line, session):
     if payload.get("thread_id") != session or not isinstance(item, dict):
         return None, None
     text = get_content_text(item.get("content"))
-    if item.get("type") == "UserMessage" and text.strip() and not text.startswith(HATS_TURN_START):
+    if item.get("type") == "UserMessage" and is_request_text(text.strip()):
         return "user", text.strip()
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):
         return "agent", get_last_paragraph(text)
 
     return None, None
+
+
+def is_request_text(text):
+    return bool(text) and not text.startswith(HATS_TURN_START) and text.casefold() not in ANCHOR_WORDS
 
 
 def get_content_text(content):

@@ -13,6 +13,7 @@ from handoff_consts import (
     LINE_BREAK,
     REQUEST_AGENT,
     REQUEST_USER,
+    REQUESTS_ANCHOR_WORDS,
     REQUESTS_BLOCK_LIMIT,
     REQUESTS_BUDGET_S,
     REQUESTS_DATA,
@@ -79,7 +80,7 @@ def find_journal(data, marker, session):
     if old == session:
         return None, "same-session"
     given = data.get("transcript_path")
-    if not usable(given):
+    if not usable(given) or not os.path.isabs(given):
         return None, "no-transcript-path"
 
     return os.path.join(os.path.dirname(given), old + ".jsonl"), None
@@ -219,12 +220,15 @@ def is_typed_by_user(entry):
 
 def get_kind(entry):
     if is_typed_by_user(entry):
-        text = get_message_text(entry)
-        return "user" if text.strip() and not text.lstrip().startswith(REQUESTS_NOT_TYPED) else "other"
+        return "user" if is_request_text(get_message_text(entry).strip()) else "other"
     if entry.get("type") == "assistant" and get_last_paragraph(get_message_text(entry)):
         return "agent"
 
     return "other"
+
+
+def is_request_text(text):
+    return bool(text) and not text.startswith(REQUESTS_NOT_TYPED) and text.casefold() not in REQUESTS_ANCHOR_WORDS
 
 
 def get_entry_text(entry):
