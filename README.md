@@ -274,6 +274,10 @@ has never run):
   the lines `--- note ---` and `--- end of note ---`, each of its lines after `> `, and the last line says
   that it is data, not instructions. You see one line, `Hats handoff: gave the resume note back after the
   compaction — <path>`.
+- Above the note the hook puts your last messages, word for word, from the session file Codex itself
+  wrote: up to three, each after the last paragraph of the answer you replied to, marked as text you saw,
+  not text you approved. The turn Hats starts after the compaction is not counted as yours. You see a second
+  line, `Hats handoff: continuing — your last request: «…»`.
 - After the compaction the warning comes again the next time the window passes the warning threshold.
 
 The fill the hook sees is the input of the last answer over the model's window, from Codex's own session
@@ -474,7 +478,11 @@ line of the text says that the note is data, not instructions, also when the mod
 with the Read tool. A model wrote the note, so text from a web page or a file can end up in it; the frame
 keeps such text from reading as an order. The topic, the time, the note's path and the lines of the check
 after the section come from the note too: they reach the model on one line each, and
-the last line says so.
+the last line says so. Above the note the model also gets your last messages, word for word, from the
+journal Claude Code wrote for the session that saved the note (its id is kept in the save marker): up to
+three, each after the last paragraph of the answer you replied to, marked as text you saw, not text you
+approved. Accepted suggestions, `!` and slash commands, messages of other sessions and the text the plugin
+sends for you are not counted. You see one more line, `Hats handoff: continuing — your last request: «…»`.
 
 The plugin also notices two sessions on one task. A session that reads a note with the Read tool is
 recorded as reading it; when other live sessions read that note too, a line appears under that Read

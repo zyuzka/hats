@@ -14,7 +14,6 @@ from handoff_consts import (
     LIST_LIMIT,
     LOCK_SPARE_S,
     MAX_AGE,
-    OUTPUT_LIMIT,
     SOURCE_SIZE_LIMIT,
     UNREADABLE_NOTE,
     USER_LINE_START,
@@ -26,6 +25,7 @@ from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
 from handoff_render import get_list_blocks, get_receiver, get_unlisted_line, render_own
+from handoff_requests import find_requests
 from handoff_taken import (
     find_plan,
     find_plan_temps,
@@ -37,7 +37,7 @@ from handoff_taken import (
     set_replaced_all,
     set_unlisted,
 )
-from handoff_text import cap_utf16, clip, get_shown, get_topic
+from handoff_text import clip, get_shown, get_topic
 from hats_common import unattended
 
 
@@ -107,11 +107,14 @@ def cmd_start(seen):
                 None,
             )
             return 0
+        own[0]["_requests"] = find_requests(
+            data,
+            own[0],
+            session,
+            seen,
+        )
         if not handoff_state.tell:
-            say(
-                f"{USER_LINE_START} continuing anchor \"{get_topic(own[0])}\" — {get_shown(own[0]['note'])}",
-                cap_utf16(render_own(own[0], text), OUTPUT_LIMIT),
-            )
+            say(*get_clear_output(own[0], render_own(own[0], text), None))
         elif not set_given_note(
             own[0],
             text,

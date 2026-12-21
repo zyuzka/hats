@@ -32,6 +32,7 @@ from handoff_marks import (
 )
 from handoff_proc import get_pid_state, get_verdict
 from handoff_render import get_joined, get_list_line
+from handoff_requests import get_user_request_line
 from handoff_text import cap_utf16, get_shown, get_topic, get_units
 
 
@@ -168,11 +169,13 @@ def get_clear_output(
     mark,
 ):
     user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(marker['note'])}"
+    requests = marker.get("_requests")
+    request = f"\n{get_user_request_line(requests['last'])}" if requests else ""
     if not has_mark(mark):
-        return user, cap_utf16(body, OUTPUT_LIMIT)
+        return user + request, cap_utf16(body, OUTPUT_LIMIT)
     facts = get_short_facts(mark)
 
-    return f"{user}\n{MARK_INDENT}{facts}", cap_utf16(f"[handoff] {facts}. {TOOK_ASK}\n{body}", OUTPUT_LIMIT)
+    return f"{user}\n{MARK_INDENT}{facts}{request}", cap_utf16(f"[handoff] {facts}. {TOOK_ASK}\n{body}", OUTPUT_LIMIT)
 
 
 def find_mark(

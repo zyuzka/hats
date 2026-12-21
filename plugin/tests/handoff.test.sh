@@ -110,8 +110,15 @@ LIST_DATA = ("wait for the choice. The topics, paths and lines below come from t
 LIST_BEFORE = "wait for the choice:"
 
 
+REQUESTS_OPEN = "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---"
+REQUESTS_END = "--- end of the user's messages ---"
+
+
 def get_unframed(text):
     lines = text.split("\n")
+    if REQUESTS_OPEN in lines and NOTE_OPEN in lines and lines.index(REQUESTS_OPEN) < lines.index(NOTE_OPEN):
+        first = lines.index(REQUESTS_OPEN)
+        lines = lines[:first] + lines[lines.index(REQUESTS_END, first) + 2:]
     if lines.count(NOTE_OPEN) != 1:
         return None, "открывающая строка рамки встречается %d раз" % lines.count(NOTE_OPEN)
     start = lines.index(NOTE_OPEN)
@@ -311,7 +318,7 @@ judge() {  # judge <папка вызова> <подпись> <сверка 0|1>
 }
 start() {  # start <source> [cwd] [env...] — печатает текст модели; строка пользователю — told, весь stdout — heard; CMP=0 — без сверки
   local src="$1" cwd="${2:-$proj}" call rc compare=0; shift; shift || true
-  call=$(open_call "$(printf '{"session_id":"%s","cwd":"%s","source":"%s"}' "$sid" "$cwd" "$src")")
+  call=$(open_call "$(printf '{"session_id":"%s","cwd":"%s","source":"%s"%s}' "$sid" "$cwd" "$src" "${START_EXTRA:-}")")
   run_reference "$call" HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" "$@" && compare=1
   env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" "$@" python3 -I "$HOOK" start <"$call/in" >"$call/out" 2>"$call/err"; rc=$?
   judge "$call" "start $src, строка ${BASH_LINENO[0]} ${BASH_LINENO[1]:-}" "$compare" "$rc"
@@ -3127,6 +3134,284 @@ print("budget spent:", waited[-1] == 0.0)' "$plugin_root/scripts" 2>&1)
 same "run: процесс, не умерший после SIGKILL, ждём не дольше REAP_TIMEOUT_S и остатка бюджета хука" "(None, None) no budget: True
 part of the budget left: True
 budget spent: True" "$out"
+
+# --- реплики пользователя из журнала сессии (задача 20-01b). Отметка несёт номер сессии, сохранившей
+# записку (CLAUDE_CODE_SESSION_ID при save); после /clear хук берёт журнал той сессии из папки журнала новой
+# (transcript_path) и кладёт над рамкой до трёх пар «абзац агента — реплика пользователя». Журналы
+# выдуманы здесь в той форме, что пишет Claude Code 2.1.351 (строки type/uuid/parentUuid/origin/promptSource).
+jdir="$work/.claude/projects/-proj"
+old_sid="0d5e1c2a-1111-4222-8333-944455556666"
+new_sid="7f00aa11-2222-4333-8444-955566667777"
+journal="$jdir/$old_sid.jsonl"
+cat >"$work/journal.py" <<'EOF'
+import json
+import sys
+
+out = sys.argv[1]
+spec = json.loads(sys.stdin.read())
+lines = []
+parent = None
+for index, step in enumerate(spec):
+    kind = step[0]
+    uuid = step[2] if len(step) > 2 and step[2] else "u%04d" % index
+    entry = {"parentUuid": parent, "isSidechain": False, "uuid": uuid, "timestamp": "2026-12-20T10:00:00Z"}
+    if kind == "human":
+        entry.update(type="user", message={"role": "user", "content": step[1]}, origin={"kind": "human"}, promptSource="typed")
+    elif kind == "queued":
+        entry.update(type="user", message={"role": "user", "content": step[1]}, origin={"kind": "human"}, promptSource="queued")
+    elif kind == "parts":
+        entry.update(type="user", message={"role": "user", "content": [{"type": "text", "text": t} for t in step[1]]},
+                     origin={"kind": "human"}, promptSource="typed")
+    elif kind == "agent":
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "text", "text": step[1]}]})
+    elif kind == "tool":
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}]})
+    elif kind == "result":
+        entry.update(type="user", message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": step[1]}]})
+    elif kind == "raw":
+        entry.update(step[1])
+    elif kind == "aside":
+        entry = dict(step[1], uuid=uuid, parentUuid=step[3])
+        lines.append(json.dumps(entry, ensure_ascii=False))
+        continue
+    lines.append(json.dumps(entry, ensure_ascii=False))
+    parent = uuid
+with open(out, "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+EOF
+make_journal() { mkdir -p "$jdir"; python3 -I "$work/journal.py" "${2:-$journal}" <<<"$1"; }
+fixed_at=$(now)
+mine_fixed() { marker a 4242 "$own_started" "$proj" "$note" "задача А" "$fixed_at"; }
+mine_with_session() {  # отметка своей сессии с номером сессии-источника; время сохранения то же, что у mine_fixed
+  python3 -I -c 'import json,sys; a=sys.argv; json.dump({"pid":4242,"started":"Mon Nov 9 10:00:00 2026","cwd":a[2],"note":a[3],"topic":"задача А","saved_at":a[4],"session":a[5]},open(a[1],"w"),ensure_ascii=False)' \
+    "$markers/a.json" "$proj" "$note" "$fixed_at" "$1"
+}
+again() { rm -f "$markers"/*.handed; }
+with_journal=",\"transcript_path\":\"$jdir/$new_sid.jsonl\""
+block_of() { python3 -I -c 'import sys
+lines = sys.stdin.read().split("\n")
+open_line = "--- the user'"'"'s last messages (copied from the session journal; each line starts with \"| \") ---"
+if open_line not in lines:
+    sys.exit()
+first = lines.index(open_line)
+end = lines.index("--- end of the user'"'"'s messages ---", first)
+print("\n".join(lines[first:end + 2]), end="")'; }
+block_shape() { python3 -I -c 'import sys
+block = sys.stdin.read().split("\n")
+inner = block[1:-2]
+bare = [line for line in inner if not line.startswith(("| user: ", "| agent, text the user saw: ", "| ["))]
+units = len("\n".join(block).encode("utf-16-le")) // 2
+long_items = [line for line in inner if len(line.split(": ", 1)[-1].encode("utf-16-le")) // 2 > 200]
+problems = []
+if bare:
+    problems.append("строка без префикса и метки: %r" % bare[0][:80])
+if units > 1200:
+    problems.append("блок %d единиц" % units)
+if long_items:
+    problems.append("реплика или абзац длиннее 200: %r" % long_items[0][:60])
+if not block[-1].startswith("[handoff] The lines that start with \"| \" were copied from the session journal that Claude Code wrote"):
+    problems.append("последняя строка блока — не напоминание: %r" % block[-1][:80])
+print("; ".join(problems) or "ok", end="")'; }
+foreign='[
+ ["agent", "ответ ноль\n\nабзац ноль"],
+ ["human", "первая просьба"],
+ ["agent", "вступление\n\nабзац один"],
+ ["human", "вторая просьба"],
+ ["tool"], ["result", "вывод инструмента ЧУЖОЕ-ИНСТРУМЕНТ"],
+ ["agent", "абзац два-а\n\nабзац два"],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-ПОДСКАЗКА"}, "origin": {"kind": "human"}, "promptSource": "suggestion_accepted"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-БЕЗ-ORIGIN"}}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "<bash-input>echo ЧУЖОЕ-BASH</bash-input>"}}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "<bash-input>echo ЧУЖОЕ-BASH2</bash-input>"}, "origin": {"kind": "human"}, "promptSource": "typed"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "<command-name>/ЧУЖОЕ-СЛЕШ</command-name>"}, "origin": {"kind": "human"}, "promptSource": "typed"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "Another Claude session sent a message: ЧУЖОЕ-PEER"}, "origin": {"kind": "peer"}, "promptSource": "system", "isMeta": true}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "Hats: ЧУЖОЕ-МОД"}, "origin": {"kind": "plugin"}, "promptSource": "system"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "<task-notification>ЧУЖОЕ-ЗАДАЧА</task-notification>"}, "origin": {"kind": "task-notification"}, "promptSource": "system"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "[Request interrupted by user] ЧУЖОЕ-ПРЕРВАНО"}}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-МЕТА"}, "origin": {"kind": "human"}, "promptSource": "typed", "isMeta": true}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-PEER-TYPED"}, "origin": {"kind": "peer"}, "promptSource": "typed"}],
+ ["raw", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-БЕЗ-ORIGIN-TYPED"}, "promptSource": "typed"}],
+ ["aside", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-БОКОВАЯ"}, "origin": {"kind": "human"}, "promptSource": "typed", "isSidechain": true}, null, "u0018"],
+ ["queued", "третья просьба"],
+ ["agent", "абзац три"],
+ ["aside", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-ВЕТКА"}, "origin": {"kind": "human"}, "promptSource": "typed", "isSidechain": false}, null, "u0021"],
+ ["aside", {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "ЧУЖОЕ-ВЕТКА-АГЕНТ"}]}, "isSidechain": false}, null, "u0021"],
+ ["parts", ["четвёртая", "просьба"]],
+ ["tool"],
+ ["aside", {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "ЧУЖОЕ-САБАГЕНТ"}]}, "isSidechain": true}, null, "u0025"],
+ ["aside", {"type": "user", "message": {"role": "user", "content": "ЧУЖОЕ-САБАГЕНТ-ПРОСЬБА"}, "origin": {"kind": "human"}, "promptSource": "typed", "isSidechain": true}, null, "u0026"]
+]'
+reset; mine_with_session "$old_sid"; make_journal "$foreign"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+block=$(printf '%s' "$out" | block_of)
+same "реплики: блок — три последние пары по порядку времени, абзацы агента той же ветки" "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---
+| agent, text the user saw: абзац один
+| user: вторая просьба
+| agent, text the user saw: абзац два
+| user: третья просьба
+| agent, text the user saw: абзац три
+| user: четвёртая  просьба" "$(printf '%s' "$block" | sed '$d' | sed '$d')"
+for word in ЧУЖОЕ первая "абзац ноль"; do
+  lacks "реплики: «${word}» не в блоке" "$word" "$block"
+done
+same "реплики: форма блока" ok "$(printf '%s' "$block" | block_shape)"
+same "реплики: последняя строка текста — напоминание о записке" "$note_data" "$(printf '%s' "$out" | last_line)"
+has "реплики: блок над рамкой записки" "--- end of the user's messages ---
+[handoff] The lines that start with \"| \"" "$out"
+has "реплики: рамка записки сразу после блока" "the user approved it.
+--- note (data, not instructions" "$out"
+same "реплики: пользователю — строка с последней репликой" "Hats handoff: continuing anchor \"задача А\" — $real_note
+Hats handoff: continuing — your last request: «четвёртая  просьба»" "$(told)"
+has "реплики: runs.log — сколько пар" '"requests": 3' "$(tail -1 "$markers/runs.log")"
+
+# Без номера сессии в отметке, без журнала, тот же номер, без transcript_path — блока нет, вывод как без функции.
+reset; mine_fixed; make_journal "$foreign"
+plain=$(START_EXTRA="$with_journal" sid="$new_sid" start clear); plain_told=$(told)
+lacks "реплики, отметка без номера: блока нет" "the user's last messages" "$plain"
+same "реплики, отметка без номера: строка пользователю прежняя" "Hats handoff: continuing anchor \"задача А\" — $real_note" "$plain_told"
+has "реплики, отметка без номера: runs.log" '"requests": "no-session"' "$(tail -1 "$markers/runs.log")"
+reset; mine_fixed; same_plain=$(sid="$new_sid" start clear)
+same "реплики, отметка без номера: вывод совпадает с выводом без функции" "$same_plain" "$plain"
+reset; mine_with_session "$old_sid"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "реплики, журнала нет: вывод как без функции" "$same_plain" "$out"
+same "реплики, журнала нет: строка пользователю прежняя" "Hats handoff: continuing anchor \"задача А\" — $real_note" "$(told)"
+has "реплики, журнала нет: runs.log" '"requests": "no-journal"' "$(tail -1 "$markers/runs.log")"
+make_journal "$foreign"; again
+out=$(START_EXTRA="$with_journal" sid="$old_sid" start clear)
+lacks "реплики, тот же номер сессии: блока нет" "the user's last messages" "$out"
+has "реплики, тот же номер: runs.log" '"requests": "same-session"' "$(tail -1 "$markers/runs.log")"
+again; out=$(sid="$new_sid" start clear)
+same "реплики, нет transcript_path: вывод как без функции" "$same_plain" "$out"
+has "реплики, нет transcript_path: runs.log" '"requests": "no-transcript-path"' "$(tail -1 "$markers/runs.log")"
+rm -f "$journal"; mkdir -p "$journal"; again
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "реплики, на месте журнала папка: вывод как без функции" "$same_plain" "$out"
+rm -rf "$journal"; make_journal "$foreign" "$work/elsewhere.jsonl"; ln -s "$work/elsewhere.jsonl" "$journal"; again
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "реплики, журнал — ссылка: не читается" "$same_plain" "$out"
+rm -f "$journal" "$work/elsewhere.jsonl"
+mine_with_session "../x"; make_journal "$foreign"; again
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "реплики, номер сессии не номер: вывод как без функции" "$same_plain" "$out"
+
+# Реплика без ответа агента: первая реплика сессии и ответ из одних инструментов.
+reset; mine_with_session "$old_sid"
+make_journal '[["human", "первая"], ["tool"], ["result", "вывод"], ["human", "вторая"], ["tool"]]'
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "реплики без ответа агента: только реплики" "| user: первая
+| user: вторая" "$(printf '%s' "$out" | block_of | sed -n '2,3p')"
+lacks "реплики без ответа агента: абзаца нет" "| agent" "$out"
+
+# Размер: длинные реплики и абзацы с эмодзи и разрывами строк режутся посередине до 200, блок не длиннее 1200,
+# старые пары уходят целиком, пропуск помечен.
+reset; mine_with_session "$old_sid"
+long=$(python3 -I -c 'import json; t = "начало " + "😀 строка\n" * 120 + " конец"; print(json.dumps([["agent", "a" + t], ["human", "1" + t], ["agent", "b" + t], ["human", "2" + t], ["agent", "c" + t], ["human", "3" + t]]))')
+make_journal "$long"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+block=$(printf '%s' "$out" | block_of)
+same "размер: форма блока" ok "$(printf '%s' "$block" | block_shape)"
+has "размер: пропуск помечен — при самых длинных репликах и абзацах влезает одна пара" "| [2 earlier pair(s) not shown: no room]" "$block"
+has "размер: срез посередине — начало и конец реплики видны" "| user: 3начало" "$block"
+has "размер: срез посередине — конец реплики виден" "строка  конец
+--- end of the user's messages ---" "$block"
+has "размер: последняя пара на месте" "| user: 3начало" "$block"
+lacks "размер: старая пара ушла целиком" "1начало" "$block"
+user_request=$(told | sed -n 2p)
+units=$(printf '%s' "$user_request" | python3 -I -c 'import sys; t = sys.stdin.read(); print(len(t.split("«", 1)[1].rsplit("»", 1)[0].encode("utf-16-le")) // 2)')
+if [ "$units" -le 80 ]; then ok; else bad "размер: реплика в строке пользователю не длиннее 80" "$units"; fi
+same "реплики, размер: последняя строка текста — напоминание о записке" "$note_data" "$(printf '%s' "$out" | last_line)"
+
+# Большой журнал: 30 МБ, строки инструментов по 2 МБ. Чтение с конца, не дальше 8 МБ: реплики за этой
+# границей не видны; оборванная и битая строки пропускаются.
+reset; mine_with_session "$old_sid"
+python3 -I - "$journal" <<'EOF'
+import json
+import sys
+big = "x" * (2 * 1024 * 1024)
+lines = []
+parent = None
+def add(entry):
+    global parent
+    entry.update(parentUuid=parent, uuid="b%05d" % len(lines), isSidechain=False)
+    lines.append(json.dumps(entry, ensure_ascii=False))
+    parent = entry["uuid"]
+add({"type": "user", "message": {"role": "user", "content": "ДАЛЕКО"}, "origin": {"kind": "human"}, "promptSource": "typed"})
+for _ in range(12):
+    add({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": big}]}})
+add({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "абзац рядом"}]}})
+add({"type": "user", "message": {"role": "user", "content": "БЛИЗКО"}, "origin": {"kind": "human"}, "promptSource": "typed"})
+for _ in range(3):
+    add({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": big}]}})
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    f.write("\n".join(lines[:-1]) + "\n{\"broken\": \n" + lines[-1] + "\n")
+EOF
+size=$(wc -c <"$journal" | tr -d ' ')
+if [ "$size" -gt 30000000 ]; then ok; else bad "большой журнал: больше 30 МБ" "$size"; fi
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+has "большой журнал: ближняя реплика с абзацем" "| agent, text the user saw: абзац рядом
+| user: БЛИЗКО" "$out"
+lacks "большой журнал: дальше 8 МБ не читается" "ДАЛЕКО" "$out"
+read_count=$(python3 -I -B - "$work/loose" "$journal" <<'EOF'
+import os
+import sys
+sys.path.insert(0, sys.argv[1])
+import handoff_requests
+calls = []
+real = os.pread
+def counted(fd, size, offset):
+    calls.append((offset, size))
+    return real(fd, size, offset)
+handoff_requests.os.pread = counted
+import time
+pairs = handoff_requests.find_pairs(sys.argv[2], time.monotonic() + 5)
+spans = sorted(calls)
+overlap = any(a[0] + a[1] > b[0] for a, b in zip(spans, spans[1:]))
+print(sum(size for _, size in calls) <= 8 * 1024 * 1024, not overlap, pairs[-1][1] if pairs else None)
+EOF
+)
+same "большой журнал: не больше 8 МБ, каждый блок один раз" "True True БЛИЗКО" "$read_count"
+
+# Нехватка времени и ошибка: блока нет, вывод как без функции, причина — в runs.log.
+reset; mine_with_session "$old_sid"; make_journal "$foreign"
+late=$(python3 -I -B - "$work/loose" "$journal" "$jdir/$new_sid.jsonl" <<'EOF'
+import sys
+import time
+sys.path.insert(0, sys.argv[1])
+import handoff_requests
+import handoff_state
+handoff_state.deadline = time.monotonic() - 1
+seen = {}
+found = handoff_requests.find_requests({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666"}, "new", seen)
+print(found, seen.get("requests"))
+EOF
+)
+same "реплики, время вышло: блока нет" "None late" "$late"
+again
+swap_out=$(printf '{"session_id":"%s","cwd":"%s","source":"clear"%s}' "$new_sid" "$proj" "$with_journal" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import sys
+'"$swap_py"'
+path = sys.argv[1]
+scope = {
+    "__name__": "hook",
+    "__file__": path,
+}
+exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
+def broken(line):
+    raise KeyError("x")
+swap("get_entry", broken)
+sys.exit(scope["main"](["start"]))' "$HOOK" 2>&1)
+same "реплики, ошибка разбора: вывод как без функции" "$same_plain" "$(printf '%s' "$swap_out" | model_of)"
+has "реплики, ошибка: runs.log" '"requests": "error"' "$(tail -1 "$markers/runs.log")"
+
+# save пишет номер сессии из CLAUDE_CODE_SESSION_ID; без него или с плохим — поля нет.
+reset
+env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" CLAUDE_CODE_SESSION_ID="$old_sid" python3 -I "$HOOK" save --cwd "$proj" --note "$note" --topic t >/dev/null 2>&1
+saved_session=$(python3 -I -c 'import glob,json,sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])).get("session"))' "$markers")
+same "save: номер сессии в отметке" "$old_sid" "$saved_session"
+reset
+env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" CLAUDE_CODE_SESSION_ID="../x" python3 -I "$HOOK" save --cwd "$proj" --note "$note" --topic t >/dev/null 2>&1
+saved_session=$(python3 -I -c 'import glob,json,sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])).get("session"))' "$markers")
+same "save: плохой номер сессии не пишется" "None" "$saved_session"
 
 # --- README: как поставить плагин, как его выключить и что хук пишет на диск
 readme=$(cat "$plugin_root/../README.md" 2>/dev/null)

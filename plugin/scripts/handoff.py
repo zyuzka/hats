@@ -297,6 +297,37 @@ without a person is not measured), it writes nothing — no runs.log line, no ha
 taken/ — and an error goes to stderr as one line with exit code 1. HANDOFF_OFF=1 makes it print
 nothing. Without --cwd, or with a relative one, argparse refuses with exit code 2.
 
+The user's last messages (task 20-01b, user decisions of 2026-12-20). The note is a model's text, so after
+/clear the hook also gives the model, word for word, what the user typed in the session that saved it:
+Claude Code writes that session's journal, the model does not. `save` puts the session id of
+CLAUDE_CODE_SESSION_ID (set for the Bash tool, Claude Code 2.1.351) into the marker as `session` when it is a
+whole id; a marker without it stays valid and gives no block, and load_markers drops a `session` that is not
+a whole id. After /clear the journal is <folder of the hook input's transcript_path>/<session>.jsonl, only when
+that id is not the new session's and the file is a regular one opened without following a link
+(handoff_requests.py). It is read from the end in blocks of 256 KB, each block once, at most 8 MB and at most
+0.5 s within the hook's budget; a line cut by that limit or not JSON is skipped. From the newest line the hook
+walks the parentUuid chain (logicalParentUuid across a compaction), so a message of an abandoned branch or a
+side chain never counts. A user's message is a line of type "user" with origin.kind "human" and promptSource
+"typed" or "queued", not isMeta, its text the string content or the "text" parts; a text starting with
+"<bash-", "<command-", "<local-command" or "[Request interrupted" is not one. So an accepted suggestion
+(promptSource "suggestion_accepted"), a `!` command, a slash command, another session's message (origin
+"peer"), a task notification, the text the mod sends as the user (origin "plugin") and the compaction summary
+are left out. The agent's paragraph is the last paragraph of the nearest assistant text above the message on
+the same chain, before the previous message of the user; an answer of tools alone gives none. Up to three
+pairs, oldest first, go between the head's second line and the note's frame:
+"--- the user's last messages (copied from the session journal; each line starts with "| ") ---", a line
+"| agent, text the user saw: …" before each "| user: …", "--- end of the user's messages ---" and a reminder:
+the agent's line is what the user saw, not what the user approved. Each text goes through get_model_text and
+is cut in the middle to 200 UTF-16 units; the block stays within 1,200 units, the oldest pairs dropped whole and
+counted in "| [N earlier pair(s) not shown: no room]". The block counts in OWN_LIMIT, so the excerpt makes
+room for it, and the note's reminder stays the last line. The user line gets a second line, "Hats handoff:
+continuing — your last request: «…»", the last message without hidden characters, cut in the middle to 80
+units. No session id, no transcript_path, no journal, no message, an error or no time left give no block
+and no second line: the output is the one without the function. runs.log records `requests`: the number of
+pairs shown, or `no-session`, `same-session`, `no-transcript-path`, `no-journal`, `none`, `late` or `error`
+(with `requests_error`, the exception's type). The journal is read where Claude Code keeps it and never
+copied.
+
 `save` writes a marker only where the start hook is registered: in the folder's
 .claude/settings.local.json or .claude/settings.json, in <config>/settings.json, or, when these scripts
 sit in a plugin (`.claude-plugin/plugin.json` two folders above handoff_markers.py), in the plugin's

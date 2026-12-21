@@ -240,12 +240,15 @@ out=$(run_back "$(input SessionStart ',"source":"startup"')"); silent "startup" 
 
 # 5b2. The copy of the frame in this plugin matches the Claude plugin's: the same line breaks and prefix.
 copies=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
-import note_back, handoff_consts as c, handoff_text as t
-samples = ["a\nb", "x\u2028y\U000E0041", "p\ud800q", "t\tab\r\nc", "\x85\x1c\u2029end"]
-print(note_back.LINE_BREAK.pattern == c.LINE_BREAK.pattern and note_back.QUOTE == c.QUOTE
-      and all(note_back.get_model_text(s) == t.get_model_text(s) for s in samples)
-      and all(note_back.get_model_path(s) == t.get_model_path(s) for s in samples))' "$plugin_root" 2>&1)
-equal "the line breaks and the prefix match the Claude plugin's" "$copies" True
+import note_back, note_text as n, handoff_consts as c, handoff_text as t
+samples = ["a\nb", "x\u2028y\U000E0041", "p\ud800q", "t\tab\r\nc", "\x85\x1c\u2029end", "\u202e\x01\u200dz", "😀" * 150]
+print(n.LINE_BREAK.pattern == c.LINE_BREAK.pattern and note_back.QUOTE == c.QUOTE
+      and all(n.get_model_text(s) == t.get_model_text(s) for s in samples)
+      and all(n.get_model_path(s) == t.get_model_path(s) for s in samples)
+      and all(n.get_shown(s) == t.get_shown(s) for s in samples)
+      and all(n.cap_middle(s, k) == t.cap_middle(s, k) for s in samples if "\ud800" not in s for k in (1, 5, 80, 200))
+      and all(n.get_units(s) == t.get_units(s) for s in samples if "\ud800" not in s))' "$plugin_root" 2>&1)
+equal "the line breaks, the prefix and the text helpers match the Claude plugin's" "$copies" True
 
 # 5c. A note longer than the limit is cut and says so.
 python3 -c 'print("x" * 30000)' > "$note"
@@ -487,6 +490,163 @@ equal "journal: note_back names the session" "$(journal_line)" "note_back no-not
 reset; percent_of 61 > "$tr"
 run_back '{"session_id":"a/b","hook_event_name":"SessionStart","source":"compact"}' >/dev/null
 equal "journal: a bad session id is left out, not written as null" "$(journal_line)" "note_back bad-session <no session>"
+
+# 13. The user's last messages from the session file go above the note's frame (task 20-01b): up to three
+# pairs "agent's paragraph — user's message" of this thread, oldest first; the turn Hats starts is not the
+# user's; another thread's events and other items are left out. The user line gets the last message.
+events() { python3 -I -c 'import json, sys
+spec = json.loads(sys.argv[1])
+for kind, text, *rest in spec:
+    thread = rest[0] if rest else sys.argv[2]
+    if kind == "user":
+        item = {"type": "UserMessage", "id": "u", "content": [{"type": "text", "text": text}]}
+    elif kind == "final":
+        item = {"type": "AgentMessage", "id": "a", "content": [{"type": "Text", "text": text}], "phase": "final_answer"}
+    elif kind == "commentary":
+        item = {"type": "AgentMessage", "id": "a", "content": [{"type": "Text", "text": text}], "phase": "commentary"}
+    else:
+        print(text)
+        continue
+    print(json.dumps({"timestamp": "t", "type": "event_msg", "payload": {"type": "item_completed", "thread_id": thread, "turn_id": "x", "item": item}}, ensure_ascii=False))' "$1" "$sid"; }
+hats_turn=$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import user_requests; print(user_requests.HATS_TURN, end="")' "$plugin_root/scripts")
+block_of() { python3 -I -c 'import json, sys
+lines = json.loads(sys.stdin.read())["hookSpecificOutput"]["additionalContext"].split("\n")
+first = "--- the user'"'"'s last messages (copied from the session journal; each line starts with \"| \") ---"
+if first not in lines:
+    print("<none>"); sys.exit()
+start = lines.index(first)
+end = lines.index("--- end of the user'"'"'s messages ---", start)
+print("\n".join(lines[start + 1:end]))
+print("NEXT: " + lines[end + 2])
+print("LAST: " + lines[end + 1][:80])' 2>&1; }
+reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'Next step: the essay\n' > "$note"
+spec=$(python3 -I -c 'import json, sys; print(json.dumps([
+ ["user", "zeroth request"],
+ ["final", "old answer\n\nold paragraph"],
+ ["user", "first request"],
+ ["final", "intro\n\nparagraph one"],
+ ["user", "second request"],
+ ["final", "paragraph two"],
+ ["commentary", "FOREIGN commentary"],
+ ["user", "FOREIGN other thread", "01ffffff-0000-7000-8000-000000000000"],
+ ["final", "FOREIGN other thread answer", "01ffffff-0000-7000-8000-000000000000"],
+ ["raw", "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":null}}"],
+ ["raw", "{\"broken\": "],
+ ["user", "third request\nwith a break"],
+ ["final", "paragraph three"],
+ ["user", sys.argv[1]],
+ ["final", "FOREIGN answer to the Hats turn"],
+]))' "$hats_turn")
+events "$spec" > "$tr"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+equal "requests: three pairs oldest first, the Hats turn and other threads left out" "$(printf '%s' "$out" | block_of)" "| agent, text the user saw: old paragraph
+| user: first request
+| agent, text the user saw: paragraph one
+| user: second request
+| agent, text the user saw: paragraph two
+| user: third request with a break
+NEXT: --- note ---
+LAST: [handoff] The lines that start with \"| \" were copied from the session journal th"
+lacks "requests: nothing foreign" "$(printf '%s' "$out" | context)" "FOREIGN"
+lacks "requests: the oldest pair beyond three is left out" "$(printf '%s' "$out" | context)" "zeroth request"
+equal "requests: frame closed, every line prefixed, reminder last" "$(printf '%s' "$out" | frame_of)" ok
+equal "requests: the user line names the last request" "$(printf '%s' "$out" | user_line)" \
+  "Hats handoff: gave the resume note back after the compaction — $note
+Hats handoff: continuing — your last request: «third request with a break»"
+has "requests: journal" "$(tail -1 "$journal")" '"requests": 3'
+has "requests: the reminder names Codex" "$(printf '%s' "$out" | context)" "session journal that Codex wrote"
+
+# Only two pairs, the first without an answer; and the last message is the Hats turn alone.
+events '[["user","only one"],["user","two"],["final","answer two"]]' > "$tr"
+equal "requests: a message without an answer has no paragraph" "$(run_back "$(input SessionStart ',"source":"compact"')" | block_of | head -2)" "| user: only one
+| user: two"
+events "$(python3 -I -c 'import json, sys; print(json.dumps([["final", "earlier"], ["user", sys.argv[1]]]))' "$hats_turn")" > "$tr"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+equal "requests: only the Hats turn — no block" "$(printf '%s' "$out" | block_of)" "<none>"
+equal "requests: only the Hats turn — the user line as before" "$(printf '%s' "$out" | user_line)" \
+  "Hats handoff: gave the resume note back after the compaction — $note"
+
+# No path, a path to nothing, a folder, a link, another thread's file: no block, the output as without.
+events "$spec" > "$tr"
+plain=$(run_back "$(input SessionStart ',"source":"compact"' "")")
+for case in "null|,\"source\":\"compact\",\"transcript_path\":null|-" "missing|,\"source\":\"compact\"|$work/none.jsonl" "folder|,\"source\":\"compact\"|$work" ; do
+  name=${case%%|*}; rest=${case#*|}; extra=${rest%%|*}; path=${rest#*|}
+  if [ "$path" = "-" ]; then given=$(printf '{"session_id":"%s","cwd":"/work/proj","hook_event_name":"SessionStart"%s}' "$sid" "$extra")
+  else given=$(input SessionStart "$extra" "$path"); fi
+  out=$(run_back "$given")
+  equal "requests, $name: no block" "$(printf '%s' "$out" | block_of)" "<none>"
+  equal "requests, $name: the output as without them" "$out" "$plain"
+done
+broken=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import note_back
+def boom(*args):
+    raise KeyError("x")
+note_back.find_requests = boom
+print(json.dumps(note_back.run(json.loads(sys.argv[2]))))' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" 2>&1)
+equal "requests, an error while reading: the output as without them" "$broken" "$plain"
+has "requests, an error while reading: journal" "$(tail -1 "$journal")" '"requests": "error KeyError"'
+ln -sf "$tr" "$work/link.jsonl"
+equal "requests, a link: not read" "$(run_back "$(input SessionStart ',"source":"compact"' "$work/link.jsonl")" | block_of)" "<none>"
+sed "s/$sid/01eeeeee-0000-7000-8000-000000000000/g" "$tr" > "$work/other.jsonl"
+equal "requests, another thread's file: no block" "$(run_back "$(input SessionStart ',"source":"compact"' "$work/other.jsonl")" | block_of)" "<none>"
+rm -f "$note"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+equal "requests, no note: no block" "$(printf '%s' "$out" | block_of)" "<none>"
+equal "requests, no note: nothing for the user" "$(printf '%s' "$out" | user_line)" "<none>"
+printf 'Next step: the essay\n' > "$note"
+
+# Sizes: long text with emoji and breaks is cut in the middle to 200, the block stays within 1200, older pairs
+# go whole and the skip is marked; the user line keeps 80 of the last message.
+long=$(python3 -I -c 'import json; t = "start " + "😀 line\n" * 150 + " end"; print(json.dumps([["final", "a" + t], ["user", "1" + t], ["final", "b" + t], ["user", "2" + t], ["final", "c" + t], ["user", "3" + t]]))')
+events "$long" > "$tr"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+sizes=$(printf '%s' "$out" | python3 -I -c 'import json, sys
+data = json.loads(sys.stdin.read())
+lines = data["hookSpecificOutput"]["additionalContext"].split("\n")
+first = [i for i, line in enumerate(lines) if line.startswith("--- the user")][0]
+end = lines.index("--- end of the user'"'"'s messages ---")
+block = lines[first:end + 2]
+units = lambda t: len(t.encode("utf-16-le")) // 2
+items = [line.split(": ", 1)[1] for line in block[1:-2] if not line.startswith("| [")]
+request = data["systemMessage"].split("«", 1)[1].rsplit("»", 1)[0]
+print(units("\n".join(block)) <= 1200, max(map(units, items)) <= 200, block[1], units(request) <= 80, items[-1].endswith("line  end"))')
+equal "requests, sizes: block ≤ 1200, items ≤ 200, skip marked, user line ≤ 80, the end kept" "$sizes" "True True | [2 earlier pair(s) not shown: no room] True True"
+
+# Big file: the read goes from the end, at most 8 MB; a message beyond that is not seen.
+python3 -I - "$tr" "$sid" <<'EOF'
+import json
+import sys
+path, sid = sys.argv[1:3]
+def item(kind, text):
+    body = {"type": "UserMessage", "content": [{"type": "text", "text": text}]} if kind == "user" else \
+        {"type": "AgentMessage", "content": [{"type": "Text", "text": text}], "phase": "final_answer"}
+    return json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": sid, "item": body}})
+big = json.dumps({"type": "response_item", "payload": {"type": "function_call_output", "output": "x" * (2 * 1024 * 1024)}})
+with open(path, "w") as f:
+    f.write("\n".join([item("user", "FAR AWAY"), *[big] * 5, item("final", "near paragraph"), item("user", "NEAR"), *[big] * 2]) + "\n")
+EOF
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+equal "requests, big file: the near pair only" "$(printf '%s' "$out" | block_of | head -2)" "| agent, text the user saw: near paragraph
+| user: NEAR"
+lacks "requests, big file: beyond 8 MB not read" "$(printf '%s' "$out" | context)" "FAR AWAY"
+
+# The copies: the Hats turn is CodexContinueSteps.text, and the block is the Claude plugin's.
+swift_turn=$(python3 -I -c 'import re, sys
+source = open(sys.argv[1], encoding="utf-8").read()
+body = source.split("static let text = ", 1)[1].split("\n    static let", 1)[0]
+print("".join(json_text for json_text in re.findall(r"\"((?:[^\"\\\\]|\\\\.)*)\"", body)), end="")' "$plugin_root/../Sources/Hats/CodexContinueSteps.swift")
+equal "the Hats turn is CodexContinueSteps.text" "$hats_turn" "$swift_turn"
+same_block=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
+import user_requests as codex, handoff_requests as claude, handoff_consts as c
+t = "a\n\nb " + "😀 x" * 90
+samples = [[], [[None, "x"]], [["p", "q"], [None, t]], [[t, t], [t, t], [t, t]], [["p\u2028q", "r\rs"]] * 3]
+print(all(codex.get_block(s, "W") == claude.get_block(s, "W") for s in samples)
+      and codex.get_user_request_line(t) == claude.get_user_request_line(t)
+      and codex.get_last_paragraph(t) == claude.get_last_paragraph(t)
+      and (codex.PAIR_LIMIT, codex.TEXT_LIMIT, codex.BLOCK_LIMIT, codex.USER_LIMIT, codex.READ_LIMIT)
+      == (c.REQUESTS_PAIR_LIMIT, c.REQUESTS_TEXT_LIMIT, c.REQUESTS_BLOCK_LIMIT, c.REQUESTS_USER_LIMIT, c.REQUESTS_READ_LIMIT))' "$plugin_root" 2>&1)
+equal "the block, its marks and its limits match the Claude plugin's" "$same_block" True
 
 echo "codex hooks: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then
