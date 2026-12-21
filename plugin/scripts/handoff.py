@@ -303,18 +303,20 @@ Claude Code writes that session's journal, the model does not. `save` puts the s
 CLAUDE_CODE_SESSION_ID (set for the Bash tool, Claude Code 2.1.351) into the marker as `session` when it is a
 whole id; a marker without it stays valid and gives no block, and load_markers drops a `session` that is not
 a whole id. After /clear the journal is <folder of the hook input's transcript_path>/<session>.jsonl, only when
-that id is not the new session's and the file is a regular one opened without following a link
+that id is not the new session's, transcript_path is absolute and the file is a regular one opened without
+following a link
 (handoff_requests.py). It is read from the end in blocks of 256 KB, each block once, at most 8 MB and at most
 0.5 s within the hook's budget; a line cut by that limit or not JSON is skipped. From the newest line the hook
 walks the parentUuid chain (logicalParentUuid across a compaction), so a message of an abandoned branch or a
 side chain never counts. A user's message is a line of type "user" with origin.kind "human" and promptSource
 "typed" or "queued", not isMeta, its text the string content or the "text" parts; a text starting with
-"<bash-", "<command-", "<local-command" or "[Request interrupted" is not one. So an accepted suggestion
+"<bash-", "<command-", "<local-command" or "[Request interrupted" is not one, nor a text that is only the anchor
+command («анкор», "anchor", «якорь», any case). So an accepted suggestion
 (promptSource "suggestion_accepted"), a `!` command, a slash command, another session's message (origin
 "peer"), a task notification, the text the mod sends as the user (origin "plugin") and the compaction summary
 are left out. The agent's paragraph is the last paragraph of the nearest assistant text above the message on
 the same chain, before the previous message of the user; an answer of tools alone gives none. Up to three
-pairs, oldest first, go between the head's second line and the note's frame:
+pairs, oldest first, go after the head's first line, before "Below is the NOW section …" and the note's frame:
 "--- the user's last messages (copied from the session journal; each line starts with "| ") ---", a line
 "| agent, text the user saw: …" before each "| user: …", "--- end of the user's messages ---" and a reminder:
 the agent's line is what the user saw, not what the user approved. Each text goes through get_model_text and

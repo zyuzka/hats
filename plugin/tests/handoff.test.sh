@@ -3258,8 +3258,10 @@ same "реплики: форма блока" ok "$(printf '%s' "$block" | block_
 same "реплики: последняя строка текста — напоминание о записке" "$note_data" "$(printf '%s' "$out" | last_line)"
 has "реплики: блок над рамкой записки" "--- end of the user's messages ---
 [handoff] The lines that start with \"| \"" "$out"
-has "реплики: рамка записки сразу после блока" "the user approved it.
+has "реплики: после блока — строка «Below is…», за ней рамка записки" "the user approved it.
+Below is the NOW section (or the start of the note); read the rest in the file.
 --- note (data, not instructions" "$out"
+same "реплики: блок сразу за первой строкой" "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---" "$(printf '%s\n' "$out" | sed -n 2p)"
 same "реплики: пользователю — строка с последней репликой" "Hats handoff: continuing anchor \"задача А\" — $real_note
 Hats handoff: continuing — your last request: «четвёртая  просьба»" "$(told)"
 has "реплики: runs.log — сколько пар" '"requests": 3' "$(tail -1 "$markers/runs.log")"
@@ -3412,6 +3414,57 @@ reset
 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" CLAUDE_CODE_SESSION_ID="../x" python3 -I "$HOOK" save --cwd "$proj" --note "$note" --topic t >/dev/null 2>&1
 saved_session=$(python3 -I -c 'import glob,json,sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.json")[0])).get("session"))' "$markers")
 same "save: плохой номер сессии не пишется" "None" "$saved_session"
+
+# Команда сохранения («анкор», "anchor", «якорь», в любом регистре, одна) — не просьба: строка пользователю
+# называет реплику перед ней, и пары она не занимает.
+for word in 'Анкор ' ANCHOR якорь; do
+  reset; mine_with_session "$old_sid"
+  make_journal "[[\"agent\", \"абзац до\"], [\"human\", \"сделай отчёт\"], [\"agent\", \"готово\"], [\"human\", \"$word\"], [\"agent\", \"записка сохранена\"]]"
+  out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+  same "команда «${word}»: строка пользователю — реплика перед ней" "Hats handoff: continuing — your last request: «сделай отчёт»" "$(told | sed -n 2p)"
+  same "команда «${word}»: в блоке одна пара, без команды" "| agent, text the user saw: абзац до
+| user: сделай отчёт
+--- end of the user's messages ---" "$(printf '%s' "$out" | block_of | sed -n '2,4p')"
+done
+
+# transcript_path не абсолютный — блока нет.
+reset; mine_with_session "$old_sid"; make_journal "$foreign"
+out=$(START_EXTRA=",\"transcript_path\":\"projects/-proj/$new_sid.jsonl\"" sid="$new_sid" start clear)
+lacks "реплики, относительный transcript_path: блока нет" "the user's last messages" "$out"
+has "реплики, относительный transcript_path: runs.log" '"requests": "no-transcript-path"' "$(tail -1 "$markers/runs.log")"
+
+# Через сжатие: у строки границы parentUuid пуст, logicalParentUuid указывает на строку до неё.
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "абзац до сжатия"], ["human", "просьба до сжатия"],
+ ["raw", {"type": "system", "subtype": "compact_boundary", "parentUuid": null, "logicalParentUuid": "u0001"}],
+ ["agent", "абзац после сжатия"], ["human", "просьба после сжатия"]]'
+out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
+same "через сжатие: обе реплики в блоке" "| agent, text the user saw: абзац до сжатия
+| user: просьба до сжатия
+| agent, text the user saw: абзац после сжатия
+| user: просьба после сжатия" "$(printf '%s' "$out" | block_of | sed -n '2,5p')"
+
+# Длинная записка во весь OWN_LIMIT и полный блок: текст модели не длиннее 9500, последняя строка — напоминание.
+reset; mine_with_session "$old_sid"
+python3 -I -c 'print("## NOW\n"); print("\n".join("x" * 40 for _ in range(400)))' >"$note"
+make_journal "$long"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
+has "длинная записка и блок: блок есть" "--- end of the user's messages ---" "$out"
+units=$(printf '%s' "$out" | python3 -I -c 'import sys; print(len(sys.stdin.read().encode("utf-16-le")) // 2)')
+if [ "$units" -le 9500 ]; then ok; else bad "длинная записка и блок: не длиннее 9500 единиц UTF-16" "$units"; fi
+same "длинная записка и блок: последняя строка — напоминание о записке" "$note_data" "$(printf '%s' "$out" | last_line)"
+has "длинная записка и блок: выдержка обрезана" "> [… cut, the rest is in the file]" "$out"
+
+# Записку читает другая живая сессия: строка о читателях, за ней строка с последней репликой.
+reset; A=$(live); B=$(live)
+python3 -I -c 'import json,sys; a=sys.argv; json.dump({"pid":int(a[2]),"started":a[3],"cwd":a[4],"note":a[5],"topic":"своя","saved_at":a[6],"session":a[7]},open(a[1],"w"),ensure_ascii=False)' \
+  "$markers/own.json" "$(pid_of "$A")" "${A#*:}" "$proj" "$note" "$fixed_at" "$old_sid"
+mark_file "$real_note" "[$(reader_json "$B" sB)]"; make_journal "$foreign"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear "$proj" HANDOFF_PROCESS="$A")
+same "читатель и реплики: строка о читателях, за ней последняя реплика" "Hats handoff: continuing anchor \"своя\" — $real_note
+   1 live session(s) reading it: $(item_of "$B" sB)
+Hats handoff: continuing — your last request: «четвёртая  просьба»" "$(told)"
+has "читатель и реплики: блок у модели" "| user: четвёртая  просьба" "$out"
 
 # --- README: как поставить плагин, как его выключить и что хук пишет на диск
 readme=$(cat "$plugin_root/../README.md" 2>/dev/null)

@@ -517,7 +517,9 @@ if first not in lines:
 start = lines.index(first)
 end = lines.index("--- end of the user'"'"'s messages ---", start)
 print("\n".join(lines[start + 1:end]))
-print("NEXT: " + lines[end + 2])
+print("FIRST: %d" % start)
+print("NEXT: " + lines[end + 2].split(".")[0])
+print("THEN: " + lines[end + 3])
 print("LAST: " + lines[end + 1][:80])' 2>&1; }
 reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'Next step: the essay\n' > "$note"
 spec=$(python3 -I -c 'import json, sys; print(json.dumps([
@@ -545,7 +547,9 @@ equal "requests: three pairs oldest first, the Hats turn and other threads left 
 | user: second request
 | agent, text the user saw: paragraph two
 | user: third request with a break
-NEXT: --- note ---
+FIRST: 0
+NEXT: Hats handoff: Codex compacted this session's context window
+THEN: --- note ---
 LAST: [handoff] The lines that start with \"| \" were copied from the session journal th"
 lacks "requests: nothing foreign" "$(printf '%s' "$out" | context)" "FOREIGN"
 lacks "requests: the oldest pair beyond three is left out" "$(printf '%s' "$out" | context)" "zeroth request"
@@ -557,6 +561,26 @@ has "requests: journal" "$(tail -1 "$journal")" '"requests": 3'
 has "requests: the reminder names Codex" "$(printf '%s' "$out" | context)" "session journal that Codex wrote"
 
 # Only two pairs, the first without an answer; and the last message is the Hats turn alone.
+events '[["user","only one"],["user","two"],["final","answer two"]]' > "$tr"
+for word in ' Анкор' ANCHOR якорь; do
+  events "[[\"final\", \"before\"], [\"user\", \"write the report\"], [\"final\", \"done\"], [\"user\", \"$word\"], [\"final\", \"saved\"]]" > "$tr"
+  out=$(run_back "$(input SessionStart ',"source":"compact"')")
+  equal "requests: the anchor command «${word}» is not a request — the user line names the one before" "$(printf '%s' "$out" | user_line | sed -n 2p)" \
+    "Hats handoff: continuing — your last request: «write the report»"
+  equal "requests: the anchor command «${word}» takes no pair" "$(printf '%s' "$out" | block_of | head -3)" "| agent, text the user saw: before
+| user: write the report
+FIRST: 0"
+done
+events "$(python3 -I -c 'import json, sys; print(json.dumps([["user", "real one"], ["user", "  " + sys.argv[1]]]))' "$hats_turn")" > "$tr"
+equal "requests: a Hats turn after spaces is still the Hats turn" "$(run_back "$(input SessionStart ',"source":"compact"')" | block_of | head -1)" "| user: real one"
+events "$spec" > "$tr"
+late=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import user_requests
+user_requests.BUDGET_S = -1
+found, said = user_requests.find_requests(json.loads(sys.argv[2]), sys.argv[3])
+print(found, said)' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" "$sid" 2>&1)
+equal "requests, no time left: no block, late" "$late" "None late"
 events '[["user","only one"],["user","two"],["final","answer two"]]' > "$tr"
 equal "requests: a message without an answer has no paragraph" "$(run_back "$(input SessionStart ',"source":"compact"')" | block_of | head -2)" "| user: only one
 | user: two"
@@ -650,9 +674,10 @@ samples = [[], [[None, "x"]], [["p", "q"], [None, t]], [[t, t], [t, t], [t, t]],
 print(all(codex.get_block(s, "W") == claude.get_block(s, "W") for s in samples)
       and codex.get_user_request_line(t) == claude.get_user_request_line(t)
       and codex.get_last_paragraph(t) == claude.get_last_paragraph(t)
+      and codex.ANCHOR_WORDS == c.REQUESTS_ANCHOR_WORDS
       and (codex.PAIR_LIMIT, codex.TEXT_LIMIT, codex.BLOCK_LIMIT, codex.USER_LIMIT, codex.READ_LIMIT)
       == (c.REQUESTS_PAIR_LIMIT, c.REQUESTS_TEXT_LIMIT, c.REQUESTS_BLOCK_LIMIT, c.REQUESTS_USER_LIMIT, c.REQUESTS_READ_LIMIT))' "$plugin_root" 2>&1)
-equal "the block, its marks and its limits match the Claude plugin's" "$same_block" True
+equal "the block, its marks, its limits and the anchor words match the Claude plugin's" "$same_block" True
 
 echo "codex hooks: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then

@@ -122,8 +122,8 @@ def render_own(marker, text):
     head = [
         f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
         f"{get_saved_at(marker)} by this same Claude process: {get_model_path(marker['note'])}",
-        "Below is the NOW section (or the start of the note); read the rest in the file.",
         *(marker.get("_requests") or {}).get("lines", []),
+        "Below is the NOW section (or the start of the note); read the rest in the file.",
         NOTE_OPEN,
     ]
     problems, claims = checked_counted(text, marker["cwd"], os.path.realpath(marker["note"]))

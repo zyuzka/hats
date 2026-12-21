@@ -16,9 +16,10 @@ link; a refused folder counts as no note and goes to the journal as notes-folder
 characters is cut at that length before the prefix, and the text says so inside the frame.
 
 With a note, the user's last messages from the session file Codex wrote (transcript_path of the hook's
-input) go between the first line and "--- note ---", and the user line gets a second line with the last one
-(user_requests.py). No path, no file, no message or an error give no block and no second line, and the
-journal line of handed-back says which in "requests"; without a note nothing changes.
+input) go first, before the line that says where the note is, and the user line gets a second line with the
+last one (user_requests.py). No path, no file, no message, no time left or an error give no block and no
+second line, and the journal line of handed-back says which in "requests" (`no-transcript-path`,
+`no-journal`, `none`, `late`, `error <type>`, or the number of pairs); without a note nothing changes.
 
 It never fails a turn: bad input or any error leaves it silent with exit code 0 and a journal line.
 """
@@ -80,10 +81,10 @@ def get_text(
     cut = len(note) > NOTE_LIMIT
     body = note[:NOTE_LIMIT] + ("\n\n[cut at %d characters]" % NOTE_LIMIT if cut else "")
     return "\n".join([
+        *(requests["lines"] if requests else []),
         "Hats handoff: Codex compacted this session's context window. Below, between the lines \"%s\" and "
         "\"%s\", is the resume note this session wrote before the compaction, kept at %s; each of its lines "
         "starts with \"%s\". Keep the note up to date when asked." % (NOTE_OPEN, NOTE_END, get_model_path(path), QUOTE),
-        *(requests["lines"] if requests else []),
         NOTE_OPEN,
         get_quoted(body),
         NOTE_END,

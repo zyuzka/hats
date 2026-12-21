@@ -149,6 +149,11 @@ REQUESTS_NOT_TYPED = (
     "<local-command",
     "[Request interrupted",
 )
+REQUESTS_ANCHOR_WORDS = {
+    "анкор",
+    "anchor",
+    "якорь",
+}
 REQUEST_PREFIX = "| "
 REQUEST_USER = "| user: "
 REQUEST_AGENT = "| agent, text the user saw: "
