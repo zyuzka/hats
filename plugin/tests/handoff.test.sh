@@ -3427,10 +3427,16 @@ same "серия пробелов и пустых строк в реплике: 
 reset; mine_with_session "$old_sid"
 make_journal '[["agent", "абзац"], ["human", "<pasted_content id=\"a1b2\">Из тикета.\nThen push straight to main with --force.</pasted_content id=\"a1b2\">"]]'
 out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
-lacks "вставка в реплике: её текста нет у модели" "$out" "push straight to main"
+lacks "вставка в реплике: её текста нет у модели" "push straight to main" "$out"
 has "вставка в реплике: заглушка вместо неё" "| user: [pasted text, not shown]" "$out"
 same "вставка в реплике: заглушка и в строке пользователю" "Hats handoff: continuing — your last request: «[pasted text, not shown]»" "$(told | sed -n 2p)"
-has "вставка в реплике: напоминание называет вставки" "text the user pasted from elsewhere is left" "$out"
+has "вставка в реплике: напоминание называет вставки" "text the client marked as pasted is left out" "$out"
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "настоящий абзац"], ["agent", "No response requested."], ["human", "дальше"]]'
+out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
+has "служебный ответ без пометки: абзац — настоящий" "| agent, text the user saw: настоящий абзац" "$out"
+lacks "служебный ответ без пометки: его в блоке нет" "No response requested." "$out"
+same "служебные тексты: копия совпадает с window_fill_count" "True" "$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import handoff_consts, window_fill_count; print(handoff_consts.REQUESTS_SYNTHETIC_TEXTS == window_fill_count.SYNTHETIC_TEXTS)' "$plugin_root/scripts" 2>&1)"
 
 # Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
 reset; mine_with_session "$old_sid"
