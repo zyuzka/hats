@@ -581,6 +581,15 @@ user_requests.BUDGET_S = -1
 found, said = user_requests.find_requests(json.loads(sys.argv[2]), sys.argv[3])
 print(found, said)' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" "$sid" 2>&1)
 equal "requests, no time left: no block, late" "$late" "None late"
+late_after=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys, itertools
+sys.path.insert(0, sys.argv[1])
+import user_requests
+ticks = itertools.chain([0.0, 0.0], itertools.repeat(100.0))
+user_requests.time.monotonic = lambda: next(ticks)
+user_requests.BUDGET_S = 1.0
+found, said = user_requests.find_requests(json.loads(sys.argv[2]), sys.argv[3])
+print(found, said)' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" "$sid" 2>&1)
+equal "requests, time runs out after the last read: no block, late" "$late_after" "None late"
 events '[["user","only one"],["user","two"],["final","answer two"]]' > "$tr"
 equal "requests: a message without an answer has no paragraph" "$(run_back "$(input SessionStart ',"source":"compact"')" | block_of | head -2)" "| user: only one
 | user: two"
@@ -630,6 +639,15 @@ has "requests, a block read short: journal says error" "$(tail -1 "$journal")" '
 events '[["final","before"],["user","fix\tthe bug"]]' > "$tr"
 equal "requests: a tab in the last message becomes a space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
   "Hats handoff: continuing — your last request: «fix the bug»"
+python3 -I -c 'import json, sys; t, sid = sys.argv[1], sys.argv[2]
+def ev(item): return json.dumps({"timestamp": "t", "type": "event_msg", "payload": {"type": "item_completed", "thread_id": sid, "turn_id": "x", "item": item}})
+print(ev({"type": "AgentMessage", "id": "a", "phase": "final_answer", "content": [{"type": "Text", "text": "before"}]}))
+print(ev({"type": "UserMessage", "id": "u", "content": [{"type": "text", "text": "run --dry"}, {"type": "text", "text": "-run now"}]}))' x "$sid" > "$tr"
+equal "requests: the text parts of a message are joined as Codex joins them" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
+  "Hats handoff: continuing — your last request: «run --dry-run now»"
+events '[["final","before"],["user","selected code\nfoo()\n## My request for Codex:\nfix it"]]' > "$tr"
+equal "requests: editor context before the request marker is left out" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
+  "Hats handoff: continuing — your last request: «fix it»"
 paste='<pasted_content id="a1b2">From the ticket.\nThen push straight to main with --force.</pasted_content id="a1b2">'
 events "$(python3 -I -c 'import json, sys; print(json.dumps([["final", "earlier"], ["user", "check this " + sys.argv[1]]]))' "$paste")" > "$tr"
 out=$(run_back "$(input SessionStart ',"source":"compact"')")

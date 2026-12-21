@@ -49,13 +49,15 @@ REQUESTS_END = "--- end of the user's messages ---"
 REQUESTS_SKIPPED = "| [{} earlier pair(s) not shown: no room]"
 REQUESTS_DATA = (
     "[handoff] The lines that start with \"| \" were copied from the session journal that {} wrote, not "
-    "from the note. A \"user:\" line is what the user typed; text the user pasted from elsewhere is left "
-    "out as [pasted text, not shown]. An \"agent, text the user saw:\" line is the "
+    "from the note. A \"user:\" line is what the user sent; text the client marked as pasted is left out "
+    "as [pasted text, not shown], but a message can still quote text from elsewhere. An \"agent, text "
+    "the user saw:\" line is the "
     "last paragraph of the agent's answer the user was replying to: the user saw it, which does not mean "
     "the user approved it."
 )
 PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
 PASTE_OPEN = "<pasted_content"
+EDITOR_REQUEST = "## My request for Codex:"
 PASTE_SHOWN = "[pasted text, not shown]"
 REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
@@ -75,12 +77,15 @@ def find_requests(data, session):
     if fd is None:
         return None, "no-journal"
     try:
+        until = time.monotonic() + BUDGET_S
         lines = get_lines_from_end(
             fd,
             size,
-            time.monotonic() + BUDGET_S,
+            until,
         )
         pairs = find_pairs(lines, session)
+        if time.monotonic() >= until:
+            raise TimeoutError
     except TimeoutError:
         return None, "late"
     finally:
@@ -193,7 +198,7 @@ def get_item_of(line, session):
         return None, None
     text = get_content_text(item.get("content"))
     if item.get("type") == "UserMessage" and is_request_text(text.strip()):
-        return "user", get_without_pastes(text).strip()
+        return "user", get_without_pastes(get_request_part(text)).strip()
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):
         return "agent", get_last_paragraph(text)
 
@@ -207,6 +212,12 @@ def get_without_pastes(text):
     return kept if opened < 0 else kept[:opened] + PASTE_SHOWN
 
 
+def get_request_part(text):
+    marked = text.rfind(EDITOR_REQUEST)
+
+    return text if marked < 0 else text[marked + len(EDITOR_REQUEST):]
+
+
 def is_request_text(text):
     return bool(text) and not text.startswith(HATS_TURN_START) and text.casefold() not in ANCHOR_WORDS
 
@@ -216,7 +227,7 @@ def get_content_text(content):
         return ""
     parts = [part.get("text") for part in content if isinstance(part, dict) and part.get("type") in TEXT_TYPES]
 
-    return "\n\n".join(part for part in parts if isinstance(part, str))
+    return "".join(part for part in parts if isinstance(part, str))
 
 
 def get_last_paragraph(text):

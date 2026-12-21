@@ -25,6 +25,7 @@ from handoff_consts import (
     REQUESTS_SKIPPED,
     REQUESTS_SOURCES,
     REQUESTS_SYNTHETIC_MODEL,
+    REQUESTS_SYNTHETIC_TEXTS,
     REQUESTS_TEXT_LIMIT,
     REQUESTS_USER_LIMIT,
     REQUESTS_USER_LINE,
@@ -156,11 +157,14 @@ def find_pairs(path, until):
     if fd is None:
         return None
     try:
-        return find_walked_pairs(get_lines_from_end(
+        pairs = find_walked_pairs(get_lines_from_end(
             fd,
             size,
             until,
         ))
+        if time.monotonic() >= until:
+            raise TimeoutError
+        return pairs
     finally:
         os.close(fd)
 
@@ -248,7 +252,8 @@ def is_typed_by_user(entry):
 def get_kind(entry):
     if is_typed_by_user(entry):
         return "user" if is_request_text(get_message_text(entry).strip()) else "other"
-    if is_seen_answer(entry) and get_last_paragraph(get_message_text(entry)):
+    text = get_message_text(entry).strip()
+    if is_seen_answer(entry) and text not in REQUESTS_SYNTHETIC_TEXTS and get_last_paragraph(text):
         return "agent"
 
     return "other"
