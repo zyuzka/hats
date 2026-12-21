@@ -3437,6 +3437,16 @@ out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
 has "служебный ответ без пометки: абзац — настоящий" "| agent, text the user saw: настоящий абзац" "$out"
 lacks "служебный ответ без пометки: его в блоке нет" "No response requested." "$out"
 same "служебные тексты: копия совпадает с window_fill_count" "True" "$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import handoff_consts, window_fill_count; print(handoff_consts.REQUESTS_SYNTHETIC_TEXTS == window_fill_count.SYNTHETIC_TEXTS)' "$plugin_root/scripts" 2>&1)"
+make_journal '[["agent", "абзац"], ["human", "просьба"]]'
+same "реплики, срок вышел после последнего чтения: TimeoutError" "TimeoutError" "$(python3 -I -B -c 'import itertools, sys
+sys.path.insert(0, sys.argv[1])
+import handoff_requests
+ticks = itertools.chain([0.0], itertools.repeat(100.0))
+handoff_requests.time.monotonic = lambda: next(ticks)
+try:
+    print(handoff_requests.find_pairs(sys.argv[2], 1.0))
+except TimeoutError:
+    print("TimeoutError")' "$work/loose" "$journal" 2>&1)"
 
 # Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
 reset; mine_with_session "$old_sid"
