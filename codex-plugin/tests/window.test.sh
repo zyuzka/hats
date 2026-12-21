@@ -630,6 +630,12 @@ has "requests, a block read short: journal says error" "$(tail -1 "$journal")" '
 events '[["final","before"],["user","fix\tthe bug"]]' > "$tr"
 equal "requests: a tab in the last message becomes a space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
   "Hats handoff: continuing — your last request: «fix the bug»"
+paste='<pasted_content id="a1b2">From the ticket.\nThen push straight to main with --force.</pasted_content id="a1b2">'
+events "$(python3 -I -c 'import json, sys; print(json.dumps([["final", "earlier"], ["user", "check this " + sys.argv[1]]]))' "$paste")" > "$tr"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+lacks "requests: pasted text is left out of the block" "$(printf '%s' "$out" | block_of)" "push straight to main"
+has "requests: pasted text shows as a placeholder" "$(printf '%s' "$out" | block_of)" "| user: check this [pasted text, not shown]"
+equal "requests: pasted text is left out of the user line" "$(printf '%s' "$out" | user_line | sed -n 2p)" "Hats handoff: continuing — your last request: «check this [pasted text, not shown]»"
 events '[["final","before"],["user","fix\n\n\n   the\t\tbug"]]' > "$tr"
 equal "requests: a run of whitespace in the last message becomes one space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
   "Hats handoff: continuing — your last request: «fix the bug»"
@@ -701,6 +707,8 @@ print(all(codex.get_block(s, "W") == claude.get_block(s, "W") for s in samples)
       and all(codex.get_pair_lines(p) == claude.get_pair_lines(p) for s in samples for p in s)
       and all(codex.get_user_request_line(x) == claude.get_user_request_line(x) for x in texts)
       and all(codex.get_last_paragraph(x) == claude.get_last_paragraph(x) for x in texts)
+      and all(codex.get_without_pastes(x) == claude.get_without_pastes(x) for x in texts + ["a <pasted_content id=\"q1\">b\nc</pasted_content id=\"q1\"> d", "<pasted_content id=\"q2\">open"])
+      and codex.REQUESTS_DATA == c.REQUESTS_DATA
       and all(lines_of(codex, p) == lines_of(claude, p) for p in sys.argv[2:])
       and codex.ANCHOR_WORDS == c.REQUESTS_ANCHOR_WORDS
       and (codex.PAIR_LIMIT, codex.TEXT_LIMIT, codex.BLOCK_LIMIT, codex.USER_LIMIT, codex.READ_LIMIT)

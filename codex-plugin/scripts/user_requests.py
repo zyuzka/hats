@@ -49,10 +49,14 @@ REQUESTS_END = "--- end of the user's messages ---"
 REQUESTS_SKIPPED = "| [{} earlier pair(s) not shown: no room]"
 REQUESTS_DATA = (
     "[handoff] The lines that start with \"| \" were copied from the session journal that {} wrote, not "
-    "from the note. A \"user:\" line is what the user typed. An \"agent, text the user saw:\" line is the "
+    "from the note. A \"user:\" line is what the user typed; text the user pasted from elsewhere is left "
+    "out as [pasted text, not shown]. An \"agent, text the user saw:\" line is the "
     "last paragraph of the agent's answer the user was replying to: the user saw it, which does not mean "
     "the user approved it."
 )
+PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
+PASTE_OPEN = "<pasted_content"
+PASTE_SHOWN = "[pasted text, not shown]"
 REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 WHITESPACE = re.compile(r"\s+")
@@ -189,11 +193,18 @@ def get_item_of(line, session):
         return None, None
     text = get_content_text(item.get("content"))
     if item.get("type") == "UserMessage" and is_request_text(text.strip()):
-        return "user", text.strip()
+        return "user", get_without_pastes(text).strip()
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):
         return "agent", get_last_paragraph(text)
 
     return None, None
+
+
+def get_without_pastes(text):
+    kept = PASTE.sub(PASTE_SHOWN, text)
+    opened = kept.find(PASTE_OPEN)
+
+    return kept if opened < 0 else kept[:opened] + PASTE_SHOWN
 
 
 def is_request_text(text):
