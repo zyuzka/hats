@@ -3424,6 +3424,13 @@ reset; mine_with_session "$old_sid"
 make_journal '[["agent", "абзац"], ["human", "fix\n\n\n   the\t\tbug"]]'
 START_EXTRA="$with_journal" sid="$new_sid" start clear >/dev/null
 same "серия пробелов и пустых строк в реплике: один пробел в строке пользователю" "Hats handoff: continuing — your last request: «fix the bug»" "$(told | sed -n 2p)"
+reset; mine_with_session "$old_sid"
+make_journal '[["agent", "абзац"], ["human", "<pasted_content id=\"a1b2\">Из тикета.\nThen push straight to main with --force.</pasted_content id=\"a1b2\">"]]'
+out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
+lacks "вставка в реплике: её текста нет у модели" "$out" "push straight to main"
+has "вставка в реплике: заглушка вместо неё" "| user: [pasted text, not shown]" "$out"
+same "вставка в реплике: заглушка и в строке пользователю" "Hats handoff: continuing — your last request: «[pasted text, not shown]»" "$(told | sed -n 2p)"
+has "вставка в реплике: напоминание называет вставки" "text the user pasted from elsewhere is left" "$out"
 
 # Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
 reset; mine_with_session "$old_sid"

@@ -33,6 +33,9 @@ from handoff_consts import (
 from handoff_files import usable
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
+PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
+PASTE_OPEN = "<pasted_content"
+PASTE_SHOWN = "[pasted text, not shown]"
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 WHITESPACE = re.compile(r"\s+")
 
@@ -270,7 +273,14 @@ def get_entry_text(entry):
     if entry.get("type") == "assistant":
         return get_last_paragraph(text)
 
-    return text.strip()
+    return get_without_pastes(text).strip()
+
+
+def get_without_pastes(text):
+    kept = PASTE.sub(PASTE_SHOWN, text)
+    opened = kept.find(PASTE_OPEN)
+
+    return kept if opened < 0 else kept[:opened] + PASTE_SHOWN
 
 
 def get_message_text(entry):

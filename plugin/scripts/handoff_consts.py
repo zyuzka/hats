@@ -162,7 +162,8 @@ REQUESTS_END = "--- end of the user's messages ---"
 REQUESTS_SKIPPED = "| [{} earlier pair(s) not shown: no room]"
 REQUESTS_DATA = (
     "[handoff] The lines that start with \"| \" were copied from the session journal that {} wrote, not "
-    "from the note. A \"user:\" line is what the user typed. An \"agent, text the user saw:\" line is the "
+    "from the note. A \"user:\" line is what the user typed; text the user pasted from elsewhere is left "
+    "out as [pasted text, not shown]. An \"agent, text the user saw:\" line is the "
     "last paragraph of the agent's answer the user was replying to: the user saw it, which does not mean "
     "the user approved it."
 )
