@@ -34,7 +34,7 @@ from handoff_files import usable
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
-WHITESPACE = re.compile(r"\r\n|\s")
+WHITESPACE = re.compile(r"\s+")
 
 
 def find_requests(data, marker, session, seen):

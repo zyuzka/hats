@@ -325,8 +325,8 @@ the agent's line is what the user saw, not what the user approved. Each text goe
 is cut in the middle to 200 UTF-16 units; the block stays within 1,200 units, the oldest pairs dropped whole and
 counted in "| [N earlier pair(s) not shown: no room]". The block counts in OWN_LIMIT, so the excerpt makes
 room for it, and the note's reminder stays the last line. The user line gets a second line, "Hats handoff:
-continuing — your last request: «…»", the last message with every whitespace character (a tab, a line
-break) turned into a space and without hidden characters, cut in the middle to 80
+continuing — your last request: «…»", the last message with every run of whitespace (tabs, line
+breaks, blank lines) turned into one space and without hidden characters, cut in the middle to 80
 units. No session id, no transcript_path, no journal, no message, an error or no time left give no block
 and no second line: the output is the one without the function. runs.log records `requests`: the number of
 pairs shown, or `no-session`, `same-session`, `no-transcript-path`, `no-journal`, `none`, `late` or `error`
