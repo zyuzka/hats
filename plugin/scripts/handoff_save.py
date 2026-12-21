@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from handoff_check import checked_counted, get_verdict_line, problem_lines
 from handoff_clock import test_pause
-from handoff_consts import MAX_AGE, NAME_TRIES, SLUG, SLUG_LIMIT, SOURCE_SIZE_LIMIT, TOPIC_LIMIT
+from handoff_consts import MAX_AGE, NAME_TRIES, SESSION_ID, SLUG, SLUG_LIMIT, SOURCE_SIZE_LIMIT, TOPIC_LIMIT
 from handoff_files import read_regular, same_path, usable
 from handoff_index import set_index
 from handoff_markers import enabled, handed_file, load_markers, marker_file, saved_time
@@ -60,6 +60,9 @@ def cmd_save(args):
         "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sha256": sha,
     }
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if SESSION_ID.fullmatch(session):
+        marker["session"] = session
     path = os.path.join(state_dir(), marker_file(pid, started))
     try:
         os.makedirs(state_dir(), exist_ok=True)

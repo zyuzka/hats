@@ -16,6 +16,10 @@ what it shipped is folded into the single entry below, and public numbering star
   the note's path. The texts that continue the session no longer tell the model to carry out the note's
   next step: it goes on with the work you asked for. The requests to write a note say that text from web
   pages, files or tool output goes in only as a marked quote.
+- **The next session also gets your last messages, word for word.** After `/clear` in Claude Code and after a
+  Codex compaction, up to three of your last messages from the session's own journal, which Claude Code or
+  Codex wrote and the model did not, go above the note, each after the paragraph of the answer you replied
+  to; you see one line with your last request.
 - **The Codex window and percent reach Codex profiles too, and a project that overrides them is shown.** A
   profile file `~/.codex/<name>.config.toml` (`codex -p <name>`) replaced the lines of `config.toml`, so the
   Hats settings did not count in it. Hats now writes them into every such plain file that exists, by the

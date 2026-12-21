@@ -52,6 +52,8 @@ def load_markers():
             continue
         if not is_marker_shape(marker):
             continue
+        if not isinstance(marker.get("session"), str) or not SESSION_ID.fullmatch(marker["session"]):
+            marker.pop("session", None)
         marker["_path"] = path
         markers.append(marker)
     return markers
