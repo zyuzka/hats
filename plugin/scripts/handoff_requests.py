@@ -10,7 +10,6 @@ import time
 import handoff_state
 from handoff_consts import (
     CHECK_SPARE_S,
-    LINE_BREAK,
     REQUEST_AGENT,
     REQUEST_USER,
     REQUESTS_ANCHOR_WORDS,
@@ -25,6 +24,7 @@ from handoff_consts import (
     REQUESTS_READ_STEP,
     REQUESTS_SKIPPED,
     REQUESTS_SOURCES,
+    REQUESTS_SYNTHETIC_MODEL,
     REQUESTS_TEXT_LIMIT,
     REQUESTS_USER_LIMIT,
     REQUESTS_USER_LINE,
@@ -34,11 +34,16 @@ from handoff_files import usable
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
+WHITESPACE = re.compile(r"\r\n|\s")
 
 
 def find_requests(data, marker, session, seen):
     """The block's lines and the user's last message, or None; seen["requests"] says what happened."""
-    path, reason = find_journal(data, marker, session)
+    path, reason = find_journal(
+        data,
+        marker,
+        session,
+    )
     if path is None:
         seen["requests"] = reason
         return None
@@ -73,7 +78,11 @@ def get_until():
     return min(until, handoff_state.deadline - CHECK_SPARE_S)
 
 
-def find_journal(data, marker, session):
+def find_journal(
+    data,
+    marker,
+    session,
+):
     old = marker.get("session")
     if not isinstance(old, str) or not SESSION_ID.fullmatch(old):
         return None, "no-session"
@@ -103,10 +112,15 @@ def get_open_journal(path):
     return fd, info.st_size
 
 
-def get_lines_from_end(fd, size, until):
+def get_lines_from_end(
+    fd,
+    size,
+    until,
+):
     """Complete lines from the end of the file, newest first; each block is read once, at most the read limit.
 
-    A line cut by the read limit is skipped. Raises TimeoutError past `until`."""
+    A line cut by the read limit is skipped. Raises TimeoutError past `until`, and OSError when a block comes
+    back short (the file shrank while it was read)."""
     end = size
     rest = b""
     read = 0
@@ -114,9 +128,13 @@ def get_lines_from_end(fd, size, until):
         if time.monotonic() >= until:
             raise TimeoutError
         step = min(REQUESTS_READ_STEP, end, REQUESTS_READ_LIMIT - read)
-        chunk = os.pread(fd, step, end - step)
+        chunk = os.pread(
+            fd,
+            step,
+            end - step,
+        )
         if len(chunk) != step:
-            return
+            raise OSError(f"short read: {len(chunk)} of {step} bytes at {end - step}")
         read += step
         end -= step
         lines = (chunk + rest).split(b"\n")
@@ -135,7 +153,11 @@ def find_pairs(path, until):
     if fd is None:
         return None
     try:
-        return find_walked_pairs(get_lines_from_end(fd, size, until))
+        return find_walked_pairs(get_lines_from_end(
+            fd,
+            size,
+            until,
+        ))
     finally:
         os.close(fd)
 
@@ -145,6 +167,7 @@ def find_walked_pairs(lines):
     walk = {
         "at": None,
         "started": False,
+        "done": False,
         "pairs": [],
         "waiting": None,
     }
@@ -155,36 +178,37 @@ def find_walked_pairs(lines):
         entries[entry["uuid"]] = entry
         if not walk["started"]:
             walk.update(at=entry["uuid"], started=True)
-        if is_walk_done(walk, entries):
+        set_walk_advanced(walk, entries)
+        if is_walk_done(walk):
             break
 
     return list(reversed(walk["pairs"]))
 
 
-def is_walk_done(walk, entries):
-    while walk["at"] in entries:
+def set_walk_advanced(walk, entries):
+    while walk["at"] in entries and not walk["done"]:
         entry = entries.pop(walk["at"])
         walk["at"] = entry["parent"]
-        if set_walk_step(walk, entry):
-            return True
+        set_walk_step(walk, entry)
 
-    return walk["at"] is None
+
+def is_walk_done(walk):
+    return walk["done"] or walk["at"] is None
 
 
 def set_walk_step(walk, entry):
-    if entry["kind"] == "user":
-        if len(walk["pairs"]) == REQUESTS_PAIR_LIMIT:
-            return True
-        pair = [None, entry["text"]]
-        walk["pairs"].append(pair)
-        walk["waiting"] = pair
-        return False
-    if entry["kind"] == "agent" and walk["waiting"] is not None:
+    if entry["kind"] == "user" and len(walk["pairs"]) == REQUESTS_PAIR_LIMIT:
+        walk["done"] = True
+    elif entry["kind"] == "user":
+        walk["waiting"] = [
+            None,
+            entry["text"],
+        ]
+        walk["pairs"].append(walk["waiting"])
+    elif entry["kind"] == "agent" and walk["waiting"] is not None:
         walk["waiting"][0] = entry["text"]
         walk["waiting"] = None
-        return len(walk["pairs"]) == REQUESTS_PAIR_LIMIT
-
-    return False
+        walk["done"] = len(walk["pairs"]) == REQUESTS_PAIR_LIMIT
 
 
 def get_entry(line):
@@ -221,7 +245,7 @@ def is_typed_by_user(entry):
 def get_kind(entry):
     if is_typed_by_user(entry):
         return "user" if is_request_text(get_message_text(entry).strip()) else "other"
-    if entry.get("type") == "assistant" and get_last_paragraph(get_message_text(entry)):
+    if is_seen_answer(entry) and get_last_paragraph(get_message_text(entry)):
         return "agent"
 
     return "other"
@@ -229,6 +253,16 @@ def get_kind(entry):
 
 def is_request_text(text):
     return bool(text) and not text.startswith(REQUESTS_NOT_TYPED) and text.casefold() not in REQUESTS_ANCHOR_WORDS
+
+
+def is_seen_answer(entry):
+    message = entry.get("message")
+    return (
+        entry.get("type") == "assistant"
+        and isinstance(message, dict)
+        and message.get("model") != REQUESTS_SYNTHETIC_MODEL
+        and entry.get("isApiErrorMessage") is not True
+    )
 
 
 def get_entry_text(entry):
@@ -264,17 +298,29 @@ def get_item(text):
 
 def get_pair_lines(pair):
     paragraph, request = pair
-    agent = [REQUEST_AGENT + get_item(paragraph)] if paragraph else []
+    agent = [
+        REQUEST_AGENT + get_item(paragraph),
+    ] if paragraph else []
 
-    return agent + [REQUEST_USER + get_item(request)]
+    return agent + [
+        REQUEST_USER + get_item(request),
+    ]
 
 
 def get_block(pairs, writer):
     """The block's lines and the number of pairs in it; older pairs go whole until it fits the limit."""
     for dropped in range(len(pairs)):
         kept = [line for pair in pairs[dropped:] for line in get_pair_lines(pair)]
-        skipped = [REQUESTS_SKIPPED.format(dropped)] if dropped else []
-        lines = [REQUESTS_OPEN, *skipped, *kept, REQUESTS_END, REQUESTS_DATA.format(writer)]
+        skipped = [
+            REQUESTS_SKIPPED.format(dropped),
+        ] if dropped else []
+        lines = [
+            REQUESTS_OPEN,
+            *skipped,
+            *kept,
+            REQUESTS_END,
+            REQUESTS_DATA.format(writer),
+        ]
         if get_units("\n".join(lines)) <= REQUESTS_BLOCK_LIMIT:
             return lines, len(pairs) - dropped
 
@@ -282,6 +328,6 @@ def get_block(pairs, writer):
 
 
 def get_user_request_line(request):
-    shown = get_shown(LINE_BREAK.sub(" ", request))
+    shown = get_shown(WHITESPACE.sub(" ", request))
 
     return REQUESTS_USER_LINE.format(cap_middle(shown, REQUESTS_USER_LIMIT))

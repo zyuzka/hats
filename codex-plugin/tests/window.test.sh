@@ -616,6 +616,21 @@ note_back.find_requests = boom
 print(json.dumps(note_back.run(json.loads(sys.argv[2]))))' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" 2>&1)
 equal "requests, an error while reading: the output as without them" "$broken" "$plain"
 has "requests, an error while reading: journal" "$(tail -1 "$journal")" '"requests": "error KeyError"'
+out=$(run_back "$(input SessionStart ',"source":"compact"' "work/rollout.jsonl")")
+equal "requests, a relative transcript_path: the output as without them" "$out" "$plain"
+has "requests, a relative transcript_path: journal" "$(tail -1 "$journal")" '"requests": "no-transcript-path"'
+short=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import note_back, user_requests
+real = user_requests.os.pread
+user_requests.os.pread = lambda fd, size, offset: real(fd, size, offset)[:-1]
+print(json.dumps(note_back.run(json.loads(sys.argv[2]))))' "$plugin_root/scripts" "$(input SessionStart ',"source":"compact"')" 2>&1)
+equal "requests, a block read short (the file shrank): the output as without them" "$short" "$plain"
+has "requests, a block read short: journal says error" "$(tail -1 "$journal")" '"requests": "error OSError"'
+events '[["final","before"],["user","fix\tthe bug"]]' > "$tr"
+equal "requests: a tab in the last message becomes a space in the user line" "$(run_back "$(input SessionStart ',"source":"compact"')" | user_line | sed -n 2p)" \
+  "Hats handoff: continuing — your last request: «fix the bug»"
+events "$spec" > "$tr"
 ln -sf "$tr" "$work/link.jsonl"
 equal "requests, a link: not read" "$(run_back "$(input SessionStart ',"source":"compact"' "$work/link.jsonl")" | block_of)" "<none>"
 sed "s/$sid/01eeeeee-0000-7000-8000-000000000000/g" "$tr" > "$work/other.jsonl"
@@ -667,17 +682,28 @@ source = open(sys.argv[1], encoding="utf-8").read()
 body = source.split("static let text = ", 1)[1].split("\n    static let", 1)[0]
 print("".join(json_text for json_text in re.findall(r"\"((?:[^\"\\\\]|\\\\.)*)\"", body)), end="")' "$plugin_root/../Sources/Hats/CodexContinueSteps.swift")
 equal "the Hats turn is CodexContinueSteps.text" "$hats_turn" "$swift_turn"
-same_block=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
+python3 -I -c 'import sys; open(sys.argv[1], "w").write("\n".join(["x" * 300000] * 40 + ["{\"tail\": 1}"]) + "\n")' "$work/big.jsonl"
+same_block=$(python3 -I -B -c 'import os, sys, time; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
 import user_requests as codex, handoff_requests as claude, handoff_consts as c
 t = "a\n\nb " + "😀 x" * 90
 samples = [[], [[None, "x"]], [["p", "q"], [None, t]], [[t, t], [t, t], [t, t]], [["p\u2028q", "r\rs"]] * 3]
+texts = [t, "fix\tthe bug", "a\r\nb\u2028c\x85d", "\u202eодин\n\n\nдва \n \n три", "", "x" * 300]
+def lines_of(module, path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        return list(module.get_lines_from_end(fd, os.fstat(fd).st_size, time.monotonic() + 5))
+    finally:
+        os.close(fd)
 print(all(codex.get_block(s, "W") == claude.get_block(s, "W") for s in samples)
-      and codex.get_user_request_line(t) == claude.get_user_request_line(t)
-      and codex.get_last_paragraph(t) == claude.get_last_paragraph(t)
+      and all(codex.get_pair_lines(p) == claude.get_pair_lines(p) for s in samples for p in s)
+      and all(codex.get_user_request_line(x) == claude.get_user_request_line(x) for x in texts)
+      and all(codex.get_last_paragraph(x) == claude.get_last_paragraph(x) for x in texts)
+      and all(lines_of(codex, p) == lines_of(claude, p) for p in sys.argv[2:])
       and codex.ANCHOR_WORDS == c.REQUESTS_ANCHOR_WORDS
       and (codex.PAIR_LIMIT, codex.TEXT_LIMIT, codex.BLOCK_LIMIT, codex.USER_LIMIT, codex.READ_LIMIT)
-      == (c.REQUESTS_PAIR_LIMIT, c.REQUESTS_TEXT_LIMIT, c.REQUESTS_BLOCK_LIMIT, c.REQUESTS_USER_LIMIT, c.REQUESTS_READ_LIMIT))' "$plugin_root" 2>&1)
-equal "the block, its marks, its limits and the anchor words match the Claude plugin's" "$same_block" True
+      == (c.REQUESTS_PAIR_LIMIT, c.REQUESTS_TEXT_LIMIT, c.REQUESTS_BLOCK_LIMIT, c.REQUESTS_USER_LIMIT, c.REQUESTS_READ_LIMIT))' \
+  "$plugin_root" "$tr" "$work/big.jsonl" 2>&1)
+equal "the block, its marks, its limits, the anchor words and the shared functions match the Claude plugin's" "$same_block" True
 
 echo "codex hooks: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then

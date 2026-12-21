@@ -306,7 +306,8 @@ a whole id. After /clear the journal is <folder of the hook input's transcript_p
 that id is not the new session's, transcript_path is absolute and the file is a regular one opened without
 following a link
 (handoff_requests.py). It is read from the end in blocks of 256 KB, each block once, at most 8 MB and at most
-0.5 s within the hook's budget; a line cut by that limit or not JSON is skipped. From the newest line the hook
+0.5 s within the hook's budget; a line cut by that limit or not JSON is skipped, and a block read short (the
+file shrank) is an error. From the newest line the hook
 walks the parentUuid chain (logicalParentUuid across a compaction), so a message of an abandoned branch or a
 side chain never counts. A user's message is a line of type "user" with origin.kind "human" and promptSource
 "typed" or "queued", not isMeta, its text the string content or the "text" parts; a text starting with
@@ -315,7 +316,8 @@ command («анкор», "anchor", «якорь», any case). So an accepted sug
 (promptSource "suggestion_accepted"), a `!` command, a slash command, another session's message (origin
 "peer"), a task notification, the text the mod sends as the user (origin "plugin") and the compaction summary
 are left out. The agent's paragraph is the last paragraph of the nearest assistant text above the message on
-the same chain, before the previous message of the user; an answer of tools alone gives none. Up to three
+the same chain, before the previous message of the user; an answer of tools alone gives none, and so does a
+line Claude Code wrote itself (model "<synthetic>" or isApiErrorMessage). Up to three
 pairs, oldest first, go after the head's first line, before "Below is the NOW section …" and the note's frame:
 "--- the user's last messages (copied from the session journal; each line starts with "| ") ---", a line
 "| agent, text the user saw: …" before each "| user: …", "--- end of the user's messages ---" and a reminder:
@@ -323,7 +325,8 @@ the agent's line is what the user saw, not what the user approved. Each text goe
 is cut in the middle to 200 UTF-16 units; the block stays within 1,200 units, the oldest pairs dropped whole and
 counted in "| [N earlier pair(s) not shown: no room]". The block counts in OWN_LIMIT, so the excerpt makes
 room for it, and the note's reminder stays the last line. The user line gets a second line, "Hats handoff:
-continuing — your last request: «…»", the last message without hidden characters, cut in the middle to 80
+continuing — your last request: «…»", the last message with every whitespace character (a tab, a line
+break) turned into a space and without hidden characters, cut in the middle to 80
 units. No session id, no transcript_path, no journal, no message, an error or no time left give no block
 and no second line: the output is the one without the function. runs.log records `requests`: the number of
 pairs shown, or `no-session`, `same-session`, `no-transcript-path`, `no-journal`, `none`, `late` or `error`
@@ -494,6 +497,7 @@ handoff_markers.py  save markers, handed files, whether the handoff is on (regis
 handoff_runlog.py   runs.log: lock, rotation, one line per run
 handoff_marks.py    names, shapes and reads of the taken/ mark files and their readers
 handoff_facts.py    who else reads a note and the lines about it
+handoff_requests.py the user's last messages from the session journal, for the block above the note
 handoff_taken.py    writes in taken/: its lock, whole-file writes, the plan, the unlisting
 handoff_start.py    the start hook
 handoff_took.py     the took hook
