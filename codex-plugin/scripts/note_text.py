@@ -4,6 +4,8 @@ They match the Claude plugin's handoff_text.py, and window.test.sh compares the 
 import re
 import unicodedata
 
+from note_secrets import get_head_whole, get_tail_whole, get_withheld
+
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 HIDDEN = {
     "Cc",
@@ -32,7 +34,7 @@ def get_model_text(text):
 
 
 def get_model_path(path):
-    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), path)
+    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), get_withheld(path))
 
     return "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch) == "Cs" else ch for ch in escaped)
 
@@ -46,7 +48,7 @@ def cap_utf16(text, limit):
     if len(encoded) // 2 <= limit:
         return text
 
-    return encoded[:limit * 2].decode("utf-16-le", errors="ignore")
+    return get_head_whole(text, encoded[:limit * 2].decode("utf-16-le", errors="ignore"))
 
 
 def cap_middle(text, limit):
@@ -56,5 +58,6 @@ def cap_middle(text, limit):
     room = max(0, limit - get_units(head) - 1)
     encoded = text.encode("utf-16-le")
     tail = encoded[len(encoded) - room * 2:].decode("utf-16-le", errors="ignore") if room else ""
+    tail = get_tail_whole(text, tail)
 
     return f"{head}…{tail}"

@@ -14,6 +14,8 @@ that is only the anchor command («анкор», "anchor", «якорь», any c
 its size limits and the anchor words are the Claude plugin's (handoff_requests.py), and window.test.sh
 compares them. The time budget differs: 1 s here (BUDGET_S), past it the outcome is `late`, against 0.5 s in
 the Claude hook, which shares one 3.5-second budget with its ps and git calls; note_back runs no other calls.
+A possible secret in a message (note_secrets.py) is withheld in the whole text of the item, before its request
+part or its last paragraph is taken and before any cut.
 """
 import json
 import os
@@ -21,6 +23,7 @@ import re
 import stat
 import time
 
+from note_secrets import get_withheld
 from note_text import cap_middle, get_model_text, get_shown, get_units
 
 HATS_TURN = (
@@ -196,7 +199,7 @@ def get_item_of(line, session):
     item = payload.get("item")
     if payload.get("thread_id") != session or not isinstance(item, dict):
         return None, None
-    text = get_content_text(item.get("content"))
+    text = get_withheld(get_content_text(item.get("content")))
     if item.get("type") == "UserMessage" and is_request_text(text.strip()):
         return "user", get_without_pastes(get_request_part(text)).strip()
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):

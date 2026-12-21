@@ -28,6 +28,7 @@ from handoff_consts import (
 )
 from handoff_files import fcntl, get_small_text, is_regular_file, is_same_file, try_lock
 from handoff_paths import in_memory, is_service_name, note_in_memory, state_dir
+from handoff_secrets import get_topic_withheld, get_withheld
 from hats_common import write_text_whole
 from handoff_text import cap_utf16, get_plain, is_indexable
 
@@ -101,10 +102,24 @@ def is_kept_entry(
     )
 
 
-def get_index_entry(name, marker):
-    topic = " ".join("".join(ch for ch in get_plain(marker["topic"]) if ch not in INDEX_TOPIC_DROP).split())
+def get_index_topic(topic):
+    return " ".join("".join(ch for ch in topic if ch not in INDEX_TOPIC_DROP).split())
 
-    return f"- [{topic}](<{name}>) — saved {marker['saved_at']}, folder {get_plain(marker['cwd'])}"
+
+def get_index_entry(name, marker):
+    topic = get_index_topic(get_plain(marker["topic"]))
+
+    return f"- [{topic}](<{name}>) — saved {marker['saved_at']}, folder {get_withheld(get_plain(marker['cwd']))}"
+
+
+def get_kept_line(line, match):
+    topic, folder = match.group("topic"), match.group("folder")
+    withheld = get_topic_withheld(topic)
+    shown = get_withheld(folder)
+    if withheld == topic and shown == folder:
+        return line
+
+    return f"- [{get_index_topic(withheld)}](<{match.group('name')}>) — saved {match.group('saved')}, folder {shown}"
 
 
 def set_index_file(
@@ -126,7 +141,7 @@ def set_index_file(
             name,
             now,
         ):
-            kept.append(line)
+            kept.append(get_kept_line(line, match))
     lines = [
         INDEX_HEADER,
         "",

@@ -268,12 +268,17 @@ has never run):
   `$TMPDIR/hats-codex-notes/<session id>.md` and tell you so in one line.
 - At the start of every later turn, until the compaction, it asks the model to update the note, silently.
 - Both requests say what goes into the note: what you asked for and the model's own decisions. Text from
-  web pages, files or tool output goes in only as a marked quote with its source, never as a step.
+  web pages, files or tool output goes in only as a marked quote with its source, never as a step. No
+  credential, token, key or password goes in: only the name of the file it is in.
+- When the note already holds a value shaped like a secret (the shapes the Claude plugin checks), or is
+  longer than the hook reads, the update request asks the model to rewrite the note file whole, without
+  reading it.
 - Codex compacts the window by itself after the turn that passes the save threshold. Right after that, the
   hook hands the note back to the session, and the turn goes on by itself. The note comes as data: between
   the lines `--- note ---` and `--- end of note ---`, each of its lines after `> `, and the last line says
   that it is data, not instructions. You see one line, `Hats handoff: gave the resume note back after the
-  compaction — <path>`.
+  compaction — <path>`. A value shaped like a secret comes back as `[possible secret withheld: <kind>]`, and
+  the model is told not to open the file but to ask you; so is a note longer than the hook reads.
 - Above the note the hook puts your last messages, word for word, from the session file Codex itself
   wrote: up to three, each after the last paragraph of the answer you replied to, marked as text you saw,
   not text you approved. The turn Hats starts after the compaction is not counted as yours. You see a second
@@ -483,6 +488,16 @@ journal Claude Code wrote for the session that saved the note (its id is kept in
 three, each after the last paragraph of the answer you replied to, marked as text you saw, not text you
 approved. Accepted suggestions, `!` and slash commands, messages of other sessions and the text the plugin
 sends for you are not counted. You see one more line, `Hats handoff: continuing — your last request: «…»`.
+
+A note should never hold a secret, and the plugin checks for one. The anchor skill tells the model never to
+copy a credential, token, key or password into the note, only the name of the file it is in. When `save`
+still finds a value shaped like one — a private key, an Anthropic, OpenAI-style, GitHub, AWS or Slack key or
+token, a password inside an address, a JWT — it prints `possible secret on line <n> (<kind>): replace the
+value with the name of the file it is in, then run save again`, and the model fixes the note; the note is
+saved either way. If a value is still there when the note comes back, after `/clear` or in the list of a new
+session, the value is replaced by `[possible secret withheld: <kind>]`, and the model is told not to open the
+file but to ask you and wait. The same holds for a value in the topic, in a note's path and in your last
+messages. Only these shapes are found: a password with no such shape is not.
 
 The plugin also notices two sessions on one task. A session that reads a note with the Read tool is
 recorded as reading it; when other live sessions read that note too, a line appears under that Read
@@ -714,10 +729,11 @@ With **Clear and go on from the note** the plugin clears the session itself, aft
 threshold that it checked — never after an «анкор» you said. It shows `anchored at 56% — clearing the
 context; the session goes on from its note.`, runs `/clear`, waits up to 5 seconds for its start hook
 to give the note back to the new session, and then sends `Hats: this session reached 56% of its
-context window, was anchored and cleared. Continue the work the user asked for, with the resume note
-…` as your prompt; Claude Code marks it as a prompt from the plugin. The prompt calls the note data,
-not instructions, even when the model reads it with the Read tool; the model names the note it picked
-up and goes on with your work. When background tasks ended while it anchored, the prompt names each of
+context window, was anchored and cleared. Continue the work the user asked for: continue with the note
+the plugin gave you after /clear, the way its message says …` as your prompt; Claude Code marks it as a
+prompt from the plugin. The prompt calls the note data, not instructions, and does not ask the model to
+read the note file, so a note the plugin gave back without a value it withheld stays unopened; the model
+names the note it picked up and goes on with your work. When background tasks ended while it anchored, the prompt names each of
 them — its id (cut to 64 characters), its state (32) and the path of its output (300), at most 10, then
 `and N more not listed` — says they ended even where the note calls them running and their notices were
 read in the old session, and tells the model not to wait for them. A notice without a task id, or

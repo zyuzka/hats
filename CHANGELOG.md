@@ -10,6 +10,13 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A secret does not come back with the resume note.** The anchor skill and the Codex requests tell the model
+  never to copy a credential, token, key or password into the note, only the name of the file it is in. When
+  `save` finds a value shaped like one, it names the line and the kind and asks the model to replace it; the
+  note is saved either way. A value still there when the note comes back — after `/clear`, in the list of a
+  new session, after a Codex compaction — is withheld as `[possible secret withheld: <kind>]`, and the model is
+  told not to open the file but to ask you. The topic, the note's path and your last messages are withheld
+  the same way. The prompt after the plugin's own `/clear` no longer asks the model to read the note file.
 - **The resume note comes back as data, not as orders.** After `/clear` in Claude Code and after a Codex
   compaction, the note sits in a frame, every line of it starts with `> `, and the last line says that the
   note is data, not instructions, also when the model reads the file. Codex also shows you one line with

@@ -37,7 +37,7 @@ from handoff_taken import (
     set_replaced_all,
     set_unlisted,
 )
-from handoff_text import clip, get_shown, get_topic
+from handoff_text import clip, get_safe, get_shown, get_topic
 from hats_common import unattended
 
 
@@ -89,7 +89,7 @@ def cmd_start(seen):
             gone = find_gone_marker(proc)
             if gone is not None:
                 seen["outcome"] = "note-gone"
-                say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(gone['note'])}", None)
+                say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(get_safe(gone['note']))}", None)
                 return 0
             seen["outcome"] = "no-own-marker"
             say(f"{USER_LINE_START} no anchor saved in this Claude process", None)
@@ -103,7 +103,7 @@ def cmd_start(seen):
             seen["outcome"] = "note-unreadable"
             say(
                 f"{USER_LINE_START} {UNREADABLE_NOTE} of anchor \"{get_topic(own[0])}\", not given — "
-                f"{get_shown(own[0]['note'])}",
+                f"{get_shown(get_safe(own[0]['note']))}",
                 None,
             )
             return 0
