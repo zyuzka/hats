@@ -49,7 +49,8 @@ def is_hidden_char(ch):
 
 
 def get_shown(text):
-    return "".join(ch for ch in text if not is_hidden_char(ch))
+    """text without hidden characters, checked for secrets again: a hidden character may have split one."""
+    return get_withheld("".join(ch for ch in text if not is_hidden_char(ch)))
 
 
 def get_topic(marker):
@@ -57,7 +58,7 @@ def get_topic(marker):
 
 
 def get_model_text(text):
-    return "".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs")
+    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs"))
 
 
 def get_model_path(path):

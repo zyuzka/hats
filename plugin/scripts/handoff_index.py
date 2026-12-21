@@ -103,6 +103,10 @@ def is_kept_entry(
 
 
 def get_index_topic(topic):
+    return get_dropped(get_withheld(get_dropped(topic)))
+
+
+def get_dropped(topic):
     return " ".join("".join(ch for ch in topic if ch not in INDEX_TOPIC_DROP).split())
 
 

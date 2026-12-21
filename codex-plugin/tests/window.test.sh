@@ -243,7 +243,7 @@ copies=$(python3 -I -B -c 'import sys; sys.path[:0] = [sys.argv[1] + "/scripts",
 import note_back, note_text as n, handoff_consts as c, handoff_text as t
 samples = ["a\nb", "x\u2028y\U000E0041", "p\ud800q", "t\tab\r\nc", "\x85\x1c\u2029end", "\u202e\x01\u200dz", "😀" * 150]
 marked = ["x" * k + "[possible secret withheld: github token]" + "y" * 40 + "[possible secret withheld: jwt]" + "z" * k for k in (10, 50, 120, 160)]
-samples += marked
+samples += marked + ["/w/t-" + "gh" + "p_" + "Q7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5SxRtE" + "/a.md", "gh" + "p_Q7wX2mZk\u202e9rTb4Lp1Vn8Cy3Hd6Fj0Ga5SxRtE"]
 whole = lambda text: set(re.sub(r"\[possible secret withheld: [a-z ]+\]", "", text)) <= set("xyz…")
 import re
 print(all(whole(t.cap_middle(s, k)) and whole(t.cap_utf16(s, k)) for s in marked for k in range(1, 260, 7))
@@ -812,7 +812,32 @@ lacks "64%, secret: no update request" "$ctx" "update the resume note"
 equal "64%, secret: no piece of it" "$(leak "$gh" "$ctx")" none
 has "64%, secret: journal" "$(tail -1 "$journal")" '"asked-to-rewrite"'
 python3 -I -c 'import sys; open(sys.argv[1], "w").write("y" * 96005)' "$note"
-has "64%, big note: rewrite without reading" "$(run_window "$(input UserPromptSubmit)" | context)" "is longer than Hats reads, so it was not checked in full. Before anything else in this turn, rewrite the note file whole, without reading it"
+has "64%, big note without a match: updated as usual" "$(run_window "$(input UserPromptSubmit)" | context)" "update the resume note"
+# The first request too warns about a secret in a note already there; a clean note gets the plain request.
+reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'key %s\n' "$gh" > "$note"; percent_of 61 > "$tr"
+ctx=$(run_window "$(input UserPromptSubmit)" | context)
+has "61%, secret in the old note: replace it unread" "$ctx" "The note already there holds a possible secret (line 1, github token): replace the file whole, without reading it."
+has "61%, secret in the old note: still the first request" "$ctx" "tell the user in one line that you saved a resume note"
+equal "61%, secret in the old note: no piece of it" "$(leak "$gh" "$ctx")" none
+reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'clean\n' > "$note"; percent_of 61 > "$tr"
+lacks "61%, clean old note: plain request" "$(run_window "$(input UserPromptSubmit)" | context)" "without reading it"
+
+# An agent answer with a key, a big note with a secret, a path with a token and no note.
+key="MIIEowIBAAKCAQEAQ7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5S"
+reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'Next step: the essay\n' > "$note"
+events "$(python3 -I -c 'import json, sys; print(json.dumps([["final", "intro\n\n-----BEGIN RSA PRIVATE KEY-----\n\n" + sys.argv[1] + "\n-----END RSA PRIVATE KEY-----"], ["user", "go on"]]))' "$key")" > "$tr"
+out=$(run_back "$(input SessionStart ',"source":"compact"')")
+has "secret in the agent's answer: withheld in the block" "$(printf '%s' "$out" | context)" "| agent, text the user saw: [possible secret withheld: private key]"
+equal "secret in the agent's answer: no piece of it" "$(leak "$key" "$out")" none
+: > "$tr"; python3 -I -c 'import sys; open(sys.argv[1], "w").write("key " + sys.argv[2] + "\n" + "y" * 96005)' "$note" "$gh"
+ctx=$(run_back "$(input SessionStart ',"source":"compact"')" | context)
+has "big note with a secret: the line about the secret" "$ctx" "This note holds a possible secret (line 1, github token)"
+has "big note with a secret: the line about the size" "$ctx" "so it was not checked in full"
+mkdir -p "$secret_tmp/hats-codex-notes"; chmod 700 "$secret_tmp/hats-codex-notes"
+out=$(printf '%s' "$(input SessionStart ',"source":"compact"')" | env HATS_STATE_HOME="$root" TMPDIR="$secret_tmp" python3 -I "$NOTE_BACK" 2>&1)
+has "secret in the path, no note: said" "$(printf '%s' "$out" | context)" "no resume note was found"
+equal "secret in the path, no note: no piece of it" "$(leak "$gh" "$out")" none
+rm -rf "$secret_tmp"
 
 echo "codex hooks: $pass passed, $fail failed"
 if [ "$fail" -gt 0 ]; then

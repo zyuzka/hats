@@ -3642,11 +3642,12 @@ save "$proj" "$note" "тема $gh" >/dev/null
 same "секрет, тема: в метке пометка" "тема [possible secret withheld: github token]" "$(python3 -I -c 'import glob,json,sys; print(json.load(open(glob.glob(sys.argv[1] + "/*.json")[0]))["topic"], end="")' "$markers")"
 has "секрет, тема: в индексе пометка без скобок" "- [тема possible secret withheld: github token](<note.md>)" "$(cat "$mem/resume-index.md")"
 no_leak "секрет, тема: метка и индекс" "$gh" "$(cat "$markers"/*.json "$mem/resume-index.md")"
-# старая тема, обрезанная на ghp_ab, — правило конца темы; закрытая сессия в списке и в отказе start
-reset; marker old "$dead_pid" "$dead_started" "$proj" "$note" "старая тема gh""p_ab"
+# старая тема, обрезанная на 120 знаках посреди ключа, — правило конца темы; закрытая сессия в списке и в отказе start
+old_topic="старая тема $(printf 'a%.0s' $(seq 1 101))"
+reset; marker old "$dead_pid" "$dead_started" "$proj" "$note" "$old_topic gh""p_ab"
 out=$(CMP=0 start startup)
-has "секрет, старая тема в списке модели" "1. \"старая тема [possible secret withheld: github token]\"" "$out"
-has "секрет, старая тема в строке пользователю" "1. \"старая тема [possible secret withheld: github token]\"" "$(told)"
+has "секрет, старая тема в списке модели" "1. \"$old_topic [possible secret withheld: github token]\"" "$out"
+has "секрет, старая тема в строке пользователю: пометка у предела ушла целиком" "1. \"$old_topic \" — " "$(told)"
 lacks "секрет, старая тема: без пометки списка" "holds a possible secret" "$out"
 reset; marker a 4242 "$own_started" "$proj" "$mem/resume-$gh.md" "тема $gh"
 CMP=0 start clear >/dev/null
@@ -3675,11 +3676,11 @@ has "секрет, git: совпал" "- git, line 3: matches$hidden_gh" "$out"
 has "секрет, git: разошёлся, без нового SHA" "- git, line 4: differs$hidden_gh" "$out"
 no_leak "секрет, git" "$gh" "$(heard)"
 rm -rf "$secret_repo"
-# ключ без END: скрыт до конца записки
+# ключ без END: скрыт до первой строки, не похожей на тело ключа
 reset; printf '## NOW\n\nдо ключа\n-----BEGIN RSA PRIVATE KEY-----\n%s\n\nпосле\n' "$body" >"$note"; mine
 out=$(CMP=0 start clear)
 has "секрет, ключ без END: скрыт" "> [possible secret withheld: private key]" "$out"
-lacks "секрет, ключ без END: и текст после него" "после" "$out"
+has "секрет, ключ без END: текст после него виден" "> после" "$out"
 no_leak "секрет, ключ без END" "$body" "$(heard)"
 # навык: записку из индекса или MEMORY.md сначала проверить; при совпадении не открывать, писать новую
 skill_flat=$(tr '\n' ' ' <"$plugin_root/skills/anchor/SKILL.md" | tr -s ' ')
@@ -3788,6 +3789,177 @@ def took(text):
 note = ("word https://x.y/z sk-abc x://: " * 70000)[:2_000_000]
 print(took("x://:" * 20000) < 0.5, took(note) < 0.5)' "$work/loose")
 same "образцы: поиск на «x://:» × 20 000 и на записке 2 МБ быстрее 0,5 с" "True True" "$speed"
+
+# обзор 20-02: путь записки с секретом — после /clear, в списке и у нечитаемой записки
+secret_note="$mem/resume-$gh.md"
+reset; printf '## NOW\n\nчисто\n' >"$secret_note"; marker a 4242 "$own_started" "$proj" "$secret_note" "задача А"
+out=$(CMP=0 start clear)
+has "секрет в пути, /clear: путь со скрытым значением" "resume-[possible secret withheld: github token].md" "$out"
+no_leak "секрет в пути, /clear" "$gh" "$(heard)"
+reset; printf '## NOW\n\nчисто\n' >"$secret_note"; marker old "$dead_pid" "$dead_started" "$proj" "$secret_note" "закрытая"
+out=$(CMP=0 start startup)
+has "секрет в пути, список: путь со скрытым значением" "resume-[possible secret withheld: github token].md" "$out"
+no_leak "секрет в пути, список" "$gh" "$(heard)"
+reset; mkdir "$secret_note"; marker a 4242 "$own_started" "$proj" "$secret_note" "задача А"
+CMP=0 start clear >/dev/null
+no_leak "секрет в пути, записку не прочитать" "$gh" "$(heard)"
+# список: факт git и сбой проверки в записке с секретом
+reset; printf '## NOW\n\n- git %s/repo-%s HEAD = abcdef1\n' "$work" "$gh" >"$note"; marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"
+out=$(CMP=0 start startup)
+has "секрет, список: факт git — номер строки и исход" "- git, line 3: no such folder$hidden_gh" "$out"
+no_leak "секрет, список: факт git" "$gh" "$(heard)"
+reset; printf '## NOW\n\nправила — %s из 3 (5%%)\nключ %s\n' "$big" "$gh" >"$note"; marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"
+out=$(CMP=0 start startup)
+has "секрет, список: о сбое проверки сказано" "note check failed (OverflowError)" "$out"
+lacks "секрет, список: нет «check the note yourself»" "check the note yourself" "$out"
+# репозиторий — ссылка на папку с секретом в имени: строка git скрывает раскрытый путь
+reset; mkdir "$work/real-$gh"; ln -s "$work/real-$gh" "$work/link-repo"; printf '## NOW\n\n- git %s HEAD = abcdef1\n' "$work/link-repo" >"$note"; mine
+out=$(CMP=0 start clear)
+has "секрет за ссылкой: путь репозитория скрыт" "real-[possible secret withheld: github token] HEAD: not found" "$out"
+no_leak "секрет за ссылкой" "$gh" "$(heard)"
+rm -rf "$work/real-$gh" "$work/link-repo"
+
+# команды: неудачная цитата в save, отказ и нечитаемая записка, where из папки с секретом, негодный slug
+reset; printf 'первая\n' >"$proj/src.md"; printf '## NOW\n\nитог (cite: %s/src.md:1 "%s")\n' "$proj" "$gh" >"$note"
+out=$(save "$proj" "$note" "задача А")
+has "секрет, save: цитата не найдена — без значения" "line 3: quote: text not found$hidden_gh" "$out"
+no_leak "секрет, save: цитата" "$gh" "$out"
+out=$(save "$proj" "$proj/$gh.md" "задача А"); no_leak "секрет, save: отказ по пути" "$gh" "$out"
+has "секрет, save: отказ по пути — путь со скрытым значением" "[possible secret withheld: github token]" "$out"
+mkdir "$secret_note"; out=$(save "$proj" "$secret_note" "задача А"); no_leak "секрет, save: записку не прочитать" "$gh" "$out"; rmdir "$secret_note"
+out=$(newnote --slug "Bad $gh"); no_leak "секрет, new: негодный slug" "$gh" "$out"
+has "секрет, new: негодный slug — значение скрыто" "[possible secret withheld: github token]" "$out"
+out=$(check "$proj/$gh.md"); no_leak "секрет, check: нет файла" "$gh" "$out"
+has "секрет, check: нет файла — путь со скрытым значением" "could not read $proj/[possible secret withheld: github token].md" "$out"
+
+# сообщения проверок, которые печатают путь или числа строки
+printf 'первая\n' >"$proj/src-$gh.md"; printf 'x\n' >"$mem/$gh.md"
+hats_dir=$(notes_of "$proj"); printf 'x\n' >"$hats_dir/$gh.md"
+out=$(checkline "итог (cite: $proj/src-$gh.md:9 \"a\")")
+has "секрет, check: нет такой строки" "- line 1: quote: no such line$hidden_gh" "$out"; no_leak "секрет, check: нет такой строки" "$gh" "$out"
+out=$(checkline "итог (cite: $mem/$gh.md:1 \"x\")")
+has "секрет, check: цитата памяти" "quote of Claude's memory is not a source$hidden_gh" "$out"; no_leak "секрет, check: цитата памяти" "$gh" "$out"
+out=$(checkline "итог (cite: $hats_dir/$gh.md:1 \"x\")")
+has "секрет, check: цитата папки записок" "quote of the notes folder is not a source$hidden_gh" "$out"; no_leak "секрет, check: цитата папки записок" "$gh" "$out"
+has "секрет, check: арифметика" "arithmetic$hidden_gh" "$(checkline "ключ $gh, правила — 22 из 30 (43%)")"
+
+# границы совпадений: текст после целого ключа цел, номера строк не сдвинуты, пересечение скрыто всё
+reset; printf '## NOW\n\n-----BEGIN RSA PRIVATE KEY-----\n%s\n-----END RSA PRIVATE KEY-----\nпосле ключа\nключ %s\nссылка https://u:%s-more@host/x\n' "$body" "$gh" "$gh" >"$note"
+out=$(check "$note")
+same "секрет, границы: строка и вид каждого" "$(secret_line 3 'private key')
+$(secret_line 7 'github token')
+$(secret_line 8 'github token')" "$(printf '%s\n' "$out" | grep '^possible secret')"
+mine; out=$(CMP=0 start clear)
+has "секрет, границы: переносы и текст после ключа на месте" "> [possible secret withheld: private key]
+$empty_quote
+$empty_quote
+> после ключа
+> ключ [possible secret withheld: github token]
+> ссылка https://u:[possible secret withheld: github token]@host/x" "$out"
+# упоминание BEGIN в тексте — не ключ
+reset; printf '## NOW\n\nстрока `-----BEGIN PRIVATE KEY-----` в тексте\nдальше текст\n' >"$note"; mine
+same "упоминание BEGIN: check без совпадения" "$nothing_line" "$(check "$note")"
+has "упоминание BEGIN: текст после него виден" "> дальше текст" "$(start clear)"
+
+# предел списка через хук: где бы ни пришёлся край, путь помеченной записки есть только вместе с пометкой
+near_marked() {  # near_marked <длина добавки> — длинная тема первой записки, последняя записка с секретом
+  reset; printf '## NOW\n\nпросто текст\n' >"$mem/n1.md"; printf '## NOW\n\nключ %s\n' "$gh" >"$mem/n2.md"
+  marker n1 99981 "$dead_started" "$proj" "$mem/n1.md" "$(printf "%${1}s" '' | tr ' ' x) тема" "$(days_ago 1)"
+  marker n2 99982 "$dead_started" "$proj" "$mem/n2.md" "последняя" "$(days_ago 2)"
+}
+near_marked 200; base=$(CMP=0 start startup | units_of)
+has "секрет, список под пределом: помеченная записка на месте" "$real_mem/n2.md — holds a possible secret (line 3, github token), not shown; do not open it" "$(CMP=0 start startup)"
+for over in 10 90 130 170 210 250; do
+  near_marked $(( 9500 - base + 200 + over + 80 ))
+  out=$(CMP=0 start startup); units=$(printf '%s' "$out" | units_of)
+  if [ "$units" -le 9500 ]; then ok; else bad "секрет, список сверх предела на $over: не длиннее 9500 единиц" "$units"; fi
+  same "секрет, список сверх предела на $over: путь только вместе с пометкой" "$(printf '%s\n' "$out" | grep -c 'n2\.md')" "$(printf '%s\n' "$out" | grep -c 'n2\.md.*not shown; do not open it$')"
+done
+lacks "секрет, список сверх предела: помеченная записка ушла" "n2.md" "$out"
+# строки проверки не влезли после /clear: последняя строка — напоминание без Read (предел уменьшен: иначе не наступает)
+out=$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1])
+import handoff_render as r
+from handoff_consts import NO_ROOM_LINE, NOTE_SECRET_DATA
+r.OWN_LIMIT = 2000
+facts = "".join("- git /none/%s%d HEAD = abcdef1\n" % ("d" * 280, i) for i in range(4))
+marker = {"note": "/none/a.md", "topic": "t", "cwd": "/none", "saved_at": "2026-12-22T00:00:00Z"}
+text = r.render_own(marker, "## NOW\n\nключ %s\n%s" % (sys.argv[2], facts))
+print(NO_ROOM_LINE in text, text.split("\n")[-1] == NOTE_SECRET_DATA)' "$work/loose" "$gh" 2>&1)
+same "секрет, проверки не влезли: последняя строка — свой NOTE_DATA" "True True" "$out"
+
+# правило конца темы, приставки образцов, адреса, длина и скрытые знаки — таблицей на самих функциях
+cat >"$work/kinds.py" <<'EOF'
+import sys
+sys.path.insert(0, sys.argv[1])
+import handoff_index as index
+import handoff_text as text
+from handoff_consts import TOPIC_LIMIT
+from handoff_secrets import MARK, TOPIC_CUT, find_secrets, get_topic_withheld, get_withheld
+
+body = sys.argv[2]
+upper = "Q7WX2MZK9RTB4LP1"
+bad = []
+
+
+def expect(name, got, want):
+    if got != want:
+        bad.append(f"{name}: {got!r} != {want!r}")
+
+
+def kinds(value):
+    return [kind for _, _, kind in find_secrets(value)]
+
+
+expect("cut", TOPIC_CUT, TOPIC_LIMIT)
+starts = {
+    "sk-" + "ant-ab": "anthropic key", "sk-" + "ab": "api key", "gh" + "p_ab": "github token", "gh" + "o_ab": "github token",
+    "gh" + "u_ab": "github token", "gh" + "s_ab": "github token", "gh" + "r_ab": "github token",
+    "github" + "_pat_ab": "github token", "AK" + "IAQ7": "aws key", "AS" + "IAQ7": "aws key", "xo" + "xb-1": "slack token",
+    "ey" + "Jab": "jwt", "-----" + "BEGIN RSA PRIV": "private key",
+}
+for start, kind in starts.items():
+    lead = "a" * (TOPIC_CUT - len(start) - 1) + " "
+    expect("cut topic " + kind, get_topic_withheld(lead + start), lead + MARK.format(kind))
+    expect("short topic " + kind, get_topic_withheld("тема " + start), "тема " + start)
+middle = "sk-learn " + "a" * (TOPIC_CUT - 9)
+expect("start in the middle", get_topic_withheld(middle), middle)
+for plain in ("Launch in ASIA", "port sk-learn", "hugs xoxo"):
+    expect("plain topic", get_topic_withheld(plain), plain)
+match = index.INDEX_LINE.fullmatch("- [%s](<resume-x.md>) — saved 2026-12-21T19:44:31Z, folder /w" % ("a" * (TOPIC_CUT - 7) + " " + "gh" + "p_ab"))
+expect("cut token on an index line", "gh" + "p_ab" in index.get_kept_line(match.group(), match), False)
+samples = {
+    **{"gh" + letter + "_" + body[:36]: "github token" for letter in "pousr"},
+    **{"sk-" + name + "-" + body[:44]: "api key" for name in ("proj", "svcacct", "admin")},
+    "AK" + "IA" + upper: "aws key", "AS" + "IA" + upper: "aws key",
+    **{"xo" + "x" + letter + "-1234567890-" + body[:20]: "slack token" for letter in "abprs"},
+    '"aws_secret_access_key": "' + body[:40] + '"': "aws key", '"SecretAccessKey": "' + body[:40] + '"': "aws key",
+    "sk-" + "ant-" + body * 9: "anthropic key", "sk-" + body * 9: "api key",
+    "ey" + "J" + body + ".ey" + "J" + body * 50 + "." + body: "jwt",
+}
+for value, kind in samples.items():
+    expect("sample " + value[:8], kinds(value), [kind])
+    expect("whole " + value[:8], body[-8:] in get_withheld(value) or body[:8] in get_withheld(value), False)
+for address in ("`redis://:%s@cache`", '"postgres://u:%s@db"', "(redis://:%s@cache)", "postgres://u:%s@my_db/x", "postgres://u:%s@[::1]/x",
+                "mongodb://u:%s@db1,db2/x", "postgres://u:%s@db, дальше"):
+    expect("address " + address, get_withheld(address % "hunter2"), address % MARK.format("url password"))
+token = "gh" + "p_" + body[:36]
+for hidden in ("\x01", "\u202e", "\ud800"):
+    expect("hidden %r shown" % hidden, token in text.get_shown(token[:12] + hidden + token[12:]), False)
+    expect("hidden %r for the model" % hidden, token in text.get_model_text(token[:12] + hidden + token[12:]), False)
+expect("dropped sign in the index topic", token in index.get_index_topic(token[:12] + "`" + token[12:] + " x"), False)
+print("ok" if not bad else "\n".join(bad))
+EOF
+out=$(python3 -I -B "$work/kinds.py" "$work/loose" "Q7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5SxRtEuYiOpAsDfGhJkLzXcVbNmWq" 2>&1)
+same "образцы: конец темы, приставки, адреса, длина, скрытые знаки" ok "$out"
+# просьба после вставки с незакрытым ключом не пропадает
+reset; mine_with_session "$old_sid"
+make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([
+ ["agent", "ответ"],
+ ["human", "<pasted_content id=\"1\">\n-----BEGIN RSA PRIVATE KEY-----\n" + sys.argv[1] + "\n</pasted_content id=\"1\">\nпосмотри, пожалуйста"],
+]))' "$body")"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
+has "вставка с незакрытым ключом: просьба после неё видна" "посмотри, пожалуйста" "$(printf '%s' "$out" | block_of)"
+no_leak "вставка с незакрытым ключом" "$body" "$(heard)"
 
 # --- README: как поставить плагин, как его выключить и что хук пишет на диск
 readme=$(cat "$plugin_root/../README.md" 2>/dev/null)
