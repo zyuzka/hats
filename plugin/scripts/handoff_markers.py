@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from handoff_consts import MARKER_FIELDS, SESSION_ID
 from handoff_files import usable
 from handoff_paths import allowed_note, config_root, state_dir
+from handoff_secrets import get_topic_withheld
 from hats_common import write_text_whole
 
 
@@ -54,6 +55,7 @@ def load_markers():
             continue
         if not isinstance(marker.get("session"), str) or not SESSION_ID.fullmatch(marker["session"]):
             marker.pop("session", None)
+        marker["topic"] = get_topic_withheld(marker["topic"])
         marker["_path"] = path
         markers.append(marker)
     return markers

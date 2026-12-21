@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from handoff_consts import CONTROL, LINE_BREAK, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
+from handoff_secrets import MARK_START, get_head_whole, get_tail_whole, get_withheld
 
 
 def clip(value):
@@ -34,7 +35,8 @@ def cap_utf16(text, limit):
     encoded = text.encode("utf-16-le")
     if len(encoded) // 2 <= limit:
         return text
-    return encoded[:limit * 2].decode("utf-16-le", errors="ignore")
+
+    return get_head_whole(text, encoded[:limit * 2].decode("utf-16-le", errors="ignore"))
 
 
 def is_hidden_char(ch):
@@ -51,7 +53,7 @@ def get_shown(text):
 
 
 def get_topic(marker):
-    return get_shown(marker["topic"])[:TOPIC_LIMIT]
+    return cap_chars(get_shown(marker["topic"]), TOPIC_LIMIT)
 
 
 def get_model_text(text):
@@ -59,13 +61,25 @@ def get_model_text(text):
 
 
 def get_model_path(path):
-    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), path)
+    escaped = LINE_BREAK.sub(lambda match: match.group().encode("unicode_escape").decode("ascii"), get_withheld(path))
 
     return "".join(f"\\u{ord(ch):04x}" if unicodedata.category(ch) == "Cs" else ch for ch in escaped)
 
 
 def get_model_topic(marker):
-    return get_model_text(marker["topic"])[:TOPIC_LIMIT]
+    return cap_chars(get_model_text(marker["topic"]), TOPIC_LIMIT)
+
+
+def cap_chars(text, limit):
+    return get_head_whole(text, text[:limit])
+
+
+def get_safe(text):
+    return get_withheld(text)
+
+
+def has_mark(text):
+    return MARK_START in text
 
 
 def cap_middle(text, limit):
@@ -75,6 +89,7 @@ def cap_middle(text, limit):
     room = max(0, limit - get_units(head) - 1)
     encoded = text.encode("utf-16-le")
     tail = encoded[len(encoded) - room * 2:].decode("utf-16-le", errors="ignore") if room else ""
+    tail = get_tail_whole(text, tail)
 
     return f"{head}…{tail}"
 

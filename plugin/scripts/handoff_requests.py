@@ -32,6 +32,7 @@ from handoff_consts import (
     SESSION_ID,
 )
 from handoff_files import usable
+from handoff_secrets import get_withheld
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
 PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
@@ -274,7 +275,7 @@ def is_seen_answer(entry):
 
 
 def get_entry_text(entry):
-    text = get_message_text(entry)
+    text = get_withheld(get_message_text(entry))
     if entry.get("type") == "assistant":
         return get_last_paragraph(text)
 

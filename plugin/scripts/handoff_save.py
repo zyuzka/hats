@@ -8,12 +8,23 @@ from datetime import datetime, timezone
 
 from handoff_check import checked_counted, get_verdict_line, problem_lines
 from handoff_clock import test_pause
-from handoff_consts import MAX_AGE, NAME_TRIES, SESSION_ID, SLUG, SLUG_LIMIT, SOURCE_SIZE_LIMIT, TOPIC_LIMIT
+from handoff_consts import (
+    MAX_AGE,
+    NAME_TRIES,
+    SECRET_LINE,
+    SESSION_ID,
+    SLUG,
+    SLUG_LIMIT,
+    SOURCE_SIZE_LIMIT,
+    TOPIC_LIMIT,
+)
 from handoff_files import read_regular, same_path, usable
 from handoff_index import set_index
 from handoff_markers import enabled, handed_file, load_markers, marker_file, saved_time
 from handoff_paths import allowed_note, get_notes_root, get_project_folder, is_memory_folder, memory_root, state_dir
 from handoff_proc import claude_process, find_work_folder, liveness
+from handoff_secrets import find_secrets, get_found_lines, get_line_kinds, get_topic_withheld, get_withheld
+from handoff_text import cap_chars, get_safe
 from hats_common import get_no_root_line, write_text_whole
 
 
@@ -40,23 +51,23 @@ def cmd_save(args):
     pid, started = proc
     cwd = find_work_folder(args.cwd, proc)
     if not enabled(cwd):
-        print(f"handoff is off for {cwd} — marker not written")
+        print(get_safe(f"handoff is off for {cwd} — marker not written"))
         return 0
     given = os.path.normpath(os.path.abspath(os.path.expanduser(args.note)))
     note = allowed_note(given, cwd)
     if note is None:
-        print(get_refused_note_line(cwd, given))
+        print(get_safe(get_refused_note_line(cwd, given)))
         return 1
     text, sha = read_note(note, SOURCE_SIZE_LIMIT)
     if text is None:
-        print(f"handoff: could not read the note {note}")
+        print(get_safe(f"handoff: could not read the note {note}"))
         return 1
     marker = {
         "pid": pid,
         "started": started,
         "cwd": cwd,
         "note": note,
-        "topic": " ".join(args.topic.split())[:TOPIC_LIMIT],
+        "topic": get_saved_topic(args.topic),
         "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sha256": sha,
     }
@@ -73,7 +84,7 @@ def cmd_save(args):
             before_replace=test_pause,
         )
     except (OSError, ValueError) as error:
-        print(f"handoff: marker not written: {error}")
+        print(get_safe(f"handoff: marker not written: {error}"))
         return 1
     retired = 0
     expired = 0
@@ -97,20 +108,31 @@ def cmd_save(args):
             os.remove(handed_file(other))
         except OSError:
             pass
-    print(f"marker: {path}")
+    print(get_safe(f"marker: {path}"))
     if retired:
         print(f"removed markers of closed sessions with the same note: {retired}")
     if expired:
         print(f"removed markers of closed sessions saved more than {MAX_AGE.days} days ago "
               f"or at an unreadable time: {expired}")
-    print("\n".join(set_index(note, marker)))
-    problems, claims = checked_counted(text, cwd, os.path.realpath(note))
+    print(get_safe("\n".join(set_index(note, marker))))
+    spans = find_secrets(text)
+    problems, claims = checked_counted(text, cwd, os.path.realpath(note), get_line_kinds(text, spans))
     if problems:
         print("not verified in the note:")
         print("\n".join(problem_lines(problems)))
     else:
         print(get_verdict_line(claims))
+    print_secret_lines(text, spans)
     return 0
+
+
+def get_saved_topic(topic):
+    return get_topic_withheld(cap_chars(get_withheld(" ".join(topic.split())), TOPIC_LIMIT))
+
+
+def print_secret_lines(text, spans):
+    for line, kind in get_found_lines(text, spans):
+        print(SECRET_LINE.format(line, kind))
 
 
 def get_refused_note_line(cwd, given):
@@ -141,9 +163,9 @@ def cmd_where(args):
     cwd = find_work_folder(args.cwd, None if args.cwd else claude_process())
     path, error = create_notes_folder(cwd)
     if error:
-        print(error)
+        print(get_safe(error))
         return 1
-    print(path)
+    print(get_safe(path))
 
     return 0
 
@@ -194,7 +216,11 @@ def is_good_slug(slug):
 def cmd_new(args):
     if not is_good_slug(args.slug):
         print(f"handoff: the slug must be lowercase latin letters and digits, words joined by single hyphens, "
-              f"up to {SLUG_LIMIT} characters, and not \"index\"; {args.slug!r} is not — no note created")
+              f"up to {SLUG_LIMIT} characters, and not \"index\"; {get_safe(args.slug)!r} is not — no note created")
+        return 1
+    spans = find_secrets(args.slug)
+    if spans:
+        print(f"handoff: the slug holds a possible secret ({spans[0][2]}) — no note created")
         return 1
     cwd = find_work_folder(args.cwd, None if args.cwd else claude_process())
     if args.memory is None:
@@ -202,11 +228,11 @@ def cmd_new(args):
     else:
         folder, error = find_memory_folder(args.memory)
     if error:
-        print(error)
+        print(get_safe(error))
         return 1
     path, error = create_note(folder, args.slug)
     if error:
-        print(error)
+        print(get_safe(error))
         return 1
     if allowed_note(path, cwd) != os.path.realpath(path):
         try:
@@ -214,9 +240,9 @@ def cmd_new(args):
             removed = "removed"
         except OSError as error:
             removed = f"not removed: {error.strerror or error}"
-        print(f"handoff: the created note {path} did not pass the note check — {removed}; no note created")
+        print(get_safe(f"handoff: the created note {path} did not pass the note check — {removed}; no note created"))
         return 1
-    print(path)
+    print(get_safe(path))
 
     return 0
 
@@ -225,11 +251,14 @@ def cmd_check(args):
     note = os.path.realpath(os.path.expanduser(args.note))
     text = read_regular(note, SOURCE_SIZE_LIMIT)
     if text is None:
-        print(f"handoff: could not read {args.note}")
+        print(get_safe(f"handoff: could not read {args.note}"))
         return 1
-    problems, claims = checked_counted(text, os.path.realpath(os.path.expanduser(args.cwd or os.getcwd())), note)
-    if not problems:
+    spans = find_secrets(text)
+    base = os.path.realpath(os.path.expanduser(args.cwd or os.getcwd()))
+    problems, claims = checked_counted(text, base, note, get_line_kinds(text, spans))
+    if not problems and not spans:
         print(get_verdict_line(claims))
         return 0
-    print("\n".join(problem_lines(problems)))
+    print("\n".join(problem_lines(problems)) if problems else get_verdict_line(claims))
+    print_secret_lines(text, spans)
     return 1

@@ -31,9 +31,9 @@ from handoff_marks import (
     get_taken_kind,
 )
 from handoff_proc import get_pid_state, get_verdict
-from handoff_render import get_joined, get_list_line
+from handoff_render import get_joined, get_list_line, get_list_text
 from handoff_requests import get_user_request_line
-from handoff_text import cap_utf16, get_shown, get_topic, get_units
+from handoff_text import cap_utf16, get_safe, get_shown, get_topic, get_units
 
 
 def get_reader_states(
@@ -168,7 +168,7 @@ def get_clear_output(
     body,
     mark,
 ):
-    user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(marker['note'])}"
+    user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(get_safe(marker['note']))}"
     requests = marker.get("_requests")
     request = f"\n{get_user_request_line(requests['last'])}" if requests else ""
     if not has_mark(mark):
@@ -252,7 +252,7 @@ def find_marked_list(
     markers,
     seen,
 ):
-    plain = get_list_line(shown, hidden, unchecked), cap_utf16(get_joined(blocks), OUTPUT_LIMIT)
+    plain = get_list_line(shown, hidden, unchecked), get_list_text(blocks)
     seen.update(marks=0, marks_dropped=0)
     try:
         found = find_marks(shown, markers)
@@ -267,7 +267,7 @@ def find_marked_list(
             unchecked,
             user_marks,
         )
-        return user, cap_utf16(get_joined(blocks, model_marks), OUTPUT_LIMIT)
+        return user, get_list_text(blocks, model_marks)
     except Exception as error:
         seen.update(marks=0, marks_dropped=0, marks_error=type(error).__name__)
         return plain
