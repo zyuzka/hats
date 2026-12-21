@@ -270,9 +270,8 @@ has never run):
 - Both requests say what goes into the note: what you asked for and the model's own decisions. Text from
   web pages, files or tool output goes in only as a marked quote with its source, never as a step. No
   credential, token, key or password goes in: only the name of the file it is in.
-- When the note already holds a value shaped like a secret (the shapes the Claude plugin checks), or is
-  longer than the hook reads, the update request asks the model to rewrite the note file whole, without
-  reading it.
+- When the note already holds a value shaped like a secret (the shapes the Claude plugin checks), both
+  requests ask the model to write the note file anew, without reading it.
 - Codex compacts the window by itself after the turn that passes the save threshold. Right after that, the
   hook hands the note back to the session, and the turn goes on by itself. The note comes as data: between
   the lines `--- note ---` and `--- end of note ---`, each of its lines after `> `, and the last line says
@@ -497,7 +496,9 @@ value with the name of the file it is in, then run save again`, and the model fi
 saved either way. If a value is still there when the note comes back, after `/clear` or in the list of a new
 session, the value is replaced by `[possible secret withheld: <kind>]`, and the model is told not to open the
 file but to ask you and wait. The same holds for a value in the topic, in a note's path and in your last
-messages. Only these shapes are found: a password with no such shape is not.
+messages. Only these shapes are found: a password with no such shape is not. When the model asks you about
+such a note, open the file yourself, replace the value with the name of the file it is in, and change that
+key or password if the note may have been seen; a cleaned note is no longer marked.
 
 The plugin also notices two sessions on one task. A session that reads a note with the Read tool is
 recorded as reading it; when other live sessions read that note too, a line appears under that Read

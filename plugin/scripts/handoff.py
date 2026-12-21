@@ -349,10 +349,10 @@ The author: `save` prints, after the check, one line per line and kind, "possibl
 ten problems; the note is saved and never changed, and its sha256 is that of the bytes read. `check` prints
 the same lines and exits 1. `new` refuses a slug that holds a match ("handoff: the slug holds a possible
 secret (<kind>) — no note created"). The topic is withheld before it is cut to 120 characters, and a stored
-topic — when `save` writes it and whenever a marker or a line of resume-index.md is read — that ends in a
-literal start of a pattern (sk-, ghp_ and the other GitHub prefixes, github_pat_, AKIA, ASIA, xox, eyJ,
------BEGIN) with no whole match is withheld from that start to its end; the password of an address is not
-checked by that rule. resume-index.md keeps its format: a line whose topic or folder holds a match is
+topic of 120 characters, the length at which an earlier version cut it — when `save` writes it and whenever a
+marker or a line of resume-index.md is read — that ends in a literal start of a pattern (sk-, ghp_ and the
+other GitHub prefixes, github_pat_, AKIA, ASIA, xox, eyJ, -----BEGIN) with no whole match is withheld from
+that start to its end; the password of an address is not checked by that rule. resume-index.md keeps its format: a line whose topic or folder holds a match is
 rewritten with them withheld, the brackets of the mark dropped from the topic as any bracket is.
 The reader: after /clear a note that holds a match gives its excerpt withheld, "this note holds a possible
 secret (line <n>, <kind>); its value is withheld here; do not open the file — ask the user and wait for the
