@@ -28,23 +28,30 @@ final class CodexUsagePoll {
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
-            let steps = due.compactMap { ticket -> CodexUsageAsk? in
+            let asks = due.map { ticket -> CodexUsageAsk in
                 let isWorn = ticket.id == worn
                 let step = CodexUsageStep.of(ticket, isWorn: isWorn, desk: desk)
-                let ask = CodexUsageAsk(id: ticket.id, step: step, login: step.getLogin(isWorn: isWorn))
 
-                return asked.allowsAsking(ask, at: now) ? ask : nil
+                return CodexUsageAsk(id: ticket.id, step: step, isWorn: isWorn)
             }
+            let steps = asks.filter { asked.allowsAsking($0, at: now) }
+            let skipped = asks.filter { !asked.allowsAsking($0, at: now) }
             runUsage {
                 let reads = steps.map { Self.perform($0, now: world.now, send: send) }
                 world.onMain {
                     guard let self else { return }
                     self.isReading = false
+                    for ask in skipped where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
                     if !reads.isEmpty { then() }
                 }
             }
         }
+    }
+
+    private func noteTheLogin(of ask: CodexUsageAsk) {
+        guard let login = ask.login else { return }
+        book.note(login, for: ask.id)
     }
 
     static func perform(
@@ -55,12 +62,18 @@ final class CodexUsagePoll {
         let sentAt = now()
         switch ask.step {
         case .trouble(let trouble):
-            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: .failed(trouble), login: ask.login)
+            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: .failed(trouble), isWorn: ask.isWorn)
         case .read(let token, let accountID):
             let reply = send(CodexUsageFetch.request(token: token, accountID: accountID))
             let outcome = CodexUsageFetch.outcome(status: reply.status, body: reply.body)
 
-            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: outcome, login: ask.login)
+            return CodexUsageRead(
+                id: ask.id,
+                sentAt: sentAt,
+                outcome: outcome,
+                login: ask.login,
+                isWorn: ask.isWorn
+            )
         }
     }
 
@@ -72,7 +85,8 @@ final class CodexUsagePoll {
             for: read.id,
             sentAt: read.sentAt,
             every: Self.interval,
-            login: read.login
+            login: read.login,
+            isWorn: read.isWorn
         )
         guard !wasBusy, book.busy.contains(read.id) else { return }
         log("codexUsage.busy", ["hat": String(read.id.prefix(8)), "status": "429"])

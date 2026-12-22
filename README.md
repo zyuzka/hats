@@ -675,8 +675,9 @@ event; a reload keeps it with its deadline. Hats tells it once per hat, limit an
 **Hat limit**, the second section of **Settings › Context (beta)**, acts on the 5-hour and weekly limits when
 Hats will not move you off a limit itself: no other hat is free, auto-switch is off, the switch
 threshold of that limit is off, or Hats has not read the worn hat's usage for 15 minutes (it checks every 5
-minutes and at once after the Mac wakes; after the server refuses the request it waits, up to 10
-minutes). Each session reads the usage of its own account from Claude Code with every answer and compares it with **Warn at** and **Anchor at**
+minutes and at once after the Mac wakes, but after the server refuses the request it waits up to 10
+minutes, and a wake does not cut that wait short). Each session reads the usage of its own account from
+Claude Code with every answer and compares it with **Warn at** and **Anchor at**
 (70% and 80% until you change them, each with its own switch; one pair for both limits). Past the first,
 the model is asked to tell you in one line — in the next tool result or with your next message; past
 the second, at the end of the turn the plugin shows `● hats: hat limit: 5-hour 81% (anchor threshold

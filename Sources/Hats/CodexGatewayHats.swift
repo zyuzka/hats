@@ -4,6 +4,17 @@ struct CodexGatewayHats: Equatable {
     var all: [CodexTicket] = []
     var candidates: [CodexTicket] = []
 
+    static func findCandidates(
+        in hats: [Account],
+        worn: String?,
+        usage: CodexUsageBook,
+        ticket: (Account) -> CodexTicket?
+    ) -> [CodexTicket] {
+        hats.filter { $0.vacationSince == nil }
+            .map { $0.id == worn ? $0 : usage.getHatWithItsDeadLogin($0) }
+            .compactMap(ticket)
+    }
+
     func next(after hatID: String, skipping tried: Set<String>) -> [CodexTicket] {
         let start = (candidates.firstIndex { $0.id == hatID }).map { $0 + 1 } ?? 0
         let ordered = Array(candidates[start...]) + Array(candidates[..<start])

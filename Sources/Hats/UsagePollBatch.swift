@@ -15,17 +15,11 @@ struct UsagePollBatch {
     var troubles: [String: UsageTrouble] = [:]
     var refused: Set<String> = []
     var refusedWhileParked: Set<String> = []
-    var deadLogins: Set<String> = []
     var waiting: Set<String> = []
     var renewals: [String: RenewedLogin] = [:]
     var liveCredential: LiveCredential?
     var liveSlot: String?
     var logins: [String: SeenLogin] = [:]
-
-    mutating func note(_ trouble: UsageTrouble, for id: String, isWearing: Bool) {
-        troubles[id] = trouble
-        if trouble.provesADeadLogin, !isWearing { deadLogins.insert(id) }
-    }
 
     mutating func record(_ outcome: UsageFetch, for id: String, isWearing: Bool) {
         if let reading = outcome.reading { readings[id] = reading }

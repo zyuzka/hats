@@ -25,7 +25,7 @@ extension AutoSwitchWatch {
             batch.logins[id] = SeenLogin(token: login.accessToken, isWorn: false)
             Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
         case .trouble(let trouble):
-            batch.note(trouble, for: id, isWearing: false)
+            batch.troubles[id] = trouble
             if trouble == .parkedNeedsLogin { batch.waiting.insert(id) }
         }
     }

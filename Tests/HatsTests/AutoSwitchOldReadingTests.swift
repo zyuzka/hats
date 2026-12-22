@@ -147,6 +147,57 @@ final class AutoSwitchOldReadingTests: XCTestCase {
         assertEveryoneNames("b", rig)
     }
 
+    func testAGoodReadAfterA401MakesTheHatFreeAgain() {
+        let rig = createRig(["a": 95, "b": 5, "c": 20])
+        rig.answers["token-b"] = .refused(401)
+        rig.poll()
+        assertEveryoneNames("c", rig)
+
+        rig.answers["token-b"] = rig.used(5)
+        rig.poll()
+
+        assertEveryoneNames("b", rig)
+    }
+
+    func testANewTokenEndsTheMarkOfA401() {
+        let rig = createRig(["a": 95, "b": 5, "c": 20])
+        rig.answers["token-b"] = .refused(401)
+        rig.poll()
+
+        rig.store("token-new", of: "b")
+        rig.poll()
+
+        XCTAssertEqual(rig.watch.troubles["b"], .fetchFailed("unreachable"))
+        assertEveryoneNames("b", rig)
+    }
+
+    func testABlockedHatWhoseSpentWindowResetIsTheReasonForTheDeadEnd() {
+        let shutOut = ShutOutHat(id: "b", title: "B", blocker: "login refused", loginAction: "Log in")
+        let policy = AutoSwitchPolicy(isOn: true)
+        let expected = AutoSwitchDeadEnd.StrandedBy.othersNeedSigningIn(shutOut, alsoShutOut: [])
+        func world(_ worn: Int, _ blindness: UsageBlindness) -> AutoSwitchWorld {
+            AutoSwitchWorld(
+                readings: ["a": reading(worn), "b": reading(97, resets: -1)],
+                wearing: "a",
+                eligible: ["a"],
+                blocked: [shutOut],
+                onVacation: [],
+                blindness: blindness
+            )
+        }
+        let blind = UsageBlindness(missedPolls: 2, hasReadTheWornHatSinceItWentOn: true, landedAPoll: true)
+
+        XCTAssertEqual(
+            AutoSwitchEngine.outcome(policy: policy, world: world(95, UsageBlindness()), now: now).decision,
+            .nowhereToGo(.atALimit(.session, expected))
+        )
+        XCTAssertEqual(
+            AutoSwitchEngine.outcome(policy: policy, world: world(89, blind), now: now).decision,
+            .nowhereToGo(.unreadableAndStranded(expected))
+        )
+        XCTAssertEqual(AutoSwitchEngine.strandedWhileBlind(policy: policy, world: world(89, blind), at: now), expected)
+    }
+
     func testTheRowsAreBuiltWithTheTimeTheRoomWasSeen() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -210,6 +261,67 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
             rig.poll()
 
             XCTAssertEqual(rig.outcome().wearsHat, "b", name)
+        }
+    }
+
+    private func createRigWhoseDeadLoginIsRenewed(then answer: UsageFetch) -> PollRig {
+        let rig = createRig(kills[0].1)
+        XCTAssertFalse(rig.snapshot().rows[1].isSwitchable)
+        rig.slots.answer = .renewed(RenewedLogin(
+            accessToken: "token-b",
+            refreshToken: "refresh-b",
+            expiresAt: rig.now.addingTimeInterval(8 * 3600),
+            refreshExpiresAt: nil,
+            scopes: [],
+            account: nil
+        ))
+        rig.answers["token-b"] = answer
+
+        return rig
+    }
+
+    func testARenewalBringsTheHatBackEvenWhenItsUsageDoesNotRead() {
+        for answer: UsageFetch in [.errored(429), .refused(403), .unreachable] {
+            let rig = createRigWhoseDeadLoginIsRenewed(then: answer)
+            rig.poll()
+            XCTAssertTrue(rig.snapshot().rows[1].isSwitchable, "\(answer)")
+        }
+        let refused = createRigWhoseDeadLoginIsRenewed(then: .refused(401))
+        refused.poll()
+        XCTAssertFalse(refused.snapshot().rows[1].isSwitchable, "the renewed token was refused at once")
+    }
+
+    func testARenewalInADiscardedPollBringsTheHatBackToo() {
+        let rig = createRigWhoseDeadLoginIsRenewed(then: .errored(429))
+        rig.whenAsked = { [unowned rig] token in
+            guard token == "token-b" else { return }
+            rig.whenAsked = { _ in }
+            rig.putOn("c")
+        }
+
+        rig.poll()
+
+        XCTAssertTrue(rig.snapshot().rows[1].isSwitchable)
+    }
+
+    func testAnAbandonedSignInDoesNotHideTheDeadLoginWhileTheRenewalWaits() {
+        let rig = createRig(kills[0].1)
+        rig.poll()
+        rig.accounts[1].lastLoginAt = rig.now.addingTimeInterval(1)
+        XCTAssertTrue(rig.snapshot().rows[1].isSwitchable)
+
+        rig.poll()
+
+        XCTAssertEqual(rig.slots.renewals.count, 2, "this poll skipped the renewal")
+        XCTAssertFalse(rig.snapshot().rows[1].isSwitchable)
+    }
+
+    func testTheWornHatGetsNoDeadLoginMark() {
+        for live in [nil, Data("{}".utf8)] {
+            let rig = createRig { $0.slots.contents[FakeSlots.live] = live }
+
+            XCTAssertEqual(rig.watch.troubles["a"], live == nil ? .nothingStored : .noTokenStored)
+            XCTAssertNil(rig.accounts[0].authRefusedAt)
         }
     }
 
@@ -347,6 +459,64 @@ final class CodexOldReadingTests: XCTestCase {
 
         fail("b", .unreachable)
         XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "c", "the old number came back, its room did not")
+    }
+
+    func testAGoodCodexReadAfterA401MakesTheHatFreeAgain() {
+        see("a", 95)
+        see("c", 20)
+        see("b", 5, age: 60)
+        fail("b", .loginRefused, age: 30)
+        XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "c")
+
+        see("b", 5)
+
+        XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "b")
+    }
+
+    func testANewCodexTokenEndsTheMarkOfA401() {
+        see("a", 95)
+        see("c", 20)
+        see("b", 5, age: 60)
+        for (token, trouble) in [("old", CodexUsageTrouble.loginRefused), ("new", .unreachable)] {
+            book.record(
+                .failed(trouble),
+                for: "b",
+                sentAt: now,
+                every: 60,
+                login: SeenLogin(token: token, isWorn: false)
+            )
+        }
+
+        XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "b")
+    }
+
+    func testAnAnswerThatIsNotAReadingEndsTheDeadCodexMark() {
+        fail("b", .notStored)
+        XCTAssertNotNil(rows(["a", "b"])[1].blocker)
+
+        fail("b", .busy)
+
+        XCTAssertNil(rows(["a", "b"])[1].blocker, "the server answered for a login that is stored")
+    }
+
+    func testTheGatewayDoesNotTakeAHatWithADeadLogin() {
+        fail("a", .notStored)
+        fail("b", .notStored)
+        let candidates = CodexGatewayHats.findCandidates(
+            in: ["a", "b", "c"].map(hat),
+            worn: "a",
+            usage: book,
+            ticket: { hat in
+                hat.codexOwner.map {
+                    CodexTicket(id: hat.id, owner: $0, title: hat.title, needsSignIn: hat.blocker(at: now) != nil)
+                }
+            }
+        )
+        let hats = CodexGatewayHats(all: candidates, candidates: candidates)
+
+        XCTAssertEqual(hats.next(after: "a", skipping: []).map(\.id), ["c"])
+        XCTAssertEqual(hats.next(after: "c", skipping: []).map(\.id), ["a"], "the worn hat is judged by its live login")
+        XCTAssertTrue(hats.hasEveryoneRefused(["a", "c"]))
     }
 
     func testTheWornCodexHatIsNotBlockedByItsUsageTrouble() {
