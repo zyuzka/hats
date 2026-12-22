@@ -17,6 +17,7 @@ import {
   getLimitLowest,
   getLimitTakenLine,
   getLimitWarningText,
+  isHatsLogin,
   isLimitAskDue,
   isLimitWarnDue,
   isSameEpisode,
@@ -63,6 +64,14 @@ async function findCell($) {
   })
 
   return cell
+}
+
+async function isOnHatsLogin($) {
+  return isHatsLogin({
+    ANTHROPIC_BASE_URL: await $.env.get('ANTHROPIC_BASE_URL'),
+    CLAUDE_CODE_OAUTH_TOKEN: await $.env.get('CLAUDE_CODE_OAUTH_TOKEN'),
+    CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: await $.env.get('CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR'),
+  })
 }
 
 async function findThresholdsNow($, root) {
@@ -129,7 +138,8 @@ export async function findLimitView($, state) {
   const known = { thresholds, drain: thresholds.drain, seen: episodes.map(item => item.kind) }
   if (!isWorthReading(episodes, getLimitLowest(thresholds))) return createView(now, known)
   const hat = await findHatUsageNow($, root)
-  if (hat === null || !isUnderHats(hat, await findCell($))) return createView(now, { ...known, hat, isUnder: false })
+  const isUnder = hat !== null && isUnderHats(hat, await findCell($)) && (await isOnHatsLogin($))
+  if (!isUnder) return createView(now, { ...known, hat, isUnder: false })
   const all = episodes.map(item => ({ ...item, why: findWhy(hat, item.kind, now), worn: hat.worn }))
   const view = createView(now, { ...known, hat, isUnder: true, all, items: all.filter(item => item.why !== null) })
   if (thresholds.after === 'clear') await takeEarlierSaves($, { state, view })

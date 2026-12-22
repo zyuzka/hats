@@ -12,6 +12,13 @@ export const LIMIT_KINDS = [
   'seven_day',
 ]
 export const HAT_USAGE_FILE = 'hat-usage.json'
+const HATS_HOSTS = [
+  'api.anthropic.com',
+  '127.0.0.1',
+  'localhost',
+  '[::1]',
+  '[::ffff:7f00:1]',
+]
 export const EPISODE_MS = 60 * 60 * 1000
 export const ALIVE_MS = 15 * 60 * 1000
 export const WHY = {
@@ -198,6 +205,22 @@ export const getCredentialService = async env => {
 
   return `Claude Code${custom === '' ? '' : '-custom-oauth'}-credentials${await getHashSuffix(env)}`
 }
+
+const isSet = value => typeof value === 'string' && value.trim() !== ''
+
+const isHatsAddress = value => {
+  if (!isSet(value)) return true
+  try {
+    return HATS_HOSTS.includes(new URL(value.trim()).hostname.replace(/\.$/, ''))
+  } catch {
+    return false
+  }
+}
+
+export const isHatsLogin = env =>
+  !isSet(env.CLAUDE_CODE_OAUTH_TOKEN) &&
+  !isSet(env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR) &&
+  isHatsAddress(env.ANTHROPIC_BASE_URL)
 
 export const createEvent = job => {
   const early = job.early ?? null
