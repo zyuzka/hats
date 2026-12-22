@@ -66,7 +66,9 @@ struct ClaudeCopyProbe {
     }
 
     func getOutcome(of arguments: [String], from copy: ClaudeCopy) -> PluginCommandOutcome {
-        world.run(createLine(
+        if let trouble = world.findOwnerTrouble(copy.path) { return PluginCommandOutcome(end: .notStarted(trouble)) }
+
+        return world.run(createLine(
             arguments,
             path: copy.path,
             seconds: limits.command

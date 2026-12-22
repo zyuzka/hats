@@ -261,6 +261,48 @@ final class SignInStartTests: XCTestCase {
         wait { !self.window.isOpen }
     }
 
+    func testALoginDoesNotStartOnACopyTheStatusSearchTurnedDown() throws {
+        let asked = files.folder.appendingPathComponent("asked").path
+        try files.add("local", """
+        #!/bin/sh
+        case "$*" in
+        --version) [ -e '\(asked)' ] && exit 1; echo 2.1.354 ;;
+        "auth status"*) echo x > '\(asked)'; exit 127 ;;
+        *) exec cat ;;
+        esac
+
+        """)
+        let copies = files.createCopies()
+        let system = createSystem()
+        system.copyForSignIn = { try copies.findForSignIn(after: $0) }
+        system.currentCopy = { copies.current }
+        system.askStatus = { CLI.findStatus(from: copies) }
+        let flow = createFlow(system)
+        flow.sayItDidNotStart = { _ in }
+        let hat = try flow.store.add(email: "a@b.com", browser: .safari)
+
+        XCTAssertThrowsError(try flow.begin(hat.id, expecting: hat.email))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: asked), "the status was asked")
+        XCTAssertFalse(flow.inFlight.isInFlight)
+    }
+
+    func testACopySkippedDuringARetryIsNotAskedAgain() throws {
+        let count = files.folder.appendingPathComponent("count").path
+        let known = try files.add(".local/bin", ClaudeCopyFiles.working("2.1.355", login: "exit 127"))
+        try files.add("bad", "#!/bin/sh\necho x >> '\(count)'\nexit 1\n")
+        try files.add("other", ClaudeCopyFiles.working("2.1.354", login: "exit 127"))
+        let flow = createFlow(createSystem())
+        var said: [String] = []
+        flow.sayItDidNotStart = { said.append($0.localizedDescription) }
+
+        try flow.openTheSignIn(createCommand(known), after: [], expecting: nil)
+        wait { !said.isEmpty }
+
+        XCTAssertEqual(try String(contentsOfFile: count, encoding: .utf8), "x\n")
+        XCTAssertEqual(said[0].components(separatedBy: "/claude: ").count, 4, "all three are named: \(said[0])")
+    }
+
     func testOnlyASuccessfulLoginIsNoted() throws {
         for (login, noted) in [("exit 0", 1), ("exit 1", 0)] {
             let path = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: login))
@@ -347,6 +389,7 @@ final class SignInStartTests: XCTestCase {
             guard asked == 1 else { throw SwitchError.cliNotFound }
             return ClaudeCopy(path: broken, version: [2, 1], choice: 1)
         }
+        system.currentCopy = { ClaudeCopy(path: broken, version: [2, 1], choice: 1) }
         let flow = createFlow(system)
         var said = 0
         flow.sayItDidNotStart = { _ in said += 1 }
