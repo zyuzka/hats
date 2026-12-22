@@ -5,6 +5,10 @@ extension HatsCopy {
         "Hats runs one sign-in at a time. Its window may be behind other windows, or on "
             + "another desktop."
 
+    static let signInCodeNotTaken =
+        "Claude Code did not take the code. If the browser says you are signed in, wait a moment; "
+            + "otherwise press Cancel and sign in again."
+
     static func signingInAs(_ email: String?) -> String {
         guard let email, !email.isEmpty else { return "Signing in" }
         return "Signing in as \(email)"

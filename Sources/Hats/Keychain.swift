@@ -124,8 +124,16 @@ enum Keychain {
         let errData = err.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
 
+        guard isDelivered || process.terminationStatus != 0 else {
+            return Result(
+                status: -1,
+                stdout: "",
+                stderr: "the command did not take its input"
+            )
+        }
+
         return Result(
-            status: isDelivered || process.terminationStatus != 0 ? process.terminationStatus : -1,
+            status: process.terminationStatus,
             stdout: String(data: outData, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             stderr: String(data: errData, encoding: .utf8) ?? ""
