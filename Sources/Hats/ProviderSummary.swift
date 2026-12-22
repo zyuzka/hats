@@ -38,7 +38,7 @@ struct ProviderSummary: Equatable {
     }
 
     private static func shown(_ window: UsageWindow, now: Date) -> Int {
-        if let resetsAt = window.resetsAt, resetsAt <= now { return 0 }
+        if window.hasReset(by: now) { return 0 }
 
         return min(max(window.percent, 0), 100)
     }

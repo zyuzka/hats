@@ -160,8 +160,9 @@ final class AccountStore {
         hasUnsavedChanges = true
     }
 
-    func noteRenewed(_ renewals: [String: RenewedLogin]) {
-        var touched = false
+    @discardableResult
+    func noteRenewed(_ renewals: [String: RenewedLogin]) -> Set<String> {
+        var taken: Set<String> = []
         for (id, login) in renewals {
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { continue }
             guard accounts[index].allowsARenewalFor(login.account) else {
@@ -173,15 +174,17 @@ final class AccountStore {
                 continue
             }
             accounts[index] = accounts[index].afterARenewal(login)
-            touched = true
+            taken.insert(id)
         }
-        guard touched else { return }
+        guard !taken.isEmpty else { return [] }
         hasUnsavedChanges = true
         do {
             try recordCompletedChange("a renewed login")
         } catch {
             Journal.log("renew.notRecorded", ["reason": error.localizedDescription])
         }
+
+        return taken
     }
 
     func noteAuthObservation(refused: Set<String>, accepted: Set<String>, at now: Date = Date()) {

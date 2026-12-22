@@ -181,6 +181,28 @@ final class CodexUsageWaitTests: XCTestCase {
         return CodexUsagePoll(desk: CodexDesk(world: world))
     }
 
+    func testASignInFinishedAfterTheLoginWasReadIsNotShownAsRefused() throws {
+        var world = server.world(home: home, keychain: keychain)
+        world.now = { [unowned self] in self.clock }
+        world.runUsage = { [unowned self] work in
+            self.clock = CodexFixture.now.addingTimeInterval(10)
+            work()
+        }
+        let poll = CodexUsagePoll(desk: CodexDesk(world: world))
+        var hat = Account(id: personal.id, email: CodexFixture.personal.email)
+        hat.tool = .codex
+        hat.hasStoredCredentials = true
+        hat.codexOwner = personal.owner
+        hat.lastLoginAt = CodexFixture.now.addingTimeInterval(5)
+
+        poll.poll([personal], worn: nil) {}
+
+        XCTAssertEqual(poll.book.troubles[personal.id], .notStored)
+        XCTAssertNil(try XCTUnwrap(ClaudeDoors.codexRows([hat], worn: nil, usage: poll.book).first).blocker)
+        hat.lastLoginAt = CodexFixture.now.addingTimeInterval(-5)
+        XCTAssertNotNil(try XCTUnwrap(ClaudeDoors.codexRows([hat], worn: nil, usage: poll.book).first).blocker)
+    }
+
     private func store(_ refresh: String) {
         keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: refresh)
     }

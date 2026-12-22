@@ -43,7 +43,7 @@ extension AutoSwitchWatch {
             let payload = CredentialPayload(raw: raw)
             let login = SeenLogin(token: payload.accessToken, isWorn: hat.isWearing)
             batch.logins[hat.id] = login
-            let mayAsk = world.mayRenew(hat.id) || world.hasANewLogin(login, hat.id)
+            let mayAsk = world.mayAsk(hat.id, login)
             switch Self.step(for: payload, isWearing: hat.isWearing, at: world.now()) {
             case .trouble(let trouble):
                 batch.troubles[hat.id] = trouble

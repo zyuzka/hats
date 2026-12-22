@@ -37,7 +37,8 @@ extension AppDelegate: HatsActions {
     func relogin(_ id: String) {
         popover.close()
         afterThePopoverSettles { [weak self] in
-            guard let self, let hat = self.store.accounts.first(where: { $0.id == id }) else { return }
+            guard let self, let stored = self.store.accounts.first(where: { $0.id == id }) else { return }
+            let hat = self.codex.usage.book.getHatWithItsDeadLogin(stored, worn: self.store.codexActiveID)
             self.whenNoSignInIsRunning { [weak self] in
                 guard let self else { return }
                 if hat.isSwitchable, !HatDialogs.hasConfirmedLoginAnyway(for: hat) { return }

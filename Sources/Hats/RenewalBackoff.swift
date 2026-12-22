@@ -15,7 +15,11 @@ struct RenewalBackoff: Equatable {
         return min(doubled, longestWaitInPolls)
     }
 
-    static func pollsToWait(after failures: Int, pollingEvery interval: TimeInterval, isWorn: Bool) -> Int {
+    static func pollsToWait(
+        after failures: Int,
+        pollingEvery interval: TimeInterval,
+        isWorn: Bool
+    ) -> Int {
         let polls = pollsToWait(after: failures)
         guard isWorn, interval > 0 else { return polls }
 

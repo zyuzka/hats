@@ -38,12 +38,11 @@ enum ClaudeDoors {
         accounts.filter { $0.wornTool == .codex }.map { hat in
             let sighting = usage.sightings[hat.id]
             let trouble = usage.troubles[hat.id]
-            let isWearing = hat.id == worn
             let shown = trouble?.keepsAnEarlierReading ?? true ? sighting?.reading.shown : nil
 
             return HatRowState(
-                hat: isWearing ? hat : usage.getHatWithItsDeadLogin(hat),
-                isWearing: isWearing,
+                hat: usage.getHatWithItsDeadLogin(hat, worn: worn),
+                isWearing: hat.id == worn,
                 usage: shown,
                 usageTrouble: trouble.map { .codex($0, seenAt: shown == nil ? nil : sighting?.at) },
                 roomSeenAt: usage.getRoomSeenAt(hat.id),

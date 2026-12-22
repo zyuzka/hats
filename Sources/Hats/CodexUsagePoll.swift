@@ -21,7 +21,13 @@ final class CodexUsagePoll {
         let world = desk.world
         let now = world.now()
         keep(Set(tickets.map(\.id)))
-        let due = tickets.filter { !book.hasAGatewaySighting(of: $0.id, youngerThan: Self.interval, at: now) }
+        let due = tickets.filter { ticket in
+            !book.hasAGatewaySighting(
+                of: ticket.id,
+                youngerThan: Self.interval,
+                at: now
+            )
+        }
         let asked = book
         guard !isReading, !due.isEmpty else { return }
         isReading = true
@@ -30,18 +36,32 @@ final class CodexUsagePoll {
         world.run { [weak self, desk] in
             let asks = due.map { ticket -> CodexUsageAsk in
                 let isWorn = ticket.id == worn
-                let step = CodexUsageStep.of(ticket, isWorn: isWorn, desk: desk)
+                let askedAt = world.now()
+                let step = CodexUsageStep.of(
+                    ticket,
+                    isWorn: isWorn,
+                    desk: desk
+                )
 
-                return CodexUsageAsk(id: ticket.id, step: step, isWorn: isWorn)
+                return CodexUsageAsk(
+                    id: ticket.id,
+                    step: step,
+                    isWorn: isWorn,
+                    askedAt: askedAt
+                )
             }
-            let steps = asks.filter { asked.allowsAsking($0, at: now) }
-            let skipped = asks.filter { !asked.allowsAsking($0, at: now) }
             runUsage {
-                let reads = steps.map { Self.perform($0, now: world.now, send: send) }
+                let reads = asks.filter { asked.allowsAsking($0, at: now) }.map { ask in
+                    Self.perform(
+                        ask,
+                        now: world.now,
+                        send: send
+                    )
+                }
                 world.onMain {
                     guard let self else { return }
                     self.isReading = false
-                    for ask in skipped where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
+                    for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
                     if !reads.isEmpty { then() }
                 }
@@ -59,11 +79,16 @@ final class CodexUsagePoll {
         now: () -> Date,
         send: (URLRequest) -> (status: Int, body: Data?)
     ) -> CodexUsageRead {
-        let sentAt = now()
         switch ask.step {
         case .trouble(let trouble):
-            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: .failed(trouble), isWorn: ask.isWorn)
+            return CodexUsageRead(
+                id: ask.id,
+                sentAt: ask.askedAt,
+                outcome: .failed(trouble),
+                isWorn: ask.isWorn
+            )
         case .read(let token, let accountID):
+            let sentAt = now()
             let reply = send(CodexUsageFetch.request(token: token, accountID: accountID))
             let outcome = CodexUsageFetch.outcome(status: reply.status, body: reply.body)
 
@@ -71,7 +96,6 @@ final class CodexUsagePoll {
                 id: ask.id,
                 sentAt: sentAt,
                 outcome: outcome,
-                login: ask.login,
                 isWorn: ask.isWorn
             )
         }
@@ -85,7 +109,6 @@ final class CodexUsagePoll {
             for: read.id,
             sentAt: read.sentAt,
             every: Self.interval,
-            login: read.login,
             isWorn: read.isWorn
         )
         guard !wasBusy, book.busy.contains(read.id) else { return }

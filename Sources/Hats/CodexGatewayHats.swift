@@ -11,7 +11,7 @@ struct CodexGatewayHats: Equatable {
         ticket: (Account) -> CodexTicket?
     ) -> [CodexTicket] {
         hats.filter { $0.vacationSince == nil }
-            .map { $0.id == worn ? $0 : usage.getHatWithItsDeadLogin($0) }
+            .map { usage.getHatWithItsDeadLogin($0, worn: worn) }
             .compactMap(ticket)
     }
 

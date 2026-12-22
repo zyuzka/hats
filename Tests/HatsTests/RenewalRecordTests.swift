@@ -30,6 +30,37 @@ final class RenewalRecordTests: XCTestCase {
                            + "overdue\" right after a renewal that did happen")
     }
 
+    func testTheStoreNamesOnlyTheRenewalsItTook() throws {
+        let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""
+        try XCTSkipIf(override.isEmpty, "the store writes accounts.json under HATS_STATE_HOME")
+        let store = AccountStore(
+            osAccount: "renewal-record-test",
+            keychain: FakeKeychain().world(),
+            system: FakeSystem(home: NSTemporaryDirectory()).world(),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        let own = try store.add(email: "own-\(UUID().uuidString.prefix(8))@b.com", browser: nil)
+        let other = try store.add(email: "other-\(UUID().uuidString.prefix(8))@b.com", browser: nil)
+        func said(_ account: String?) -> RenewedLogin {
+            RenewedLogin(
+                accessToken: "a-2",
+                refreshToken: "r-2",
+                expiresAt: now,
+                refreshExpiresAt: nil,
+                scopes: [],
+                account: account
+            )
+        }
+
+        let taken = store.noteRenewed([
+            own.id: said(own.email),
+            other.id: said("someone@else.com"),
+            "gone": said(nil),
+        ])
+
+        XCTAssertEqual(taken, [own.id])
+    }
+
     func testAnAnswerWithoutARefreshExpiryKeepsTheStoredOne() {
         let before = hat()
         let renewed = before.afterARenewal(login(refreshExpiresAt: nil))

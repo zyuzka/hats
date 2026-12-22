@@ -8,8 +8,7 @@ struct UsageWorld {
     var usage: (String) -> UsageFetch
     var now: () -> Date
     var log: (String, [String: String]) -> Void
-    var mayRenew: (String) -> Bool = { _ in true }
-    var hasANewLogin: (SeenLogin, String) -> Bool = { _, _ in false }
+    var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(

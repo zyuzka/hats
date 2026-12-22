@@ -8,7 +8,11 @@ extension AutoSwitchWorld {
             missed: watch.missed,
             fresh: watch.freshInTheLastPoll,
             weeklyEverRead: watch.weeklyEverRead,
-            roomSeenAt: watch.roomSeenAt,
+            roomSeenAt: Dictionary(
+                uniqueKeysWithValues: watch.readings.keys.compactMap { id in
+                    watch.getRoomSeenAt(id).map { (id, $0) }
+                }
+            ),
             from: call
         )
     }

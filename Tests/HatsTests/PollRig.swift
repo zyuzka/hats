@@ -46,6 +46,11 @@ final class PollRig {
                 self.accounts[index].authRefusedAt = change.refusedAt
             }
         }
+        watch.onRenewals = { [unowned self] renewals in
+            Set(self.accounts.filter { hat in
+                renewals[hat.id].map { hat.allowsARenewalFor($0.account) } ?? false
+            }.map(\.id))
+        }
         watch.start(hats: { [unowned self] in self.hats })
     }
 
@@ -85,7 +90,7 @@ final class PollRig {
                 isWearing: hat.id == worn,
                 usage: watch.readings[hat.id],
                 usageTrouble: watch.troubles[hat.id],
-                roomSeenAt: watch.roomSeenAt[hat.id],
+                roomSeenAt: watch.getRoomSeenAt(hat.id),
                 now: now
             )
         }
