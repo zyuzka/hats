@@ -107,6 +107,18 @@ final class ClaudeCopiesTests: XCTestCase {
         XCTAssertTrue(line["reason"]?.hasPrefix("every user can change") == true, "\(line)")
     }
 
+    func testAChosenCopyThatEveryUserCanChangeLaterIsNotStartedAgain() throws {
+        let answer = "echo '{\"loggedIn\": true, \"email\": \"first@b.com\"}'"
+        let chosen = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", status: answer))
+        try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        let copies = files.createCopies()
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: chosen)
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "a@b.com")
+    }
+
     func testASuccessfulSignInLetsTheStatusBeAskedAtOnce() throws {
         try files.add("local", ClaudeCopyFiles.working("2.1.354", status: "exit 127"))
         let copies = files.createCopies()

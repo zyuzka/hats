@@ -75,14 +75,14 @@ final class LoginFlow {
         let credentialBefore = store.liveSlotNow(inSlot: liveSlot)
         let command = try store.beginLogin(id)
         let identityBefore = store.liveIdentity()
-        let current = store.system.currentCopy()
+        let current = try store.system.currentCopy() ?? store.system.copyForSignIn([])
         let currentCommand = command.createCopy(
-            startedFrom: current?.path ?? command.executable,
+            startedFrom: current.path,
             own: store.system.ownEnvironment()
         )
         try openTheSignIn(
             currentCommand,
-            after: current?.skipped ?? [],
+            after: current.skipped,
             expecting: expecting
         )
         awaitCompletion(

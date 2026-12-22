@@ -44,7 +44,7 @@ extension LoginFlow {
         let next = command.createCopy(startedFrom: copy.path, own: store.system.ownEnvironment())
         try start(
             next,
-            after: everyFailure,
+            after: everyFailure + copy.skipped,
             showing: model
         )
     }
