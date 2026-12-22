@@ -182,6 +182,42 @@ final class AutoSwitchOldReadingTests: XCTestCase {
         )
     }
 
+    func testABlindSwitchDoesNotTakeAHatReadBeforeTheMacSleptInTheMiddleOfAPoll() {
+        let rig = createRig(["a": 89, "b": 10, "c": 97])
+        rig.answers["token-a"] = .unreachable
+        rig.answers["token-c"] = .unreachable
+        rig.poll()
+        rig.poll()
+        XCTAssertEqual(rig.outcome().wearsHat, "b", "a young answer is a target")
+        rig.whenAsked = { [unowned rig] token in
+            if token == "token-c" { rig.now = rig.now.addingTimeInterval(20 * 60) }
+        }
+
+        rig.poll(from: .outOfBand)
+
+        XCTAssertEqual(rig.outcome().decision, .nowhereToGo(.noFreshReading))
+    }
+
+    func testAHoldBesideAnOldAnswerStillNamesItsReason() {
+        let policy = AutoSwitchPolicy(isOn: true)
+        let world = AutoSwitchWorld(
+            readings: ["a": reading(89), "b": reading(10), "c": reading(97)],
+            wearing: "a",
+            eligible: ["a", "b", "c"],
+            onVacation: [],
+            blindness: UsageBlindness(
+                missedPolls: 2,
+                hasReadTheWornHatSinceItWentOn: true,
+                fresh: ["b", "c"],
+                landedAPoll: true
+            ),
+            roomSeenAt: ["b": now.addingTimeInterval(-20 * 60), "c": now]
+        )
+
+        XCTAssertEqual(AutoSwitchEngine.outcome(policy: policy, world: world, now: now).decision, .hold)
+        XCTAssertEqual(AutoSwitchEngine.reasonForHolding(policy: policy, world: world, at: now), .blindTargetSpent)
+    }
+
     func testAParkedHatRefused401IsUnknownAtOnceAndNotBlocked() {
         let rig = createRig(["a": 95, "b": 5, "c": 20])
         rig.answers["token-b"] = .refused(401)
