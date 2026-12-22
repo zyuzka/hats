@@ -36,11 +36,13 @@ enum CodexPluginTargets {
             path: world.ownEnvironment()["PATH"],
             world: world
         )
-        if let answering = findAnswering(known, in: world, notes: notes) { return answering }
+        var look = CodexLook()
+        defer { look.write(to: notes) }
+        if let answering = look.findAnswering(known, in: world) { return answering }
         guard let shellPath = findLoginShellPath(in: world) else { return known.first }
         let onShellPath = findTargets(in: getFolders(shellPath), path: shellPath, world: world)
 
-        return findAnswering(onShellPath, in: world, notes: notes) ?? known.first ?? onShellPath.first
+        return look.findAnswering(onShellPath, in: world) ?? known.first ?? onShellPath.first
     }
 
     static func findTargets(
@@ -52,22 +54,6 @@ enum CodexPluginTargets {
             .map { $0 + "/codex" }
             .filter(world.isExecutableFile)
             .map { createTarget(cli: $0, path: path, world: world) }
-    }
-
-    static func findAnswering(
-        _ targets: [CodexPluginTarget],
-        in world: PluginWorld,
-        notes: SkippedCopyNotes
-    ) -> CodexPluginTarget? {
-        targets.first { target in
-            let outcome = world.run(target.createLine(["--version"], seconds: versionSeconds))
-            guard outcome.end != .exited(0) else {
-                notes.forget(target.cli)
-                return true
-            }
-            notes.write(SkippedCopy(path: target.cli, reason: outcome.trouble ?? "no answer"))
-            return false
-        }
     }
 
     static func getFolders(_ path: String) -> [String] {

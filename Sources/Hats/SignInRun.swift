@@ -14,6 +14,7 @@ final class SignInRun {
     private let output = Pipe()
     private var wasCancelled = false
     private var hasEnded = false
+    private var end: PluginCommandEnd?
 
     private(set) var transcript = SignInTranscript()
     private(set) var ending: Ending?
@@ -23,9 +24,15 @@ final class SignInRun {
     var hasSignedIn: Bool { ending == .signedIn }
 
     var isEndedWithoutRunning: Bool {
-        guard case .failed(let status) = ending else { return false }
+        guard case .failed = ending, let end else { return false }
 
-        return PluginCommandEnd.codesOfACommandThatDidNotRun.contains(status)
+        return end.asksForAnotherCopy
+    }
+
+    var skippedCopy: SkippedCopy? {
+        guard isEndedWithoutRunning, let end, let path = process.executableURL?.path else { return nil }
+
+        return SkippedCopy(path: path, reason: PluginCommandOutcome(end: end).trouble ?? "no answer")
     }
 
     var changed: (SignInTranscript) -> Void = { _ in Journal.log("signIn.outputIgnored") }
@@ -85,6 +92,7 @@ final class SignInRun {
             changed(transcript)
         }
         try? transcript.text.write(to: Self.logURL, atomically: true, encoding: .utf8)
+        end = process.terminationReason == .uncaughtSignal ? .signalled(status) : .exited(status)
         let ending = endingOf(status: status)
         self.ending = ending
         Journal.log("signIn.ended", ["ending": String(describing: ending)])

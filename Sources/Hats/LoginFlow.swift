@@ -116,16 +116,25 @@ final class LoginFlow {
             window.close()
             model = nil
         case .failed(let status):
-            guard inFlight.isInFlight, let model, let command = inFlight.commandToStartAgain else {
+            guard let skipped = inFlight.run?.skippedCopy else {
                 model?.trouble = HatsCopy.signInFailed(status)
                 return
             }
-            do {
-                try startAgain(command, after: "exit code \(status)", showing: model)
-            } catch {
-                closeAfterNotStarting(error)
-                sayItDidNotStart(error)
+            replaceOrGiveUp(skipped)
+        }
+    }
+
+    private func replaceOrGiveUp(_ skipped: SkippedCopy) {
+        do {
+            guard let model, let command = inFlight.commandToStartAgain else {
+                throw SwitchError.cliDoesNotStart([skipped])
             }
+            try startAgain(command, after: skipped.reason, showing: model)
+        } catch {
+            generations.standDown(generations.dutyHolder)
+            generations.stopPolling(generations.pollHolder)
+            closeAfterNotStarting(error)
+            sayItDidNotStart(error)
         }
     }
 
