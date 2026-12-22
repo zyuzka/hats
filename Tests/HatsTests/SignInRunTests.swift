@@ -66,11 +66,14 @@ final class SignInRunTests: XCTestCase {
         let ended = expectation(description: "the command ended")
         run.ended = { _ in ended.fulfill() }
         ready.assertForOverFulfill = false
-        try run.start(command("/bin/sh", ["-c", "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; exec /bin/sleep 60"]))
+        try run.start(command("/bin/sh", [
+            "-c",
+            "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; exec /bin/sleep 60",
+        ]))
         wait(for: [ready], timeout: 10)
         XCTAssertTrue(run.isRunning)
 
-        run.send("the-code")
+        XCTAssertFalse(run.hasSent("the-code"))
 
         XCTAssertTrue(run.transcript.awaitsTheCode, "a code nobody received is not shown as sent")
         run.cancel()
@@ -86,7 +89,7 @@ final class SignInRunTests: XCTestCase {
         }
 
         try run.start(command("/bin/cat", []))
-        run.send("a-pasted-code")
+        XCTAssertTrue(run.hasSent("a-pasted-code"))
         wait(for: [echoed], timeout: 10)
 
         run.cancel()

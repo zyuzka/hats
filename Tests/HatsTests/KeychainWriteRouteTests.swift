@@ -3,9 +3,14 @@ import XCTest
 
 final class KeychainWriteRouteTests: XCTestCase {
     func testInputTheCommandDidNotTakeIsNotASuccess() {
-        let result = Keychain.run([], input: Data(count: 4 << 20), executable: "/usr/bin/true")
+        let result = Keychain.run(
+            [],
+            input: Data(count: 4 << 20),
+            executable: "/usr/bin/true"
+        )
 
         XCTAssertNotEqual(result.status, 0)
+        XCTAssertFalse(result.stderr.isEmpty, "the message names a reason")
     }
 
     func testHatsOwnItemsGoThroughTheSecurityAPI() {

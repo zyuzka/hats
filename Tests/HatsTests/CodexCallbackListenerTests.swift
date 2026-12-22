@@ -27,12 +27,28 @@ final class CodexCallbackListenerTests: XCTestCase {
 
         let broken = try send("/broken", to: port)
         var reset = linger(l_onoff: 1, l_linger: 0)
-        XCTAssertEqual(setsockopt(broken, SOL_SOCKET, SO_LINGER, &reset, socklen_t(MemoryLayout<linger>.size)), 0)
+        let isSet = setsockopt(
+            broken,
+            SOL_SOCKET,
+            SO_LINGER,
+            &reset,
+            socklen_t(MemoryLayout<linger>.size)
+        )
+        XCTAssertEqual(isSet, 0)
         close(broken)
         mayAnswer.signal()
 
         XCTAssertTrue(try LocalSockets.get("/last", port: port).hasPrefix("HTTP/1.1 200"))
-        XCTAssertEqual(answered.value, ["/first", "/broken", "/last"], "a request that arrived is still handled")
+        let arrived = [
+            "/first",
+            "/broken",
+            "/last",
+        ]
+        XCTAssertEqual(
+            answered.value,
+            arrived,
+            "a request that arrived is still handled"
+        )
     }
 
     private func send(_ target: String, to port: Int) throws -> Int32 {

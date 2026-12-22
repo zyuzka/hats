@@ -58,9 +58,7 @@ final class CodexCallbackListener {
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
         guard let target = Self.requestTarget(readingFrom: client) else { return }
-        let page = answer(target)
-        guard PipeSignal.hasTurnedOff(for: client) else { return }
-        Self.write(page, to: client)
+        Self.write(answer(target), to: client)
     }
 
     static func requestTarget(readingFrom client: Int32) -> String? {
@@ -82,6 +80,7 @@ final class CodexCallbackListener {
     }
 
     static func write(_ answer: CodexHTTPAnswer, to client: Int32) {
+        guard PipeSignal.hasTurnedOff(for: client) else { return }
         var head = "HTTP/1.1 \(answer.status) \(reason(answer.status))\r\n"
         for (name, value) in answer.headers.sorted(by: { $0.key < $1.key }) { head += "\(name): \(value)\r\n" }
         head += "Content-Length: \(answer.body.count)\r\nConnection: close\r\n\r\n"

@@ -333,6 +333,29 @@ final class SignInStartTests: XCTestCase {
         wait { isSaid }
     }
 
+    func testACodeNobodyTookStaysInTheWindowWithAReason() throws {
+        let path = try files.add("local", ClaudeCopyFiles.working(
+            "2.1.354",
+            login: "exec 0<&-; echo closed; exec /bin/sleep 60"
+        ))
+        let flow = createFlow(createSystem())
+        try flow.openTheSignIn(
+            createCommand(path),
+            after: [],
+            expecting: nil
+        )
+        let model = try XCTUnwrap(window.model)
+        wait { model.transcript.text.contains("closed") }
+        model.code = "the-code"
+
+        model.submit(model.code)
+
+        XCTAssertEqual(model.code, "the-code")
+        XCTAssertEqual(model.trouble, HatsCopy.signInCodeNotTaken)
+        flow.cancelTheSignIn()
+        wait { !self.window.isOpen }
+    }
+
     func testALoginWhoseCopyFailsMovesToTheOtherOneWithAFreshWindow() throws {
         for login in ["echo first-run; exit 127", "echo first-run; kill -9 $$"] {
             lines = []

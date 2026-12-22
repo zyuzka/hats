@@ -41,6 +41,7 @@ extension LoginFlow {
         ])
         model.transcript = SignInTranscript()
         model.code = ""
+        model.trouble = nil
         let next = command.createCopy(startedFrom: copy.path, own: store.system.ownEnvironment())
         try start(
             next,
@@ -56,8 +57,12 @@ extension LoginFlow {
     ) throws {
         let run = SignInRun()
         model.submit = { [weak run, weak model] code in
-            run?.send(code)
+            guard let run, run.hasSent(code) else {
+                model?.trouble = HatsCopy.signInCodeNotTaken
+                return
+            }
             model?.code = ""
+            model?.trouble = nil
         }
         run.changed = { [weak model] transcript in model?.transcript = transcript }
         run.ended = { [weak self] ending in self?.theSignInEnded(ending) }
