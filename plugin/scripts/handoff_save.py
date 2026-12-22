@@ -19,7 +19,14 @@ from handoff_consts import (
     SOURCE_SIZE_LIMIT,
     TOPIC_LIMIT,
 )
-from handoff_created import create_created_record, get_created_record, is_use_announced, set_saved_record
+from handoff_created import (
+    create_created_record,
+    get_created_record,
+    is_created_place,
+    is_use_announced,
+    set_note_time,
+    set_saved_record,
+)
 from handoff_files import read_regular, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
 from handoff_markers import enabled, get_shown_age, handed_file, load_markers, marker_file, saved_time
@@ -55,6 +62,8 @@ def read_note(path, limit):
 
 
 def cmd_save(args):
+    given = os.path.normpath(os.path.abspath(os.path.expanduser(args.note)))
+    announce_save(given)
     proc = claude_process()
     if not proc:
         print("handoff: no Claude process above this command — marker not written")
@@ -63,7 +72,6 @@ def cmd_save(args):
     if not enabled(cwd):
         print(get_withheld(f"handoff is off for {cwd} — marker not written"))
         return 0
-    given = os.path.normpath(os.path.abspath(os.path.expanduser(args.note)))
     note = allowed_note(given, cwd)
     if note is None:
         print(get_withheld(get_refused_note_line(cwd, given)))
@@ -108,8 +116,10 @@ def save_locked(
     path,
 ):
     real = os.path.realpath(note)
-    if not is_use_announced() and get_created_record(get_note_key(real))[0] != "absent":
-        set_note_time(real)
+    try:
+        os.makedirs(state_dir(), exist_ok=True)
+    except OSError as error:
+        return {"error": f"handoff: marker not written: {error}"}
     lock, lock_error = get_index_lock(os.path.dirname(real), get_index_wait())
     try:
         text, sha = read_note(note, SOURCE_SIZE_LIMIT)
@@ -133,7 +143,7 @@ def save_locked(
             return {"error": f"handoff: marker not written: {error}"}
         record_error = set_saved_record(real, marker)
         if record_error:
-            set_note_time(real)
+            set_note_time("save", real)
             write_trace({"command": "save", "outcome": "record-not-updated", "error": record_error}, time.monotonic())
 
         return {"error": None, "text": text, "index": set_index(note, marker, lock_error)}
@@ -142,11 +152,12 @@ def save_locked(
             os.close(lock)
 
 
-def set_note_time(real):
-    try:
-        os.utime(real)
-    except OSError as error:
-        write_trace({"command": "save", "outcome": "note-time-not-set", "error": type(error).__name__}, time.monotonic())
+def announce_save(given):
+    real = os.path.realpath(given)
+    if not is_created_place(real) or get_created_record(get_note_key(real))[0] == "absent":
+        return
+    if not is_use_announced():
+        set_note_time("save", real)
 
 
 def get_new_marker(

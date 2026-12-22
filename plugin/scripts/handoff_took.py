@@ -9,7 +9,7 @@ import time
 import handoff_state
 from handoff_clock import out_of_time, test_pause, time_budget
 from handoff_consts import CHECK_SPARE_S, LOCK_SPARE_S, MARKER_LIMIT, TOOK_BUDGET_S
-from handoff_created import get_created_record, is_created_place, is_use_announced
+from handoff_created import get_created_record, is_created_place, is_use_announced, set_note_time
 from handoff_facts import get_reader_states, get_took_output, has_mark
 from handoff_files import get_file_id, get_small_text, usable
 from handoff_markers import is_marker_shape, session_id
@@ -204,8 +204,8 @@ def cmd_took(seen):
         return
     read_id = get_file_id(path) if is_note_place(path) else None
     created = find_created_real(path, read_id) if read_id is not None else None
-    if created is not None:
-        is_use_announced()
+    if created is not None and not is_use_announced():
+        set_note_time("took", created)
     group = find_took_group(created, read_id) if read_id is not None else ([], [])
     if group is None:
         seen.update(outcome="incomplete", session=session)

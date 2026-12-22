@@ -315,6 +315,15 @@ def case_not_ours():
         note, other = world.note(), world.note("other", days=1)
         os.replace(world.record_of(other), world.record_of(note))
         check_kept("a record of another path", world, note, "bad-record")
+    for missing in ("saved_at", "sha256"):
+        with World() as world:
+            note, other = world.note(), world.note("other")
+            record = {"note": note, "created_at": get_stamp(91), "saved_at": None, "sha256": None}
+            del record[missing]
+            world.put(world.record_of(note), json.dumps(record))
+            world.start()
+            check("a record without %s: its note stays, the other goes" % missing,
+                  is_whole(world, note) and is_gone(world, other) and world.log().get("kept") == {"bad-record": 1}, world.log())
     with World() as world:
         note = world.note()
         world.put(world.record_of(note), json.dumps({"note": note, "created_at": get_stamp(91), "saved_at": None, "sha256": None}))
@@ -582,6 +591,16 @@ def case_locks():
                 check("the %s lock is busy — not waited for" % name, time.monotonic() - began < 2, time.monotonic() - began)
 
 
+def case_one_try():
+    with World() as world:
+        note = world.note()
+        os.mkdir(world.taken)
+        with open(os.path.join(world.taken, ".lock"), "w", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            out = clean_with(world, "time.sleep = lambda _: print('slept')")
+        check("the taken lock is busy: one try, no sleep", "slept" not in out and "'kept': {'busy': 1}" in out and is_whole(world, note), out)
+
+
 def case_limit():
     with World() as world:
         notes = [world.note("n%d" % number) for number in range(25)]
@@ -703,6 +722,28 @@ def case_last_check():
             out = clean_with(world, prepare, os.path.join(world.memory, "MEMORY.md"))
             check("right before the removal %s: the note and its index line stay" % name,
                   is_whole(world, note) and "'kept': {'%s': 1}" % reason in out, out)
+    for name, term in (("switched off", None), ("raised", 365)):
+        with World() as world:
+            notes = [world.note("t"), world.note("u")]
+            changed = ("def test_pause():\n    with open(sys.argv[2], 'w') as f:\n        f.write(sys.argv[3])\nhandoff_clean.test_pause = test_pause")
+            out = clean_with(world, changed, os.path.join(world.hats, "window-thresholds.json"), json.dumps({"keep_notes_days": term}))
+            check("the removal is %s during the run: the notes and their index lines stay" % name,
+                  all(is_whole(world, note) for note in notes) and "'kept': {'term-changed': 2}" in out, out)
+    with World() as world:
+        note = world.note()
+        failing = ("import errno, os\nfrom handoff_paths import get_saves_path\nreads = []\ndef lstat(path, *args, real=os.lstat, **more):\n"
+                   "    if path == get_saves_path():\n        reads.append(1)\n        if len(reads) == 3:\n            raise OSError(errno.EIO, 'I/O', path)\n"
+                   "    return real(path, *args, **more)\nos.lstat = lstat")
+        out = clean_with(world, failing)
+        check("the stamp cannot be read at the last check: the note and its index line stay",
+              is_whole(world, note) and "'kept': {'changed': 1}" in out, out)
+    with World() as world:
+        note = world.note()
+        order = ("import os\ncalls = []\ndef lstat(path, *args, real=os.lstat, **more):\n    calls.append(path)\n    return real(path, *args, **more)\n"
+                 "def unlink(path, *args, real=os.unlink, **more):\n    if path == sys.argv[2]:\n        print('last', calls[-1] == path)\n"
+                 "    return real(path, *args, **more)\nos.lstat, os.unlink = lstat, unlink")
+        out = clean_with(world, order, note)
+        check("the look at the note is the last step before it is removed", "last True" in out and is_gone(world, note), out)
     with World() as world:
         note = world.note()
         again = ("import os\ndef find_change(note, *args, real=handoff_clean.find_change):\n    calls.append(1)\n    if len(calls) == 1:\n"
@@ -751,6 +792,7 @@ def case_records():
         world.put(note, TEXT)
         code, out = world.save(note)
         check("save: makes no record for a note it did not create", code == 0 and os.listdir(world.created) == [], out)
+        check("save: a note without a record does not touch the stamp", not os.path.exists(os.path.join(world.markers, "saves.stamp")))
     with World() as world:
         note = world.note()
         world.put(world.record_of(note), "{")
@@ -828,6 +870,17 @@ def case_took():
         os.chmod(os.path.join(tools, "ps"), 0o755)
         world.run("took", stdin=json.dumps(dict(data, tool_input={"file_path": note})), PATH=tools + ":" + os.environ["PATH"])
         check("took: the stamp is touched before a process is asked about", os.path.exists(os.path.join(world.home, "seen")), world.log())
+        os.unlink(os.path.join(world.home, "seen"))
+        os.unlink(os.path.join(world.markers, "saves.stamp"))
+        _, out = world.run("save", "--note", note, "--topic", "t", PATH=tools + ":" + os.environ["PATH"])
+        check("save: the stamp is touched before a process is asked about", os.path.exists(os.path.join(world.home, "seen")), out)
+    if os.getuid() != 0:
+        with World() as world:
+            note, stamp = world.note(), os.path.join(world.markers, "saves.stamp")
+            world.put(stamp, "")
+            os.chmod(stamp, 0o400)
+            world.run("took", stdin=json.dumps(dict(data, tool_input={"file_path": note})), HANDOFF_PROCESS="%d:%s" % LIVE)
+            check("took: the stamp cannot be touched — the note's own time is now", time.time() - os.stat(note).st_mtime < 60, world.log())
     with World() as world:
         note = world.note()
         os.unlink(world.record_of(note))

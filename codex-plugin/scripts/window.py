@@ -48,9 +48,9 @@ write goes to the journal as window-not-recorded and the hook goes on. On Stop i
 older than 30 days and temporary files older than 10 minutes, and in the notes folder state files and
 temporary files older than 30 days. A note there goes by its own term, keep_notes_days of
 window-thresholds.json (get_keep_days of hats_codex.py): 30 days without the file or the key, never when the
-removal is off, the value cannot be used or there is no Hats folder (journaled as keep-days-unreadable). Only a regular file of this
-user with one hard link is removed, and never the note of the session the hook runs in. macOS may empty
-$TMPDIR earlier.
+removal is off, when there is no Hats folder, or when the value cannot be used (journaled as
+keep-days-unreadable). Only a regular file of this user with one hard link is removed, and never the note of
+the session the hook runs in. macOS may empty $TMPDIR earlier.
 
 It never fails a turn: bad input, a session file without a usable token_count, an unexpected session id
 or any error leaves it silent with exit code 0; errors and requests go to the journal (hats_codex.py).

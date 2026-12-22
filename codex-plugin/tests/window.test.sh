@@ -474,6 +474,13 @@ bare_reset; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; old_note other 400
 printf '%s' "$(input Stop)" | (cd "$work/run" && env HATS_STATE_HOME=rel TMPDIR="$tmp" python3 -I "$WINDOW")
 if [ -e "$notes/other.md" ]; then ok; else bad "relative root: no note removed" "the note was removed"; fi
 has "relative root: journaled" "$(cat "$notes/hooks.log" 2>/dev/null)" '"keep-days-unreadable"'
+printf 'x' > "$work/hats-file"
+for absent in "$work/no-hats" "$work/hats-file"; do
+  bare_reset; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; old_note other 400
+  input Stop | env HATS_STATE_HOME="$absent" TMPDIR="$tmp" python3 -I "$WINDOW"
+  if [ -e "$notes/other.md" ]; then ok; else bad "no folder at $(basename "$absent")" "the note was removed"; fi
+  lacks "no folder at $(basename "$absent"): not journaled" "$(cat "$notes/hooks.log" 2>/dev/null)" "keep-days"
+done
 # The folder is swapped for a link right after it was opened: nothing behind the link is removed.
 for swapped in "$notes" "$root/codex-windows"; do
   reset; keep 90; percent_of 20 > "$tr"; mkdir -m 700 "$notes" "$root/codex-windows"; rm -rf "$work/victim" "$work/moved"

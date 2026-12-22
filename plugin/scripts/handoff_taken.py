@@ -90,18 +90,19 @@ def get_taken_lock(create, until):
     if not stat.S_ISREG(os.fstat(fd).st_mode):
         os.close(fd)
         return None, "lock-not-file"
-    if time.monotonic() >= until:
+    if until is not None and time.monotonic() >= until:
         os.close(fd)
         return None, "no-time"
     if not try_lock(fd):
         set_signal("waiting")
-        while not try_lock(fd):
-            if time.monotonic() >= until:
+        while until is None or not try_lock(fd):
+            if until is None or time.monotonic() >= until:
                 os.close(fd)
                 return None, "lock-busy"
             time.sleep(LOCK_STEP_S)
     set_signal("locked")
-    hold_for_test(until)
+    if until is not None:
+        hold_for_test(until)
 
     return fd, None
 

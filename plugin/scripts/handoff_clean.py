@@ -17,7 +17,6 @@ from handoff_consts import (
     CLEAN_BUDGET_S,
     CLEAN_FIRST_SHARE,
     CLEAN_LIMIT,
-    LOCK_STEP_S,
     MARKER_LIMIT,
     MEMORY_NAME,
     MEMORY_SIZE_LIMIT,
@@ -80,6 +79,7 @@ def set_cleaned(
     began = time.monotonic()
     run = {
         "now": datetime.now(timezone.utc),
+        "days": days,
         "age": timedelta(days=days),
         "until": began + (until - began) * CLEAN_FIRST_SHARE,
         "stamp": stamp,
@@ -146,7 +146,7 @@ def clean_folder(
         set_kept(run, "busy", len(keys))
         return
     try:
-        taken, _ = get_taken_lock(True, time.monotonic() + LOCK_STEP_S)
+        taken, _ = get_taken_lock(True, None)
         if taken is None:
             set_kept(run, "busy", len(keys))
             return
@@ -196,6 +196,7 @@ def remove_note(
     reason = (
         get_memory_reason(note)
         or ("late" if is_late(run) else None)
+        or ("term-changed" if find_keep_days() != run["days"] else None)
         or find_change(note, identity, run["stamp"])
         or unlink_note(note)
     )
@@ -211,13 +212,17 @@ def find_change(
     stamp,
 ):
     try:
+        used = get_saves_stamp() != stamp
+    except OSError:
+        used = True
+    try:
         same = get_identity(os.lstat(note)) == identity
     except FileNotFoundError:
         return "gone"
     except OSError:
         return "not-removed"
 
-    return None if same and get_saves_stamp() == stamp else "changed"
+    return None if same and not used else "changed"
 
 
 def unlink_note(note):

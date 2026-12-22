@@ -27,7 +27,7 @@ extension HatsCopy {
                 + "without one, Claude notes are not removed and Codex notes are removed after 30 days."
         }
         let saved = snapshot.settingsNotSaved.map {
-            "Hats could not save its settings: \($0). After a restart the earlier number of days comes back."
+            "Hats could not save its settings: \($0). After a restart the earlier number of days may come back."
         }
 
         return [written, saved].compactMap { $0 }
