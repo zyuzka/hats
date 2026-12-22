@@ -10,6 +10,15 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats finds a `claude` that works.** Hats used to take the first `claude` it found, once per launch, even
+  when that copy did not start or was deleted later: the sign-in did not begin, no hat showed as worn and
+  auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
+  newest one that answers, and chooses again when that copy stops starting, without a restart. Hats also looks
+  in `~/.claude/local`. When no copy starts, the sign-in names each file with its reason and asks you to
+  reinstall Claude Code, and no empty Sign in window stays open. A `claude` that does not answer no longer
+  freezes Hats for good: each question has a time limit. The log says which copy was chosen
+  (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
+  `codex` that does not answer in the same way (`codexCopy.skipped`).
 - **Auto-switch no longer trusts an old usage number, and passes over a hat whose login is dead.** A number
   under the thresholds counts as room for 15 minutes; after that, or at once when the server answers 401
   for a hat you do not wear, the hat is one whose usage is unknown and goes on only when no other hat has

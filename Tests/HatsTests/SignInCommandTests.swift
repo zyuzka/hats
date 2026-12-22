@@ -40,13 +40,24 @@ final class SignInCommandTests: XCTestCase {
                          + "invented value would send the login to the wrong profile")
     }
 
-    func testWithoutTheCLIThereIsNothingToRunAndItSaysSo() {
-        XCTAssertThrowsError(try SignInCommand.of(executable: nil, email: "a@b.com", browser: nil)) {
-            guard case SwitchError.cliNotFound = $0 else {
-                return XCTFail("the app used to hand the line to a shell, which would search PATH; "
-                    + "a Process launched from a bundle has no such PATH and must say what is "
-                    + "missing instead of failing to spawn — got \($0)")
-            }
-        }
+    func testTheFolderOfTheCopyComesFirstOnThePath() throws {
+        let command = try SignInCommand.of(executable: "/some/bin/claude", email: nil, browser: nil)
+
+        XCTAssertEqual(command.environment["PATH"]?.split(separator: ":").first, "/some/bin",
+                       "an npm copy is a node script, and the node it needs sits beside it")
+    }
+
+    func testMovedToAnotherCopyItKeepsEverythingButTheCopyAndItsFolder() {
+        let command = SignInCommand(
+            executable: "/a/claude",
+            arguments: ["auth", "login", "--email", "a@b.com"],
+            environment: ["PATH": "/a:/usr/bin", "BROWSER": "/wrapper.sh"]
+        )
+
+        XCTAssertEqual(command.createCopy(startedFrom: "/b/claude"), SignInCommand(
+            executable: "/b/claude",
+            arguments: ["auth", "login", "--email", "a@b.com"],
+            environment: ["PATH": "/b:/a:/usr/bin", "BROWSER": "/wrapper.sh"]
+        ))
     }
 }

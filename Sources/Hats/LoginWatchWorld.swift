@@ -28,14 +28,14 @@ struct LoginWatchWorld {
         )
     }
 
-    static func of(store: AccountStore, signIn: @escaping () -> SignInRun?) -> LoginWatchWorld {
+    static func of(store: AccountStore, signIn: SignInInFlight) -> LoginWatchWorld {
         LoginWatchWorld(
             identity: { store.liveIdentity() },
             slot: { store.liveSlotNow(inSlot: $0) },
             resolvedSlot: { (try? CLIState.configurationRemembered(world: .real))?.credentialService },
-            isDone: { signIn()?.hasSignedIn ?? false },
-            signInRunning: { signIn()?.isRunning },
-            loginInFlight: { signIn()?.isInFlight ?? false }
+            isDone: { signIn.run?.hasSignedIn ?? false },
+            signInRunning: { signIn.run?.isRunning },
+            loginInFlight: { signIn.isInFlight }
         )
     }
 }
