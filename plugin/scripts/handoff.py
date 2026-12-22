@@ -338,7 +338,8 @@ cleans the note and the reader is guarded, with no command of its own to read a 
 finds them by eight patterns in the shape of gitleaks rules — private key, anthropic key, api key, github
 token, aws key, slack token, url password, jwt — and withholds a value as "[possible secret withheld:
 <kind>]", its line breaks kept after the mark so no line of a note moves; a message or a shown line drops them. No match means no match by these patterns.
-Every text read is searched first, whole: the note, the topic, a message of the journal. The checks then run
+Every text read is searched first, whole: the note, the topic, a message of the journal (the user's once its
+marked pastes are out, so that a key cannot hide where a paste begins). The checks then run
 on the text as written; a check line that would quote a value from a line that holds a match names only the
 line and the kind (" — not shown: the line holds a possible secret (<kind>)"), and a git fact on such a line
 becomes "- git, line <n>: <outcome> — not shown: …". Only then is the text withheld, and only then is a

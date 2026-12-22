@@ -259,13 +259,13 @@ def ask(session, percent, save):
     before = get_before(state, loud, now)
     is_written = now is not None and now != before
     is_loud = loud == 0 or (loud < LOUD_LIMIT and not is_written)
+    reason = get_rewrite_reason(read_note(note))
     hats.write_whole(notes, session + ".state.json", {
         "announced": True,
         "percent": percent,
         "loud": loud + 1 if is_loud else loud,
         "before": before,
     })
-    reason = get_rewrite_reason(read_note(note))
     if is_loud:
         hats.journal(SCRIPT, "UserPromptSubmit", "asked-to-write", percent=percent, attempt=loud + 1)
         text = get_first_request(note, percent, save, reason)

@@ -275,11 +275,11 @@ def is_seen_answer(entry):
 
 
 def get_entry_text(entry):
-    text = get_withheld(get_message_text(entry), keep_breaks=False)
+    text = get_message_text(entry)
     if entry.get("type") == "assistant":
-        return get_last_paragraph(text)
+        return get_last_paragraph(get_withheld(text, keep_breaks=False))
 
-    return get_without_pastes(text).strip()
+    return get_withheld(get_without_pastes(text), keep_breaks=False).strip()
 
 
 def get_without_pastes(text):

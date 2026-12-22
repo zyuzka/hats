@@ -127,7 +127,9 @@ def cmd_save(args):
 
 
 def get_saved_topic(topic):
-    return get_topic_withheld(cap_chars(get_withheld(" ".join(topic.split())), TOPIC_LIMIT))
+    withheld = " ".join(get_withheld(topic, keep_breaks=False).split())
+
+    return get_topic_withheld(cap_chars(get_withheld(withheld), TOPIC_LIMIT))
 
 
 def print_secret_lines(text, spans):
