@@ -32,4 +32,13 @@ extension AppSettings {
 
         return settings
     }
+
+    func findTroubleSaving(to url: URL = AppSettings.defaultURL) -> String? {
+        do {
+            try save(to: url)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
 }

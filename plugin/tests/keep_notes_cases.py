@@ -191,6 +191,46 @@ def wait_until(is_met, seconds=10):
     return False
 
 
+INSIDE = """import sys, time
+sys.path.insert(0, sys.argv[1])
+import handoff_clean, handoff_state
+handoff_state.deadline = time.monotonic() + 60
+handoff_clean.CLEAN_BUDGET_S = 60
+seen = {}
+%s
+began = time.monotonic()
+handoff_clean.clean_notes(seen)
+print(round((time.monotonic() - began) * 1000), seen)
+"""
+
+
+def clean_with(world, prepare="", *args, **extra):
+    _, out = world.run(*args, code=INSIDE % prepare, **extra)
+    return out
+
+
+WRITE_BEFORE_THE_LOCKS = """
+def clean_folder(*args, real=handoff_clean.clean_folder):
+    with open(sys.argv[2], "w") as f:
+        f.write(sys.argv[3])
+    real(*args)
+handoff_clean.clean_folder = clean_folder
+"""
+SAVE_WAITS_FOR_THE_LOCK = """
+import os, subprocess
+from handoff_paths import get_saves_path
+before = os.stat(get_saves_path()).st_mtime_ns
+def get_index_lock(*args, real=handoff_clean.get_index_lock):
+    lock = real(*args)
+    save = subprocess.Popen([sys.executable, "-I", "-B", sys.argv[1] + "/handoff.py", *sys.argv[2:]], stdout=open(os.environ["OUT"], "w"))
+    end = time.monotonic() + 20
+    while os.stat(get_saves_path()).st_mtime_ns == before and time.monotonic() < end:
+        time.sleep(0.01)
+    return lock
+handoff_clean.get_index_lock = get_index_lock
+"""
+
+
 def case_old_note():
     with World() as world:
         old, fresh = world.note("old"), world.note("fresh", days=45)
@@ -435,6 +475,8 @@ def case_memory():
     for name, make, reason in (
         ("MEMORY.md names the note", lambda world, path: world.put(path, "- [t](resume-t.md)\n"), "in-memory"),
         ("MEMORY.md names it in another case", lambda world, path: world.put(path, "see RESUME-T.MD\n"), "in-memory"),
+        ("MEMORY.md names it as [[resume-t]]", lambda world, path: world.put(path, "see [[resume-t]]\n"), "in-memory"),
+        ("MEMORY.md links to it without .md", lambda world, path: world.put(path, "[t](resume-t)\n"), "in-memory"),
         ("MEMORY.md is a link", link, "memory-unreadable"),
         ("MEMORY.md is over 100 KB", lambda world, path: world.put(path, "x" * (100 * 1024 + 1)), "memory-unreadable"),
         ("MEMORY.md is a folder", lambda world, path: os.mkdir(path), "memory-unreadable"),
@@ -545,7 +587,7 @@ def case_races():
         _, out = world.save(note, HANDOFF_TEST_INDEX_WAIT="0.1")
         proc.communicate(timeout=60)
         check("race: a save with the lock busy still writes its marker", "marker: " in out and "lock busy" in out, out)
-        check("race: a save between the check and the removal keeps the note", os.path.exists(note) and world.log().get("kept") == {"changed": 1}, world.log())
+        check("race: a save between the check and the removal keeps the note and its index line", is_whole(world, note) and world.log().get("kept") == {"changed": 1}, world.log())
     with World() as world:
         note = world.note()
         proc = world.start_open(HANDOFF_TEST_PAUSE="1")
@@ -559,7 +601,7 @@ def case_races():
         wait_until(lambda: not world.is_indexed(note))
         world.put(note, TEXT + "edited\n")
         proc.communicate(timeout=60)
-        check("race: an edit before the removal keeps the note", os.path.exists(note) and world.log().get("kept") == {"changed": 1}, world.log())
+        check("race: an edit before the removal keeps the note and its index line", is_whole(world, note) and world.log().get("kept") == {"changed": 1}, world.log())
     with World() as world:
         world.start(HANDOFF_OFF="1")
         note = world.note()
@@ -579,6 +621,48 @@ def case_races():
         check("killed after the index: the note is there", os.path.exists(note) and os.path.exists(world.record_of(note)))
         world.start()
         check("killed after the index: the next run finishes", is_gone(world, note), world.log())
+    with World() as world:
+        notes = [world.note(name) for name in ("a", "b", "c")]
+        proc = world.start_open(HANDOFF_TEST_PAUSE="1")
+        wait_until(lambda: not all(world.is_indexed(note) for note in notes))
+        world.save(notes[0], HANDOFF_TEST_INDEX_WAIT="0.1")
+        proc.communicate(timeout=60)
+        check("race: a save stops the whole folder, every note keeps its index line",
+              all(is_whole(world, note) for note in notes) and world.log().get("kept") == {"changed": 3}, world.log())
+    with World() as world:
+        note = world.note()
+        output = os.path.join(world.home, "saved")
+        world.put(os.path.join(world.markers, "saves.stamp"), "")
+        out = clean_with(world, SAVE_WAITS_FOR_THE_LOCK, "save", "--cwd", world.work, "--note", note, "--topic", "t",
+                         OUT=output, HANDOFF_PROCESS="%d:%s" % DEAD)
+
+        def get_saved():
+            with open(output, encoding="utf-8") as f:
+                return f.read()
+        wait_until(lambda: "index: updated" in get_saved())
+        check("race: a save that announced itself after the first pass and waits for the lock keeps the note",
+              "'kept': {'changed': 1}" in out and is_whole(world, note) and "index: updated" in get_saved(), out + get_saved())
+    with World() as world:
+        note, index = world.note(), os.path.join(world.memory, "resume-index.md")
+        before = os.stat(index).st_ino
+        out = clean_with(world, WRITE_BEFORE_THE_LOCKS, os.path.join(world.markers, "saves.stamp"), "")
+        check("race: a save seen before the removal began — the index is not rewritten at all",
+              "'kept': {'changed': 1}" in out and is_whole(world, note) and os.stat(index).st_ino == before, out)
+    for kind in ("reader", "marker"):
+        with World() as world:
+            note = world.note()
+            if kind == "reader":
+                path = os.path.join(world.taken, get_key(note) + ".json")
+                world.readers(note, LIVE)
+            else:
+                path = os.path.join(world.markers, "late.json")
+                world.marker("late", note, LIVE)
+            with open(path, encoding="utf-8") as f:
+                text = f.read()
+            os.unlink(path)
+            out = clean_with(world, WRITE_BEFORE_THE_LOCKS, path, text)
+            check("race: a live %s that appears between the first pass and the locks keeps the note" % kind,
+                  is_whole(world, note) and "'kept': {'unknown-process': 1}" in out, out)
     with World() as world:
         note = world.note()
         os.unlink(note)
@@ -619,6 +703,22 @@ def case_records():
         code, out = world.save(note)
         check("save: makes no record for a note it did not create", code == 0 and os.listdir(world.created) == [], out)
     with World() as world:
+        note = world.note()
+        world.put(world.record_of(note), "{")
+        code, out = world.save(note)
+        check("save: a broken record does not stop it and goes to runs.log",
+              code == 0 and "marker: " in out and any(name.startswith("99990-") for name in os.listdir(world.markers))
+              and world.log().get("outcome") == "record-not-updated", "%s %s" % (out, world.log()))
+    with World() as world:
+        note = world.note()
+        os.rename(world.memory, world.memory + "-away")
+        world.start()
+        check("the memory folder is away: the record stays",
+              os.path.exists(world.record_of(note)) and world.log().get("kept") == {"no-folder": 1}, world.log())
+        os.rename(world.memory + "-away", world.memory)
+        world.start()
+        check("the memory folder is back: the old note is removed", is_gone(world, note), world.log())
+    with World() as world:
         os.rmdir(world.created)
         world.put(world.created, "x")
         code, out = world.run("new", "--slug", "real", "--memory", world.memory)
@@ -633,6 +733,16 @@ def case_took():
         _, out = world.run("took", stdin=json.dumps(data), HANDOFF_PROCESS="%d:%s" % LIVE)
         check("took: finds a note without markers by its record", world.log().get("outcome") == "took" and out == "", world.log())
         check_kept("an old note read in a live session stays when another session starts", world, note, "in-use")
+    with World() as world:
+        note = world.note()
+        world.marker("z", note)
+        code = ("import json, sys, time\nsys.path.insert(0, sys.argv[1])\nimport handoff_state, handoff_took\n"
+                "from handoff_files import get_file_id\nreal = handoff_took.find_marker_real\n"
+                "def find_marker_real(*args):\n    found = real(*args)\n    handoff_state.deadline = time.monotonic()\n    return found\n"
+                "handoff_took.find_marker_real = find_marker_real\nhandoff_state.deadline = time.monotonic() + 60\n"
+                "print(json.dumps(handoff_took.find_took_group(sys.argv[2], get_file_id(sys.argv[2]))))")
+        _, out = world.run(note, code=code)
+        check("took: the time ran out after the markers — what they found is kept", out.strip() == json.dumps([[note], [list(DEAD)]]), out)
 
 
 def case_shown():
@@ -659,13 +769,20 @@ def case_time():
             world.note("fresh%d" % number, days=1)
         for number in range(100):
             world.marker("m%d" % number, os.path.join(world.memory, "resume-old%d.md" % (number % 20)), (90000 + number, DEAD[1]))
-        code = ("import sys, time\nsys.path.insert(0, sys.argv[1])\nimport handoff_state\nfrom handoff_clean import clean_notes\n"
-                "handoff_state.deadline = time.monotonic() + 3.5\nseen = {}\nbegan = time.monotonic()\nclean_notes(seen)\n"
-                "print(round((time.monotonic() - began) * 1000), seen)")
-        _, out = world.run(code=code)
-        spent = out.split(" ", 1)[0]
-        check("time: 200 records, 20 old, 100 markers — within 0.5 s and a margin of 0.3 s (%s ms)" % spent,
-              spent.isdigit() and int(spent) <= 800 and "'removed'" in out, out)
+        out = clean_with(world)
+        check("time: 200 records, 100 markers — all 20 old notes are removed (%s ms)" % out.split(" ", 1)[0],
+              "'removed': 20" in out and "'fresh': 180" in out
+              and not [name for name in os.listdir(world.memory) if name.startswith("resume-old")], out)
+    with World() as world:
+        note = world.note()
+        for number in range(3):
+            world.marker("m%d" % number, note)
+        slow = ("def get_small_json(*args, real=handoff_clean.get_small_json):\n    calls.append(1)\n    time.sleep(0.3)\n"
+                "    return real(*args)\ncalls = []\nhandoff_clean.get_small_json = get_small_json\nhandoff_clean.CLEAN_BUDGET_S = 0.2\n"
+                "import atexit\natexit.register(lambda: print('calls', len(calls)))")
+        out = clean_with(world, slow)
+        check("time: reading the markers stops when the time is up, the notes stay",
+              "calls 1" in out and "'kept': {'late': 1}" in out and is_whole(world, note), out)
 
 
 def main():

@@ -165,6 +165,58 @@ final class KeepNotesDaysTests: XCTestCase {
         XCTAssertEqual(try getWrittenDays() as? Int, 90)
     }
 
+    func testTheSwitchIsOnExactlyWithoutATermAndTurnsItOffAndOn() {
+        let (model, actions) = model()
+        let neverRemove = KeepNotesRow.getNeverRemove(model)
+        model.snapshot.settings.contextThresholds.keepNotesDays = 45
+        XCTAssertFalse(neverRemove.wrappedValue)
+
+        neverRemove.wrappedValue = true
+        XCTAssertNil(model.snapshot.settings.contextThresholds.keepNotesDays)
+        XCTAssertTrue(neverRemove.wrappedValue)
+
+        neverRemove.wrappedValue = false
+        XCTAssertEqual(model.snapshot.settings.contextThresholds.keepNotesDays, 90)
+        XCTAssertFalse(neverRemove.wrappedValue)
+        XCTAssertEqual(actions.calls.count, 2)
+    }
+
+    func testSettingsThatWereNotSavedAreToldInTheRow() throws {
+        let url = root.appendingPathComponent("settings.json")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let reason = try XCTUnwrap(AppSettings().findTroubleSaving(to: url))
+        try FileManager.default.removeItem(at: url)
+        XCTAssertNil(AppSettings().findTroubleSaving(to: url))
+
+        var snapshot = HatsSnapshot(autoSwitchWarning: nil)
+        XCTAssertEqual(HatsCopy.getKeepNotesFailures(snapshot), [])
+        snapshot.settingsNotSaved = reason
+        XCTAssertEqual(HatsCopy.getKeepNotesFailures(snapshot).count, 1)
+        XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains(reason))
+        snapshot.thresholdsNotWritten = "disk full"
+        XCTAssertEqual(HatsCopy.getKeepNotesFailures(snapshot).count, 2)
+        XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains("disk full"))
+
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats/AppDelegate+Redraw.swift")
+        let redraw = try String(contentsOf: source, encoding: .utf8)
+        XCTAssertTrue(redraw.contains("        snapshot.settingsNotSaved = settingsNotSaved\n"))
+        XCTAssertTrue(redraw.contains("        settingsNotSaved = settings.findTroubleSaving()\n"))
+    }
+
+    func testTheTextsSayWhichNotesStayAndWhatHappensWithoutAValue() {
+        let note = HatsCopy.getKeepNotesNote(days: 90)
+        XCTAssertTrue(note.contains("Claude notes that stay: one never saved"))
+        XCTAssertTrue(note.contains("made before Hats could remove them"))
+        XCTAssertTrue(note.contains("Codex notes go by age alone, except the note of the current session"))
+        var snapshot = HatsSnapshot(autoSwitchWarning: nil)
+        snapshot.thresholdsNotWritten = "disk full"
+        XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains(
+            "without one, Claude notes are not removed and Codex notes are removed after 30 days"
+        ))
+    }
+
     func testTheRowShowsTheFailureAndSaysWhatMacOSMayDo() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -173,10 +225,10 @@ final class KeepNotesDaysTests: XCTestCase {
         }
         let row = try read("KeepNotesRow")
 
-        XCTAssertTrue(row.contains("if let failure = model.snapshot.thresholdsNotWritten { warning("))
+        XCTAssertTrue(row.contains("ForEach(HatsCopy.getKeepNotesFailures(model.snapshot), id: \\.self) { warning($0) }"))
+        XCTAssertTrue(row.contains("isOn: Self.getNeverRemove(model))"))
         XCTAssertTrue(row.contains("if let reason = state.reason { warning(reason) }"))
         XCTAssertTrue(try read("ContextThresholdsPanel").contains("KeepNotesRow(model: model, drafts: drafts)"))
-        XCTAssertTrue(HatsCopy.getKeepNotesFailure("disk full").contains("disk full"))
         for days in [nil, 90] {
             XCTAssertTrue(HatsCopy.getKeepNotesNote(days: days).contains("macOS may delete them earlier"))
         }

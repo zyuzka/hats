@@ -213,7 +213,7 @@ def read_json(path, limit=64 * 1024):
         return None
     try:
         value = json.loads(data.decode("utf-8"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
 

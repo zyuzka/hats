@@ -26,10 +26,10 @@ from handoff_consts import (
 )
 from handoff_created import find_created_keys, get_created_record, is_created_place, remove_created_record
 from handoff_files import get_regular_bytes, get_small_json, get_small_text
-from handoff_index import get_index_lock, remove_index_entry
+from handoff_index import get_index_lock, remove_index_entry, restore_index
 from handoff_markers import is_marker_shape
 from handoff_marks import get_mark_path, get_note_key, get_taken_kind, is_mark_shape, is_reader
-from handoff_paths import in_memory, state_dir
+from handoff_paths import get_saves_path, in_memory, state_dir
 from handoff_proc import get_pid_state, get_verdict
 from handoff_taken import get_taken_lock
 from hats_common import find_keep_days
@@ -61,6 +61,7 @@ def set_cleaned(seen, until):
         "now": datetime.now(timezone.utc),
         "age": timedelta(days=days),
         "until": until,
+        "stamp": get_saves_stamp(),
         "verdicts": {},
         "locked": False,
         "removed": 0,
@@ -95,7 +96,7 @@ def is_late(run):
 
 
 def find_old_notes(keys, run):
-    markers = find_markers()
+    markers = find_markers(run)
     folders = {}
     for index, key in enumerate(keys):
         if is_late(run):
@@ -136,8 +137,7 @@ def clean_folder(
 
 
 def clean_locked(keys, run):
-    stamp = get_state_stamp()
-    markers = find_markers()
+    markers = find_markers(run)
     for index, key in enumerate(keys):
         if is_late(run) or run["removed"] >= CLEAN_LIMIT:
             set_kept(run, "late" if is_late(run) else "limit", len(keys) - index)
@@ -146,7 +146,10 @@ def clean_locked(keys, run):
         if reason == "gone":
             remove_created_record(key)
             continue
-        reason = reason or remove_note(record["note"], identity, stamp)
+        reason = reason or remove_note(record["note"], identity, run["stamp"])
+        if reason == "changed":
+            set_kept(run, reason, len(keys) - index)
+            return
         if reason:
             set_kept(run, reason)
             continue
@@ -159,12 +162,39 @@ def remove_note(
     identity,
     stamp,
 ):
-    if in_memory(note) and remove_index_entry(os.path.dirname(note), os.path.basename(note)):
-        return "index"
+    folder, before = os.path.dirname(note), None
+    reason = find_change(note, identity, stamp)
+    if reason:
+        return reason
+    if in_memory(note):
+        before, error = remove_index_entry(folder, os.path.basename(note))
+        if error:
+            return "index"
     test_pause()
+    reason = find_change(note, identity, stamp) or unlink_note(note)
+    if reason and before is not None:
+        return restore_index(folder, before) or reason
+
+    return reason
+
+
+def find_change(
+    note,
+    identity,
+    stamp,
+):
     try:
-        if get_identity(os.lstat(note)) != identity or get_state_stamp() != stamp:
-            return "changed"
+        same = get_identity(os.lstat(note)) == identity
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "not-removed"
+
+    return None if same and get_saves_stamp() == stamp else "changed"
+
+
+def unlink_note(note):
+    try:
         os.unlink(note)
     except FileNotFoundError:
         return None
@@ -174,8 +204,11 @@ def remove_note(
     return None
 
 
-def get_state_stamp():
-    return os.stat(state_dir()).st_mtime_ns
+def get_saves_stamp():
+    try:
+        return os.lstat(get_saves_path()).st_mtime_ns
+    except FileNotFoundError:
+        return None
 
 
 def get_identity(info):
@@ -255,13 +288,15 @@ def get_file_reason(info, run):
     return get_age_reason(when, run)
 
 
-def find_markers():
+def find_markers(run):
     try:
         names = os.listdir(state_dir())
     except OSError:
         return None
     markers = []
     for name in names:
+        if is_late(run):
+            return None
         if not name.endswith(".json"):
             continue
         state, marker = get_small_json(os.path.join(state_dir(), name), MARKER_LIMIT)
@@ -353,7 +388,7 @@ def get_memory_reason(note):
     if error:
         return "memory-unreadable"
 
-    return "in-memory" if os.path.basename(note).casefold() in text.casefold() else None
+    return "in-memory" if os.path.basename(note)[:-len(".md")].casefold() in text.casefold() else None
 
 
 def get_content_reason(

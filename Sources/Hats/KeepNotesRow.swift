@@ -14,15 +14,12 @@ struct KeepNotesRow: View {
                 Text(HatsCopy.keepNotesLabel).font(.system(size: 13))
                 if days != nil { field }
                 Spacer()
-                Toggle(HatsCopy.neverRemoveNotes, isOn: Binding(
-                    get: { days == nil },
-                    set: { isOn in setRemoving(!isOn) }
-                ))
+                Toggle(HatsCopy.neverRemoveNotes, isOn: Self.getNeverRemove(model))
                 .font(.system(size: 13))
             }
             .controlSize(.small)
             if let reason = state.reason { warning(reason) }
-            if let failure = model.snapshot.thresholdsNotWritten { warning(HatsCopy.getKeepNotesFailure(failure)) }
+            ForEach(HatsCopy.getKeepNotesFailures(model.snapshot), id: \.self) { warning($0) }
             Text(HatsCopy.getKeepNotesNote(days: days))
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
@@ -58,9 +55,14 @@ struct KeepNotesRow: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func setRemoving(_ isRemoving: Bool) {
-        var next = settings.contextThresholds
-        next.setKeepNotes(isRemoving: isRemoving)
-        model.actions?.updateContextThresholds(next)
+    static func getNeverRemove(_ model: HatsModel) -> Binding<Bool> {
+        Binding(
+            get: { model.snapshot.settings.contextThresholds.keepNotesDays == nil },
+            set: { isOn in
+                var next = model.snapshot.settings.contextThresholds
+                next.setKeepNotes(isRemoving: !isOn)
+                model.actions?.updateContextThresholds(next)
+            }
+        )
     }
 }
