@@ -30,6 +30,10 @@ what it shipped is folded into the single entry below, and public numbering star
   logging in again»: a click does not put it on and auto-switch does not choose it, until you log in or its
   usage reads again. The «next: …» line names the hat that auto-switch would put on. Codex hats follow the
   same rules.
+- **Auto-switch does not replace a login you have just made.** Hats decided by the hat it knew as worn and did
+  not look again before the switch. A `/login` it had not noticed yet could be replaced by the next hat. Now
+  Hats checks that the same hat is still worn; when it is not, it changes nothing and drops the offer to switch
+  back, which was about an earlier hat.
 - **Hats asks less often after a refusal.** When the usage request of a hat is refused (401, 403 or 429),
   Hats waits longer after each refusal, up to an hour for a Claude hat and 12 minutes for a Codex hat; for
   the hat you wear, never more than 10 minutes. A login that Claude refused to renew waits the same way.

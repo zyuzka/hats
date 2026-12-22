@@ -54,19 +54,22 @@ extension AppDelegate {
         at now: Date,
         titles: (String) -> String
     ) {
+        guard let record = outcome.record else { return }
         do {
-            try store.activate(
-                id,
+            let hasSwitched = try store.hasSwitched(
+                to: id,
+                insteadOf: record.from,
                 meters: wornMetersForTheJournal(),
                 targetMeters: metersForTheJournal(of: id)
             )
-            settings.autoSwitchRecord = outcome.record
+            guard hasSwitched else { return noteTheLoginMoved(record) }
+            settings.autoSwitchRecord = record
             saveSettings()
             Journal.log("autoSwitch.done", [
-                "limit": outcome.record?.journalReason ?? "-",
+                "limit": record.journalReason,
                 "to": id,
             ])
-            let seen = outcome.record.flatMap { usage.readAt[$0.from] }
+            let seen = usage.readAt[record.from]
             let notice = AutoSwitchEngine.notice(
                 for: outcome,
                 lastSeen: seen.map { now.timeIntervalSince($0) },
@@ -75,10 +78,22 @@ extension AppDelegate {
             if let notice { Notifier.post(title: notice.0, body: notice.1) }
             syncWithWorld(reportingErrors: false)
             usage.poll(hatsForUsage())
+        } catch SwitchError.liveMoved {
+            noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
             redrawAfterTheLiveSlotMayHaveMoved()
         }
+    }
+
+    private func noteTheLoginMoved(_ record: AutoSwitchRecord) {
+        Journal.log("autoSwitch.loginMoved", [
+            "from": record.from,
+            "to": record.to,
+        ])
+        settings.autoSwitchRecord = nil
+        saveSettings()
+        syncWithWorld(reportingErrors: false)
     }
 
     func noteNowhereToGo(_ deadEnd: AutoSwitchDeadEnd, wearing: String?) {
