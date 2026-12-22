@@ -12,14 +12,28 @@ extension ContextThresholds {
     }
 
     mutating func setKeepNotes(isRemoving: Bool) {
-        keepNotesDays = isRemoving ? Self.defaultKeepNotesDays : nil
+        guard isRemoving != (keepNotesDays != nil) else { return }
+        guard isRemoving else {
+            lastKeepNotesDays = keepNotesDays
+            keepNotesDays = nil
+            return
+        }
+        keepNotesDays = lastKeepNotesDays ?? Self.defaultKeepNotesDays
+        lastKeepNotesDays = nil
     }
 
     static func findKeepNotesDays(in c: KeyedDecodingContainer<CodingKeys>) -> Int? {
         guard c.contains(.keepNotesDays) else { return defaultKeepNotesDays }
-        guard let days = try? c.decode(Int.self, forKey: .keepNotesDays), keepNotesRange.contains(days) else {
-            return nil
-        }
+
+        return findDays(.keepNotesDays, in: c)
+    }
+
+    static func findLastKeepNotesDays(in c: KeyedDecodingContainer<CodingKeys>) -> Int? {
+        findDays(.lastKeepNotesDays, in: c)
+    }
+
+    private static func findDays(_ key: CodingKeys, in c: KeyedDecodingContainer<CodingKeys>) -> Int? {
+        guard let days = try? c.decode(Int.self, forKey: key), keepNotesRange.contains(days) else { return nil }
 
         return days
     }

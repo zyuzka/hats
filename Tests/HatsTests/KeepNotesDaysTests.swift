@@ -89,14 +89,41 @@ final class KeepNotesDaysTests: XCTestCase {
         }
     }
 
-    func testTheSwitchTurnsTheRemovalOffAndBackOnAtNinetyDays() {
+    func testTheSwitchTurnsTheRemovalOffAndGivesTheLastNumberBack() {
         var thresholds = ContextThresholds()
         thresholds.keepNotesDays = 45
 
         thresholds.setKeepNotes(isRemoving: false)
+        thresholds.setKeepNotes(isRemoving: false)
         XCTAssertNil(thresholds.keepNotesDays)
         thresholds.setKeepNotes(isRemoving: true)
-        XCTAssertEqual(thresholds.keepNotesDays, 90)
+        thresholds.setKeepNotes(isRemoving: true)
+        XCTAssertEqual(thresholds.keepNotesDays, 45)
+
+        thresholds = .keepingEveryNote
+        thresholds.setKeepNotes(isRemoving: true)
+        XCTAssertEqual(thresholds.keepNotesDays, 90, "no number was there before")
+    }
+
+    func testTheLastNumberSurvivesARestartAndABadOneCountsAsNone() throws {
+        let url = root.appendingPathComponent("settings.json")
+        var settings = AppSettings()
+        settings.contextThresholds.keepNotesDays = 365
+        settings.contextThresholds.setKeepNotes(isRemoving: false)
+        try settings.save(to: url)
+        var loaded = AppSettings.loaded(from: url).contextThresholds
+        XCTAssertNil(loaded.keepNotesDays)
+        loaded.setKeepNotes(isRemoving: true)
+        XCTAssertEqual(loaded.keepNotesDays, 365)
+
+        for bad in ["6", "366", "\"45\"", "null"] {
+            let text = "{\"contextThresholds\": {\"keepNotesDays\": null, \"lastKeepNotesDays\": \(bad)}}"
+            try Data(text.utf8).write(to: url)
+            var thresholds = AppSettings.loaded(from: url).contextThresholds
+            XCTAssertNil(thresholds.keepNotesDays, bad)
+            thresholds.setKeepNotes(isRemoving: true)
+            XCTAssertEqual(thresholds.keepNotesDays, 90, bad)
+        }
     }
 
     func testEnterAppliesTheTermAndNothingElse() {
@@ -176,7 +203,7 @@ final class KeepNotesDaysTests: XCTestCase {
         XCTAssertTrue(neverRemove.wrappedValue)
 
         neverRemove.wrappedValue = false
-        XCTAssertEqual(model.snapshot.settings.contextThresholds.keepNotesDays, 90)
+        XCTAssertEqual(model.snapshot.settings.contextThresholds.keepNotesDays, 45)
         XCTAssertFalse(neverRemove.wrappedValue)
         XCTAssertEqual(actions.calls.count, 2)
     }

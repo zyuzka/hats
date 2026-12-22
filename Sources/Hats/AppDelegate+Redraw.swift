@@ -53,10 +53,10 @@ extension AppDelegate {
         snapshot.autoCompactWindow = autoCompactWindow
         syncTheCodexWindow()
         snapshot.codexWindowOverrides = codexCompact.overrides
+        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())
+        snapshot.thresholdsNotWritten = contextChannel.notWritten
         popover.model.snapshot = snapshot
         writeTheHatUsage()
-        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())
-        popover.model.snapshot.thresholdsNotWritten = contextChannel.notWritten
 
         if let blink {
             blink.show(snapshot.markState, blinking: settings.blinksTheCursorInTheMenuBar)

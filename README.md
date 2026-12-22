@@ -512,9 +512,9 @@ that read a note; a read made only to look at the note counts too, and the sessi
 until its `/clear` or until its Claude process exits.
 
 Old notes are removed. **Settings › Context (beta) › Keep resume notes** sets the number of days, 7 to 365,
-90 by default; **Never remove** beside it switches the removal off. Notes are listed for the same number of
-days, or for 30 days when nothing is removed. When a new session starts, the Claude plugin removes a note
-only if all of this is true:
+90 by default; **Never remove** beside it switches the removal off, and switching it back on returns the
+number you had. Notes are listed for the same number of days, or for 30 days when nothing is removed. When a
+new session starts, the Claude plugin removes a note only if all of this is true:
 
 - the plugin created the note itself; notes made before Hats could remove them always stay;
 - the note was saved at least once; a note created but never saved stays;
@@ -531,8 +531,10 @@ and keeps only the note of the current session. Codex notes are in the temporary
 them earlier.
 
 If Hats cannot write the setting for the plugins, the tab says so. The plugins then go by the value written
-earlier; without one, Claude notes are not removed and Codex notes are removed after 30 days. The tab also
-says so when Hats cannot save its own settings: after a restart the earlier number of days comes back.
+earlier; without one, Claude notes are not removed and Codex notes are removed after 30 days. With a
+`HATS_STATE_HOME` that is not an absolute path there is no Hats folder, and neither plugin removes notes.
+The tab also says so when Hats cannot save its own settings: after a restart the earlier number of days
+comes back.
 
 Hats never installs it on its own. Open **Settings › Context (beta) › Session handoff**: the row says whether
 the plugin is installed, from where, and whether it is switched off in Claude Code. **Install…** first

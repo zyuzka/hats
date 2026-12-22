@@ -470,6 +470,32 @@ run_window "$(input Stop)" >/dev/null
 lacks "a file nested too deep: the hook does not fail" "$(cat "$journal")" '"failed"'
 has "a file nested too deep: journaled as unreadable" "$(cat "$journal")" '"keep-days-unreadable"'
 if [ -e "$notes/other.md" ] && [ -e "$own" ]; then ok; else bad "a file nested too deep" "the note went or the window was not recorded"; fi
+bare_reset; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; old_note other 400
+printf '%s' "$(input Stop)" | (cd "$work/run" && env HATS_STATE_HOME=rel TMPDIR="$tmp" python3 -I "$WINDOW")
+if [ -e "$notes/other.md" ]; then ok; else bad "relative root: no note removed" "the note was removed"; fi
+has "relative root: journaled" "$(cat "$notes/hooks.log" 2>/dev/null)" '"keep-days-unreadable"'
+# The folder is swapped for a link right after it was opened: nothing behind the link is removed.
+for swapped in "$notes" "$root/codex-windows"; do
+  reset; keep 90; percent_of 20 > "$tr"; mkdir -m 700 "$notes" "$root/codex-windows"; rm -rf "$work/victim" "$work/moved"
+  mkdir -m 700 "$work/victim"; printf 'x' > "$work/victim/README.md"; printf 'x' > "$work/victim/package.json"
+  aged "$work/victim/README.md" 400; aged "$work/victim/package.json" 400
+  printf 'x' > "$swapped/old.md"; printf 'x' > "$swapped/old.json"; aged "$swapped/old.md" 400; aged "$swapped/old.json" 400
+  out=$(input Stop | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import os, sys
+sys.path.insert(0, sys.argv[1])
+import window
+folder, moved, victim = sys.argv[2:5]
+def listdir(where, real=os.listdir):
+    here = os.fstat(where) if isinstance(where, int) else os.stat(where)
+    if not os.path.islink(folder) and os.path.samestat(here, os.stat(folder)):
+        os.rename(folder, moved)
+        os.symlink(victim, folder)
+    return real(where)
+os.listdir = listdir
+window.main()' "$plugin_root/scripts" "$swapped" "$work/moved" "$work/victim" 2>&1)
+  equal "swapped $(basename "$swapped"): the other folder keeps its files" "$(ls "$work/victim" | tr '\n' ' ')" "README.md package.json "
+  equal "swapped $(basename "$swapped"): it was swapped, the hook is silent" "$([ -L "$swapped" ] && echo link)$out" "link"
+  rm -f "$swapped"
+done
 reset; keep null; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; run_window "$(input Stop)" >/dev/null
 lacks "removal off: nothing journaled" "$(cat "$journal" 2>/dev/null)" "keep-days"
 

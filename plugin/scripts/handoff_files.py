@@ -55,8 +55,12 @@ def get_cached_id(path, ids):
 
 
 def get_small_json(path, limit):
-    if not os.path.lexists(path):
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
         return "absent", None
+    except (OSError, ValueError):
+        return "unreadable", None
     text, error = get_small_text(path, limit)
     if error == "is not UTF-8":
         return "bad", None

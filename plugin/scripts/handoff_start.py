@@ -138,8 +138,9 @@ def cmd_start(seen):
         receiver = "none" if not session else ("new" if given is None else "same")
         seen.update(outcome="gave-note", receiver=receiver)
         return 0
-    say(*find_closed_list(cwd, markers, seen))
-    clean_notes(seen)
+    user, model, listed = find_closed_list(cwd, markers, seen)
+    say(user, model)
+    clean_notes(seen, listed)
     return 0
 
 
@@ -148,7 +149,8 @@ def cmd_list(cwd):
         return 0
     handoff_state.tell = True
     handoff_state.deadline = time.monotonic() + time_budget()
-    say(*find_closed_list(cwd, checked_markers(), {}))
+    user, model, _ = find_closed_list(cwd, checked_markers(), {})
+    say(user, model)
     return 0
 
 
@@ -174,7 +176,7 @@ def find_closed_list(cwd, markers, seen):
     seen["unchecked"] = unchecked
     if not closed:
         seen["outcome"] = "unchecked" if unchecked else "no-closed"
-        return get_unlisted_line(unchecked), None
+        return get_unlisted_line(unchecked), None, []
     closed.sort(key=lambda pair: pair[0], reverse=True)
     shown = [marker for _, marker in closed[:LIST_LIMIT]]
     blocks = get_list_blocks(shown)
@@ -188,7 +190,7 @@ def find_closed_list(cwd, markers, seen):
     )
     seen.update(outcome="listed", listed=len(shown))
 
-    return user, model
+    return user, model, [marker["note"] for marker in shown]
 
 
 def find_gone_marker(proc):

@@ -6,20 +6,23 @@ before the locks: under them only answers already given count, and a process not
 Part of handoff.py, which holds the contract of the whole hook."""
 import hashlib
 import os
+import re
 import stat
 import time
 from datetime import datetime, timedelta, timezone
 
 import handoff_state
-from handoff_clock import test_pause
+from handoff_clock import test_pause, testing
 from handoff_consts import (
     CLEAN_BUDGET_S,
+    CLEAN_FIRST_SHARE,
     CLEAN_LIMIT,
     LOCK_STEP_S,
     MARKER_LIMIT,
     MEMORY_NAME,
     MEMORY_SIZE_LIMIT,
     READER_LIMIT,
+    RECENT_USE_S,
     SOURCE_SIZE_LIMIT,
     STAMP,
     TAKEN_LIMIT,
@@ -34,18 +37,31 @@ from handoff_proc import get_pid_state, get_verdict
 from handoff_taken import get_taken_lock
 from hats_common import find_keep_days
 
+UNREAD = object()
 
-def clean_notes(seen):
+
+def get_clean_budget():
+    if testing() and os.environ.get("HANDOFF_TEST_CLEAN_BUDGET"):
+        return float(os.environ["HANDOFF_TEST_CLEAN_BUDGET"])
+
+    return CLEAN_BUDGET_S
+
+
+def clean_notes(seen, listed):
     deadline = handoff_state.deadline
     try:
-        set_cleaned(seen, min(deadline, time.monotonic() + CLEAN_BUDGET_S))
+        set_cleaned(seen, listed, min(deadline, time.monotonic() + get_clean_budget()))
     except Exception as error:
         seen["clean_error"] = type(error).__name__
     finally:
         handoff_state.deadline = deadline
 
 
-def set_cleaned(seen, until):
+def set_cleaned(
+    seen,
+    listed,
+    until,
+):
     keys = find_created_keys()
     if keys is None:
         seen["clean"] = "records-unreadable"
@@ -56,12 +72,19 @@ def set_cleaned(seen, until):
     if days is None:
         seen["clean"] = "no-term"
         return
+    stamp = get_saves_stamp()
+    if stamp is not None and time.time() - stamp / 1e9 < RECENT_USE_S:
+        seen["clean"] = "recent-use"
+        return
     handoff_state.deadline = until
+    began = time.monotonic()
     run = {
         "now": datetime.now(timezone.utc),
         "age": timedelta(days=days),
-        "until": until,
-        "stamp": get_saves_stamp(),
+        "until": began + (until - began) * CLEAN_FIRST_SHARE,
+        "stamp": stamp,
+        "listed": {get_note_key(os.path.realpath(note)) for note in listed},
+        "markers": UNREAD,
         "verdicts": {},
         "locked": False,
         "removed": 0,
@@ -70,7 +93,7 @@ def set_cleaned(seen, until):
     seen.update(removed=0, kept=run["kept"])
     try:
         folders = find_old_notes(get_turned(keys), run)
-        run["locked"] = True
+        run.update(locked=True, until=until)
         for folder, found in folders.items():
             clean_folder(folder, found, run)
     finally:
@@ -96,13 +119,12 @@ def is_late(run):
 
 
 def find_old_notes(keys, run):
-    markers = find_markers(run)
     folders = {}
     for index, key in enumerate(keys):
         if is_late(run):
             set_kept(run, "late", len(keys) - index)
             break
-        reason, record, _ = get_checked_note(key, markers, run)
+        reason, record, _ = get_checked_note(key, run)
         if reason not in (None, "gone"):
             set_kept(run, reason)
             continue
@@ -137,16 +159,16 @@ def clean_folder(
 
 
 def clean_locked(keys, run):
-    markers = find_markers(run)
+    run["markers"] = UNREAD
     for index, key in enumerate(keys):
         if is_late(run) or run["removed"] >= CLEAN_LIMIT:
             set_kept(run, "late" if is_late(run) else "limit", len(keys) - index)
             return
-        reason, record, identity = get_checked_note(key, markers, run)
+        reason, record, identity = get_checked_note(key, run)
+        reason = reason or remove_note(record["note"], identity, run)
         if reason == "gone":
             remove_created_record(key)
             continue
-        reason = reason or remove_note(record["note"], identity, run["stamp"])
         if reason == "changed":
             set_kept(run, reason, len(keys) - index)
             return
@@ -160,10 +182,10 @@ def clean_locked(keys, run):
 def remove_note(
     note,
     identity,
-    stamp,
+    run,
 ):
     folder, before = os.path.dirname(note), None
-    reason = find_change(note, identity, stamp)
+    reason = find_change(note, identity, run["stamp"])
     if reason:
         return reason
     if in_memory(note):
@@ -171,8 +193,13 @@ def remove_note(
         if error:
             return "index"
     test_pause()
-    reason = find_change(note, identity, stamp) or unlink_note(note)
-    if reason and before is not None:
+    reason = (
+        get_memory_reason(note)
+        or ("late" if is_late(run) else None)
+        or find_change(note, identity, run["stamp"])
+        or unlink_note(note)
+    )
+    if reason not in (None, "gone") and before is not None:
         return restore_index(folder, before) or reason
 
     return reason
@@ -186,7 +213,7 @@ def find_change(
     try:
         same = get_identity(os.lstat(note)) == identity
     except FileNotFoundError:
-        return None
+        return "gone"
     except OSError:
         return "not-removed"
 
@@ -197,7 +224,7 @@ def unlink_note(note):
     try:
         os.unlink(note)
     except FileNotFoundError:
-        return None
+        return "gone"
     except OSError:
         return "not-removed"
 
@@ -221,11 +248,9 @@ def get_identity(info):
     )
 
 
-def get_checked_note(
-    key,
-    markers,
-    run,
-):
+def get_checked_note(key, run):
+    if key in run["listed"]:
+        return "listed", None, None
     state, record = get_created_record(key)
     if state != "ok":
         return "bad-record", None, None
@@ -241,7 +266,7 @@ def get_checked_note(
     reason = (
         get_record_reason(record, run)
         or get_file_reason(info, run)
-        or get_marker_reason(note, info, markers, run)
+        or get_marker_reason(note, info, run)
         or get_reader_reason(note, run)
         or get_memory_reason(note)
         or get_content_reason(note, info, record["sha256"])
@@ -328,12 +353,13 @@ def is_marker_of(
 def get_marker_reason(
     note,
     info,
-    markers,
     run,
 ):
-    if markers is None:
-        return "markers-unreadable"
-    for marker in markers:
+    if run["markers"] is UNREAD:
+        run["markers"] = find_markers(run)
+    if run["markers"] is None:
+        return "late" if is_late(run) else "markers-unreadable"
+    for marker in run["markers"]:
         if not is_marker_of(marker, note, info):
             continue
         reason = get_stamp_reason(marker["saved_at"], run) or get_process_reason(marker, run)
@@ -388,7 +414,9 @@ def get_memory_reason(note):
     if error:
         return "memory-unreadable"
 
-    return "in-memory" if os.path.basename(note)[:-len(".md")].casefold() in text.casefold() else None
+    name = re.escape(os.path.basename(note)[:-len(".md")].casefold())
+
+    return "in-memory" if re.search(rf"(?<![\w-]){name}(?![\w-])", text.casefold()) else None
 
 
 def get_content_reason(

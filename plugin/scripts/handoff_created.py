@@ -6,10 +6,10 @@ import os
 import re
 from datetime import datetime, timezone
 
-from handoff_consts import CREATED_FOLDER, CREATED_LIMIT, NOTE_KEY, NOTE_NAME, PROJECT_NAME, STAMP
+from handoff_consts import CREATED_FOLDER, CREATED_LIMIT, NOTE_KEY, NOTE_NAME, STAMP
 from handoff_files import get_folder_kind, get_small_json, remove_quietly
 from handoff_marks import get_note_key, is_key_of, is_stamp
-from handoff_paths import get_notes_root, in_memory, is_service_name, state_dir
+from handoff_paths import get_saves_path, in_memory, is_notes_file, is_service_name, state_dir
 from hats_common import write_text_whole
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -91,15 +91,24 @@ def remove_created_record(key):
     remove_quietly(get_created_path(key))
 
 
-def is_in_notes_folder(note):
-    root = get_notes_root()
-    folder = os.path.dirname(note)
+def is_use_announced():
+    try:
+        os.makedirs(state_dir(), exist_ok=True)
+        fd = os.open(
+            get_saves_path(),
+            os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+            0o600,
+        )
+    except OSError:
+        return False
+    try:
+        os.utime(fd)
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
 
-    return (
-        root is not None
-        and os.path.dirname(folder) == os.path.realpath(root)
-        and PROJECT_NAME.fullmatch(os.path.basename(folder)) is not None
-    )
+    return True
 
 
 def is_created_place(note):
@@ -109,5 +118,5 @@ def is_created_place(note):
         NOTE_NAME.fullmatch(name) is not None
         and not is_service_name(name)
         and os.path.realpath(note) == note
-        and (in_memory(note) or is_in_notes_folder(note))
+        and (in_memory(note) or is_notes_file(note))
     )
