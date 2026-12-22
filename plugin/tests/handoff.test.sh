@@ -3947,20 +3947,27 @@ samples = {
 for value, kind in samples.items():
     expect("sample " + value[:8], kinds(value), [kind])
     expect("whole " + value[:8], body[-8:] in get_withheld(value) or body[:8] in get_withheld(value), False)
-for address in ("`redis://:%s@cache`", '"postgres://u:%s@db"', "(redis://:%s@cache)", "postgres://u:%s@my_db/x", "postgres://u:%s@[::1]/x",
-                "mongodb://u:%s@db1,db2/x", "postgres://u:%s@db, дальше", "postgres://admin@srv:%s@srv.example.com/db",
-                "postgres://app:%s@${DB_HOST}:5432/app", "postgres://app:%s@$HOST/x", "postgres://app:%s@{{ .Values.host }}/x",
-                "postgres://app:%s@<host>/x", "postgres://app:%s@%%DB_HOST%%/x", "postgres://u:%s@host:5432/x?a=1#b", "HTTPS://u:%s@h",
-                '{"db":"postgres://app:%s@db:5432/x","pad":"' + "y" * 3000 + '","owner":"bob@example.com"}',
-                "'redis://:%s@cache','http://db:5432'"):
-    for password in ("hunter2", "p@ss", "Ab3/x9+Q", "12345", "a:b"):
-        expect("address " + address[:60], get_withheld(address.replace("%%", "%").replace("%s", password)),
-               address.replace("%%", "%").replace("%s", MARK.format("url password")))
+gone = MARK.format("url password")
+count = 0
+for user in ("", "app", "admin@srv", "a.b%40c"):
+    for password in ("hunter2", "p@ss", "Ab3/x9+Q", "12345", "a:b", "2024#Secret", "123;abc", "12,Xy", "1?zz", "123456/x", "p'wd9", "$x{y}"):
+        for host in ("cache", "my_db", "[::1]", "db1,db2", "${DB_HOST}", "$HOST", "{{ .Values.host }}", "<host>", "%DB_HOST%"):
+            for before, after in (("", ""), ("`", "`"), ('"', '"'), ("(", ")"), ("'", "'"), ("", ":5432/x?a=1#b"), ("", ", дальше"),
+                                  ('{"db":"', ':5432/x","pad":"' + "y" * 300 + '","owner":"bob@example.com"}')):
+                for scheme in ("postgres", "HTTPS", "x+y.z-1"):
+                    address = before + scheme + "://" + user + ":%s@" + host + after
+                    count += 1
+                    if get_withheld(address.replace("%s", password)) != address.replace("%s", gone):
+                        bad.append("address: " + address.replace("%s", password)[:120])
+expect("addresses tried", count, 4 * 12 * 9 * 8 * 3)
 for address in ("https://host:443/@/docs", "http://localhost:3000/users/@me", "https://host:8080/p?mail=a@b.com",
-                "http://localhost:3000?mail=bob@example.com", "http://localhost:3000#bob@example.com",
-                '{"url":"http://db:5432","owner":"bob@example.com"}', "http://db:5432,bob@example.com", "(http://db:5432) bob@example.com",
-                "ssh://git@host:22/x", "git@github.com:u/r.git", "https://user@host/x", "http://a.b/c:d", "x://:"):
+                "http://localhost:3000?mail=bob@example.com", '{"url":"http://db:5432","owner":"bob@example.com"}',
+                "{'url':'http://db:5432','owner':'bob@example.com'}", "{'url':'http://u@h','owner':'bob@example.com'}",
+                "(http://db:5432) bob@example.com", "[x](http://localhost:3000),bob@example.com", "ssh://git@host:22/x",
+                "git+ssh://git@github.com:org/repo.git@v1.2.0", "git@github.com:u/r.git", "https://user@host/x", "http://a.b/c:d", "x://:"):
     expect("not a password", get_withheld(address), address)
+for address in ("postgres://u:1234/ab@db", "postgres://u:12)x@db", "postgres://u:12?a=b@db", 'postgres://u:p"w@db'):
+    expect("a known gap, named in the module", get_withheld(address), address)
 for name in ("-Users-z-work-sk-admin-panel-for-the-internal-customer-support-team", "-w-sk-ant-tools-something-quite-long-here",
              "sk-proj-" + "documentation-website-redesign-second-quarter"):
     expect("folder name", get_withheld(name), name)
@@ -3970,8 +3977,12 @@ token = "gh" + "p_" + body[:36]
 for hidden in ("\x01", "\u202e", "\ud800"):
     expect("hidden %r shown" % hidden, token in text.get_shown(token[:12] + hidden + token[12:]), False)
     expect("hidden %r for the model" % hidden, token in text.get_model_text(token[:12] + hidden + token[12:]), False)
+    long = "sk-" + "ant-api03-" + body[:40]
+    joined = long + hidden + body[:30]
+    expect("%r far inside a value, shown" % hidden, text.get_shown(joined), MARK.format("anthropic key"))
     expect("%r after a value, shown" % hidden, token in text.get_shown(token + hidden + "x"), False)
     expect("%r after a value, for the model" % hidden, token in text.get_model_text(token + hidden + "x"), False)
+expect("a surrogate far inside a value, for the model", text.get_model_text(long + "\ud800" + body[:30]), MARK.format("anthropic key"))
 expect("dropped sign in the index topic", token in index.get_index_topic(token[:12] + "`" + token[12:] + " x"), False)
 print("ok" if not bad else "\n".join(bad))
 EOF

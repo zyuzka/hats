@@ -4,7 +4,7 @@ They match the Claude plugin's handoff_text.py, and window.test.sh compares the 
 import re
 import unicodedata
 
-from note_secrets import get_head_whole, get_tail_whole, get_withheld
+from note_secrets import get_head_whole, get_tail_whole, get_withheld, get_withheld_without
 
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 HIDDEN = {
@@ -26,12 +26,16 @@ def is_hidden(ch):
 
 
 def get_shown(text):
-    """text without hidden characters, withheld before they go and after: one may end a secret or split it."""
-    return get_withheld("".join(ch for ch in get_withheld(text) if not is_hidden(ch)))
+    """text without hidden characters; one may end a secret or split it, so its values are looked for both ways."""
+    return get_withheld_without(text, is_hidden)
+
+
+def is_surrogate(ch):
+    return unicodedata.category(ch) == "Cs"
 
 
 def get_model_text(text):
-    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", get_withheld(text, keep_breaks=False)) if unicodedata.category(ch) != "Cs"))
+    return LINE_BREAK.sub(" ", get_withheld_without(text, is_surrogate))
 
 
 def get_model_path(path):

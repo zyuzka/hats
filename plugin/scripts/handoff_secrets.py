@@ -10,9 +10,15 @@ value has no upper limit, and a key with hyphens inside holds a digit and a capi
 does and a folder name does not, so none is found in part. Time grows with the length of the text: the parts of a JWT
 are looked for from the start of a run of its characters only (find_jwts).
 
+An address holds a password when its first part has a colon and an @ follows. In doubt the text after the
+colon is withheld. Three things are not taken for a password: a port (up to five digits before a slash, a
+closing bracket, an apostrophe or a query with an equals sign), the path of an ssh address with a user
+(ssh://git@host:path@tag), and anything past a double quote or a backtick, which end the address. So a password
+that looks like such a port, or that holds one of these two signs, is not found.
+
 Withholding puts MARK in place of the value and keeps every line break of the value after it, so line
-numbers do not move. A cut of a text that holds a mark keeps the mark whole or drops it whole
-(get_head_whole, get_tail_whole). A topic stored by an earlier version was cut to TOPIC_CUT characters before
+numbers do not move; for a message or a line, which have no line numbers, keep_breaks=False drops them. A cut
+of a text that holds a mark keeps the mark whole or drops it whole (get_head_whole, get_tail_whole). A topic stored by an earlier version was cut to TOPIC_CUT characters before
 it was checked, so in a topic of that length a literal start of a pattern at its end is withheld up to the end
 (get_topic_withheld); a shorter topic was not cut and keeps its words. The password of an address is not
 checked by that rule.
@@ -25,14 +31,14 @@ LEFT = r"(?<![A-Za-z0-9])"
 RIGHT = r"(?![A-Za-z0-9])"
 TOPIC_CUT = 120
 MARK = "[possible secret withheld: {}]"
-HYPHENED = re.compile(r"sk-(?:ant|proj|svcacct|admin)-")
 MARK_START = "[possible secret withheld: "
 MARK_PATTERN = re.compile(r"\[possible secret withheld: [a-z ]{1,20}\]")
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 URL_PASSWORD = re.compile(
-    r"(?i:[a-z][a-z0-9+.-]{0,31})://[^\s/:\"'`]{0,256}:(?!\d{1,5}[/?#,;)\]])([^\s\"'`]{1,256})@"
+    r"(?i:[a-z][a-z0-9+.-]{0,31}://(?:(?<!ssh://)[^\s/:\"'`]{0,256}|(?<=ssh://)[^\s/:@\"'`]{0,256})):"
+    r"(?!\d{1,5}(?:[/)\]']|\?[\w.%\[\]-]{1,64}=))([^\s\"`]{1,256})@"
     r"(?=[A-Za-z0-9_$%{<]|\[[0-9A-Fa-f:.]{2,64}\])"
 )
 KEY_LINE = re.compile(r"[ \t>|]*(?:[A-Za-z0-9+/=]|\\[nr]){16,}[ \t\r]*")
@@ -54,9 +60,12 @@ KINDS = (
     "url password",
     "jwt",
 )
+HYPHENED = (
+    ("anthropic key", re.compile(LEFT + r"sk-ant-[A-Za-z0-9_-]{20,}" + RIGHT)),
+    ("api key", re.compile(LEFT + r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}" + RIGHT)),
+)
 PATTERNS = (
-    ("anthropic key", re.compile(LEFT + r"sk-ant-[A-Za-z0-9_-]{20,}" + RIGHT), 0),
-    ("api key", re.compile(LEFT + r"(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|sk-[A-Za-z0-9]{32,})" + RIGHT), 0),
+    ("api key", re.compile(LEFT + r"sk-[A-Za-z0-9]{32,}" + RIGHT), 0),
     ("github token", re.compile(LEFT + r"(?:(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82})" + RIGHT), 0),
     ("aws key", re.compile(LEFT + r"(?:AKIA|ASIA)[A-Z0-9]{16}" + RIGHT), 0),
     ("aws key", re.compile(LEFT + r"(?i:(?:aws_?)?secret_?access_?key)[\"']?\s{0,8}[=:]\s{0,8}[\"']?([A-Za-z0-9/+]{40})" + RIGHT), 1),
@@ -146,28 +155,39 @@ def get_merged(found):
     return merged
 
 
-def is_name(value):
-    """A value with the start of a hyphenated key but no digit or no capital letter, as in a folder's name."""
-    return bool(HYPHENED.match(value)) and not (re.search("[0-9]", value) and re.search("[A-Z]", value))
+def is_random(value):
+    return bool(re.search("[0-9]", value) and re.search("[A-Z]", value))
+
+
+def find_hyphened(text):
+    """Keys with hyphens inside; one with no digit or no capital letter is a name, as of a folder."""
+    return [
+        (match.start(), match.end(), kind)
+        for kind, pattern in HYPHENED
+        for match in pattern.finditer(text)
+        if is_random(match.group())
+    ]
 
 
 def find_secrets(text):
     """The spans (start, end, kind) of possible secrets in text, sorted and merged where they overlap."""
-    found = find_keys(text) + find_jwts(text)
+    found = find_keys(text) + find_jwts(text) + find_hyphened(text)
     if "://" in text:
         candidates = PATTERNS
     else:
         candidates = [row for row in PATTERNS if row[1] is not URL_PASSWORD]
     for kind, pattern, group in candidates:
         for match in pattern.finditer(text):
-            if is_name(match.group()):
-                continue
             found.append((match.start(group), match.end(group), kind))
 
     return get_merged(found)
 
 
-def get_withheld(text, spans=None, keep_breaks=True):
+def get_withheld(
+    text,
+    spans=None,
+    keep_breaks=True,
+):
     """text with the value of every span replaced by MARK; keep_breaks leaves the line breaks of a value after it."""
     if spans is None:
         spans = find_secrets(text)
@@ -184,6 +204,27 @@ def get_withheld(text, spans=None, keep_breaks=True):
     pieces.append(text[at:])
 
     return "".join(pieces)
+
+
+def get_withheld_without(text, is_dropped):
+    """text without the characters is_dropped names, its values withheld as they stand and as they join without them."""
+    spans = find_secrets(text)
+    kept = [at for at, ch in enumerate(text) if not is_dropped(ch)]
+    if len(kept) == len(text):
+        return get_withheld(
+            text,
+            spans,
+            keep_breaks=False,
+        )
+    joined = find_secrets("".join(text[at] for at in kept))
+    spans = get_merged(spans + [(kept[start], kept[end - 1] + 1, kind) for start, end, kind in joined])
+    withheld = get_withheld(
+        text,
+        spans,
+        keep_breaks=False,
+    )
+
+    return "".join(ch for ch in withheld if not is_dropped(ch))
 
 
 def get_breaks(text):

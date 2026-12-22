@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from handoff_consts import CONTROL, LINE_BREAK, TOPIC_LIMIT, TRACE_FIELD_LIMIT, USER_LINE_CONTROL
-from handoff_secrets import get_head_whole, get_tail_whole, get_withheld
+from handoff_secrets import get_head_whole, get_tail_whole, get_withheld, get_withheld_without
 
 
 def clip(value):
@@ -49,16 +49,20 @@ def is_hidden_char(ch):
 
 
 def get_shown(text):
-    """text without hidden characters, withheld before they go and after: one may end a secret or split it."""
-    return get_withheld("".join(ch for ch in get_withheld(text) if not is_hidden_char(ch)))
+    """text without hidden characters; one may end a secret or split it, so its values are looked for both ways."""
+    return get_withheld_without(text, is_hidden_char)
 
 
 def get_topic(marker):
     return cap_chars(get_shown(marker["topic"]), TOPIC_LIMIT)
 
 
+def is_surrogate(ch):
+    return unicodedata.category(ch) == "Cs"
+
+
 def get_model_text(text):
-    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", get_withheld(text, keep_breaks=False)) if unicodedata.category(ch) != "Cs"))
+    return LINE_BREAK.sub(" ", get_withheld_without(text, is_surrogate))
 
 
 def get_model_path(path):
