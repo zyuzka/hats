@@ -31,13 +31,20 @@ final class ContextThresholdsTests: XCTestCase {
         return made
     }
 
+    private func keepingEveryNote(_ thresholds: ContextThresholds) -> ContextThresholds {
+        var made = thresholds
+        made.keepNotesDays = nil
+
+        return made
+    }
+
     func testWithoutTheFieldTheThresholdsAre80And90AndTheActionOffersClear() throws {
         let defaults = thresholds(80, 90, .offerClear)
 
         XCTAssertEqual(AppSettings.loaded(from: url).contextThresholds, defaults, "no settings file at all")
         XCTAssertEqual(try load("{}").contextThresholds, defaults, "a settings file from before this version")
         XCTAssertEqual(try load(#"{"contextThresholds": {}}"#).contextThresholds, defaults)
-        XCTAssertEqual(try load(#"{"contextThresholds": null}"#).contextThresholds, defaults)
+        XCTAssertEqual(try load(#"{"contextThresholds": null}"#).contextThresholds, keepingEveryNote(defaults))
         XCTAssertEqual(ContextThresholds(), defaults)
     }
 
@@ -183,8 +190,8 @@ final class ContextThresholdsTests: XCTestCase {
             (#"{"warnPercent": 30, "savePercent": 40, "afterSave": "clear_all"}"#, thresholds(30, 40, .offerClear)),
             (#"{"warnPercent": 30, "savePercent": 40, "afterSave": "clear"}"#, thresholds(30, 40, .clear)),
             (#"{"warnPercent": 60, "savePercent": 40, "afterSave": "tell"}"#, thresholds(80, 90, .tell)),
-            (#""anchor at 55""#, thresholds(80, 90, .offerClear)),
-            ("[45, 55]", thresholds(80, 90, .offerClear)),
+            (#""anchor at 55""#, keepingEveryNote(thresholds(80, 90, .offerClear))),
+            ("[45, 55]", keepingEveryNote(thresholds(80, 90, .offerClear))),
         ]
         for (part, expected) in parts {
             let settings = try load("""

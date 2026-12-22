@@ -63,8 +63,7 @@ struct AppSettings: Codable, Equatable {
         blinksTheCursorInTheMenuBar =
             try c.decodeIfPresent(Bool.self, forKey: .blinksTheCursorInTheMenuBar) ?? true
         pluginVersionToldAbout = try c.decodeIfPresent(String.self, forKey: .pluginVersionToldAbout)
-        contextThresholds = (try? c.decodeIfPresent(ContextThresholds.self, forKey: .contextThresholds))
-            ?? ContextThresholds()
+        contextThresholds = try Self.findContextThresholds(from: decoder)
         limitThresholds = (try? c.decodeIfPresent(LimitThresholds.self, forKey: .limitThresholds))
             ?? LimitThresholds()
         usageDisplay = (try? c.decodeIfPresent(UsageDisplay.self, forKey: .usageDisplay)) ?? .percent
@@ -94,17 +93,25 @@ struct AppSettings: Codable, Equatable {
             ?? CodexCompactLimit.defaultWindow
     }
 
+    private static func findContextThresholds(from decoder: Decoder) throws -> ContextThresholds {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard c.contains(.contextThresholds) else { return ContextThresholds() }
+
+        return (try? c.decode(ContextThresholds.self, forKey: .contextThresholds)) ?? .keepingEveryNote
+    }
+
     static var defaultURL: URL {
         StateDirectory.url.appendingPathComponent("settings.json")
     }
 
     static func loaded(from url: URL = defaultURL) -> AppSettings {
-        guard let data = try? Data(contentsOf: url) else { return AppSettings() }
         do {
-            return try JSONDecoder().decode(AppSettings.self, from: data)
+            return try JSONDecoder().decode(AppSettings.self, from: Data(contentsOf: url))
+        } catch CocoaError.fileReadNoSuchFile {
+            return AppSettings()
         } catch {
             Journal.log("settings.unreadable", ["reason": error.localizedDescription])
-            return AppSettings()
+            return .keepingEveryNote
         }
     }
 

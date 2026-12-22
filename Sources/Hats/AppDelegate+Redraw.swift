@@ -55,6 +55,7 @@ extension AppDelegate {
         popover.model.snapshot = snapshot
         writeTheHatUsage()
         contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())
+        popover.model.snapshot.thresholdsNotWritten = contextChannel.notWritten
 
         if let blink {
             blink.show(snapshot.markState, blinking: settings.blinksTheCursorInTheMenuBar)

@@ -187,7 +187,9 @@ final class AppSettingsTests: XCTestCase {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         try Data("{not json".utf8).write(to: url)
-        XCTAssertEqual(AppSettings.loaded(from: url), AppSettings())
+        var expected = AppSettings()
+        expected.contextThresholds.keepNotesDays = nil
+        XCTAssertEqual(AppSettings.loaded(from: url), expected, "the defaults, except that no note is removed")
     }
 
     func testAnUnusablePortInTheFileFallsBackToTheDefault() throws {

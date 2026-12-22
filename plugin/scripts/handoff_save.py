@@ -4,12 +4,12 @@ Part of handoff.py, which holds the contract of the whole hook."""
 import hashlib
 import json
 import os
+import time
 from datetime import datetime, timezone
 
 from handoff_check import checked_counted, get_verdict_line, problem_lines
 from handoff_clock import test_pause
 from handoff_consts import (
-    MAX_AGE,
     NAME_TRIES,
     SECRET_LINE,
     SESSION_ID,
@@ -18,11 +18,13 @@ from handoff_consts import (
     SOURCE_SIZE_LIMIT,
     TOPIC_LIMIT,
 )
+from handoff_created import create_created_record, set_saved_record
 from handoff_files import read_regular, same_path, usable
-from handoff_index import set_index
-from handoff_markers import enabled, handed_file, load_markers, marker_file, saved_time
+from handoff_index import get_index_lock, get_index_wait, set_index
+from handoff_markers import enabled, get_shown_age, handed_file, load_markers, marker_file, saved_time
 from handoff_paths import allowed_note, get_notes_root, get_project_folder, is_memory_folder, memory_root, state_dir
 from handoff_proc import claude_process, find_work_folder, liveness
+from handoff_runlog import write_trace
 from handoff_secrets import find_secrets, get_found_lines, get_line_kinds, get_topic_withheld, get_withheld
 from handoff_text import cap_chars
 from hats_common import get_no_root_line, write_text_whole
@@ -48,7 +50,6 @@ def cmd_save(args):
     if not proc:
         print("handoff: no Claude process above this command — marker not written")
         return 1
-    pid, started = proc
     cwd = find_work_folder(args.cwd, proc)
     if not enabled(cwd):
         print(get_withheld(f"handoff is off for {cwd} — marker not written"))
@@ -58,13 +59,96 @@ def cmd_save(args):
     if note is None:
         print(get_withheld(get_refused_note_line(cwd, given)))
         return 1
-    text, sha = read_note(note, SOURCE_SIZE_LIMIT)
-    if text is None:
-        print(get_withheld(f"handoff: could not read the note {note}"))
+    path = os.path.join(state_dir(), marker_file(*proc))
+    saved = save_locked(
+        args,
+        proc,
+        cwd,
+        note,
+        path,
+    )
+    if saved["error"]:
+        print(get_withheld(saved["error"]))
         return 1
+    text = saved["text"]
+    shown_age = get_shown_age()
+    retired, expired = remove_closed_markers(path, note, shown_age)
+    print(get_withheld(f"marker: {path}"))
+    if retired:
+        print(f"removed markers of closed sessions with the same note: {retired}")
+    if expired:
+        print(f"removed markers of closed sessions saved more than {shown_age.days} days ago "
+              f"or at an unreadable time: {expired}")
+    print(get_withheld("\n".join(saved["index"])))
+    spans = find_secrets(text)
+    problems, claims = checked_counted(text, cwd, os.path.realpath(note), get_line_kinds(text, spans))
+    if problems:
+        print("not verified in the note:")
+        print("\n".join(problem_lines(problems)))
+    else:
+        print(get_verdict_line(claims))
+    print_secret_lines(text, spans)
+    return 0
+
+
+def save_locked(
+    args,
+    proc,
+    cwd,
+    note,
+    path,
+):
+    announce_save()
+    real = os.path.realpath(note)
+    lock, lock_error = get_index_lock(os.path.dirname(real), get_index_wait())
+    try:
+        text, sha = read_note(note, SOURCE_SIZE_LIMIT)
+        if text is None:
+            return {"error": f"handoff: could not read the note {note}"}
+        marker = get_new_marker(
+            args,
+            proc,
+            cwd,
+            note,
+            sha,
+        )
+        try:
+            write_text_whole(
+                state_dir(),
+                os.path.basename(path),
+                json.dumps(marker, ensure_ascii=False, indent=1),
+                before_replace=test_pause,
+            )
+        except (OSError, ValueError) as error:
+            return {"error": f"handoff: marker not written: {error}"}
+        record_error = set_saved_record(real, marker)
+        if record_error:
+            write_trace({"command": "save", "outcome": "record-not-updated", "error": record_error}, time.monotonic())
+
+        return {"error": None, "text": text, "index": set_index(note, marker, lock_error)}
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+def announce_save():
+    try:
+        os.makedirs(state_dir(), exist_ok=True)
+        os.utime(state_dir())
+    except OSError:
+        pass
+
+
+def get_new_marker(
+    args,
+    proc,
+    cwd,
+    note,
+    sha,
+):
     marker = {
-        "pid": pid,
-        "started": started,
+        "pid": proc[0],
+        "started": proc[1],
         "cwd": cwd,
         "note": note,
         "topic": get_saved_topic(args.topic),
@@ -74,18 +158,15 @@ def cmd_save(args):
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if SESSION_ID.fullmatch(session):
         marker["session"] = session
-    path = os.path.join(state_dir(), marker_file(pid, started))
-    try:
-        os.makedirs(state_dir(), exist_ok=True)
-        write_text_whole(
-            state_dir(),
-            os.path.basename(path),
-            json.dumps(marker, ensure_ascii=False, indent=1),
-            before_replace=test_pause,
-        )
-    except (OSError, ValueError) as error:
-        print(get_withheld(f"handoff: marker not written: {error}"))
-        return 1
+
+    return marker
+
+
+def remove_closed_markers(
+    path,
+    note,
+    shown_age,
+):
     retired = 0
     expired = 0
     now = datetime.now(timezone.utc)
@@ -93,7 +174,7 @@ def cmd_save(args):
         if other["_path"] == path:
             continue
         when = saved_time(other)
-        old = when is None or now - when > MAX_AGE
+        old = when is None or now - when > shown_age
         if not (old or same_path(other["note"], note)) or liveness(other) != "closed":
             continue
         try:
@@ -108,22 +189,8 @@ def cmd_save(args):
             os.remove(handed_file(other))
         except OSError:
             pass
-    print(get_withheld(f"marker: {path}"))
-    if retired:
-        print(f"removed markers of closed sessions with the same note: {retired}")
-    if expired:
-        print(f"removed markers of closed sessions saved more than {MAX_AGE.days} days ago "
-              f"or at an unreadable time: {expired}")
-    print(get_withheld("\n".join(set_index(note, marker))))
-    spans = find_secrets(text)
-    problems, claims = checked_counted(text, cwd, os.path.realpath(note), get_line_kinds(text, spans))
-    if problems:
-        print("not verified in the note:")
-        print("\n".join(problem_lines(problems)))
-    else:
-        print(get_verdict_line(claims))
-    print_secret_lines(text, spans)
-    return 0
+
+    return retired, expired
 
 
 def get_saved_topic(topic):
@@ -244,6 +311,9 @@ def cmd_new(args):
             removed = f"not removed: {error.strerror or error}"
         print(get_withheld(f"handoff: the created note {path} did not pass the note check — {removed}; no note created"))
         return 1
+    record_error = create_created_record(os.path.realpath(path))
+    if record_error:
+        write_trace({"command": "new", "outcome": "record-not-written", "error": record_error}, time.monotonic())
     print(get_withheld(path))
 
     return 0

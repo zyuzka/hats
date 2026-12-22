@@ -88,6 +88,17 @@ def is_regular_file(path):
         return False
 
 
+def get_folder_kind(path):
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return "absent"
+    except OSError:
+        return "other"
+
+    return "folder" if stat.S_ISDIR(info.st_mode) else "other"
+
+
 def try_lock(fd):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

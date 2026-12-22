@@ -25,6 +25,11 @@ nothing rather than into the folder it was started in or into the default one.
 get_default_state_root: ~/Library/Application Support/Hats, the one place this path is written.
 get_no_root_line: the one line a script prints when it needs the Hats folder and there is none —
 "<script>: HATS_STATE_HOME=<value> is not an absolute path, so there is no Hats folder".
+find_keep_days: the number of days a resume note is kept, "keep_notes_days" of window-thresholds.json in
+the Hats folder: a whole number from 7 to 365, else None — no Hats folder, no file, a link, over 64 KiB,
+not a JSON object, no key, null (the user switched the removal off) or any other value. None means that
+no note is removed. The Codex plugin holds its own copy (get_keep_days of hats_codex.py) and Hats writes
+the value (ContextThresholds.swift); tests/fixtures/keep-notes-days.json holds one table for all three.
 sweep: removes from a folder the regular files whose name fully matches one of the given patterns
 and whose time of change is older than the age paired with that pattern, at most limit files when a
 limit is given; a file that vanishes or cannot be removed is passed over.
@@ -41,6 +46,10 @@ FAILURE_LOG = "failures.log"
 FAILURE_LOG_LIMIT = 64 * 1024
 FAILURE_FIELD_LIMIT = 80
 STATE_HOME = "HATS_STATE_HOME"
+THRESHOLDS_FILE = "window-thresholds.json"
+THRESHOLDS_LIMIT = 64 * 1024
+KEEP_NOTES_KEY = "keep_notes_days"
+KEEP_NOTES_DAYS = range(7, 366)
 
 
 def get_default_state_root():
@@ -60,6 +69,39 @@ def get_state_root():
         return None
 
     return custom
+
+
+def get_state_bytes(path, limit):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        data = os.read(fd, limit + 1)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+    return data if len(data) <= limit else None
+
+
+def find_keep_days():
+    root = get_state_root()
+    if root is None:
+        return None
+    data = get_state_bytes(os.path.join(root, THRESHOLDS_FILE), THRESHOLDS_LIMIT)
+    if data is None:
+        return None
+    try:
+        fields = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return None
+    days = fields.get(KEEP_NOTES_KEY) if isinstance(fields, dict) else None
+
+    return days if type(days) is int and days in KEEP_NOTES_DAYS else None
 
 
 def get_no_root_line(script):

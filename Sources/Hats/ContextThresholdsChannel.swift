@@ -8,6 +8,7 @@ final class ContextThresholdsChannel {
     private let notices: ContextThresholdNotices
     private let limitNotices: LimitThresholdNotices
     private let log: SessionThresholdsScan.Log
+    var notWritten: String? { file.notWritten }
     private(set) var lastStages: [SessionStage] = []
     var onStagesRead: (() -> Void)?
 
