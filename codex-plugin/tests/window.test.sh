@@ -464,6 +464,12 @@ has "a bad term: journaled" "$(cat "$journal")" '"keep-days-unreadable"'
 if [ -e "$notes/other.md" ]; then ok; else bad "a bad term" "the note was removed"; fi
 has "a bad term: the thresholds still count" "$(run_window "$(input UserPromptSubmit)" | context)" "do that at 70%"
 lacks "a bad term: the thresholds are not called unreadable" "$(cat "$journal")" '"thresholds-unreadable"'
+reset; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; old_note other 400
+python3 -I -c 'import sys; open(sys.argv[1], "w").write("[" * 60000)' "$root/window-thresholds.json"
+run_window "$(input Stop)" >/dev/null
+lacks "a file nested too deep: the hook does not fail" "$(cat "$journal")" '"failed"'
+has "a file nested too deep: journaled as unreadable" "$(cat "$journal")" '"keep-days-unreadable"'
+if [ -e "$notes/other.md" ] && [ -e "$own" ]; then ok; else bad "a file nested too deep" "the note went or the window was not recorded"; fi
 reset; keep null; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; run_window "$(input Stop)" >/dev/null
 lacks "removal off: nothing journaled" "$(cat "$journal" 2>/dev/null)" "keep-days"
 

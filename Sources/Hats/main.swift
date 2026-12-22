@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var blink: MarkBlink?
     var liveIdentity: LiveIdentity = .unreadable
     var settings = AppSettings.loaded()
+    var settingsNotSaved: String?
     var weekly = WeeklyRecord()
     var lastWeeklyFailure = NoteOnChange()
     var hatUsage = HatUsageFile()

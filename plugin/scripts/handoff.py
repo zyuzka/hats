@@ -22,10 +22,10 @@ notes of closed processes launched in its folder. The hook never deletes a marke
 can fire twice or for a session that never opens; `save` retires markers of closed processes
 that point at the same note, and those saved longer ago than the shown age (30 days, or the
 term set in Hats, below) or at an unreadable time, with their `.handed`. After /clear a save
-is handed to one session: the hook records the receiving session id beside the marker (`<marker>.handed`, keyed to the save's time and note,
-so the marker itself is never rewritten under a concurrent `save`), gives the note again to that
-same session and stays silent for a later session of the process until the next `save`. An input
-without a usable session id gets the note and records nothing. A process whose state `ps`
+is handed to one session: the hook records the receiving session id beside the marker (`<marker>.handed`,
+keyed to the save's time and note, so the marker itself is never rewritten under a concurrent `save`), gives
+the note again to that same session and stays silent for a later session of the process until the next
+`save`. An input without a usable session id gets the note and records nothing. A process whose state `ps`
 cannot tell in time is treated as alive: its note is neither listed nor retired. Every external
 call in the hook shares one time budget, under the hook's 5-second timeout. A call past its time
 has its process group killed and its pipe closed unread: a grandchild that left the group would
@@ -76,8 +76,8 @@ loses control characters. A note whose name holds <, >, / or a
 control character is not indexed. An old line stays only when it parses, its file is a plain .md
 name, not a service file, not this note, a regular file of that folder, and saved within the
 shown age. The rewrite, from reading the index to os.replace of a temporary file in the same folder, runs
-under flock on <config>/state/handoff/index-<16 hex digits of the sha256 of the folder's real path>.lock, waited
-for up to 10 seconds: one lock per memory folder, so projects never wait for each other. An existing
+under flock on <config>/state/handoff/index-<16 hex digits of the sha256 of the folder's real path>.lock,
+waited for up to 10 seconds: one lock per memory folder, so projects never wait for each other. An existing
 index is touched only when it is a regular file, not a link, up to 64 KB, UTF-8, with the plugin's
 header; otherwise, and when the lock stays busy, `save` prints `index not updated: <reason>`. `save`
 takes this lock before it reads the note and holds it until the index is written; with the lock busy it
@@ -427,10 +427,10 @@ non-blocking write to stdout of at most 0.3 s and never past the deadline; a wri
 is recorded only if the warning printed, and nothing checks the deadline between the print and the
 replace. taken/.lock is a file of its own, never replaced or removed, and ps never runs under it; only
 a run that records a reader (`took`, and /clear with `gave-note`) or has an old note to remove
-creates taken/ (700) and .lock (600), opened with O_NOFOLLOW|O_NONBLOCK and checked by fstat. Capacity is 100 readers per file once the dead
-are dropped: a reader already there stays (`again`); a new one at 100 is not recorded (`full`), and the
-warning prints by the facts of the file. The same reason=full also stops a reader whose own .reads would
-then pass 500 keys or 64 KB: it is not recorded either.
+creates taken/ (700) and .lock (600), opened with O_NOFOLLOW|O_NONBLOCK and checked by fstat. Capacity is
+100 readers per file once the dead are dropped: a reader already there stays (`again`); a new one at 100 is
+not recorded (`full`), and the warning prints by the facts of the file. The same reason=full also stops a
+reader whose own .reads would then pass 500 keys or 64 KB: it is not recorded either.
 
 The author of a note (user decision 2026-11-19, the variant of Codex and Mary): the process of every
 marker in the note's group (its pid and started), several when several markers point at the note.
@@ -517,8 +517,8 @@ The term of the notes (task 20-02b, user decisions of 2026-12-18 and 2026-12-22)
 many days, and markers of closed sessions live as long; without one it is 30 days and nothing is removed.
 `new` writes a record of the note it created, <markers>/created/<sha256 of the real path>.json (`note`,
 `created_at`, `saved_at`, `sha256`); `save` updates the last two only when the record exists; `took` finds
-a note by its record too, so a reader is recorded when no marker is left. A note without a record, which
-is every note made before this version, is never removed.
+a note by its record too (the key of the path read), so a reader is recorded when no marker is left. A note
+without a record, which is every note made before the plugin could remove notes, is never removed.
 `start` on startup, after its answer is printed, removes old notes of every project that has records
 (handoff_clean.py), within 0.5 s and the hook's own deadline, at most 20 a run. All of it must hold, and
 what cannot be read keeps the note: the name is resume-<slug>.md, straight in a memory folder under
@@ -526,20 +526,23 @@ what cannot be read keeps the note: the name is resume-<slug>.md, straight in a 
 user with one hard link; saved_at, created_at, the file's time and every marker on it older than the term,
 none in the future; the file's sha256 is that of the last save; every marker reads, and none on this note
 is of a live or unknown process; the same for its readers; MEMORY.md beside it is absent, or reads (a
-regular file up to 100 KB, UTF-8) and does not hold the note's name in any letter case. The processes are
-asked about before the locks; then the folder's index lock and taken/.lock, in this order, neither waited
-for, and everything is checked again. The order of a removal: the index line, a second lstat, the file,
-the record; a run cut short after the index leaves the note, and the next one goes on. The state folder's
-time of change is compared too: `save` touches the folder before it waits for the lock, so a save that
-began meanwhile keeps the note. A record whose file is gone is removed.
-runs.log gets, on the line of `start`, `removed` and `kept`, the numbers by reason with no topic or path:
-fresh, not-saved, edited, clock, in-use, unknown-process, markers-unreadable, readers-unreadable,
-in-memory, memory-unreadable, index, place, links, owner, not-file, unreadable, no-folder, bad-record, busy,
-changed, not-removed, late, limit; or `clean`: no-term, records-unreadable; or `clean_error`. A record that
-`new` or `save` could not write is a line of its own (record-not-written, record-not-updated).
-Known gaps of the removal: a note removed by hand and written again by hand under the same name, then
-saved, counts as created by `new` when no run came between; a session of another config folder that
-shares the memory is not seen, only its edits are; the mark file of a removed note stays in taken/.
+regular file up to 100 KB, UTF-8) and does not hold the note's name, without .md, in any letter case. The
+processes are asked about before the locks; then the folder's index lock and taken/.lock, in this order,
+neither waited for, and everything is checked again. The order of a removal: an lstat, the index line, a
+second lstat, the file, the record; a run cut short after the index leaves the note, and the next one goes
+on. `save` touches <markers>/saves.stamp before it waits for the lock; its time, read before the first pass,
+is compared with each lstat, so a save that began meanwhile keeps the note. A note that changed gets its
+index line back while the lock is held, and the run leaves the rest of that folder. A record whose file is
+gone is removed. runs.log gets, on the line of `start`, `removed` and `kept`, the numbers by reason with no
+topic or path: fresh, not-saved, edited, clock, in-use, unknown-process, markers-unreadable,
+readers-unreadable, in-memory, memory-unreadable, index, place, links, owner, not-file, unreadable,
+no-folder, bad-record, busy, changed, not-removed, index-not-restored, late, limit; or `clean`: no-term,
+records-unreadable; or `clean_error`. A record that `new` or `save` could not write is a line of its own
+(record-not-written, record-not-updated). Known gaps of the removal: a note removed by hand and written
+again by hand under the same name, then saved, counts as created by `new` when no run came between; a
+session of another config folder that shares the memory is not seen, only its edits are; a save that began
+before the run and still waits for the lock is not noticed; a path typed in another letter case is not found
+by the record; the mark file of a removed note stays in taken/.
 
 HANDOFF_OFF=1 silences the hook. With HANDOFF_TEST=1, HANDOFF_PROCESS=<pid>:<start> stands in
 for the claude process and HANDOFF_TEST_BUDGET for the time budget (of `took` too). HANDOFF_TEST_PAUSE
@@ -576,8 +579,8 @@ handoff_index.py    resume-index.md and its line in MEMORY.md
 handoff_save.py     save, check, where and new
 handoff_allow.py    the allow hook
 hats_common.py      get_state_root and its default, find_keep_days, the no-root line, unattended,
-                    write_text_whole, write_whole, record_failure, record_hook_failure and sweep, shared with
-                    window-fill.py, stop-snapshot.py and anchor-steps.py
+                    write_text_whole, write_whole, record_failure, record_hook_failure and sweep, shared
+                    with window-fill.py, stop-snapshot.py and anchor-steps.py
 A copy of the hook needs all of them beside handoff.py. anchor-steps.py imports handoff.py and also
 needs hats_common.py and handoff_files.py beside it.
 """

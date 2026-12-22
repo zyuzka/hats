@@ -22,7 +22,15 @@ from handoff_created import create_created_record, set_saved_record
 from handoff_files import read_regular, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
 from handoff_markers import enabled, get_shown_age, handed_file, load_markers, marker_file, saved_time
-from handoff_paths import allowed_note, get_notes_root, get_project_folder, is_memory_folder, memory_root, state_dir
+from handoff_paths import (
+    allowed_note,
+    get_notes_root,
+    get_project_folder,
+    get_saves_path,
+    is_memory_folder,
+    memory_root,
+    state_dir,
+)
 from handoff_proc import claude_process, find_work_folder, liveness
 from handoff_runlog import write_trace
 from handoff_secrets import find_secrets, get_found_lines, get_line_kinds, get_topic_withheld, get_withheld
@@ -134,9 +142,19 @@ def save_locked(
 def announce_save():
     try:
         os.makedirs(state_dir(), exist_ok=True)
-        os.utime(state_dir())
+        fd = os.open(
+            get_saves_path(),
+            os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
+            0o600,
+        )
+    except OSError:
+        return
+    try:
+        os.utime(fd)
     except OSError:
         pass
+    finally:
+        os.close(fd)
 
 
 def get_new_marker(

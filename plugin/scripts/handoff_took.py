@@ -9,11 +9,11 @@ import time
 import handoff_state
 from handoff_clock import out_of_time, test_pause, time_budget
 from handoff_consts import CHECK_SPARE_S, LOCK_SPARE_S, MARKER_LIMIT, TOOK_BUDGET_S
-from handoff_created import find_created_keys, get_created_record, is_created_place
+from handoff_created import get_created_record, is_created_place
 from handoff_facts import get_reader_states, get_took_output, has_mark
 from handoff_files import get_file_id, get_small_text, usable
 from handoff_markers import is_marker_shape, session_id
-from handoff_marks import get_others, get_reader_key
+from handoff_marks import get_note_key, get_others, get_reader_key
 from handoff_output import say, say_within
 from handoff_paths import allowed_note, is_note_place, state_dir
 from handoff_proc import claude_process, get_pid_state, get_verdict
@@ -72,7 +72,7 @@ def find_marker_real(path, read_id):
     return os.path.realpath(kept), (marker["pid"], marker["started"])
 
 
-def find_took_group(read_id):
+def find_took_group(path, read_id):
     folder = state_dir()
     try:
         names = sorted(os.listdir(folder))
@@ -92,18 +92,15 @@ def find_took_group(read_id):
             reals.append(found[0])
         if found[1] not in authors:
             authors.append(found[1])
-    for key in find_created_keys() or ():
-        if out_of_time():
-            return None
-        real = find_created_real(key, read_id)
-        if real is not None and real not in reals:
-            reals.append(real)
+    real = find_created_real(path, read_id)
+    if real is not None and real not in reals:
+        reals.append(real)
 
     return reals, authors
 
 
-def find_created_real(key, read_id):
-    state, record = get_created_record(key)
+def find_created_real(path, read_id):
+    state, record = get_created_record(get_note_key(os.path.realpath(path)))
     if state != "ok" or get_file_id(record["note"]) != read_id or not is_created_place(record["note"]):
         return None
 
@@ -207,7 +204,7 @@ def cmd_took(seen):
         seen.update(outcome="bad-input", session=session)
         return
     read_id = get_file_id(path) if is_note_place(path) else None
-    group = find_took_group(read_id) if read_id is not None else ([], [])
+    group = find_took_group(path, read_id) if read_id is not None else ([], [])
     if group is None:
         seen.update(outcome="incomplete", session=session)
         return

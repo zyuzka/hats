@@ -184,15 +184,24 @@ def remove_index_entry(folder, name):
     path = os.path.join(folder, INDEX_NAME)
     text, error = get_index_text(path)
     if error:
-        return error
+        return None, error
     lines = text.split("\n")
     kept = [line for line in lines if not is_entry_of(line, folder, name)]
     if kept == lines:
-        return None
+        return None, None
     try:
         write_text_whole(folder, INDEX_NAME, "\n".join(kept))
     except (OSError, ValueError) as failure:
-        return f"{INDEX_NAME} cannot be written: {failure}"
+        return None, f"{INDEX_NAME} cannot be written: {failure}"
+
+    return text, None
+
+
+def restore_index(folder, text):
+    try:
+        write_text_whole(folder, INDEX_NAME, text)
+    except (OSError, ValueError):
+        return "index-not-restored"
 
     return None
 

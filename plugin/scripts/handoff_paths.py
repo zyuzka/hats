@@ -8,7 +8,7 @@ Part of handoff.py, which holds the contract of the whole hook."""
 import hashlib
 import os
 
-from handoff_consts import NOTES_NAME, PROJECT_FOLDER_LENGTH, PROJECT_NAME, SERVICE_NAMES
+from handoff_consts import NOTES_NAME, PROJECT_FOLDER_LENGTH, PROJECT_NAME, SAVES_NAME, SERVICE_NAMES
 from handoff_files import is_same_folder, is_same_place, usable
 from handoff_proc import claude_process, find_work_folder
 from hats_common import get_default_state_root, get_state_root
@@ -23,6 +23,10 @@ def config_root():
 
 def state_dir():
     return os.path.join(config_root(), "state", "handoff")
+
+
+def get_saves_path():
+    return os.path.join(state_dir(), SAVES_NAME)
 
 
 def memory_root():

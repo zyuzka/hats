@@ -110,6 +110,7 @@ struct HatsSnapshot: Equatable {
     var autoCompactWindow: AutoCompactWindowCheck?
     var codexWindowOverrides: [CodexCompactOverride] = []
     var thresholdsNotWritten: String?
+    var settingsNotSaved: String?
 
     var wearing: HatRowState? { rows.first(where: \.isWearing) }
 

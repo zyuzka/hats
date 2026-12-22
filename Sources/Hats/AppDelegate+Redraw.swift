@@ -35,6 +35,7 @@ extension AppDelegate {
         snapshot.gatewaySessions = somebodyLooks ? GatewayProcess.sessionRows : popover.model.snapshot.gatewaySessions
         snapshot.environment = gatewayEnvironment
         snapshot.settings = settings
+        snapshot.settingsNotSaved = settingsNotSaved
         snapshot.showTheBanners(of: settings)
         snapshot.codexAutoSwitchWarning = codexSwitch.lastWarning
         snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
@@ -84,11 +85,8 @@ extension AppDelegate {
     }
 
     func saveSettings() {
-        do {
-            try settings.save()
-        } catch {
-            Journal.log("settings.notSaved", ["reason": error.localizedDescription])
-        }
+        settingsNotSaved = settings.findTroubleSaving()
+        if let settingsNotSaved { Journal.log("settings.notSaved", ["reason": settingsNotSaved]) }
     }
 
     func rememberTheWeek() {

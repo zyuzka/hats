@@ -12,13 +12,16 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
-  the plugin removes a note not saved or changed for that long. It keeps a note it did not create itself, one
-  that an open session uses, one that `MEMORY.md` names, one changed after its last save, and every note made
-  before this version; when it cannot check, it keeps the note. Saved sessions are listed for the same number
-  of days, before it was always 30. Codex notes, removed after 30 days before, now follow the same field;
-  macOS may delete them earlier, because they are in the temporary folder. When `settings.json` cannot be
-  read, nothing is removed, and when Hats cannot write the setting for the plugins, the tab says so. The text
-  that continues a Codex session no longer goes against a request not to open the note's file.
+  the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
+  itself, one never saved, one that an open session is known to use, one that `MEMORY.md` names, one changed
+  after its last save, and every note made before Hats could remove them; when it cannot check, it keeps the
+  note. Saved sessions are listed for the same number of days, before it was always 30. Codex notes, removed
+  after 30 days before, now follow the same field by age alone, except the note of the current session; macOS
+  may delete them earlier, because they are in the temporary folder. When `settings.json` cannot be read,
+  nothing is removed. When Hats cannot write the setting for the plugins, the tab says so: they go by the
+  value written earlier, and without one Claude notes stay and Codex notes go after 30 days. The tab also says
+  so when Hats cannot save its own settings. The text that continues a Codex session no longer goes against a
+  request not to open the note's file.
 - **Auto-switch no longer trusts an old usage number, and passes over a hat whose login is dead.** A number
   under the thresholds counts as room for 15 minutes; after that, or at once when the server answers 401
   for a hat you do not wear, the hat is one whose usage is unknown and goes on only when no other hat has
