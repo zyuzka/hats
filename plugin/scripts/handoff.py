@@ -533,20 +533,21 @@ process; the same for its readers; MEMORY.md beside it is absent, or reads (a re
 UTF-8) and does not hold the note's whole name, with or without .md, in any letter case. A note offered in
 the list of this very start stays too (listed). The processes are asked about before the locks; then the
 folder's index lock and taken/.lock, in this order, neither waited for, and everything is checked again.
-The order of a removal: an lstat, the index line, MEMORY.md, the time and the lstat again, the file, the
-record; a note gone by then loses only its record; a run cut short after the index leaves the note, and
-the next one goes on. `save`, and `took` for a note with a record, touch <markers>/saves.stamp before they
-wait for a lock or ask about processes. A stamp younger than 15 s stops the whole run (`clean`:
-recent-use), and its time, read before the first pass, is compared with each lstat, so a use that began
-before or meanwhile keeps the note. When `save` cannot touch the stamp or update the record, it sets the
-note file's own time to now. A note that stays gets its index line back while the lock is held; after one
-that changed the run leaves the rest of that folder. A record whose file is gone is removed.
+The order of a removal: an lstat, the index line, MEMORY.md, the time, the term, the stamp and the lstat
+again, the file, the record; a note gone by then loses only its record; a run cut short after the index
+leaves the note, and the next one goes on. `save` and `took`, for a note with a record, touch
+<markers>/saves.stamp before they wait for a lock or ask about processes. A stamp younger than 15 s stops
+the whole run (`clean`: recent-use), and its time, read before the first pass, is compared with each
+lstat, so a use that began before or meanwhile keeps the note. When `save` or `took` cannot touch the
+stamp, or `save` cannot update the record, it sets the note file's own time to now. A note that stays gets
+its index line back while the lock is held; after one that changed the run leaves the rest
+of that folder. A record whose file is gone is removed.
 runs.log gets, on the line of `start`, `removed` and `kept`, the numbers by reason with no topic or path:
 fresh, listed, not-saved, edited, clock, in-use, unknown-process, markers-unreadable, readers-unreadable,
 in-memory, memory-unreadable, index, place, links, owner, not-file, unreadable, no-folder, bad-record,
-busy, changed, not-removed, index-not-restored, late, limit; or `clean`: no-term, recent-use,
-records-unreadable; or `clean_error`. A record that `new` or `save` could not write is a line of its own
-(record-not-written, record-not-updated), and so is a note's time that could not be set
+busy, changed, term-changed, not-removed, index-not-restored, late, limit; or `clean`: no-term,
+recent-use, records-unreadable; or `clean_error`. A record that `new` or `save` could not write is a line
+of its own (record-not-written, record-not-updated), and so is a note's time that could not be set
 (note-time-not-set).
 Known gaps of the removal: a note removed by hand and written again by hand under the same name, then
 saved, counts as created by `new` when no run came between; a session of another config folder that shares

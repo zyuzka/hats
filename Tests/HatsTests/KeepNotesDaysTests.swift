@@ -220,6 +220,7 @@ final class KeepNotesDaysTests: XCTestCase {
         snapshot.settingsNotSaved = reason
         XCTAssertEqual(HatsCopy.getKeepNotesFailures(snapshot).count, 1)
         XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains(reason))
+        XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains("may come back"))
         snapshot.thresholdsNotWritten = "disk full"
         XCTAssertEqual(HatsCopy.getKeepNotesFailures(snapshot).count, 2)
         XCTAssertTrue(HatsCopy.getKeepNotesFailures(snapshot)[0].contains("disk full"))

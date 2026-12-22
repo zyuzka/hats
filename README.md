@@ -531,10 +531,9 @@ and keeps only the note of the current session. Codex notes are in the temporary
 them earlier.
 
 If Hats cannot write the setting for the plugins, the tab says so. The plugins then go by the value written
-earlier; without one, Claude notes are not removed and Codex notes are removed after 30 days. With a
-`HATS_STATE_HOME` that is not an absolute path there is no Hats folder, and neither plugin removes notes.
-The tab also says so when Hats cannot save its own settings: after a restart the earlier number of days
-comes back.
+earlier; without one, Claude notes are not removed and Codex notes are removed after 30 days. Where there is
+no Hats folder, neither plugin removes notes. The tab also says so when Hats cannot save its own settings:
+after a restart the earlier number of days may come back.
 
 Hats never installs it on its own. Open **Settings › Context (beta) › Session handoff**: the row says whether
 the plugin is installed, from where, and whether it is switched off in Claude Code. **Install…** first

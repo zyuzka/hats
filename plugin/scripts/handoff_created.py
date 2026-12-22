@@ -4,12 +4,14 @@ Part of handoff.py, which holds the contract of the whole hook."""
 import json
 import os
 import re
+import time
 from datetime import datetime, timezone
 
 from handoff_consts import CREATED_FOLDER, CREATED_LIMIT, NOTE_KEY, NOTE_NAME, STAMP
 from handoff_files import get_folder_kind, get_small_json, remove_quietly
 from handoff_marks import get_note_key, is_key_of, is_stamp
 from handoff_paths import get_saves_path, in_memory, is_notes_file, is_service_name, state_dir
+from handoff_runlog import write_trace
 from hats_common import write_text_whole
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -26,7 +28,9 @@ def get_created_path(key):
 def is_created_shape(data, key):
     if not isinstance(data, dict) or not is_key_of(data.get("note"), key) or not is_stamp(data.get("created_at")):
         return False
-    saved_at, sha = data.get("saved_at"), data.get("sha256")
+    if "saved_at" not in data or "sha256" not in data:
+        return False
+    saved_at, sha = data["saved_at"], data["sha256"]
     if saved_at is None and sha is None:
         return True
 
@@ -109,6 +113,13 @@ def is_use_announced():
         os.close(fd)
 
     return True
+
+
+def set_note_time(command, real):
+    try:
+        os.utime(real)
+    except OSError as error:
+        write_trace({"command": command, "outcome": "note-time-not-set", "error": type(error).__name__}, time.monotonic())
 
 
 def is_created_place(note):
