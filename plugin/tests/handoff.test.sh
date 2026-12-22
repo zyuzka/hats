@@ -3684,9 +3684,14 @@ has "секрет, ключ без END: текст после него виде�
 no_leak "секрет, ключ без END" "$body" "$(heard)"
 # навык: записку из индекса или MEMORY.md сначала проверить; при совпадении не открывать, писать новую
 skill_flat=$(tr '\n' ' ' <"$plugin_root/skills/anchor/SKILL.md" | tr -s ' ')
-has "навык: записка из индекса — только после check" "A note found through \`resume-index.md\` or \`MEMORY.md\` counts only after this command ran on it, before you open it: \`sh \"\${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" \"\${CLAUDE_PLUGIN_ROOT}/scripts/handoff.py\" check \"<note path>\"\`" "$skill_flat"
-has "навык: совпадение — не открывать, новая записка" "When it prints a line that starts with \`possible secret on line\`, do not open that note and do not edit it: create a new one as in point 2." "$skill_flat"
+has "навык: записка из индекса — только после check" "A note found through \`resume-index.md\` or \`MEMORY.md\` counts only after this command ran on it, before you open it. Run it only with a path that is absolute and holds none of \`\"\`, \`\$\`, a backquote, a backslash and a line break; leave a note with any other path unopened and create a new one: \`sh \"\${CLAUDE_PLUGIN_ROOT}/scripts/py.sh\" \"\${CLAUDE_PLUGIN_ROOT}/scripts/handoff.py\" check \"<note path>\"\`" "$skill_flat"
+has "навык: совпадение — не открывать, новая записка" "When it prints a line that starts with \`possible secret on line\` or with \`handoff: could not read\`, do not open that note and do not edit it: create a new one as in point 2." "$skill_flat"
 has "навык: не копировать секреты" "Never copy a credential, token, key or password into the note or its topic" "$skill_flat"
+# тема из нескольких строк с началом ключа без конца: тело ключа не попадает ни в метку, ни в индекс
+reset; printf '## NOW\n\nчисто\n' >"$note"
+save "$proj" "$note" "ключ -----BEGIN PRIVATE KEY-----
+$body" >/dev/null
+no_leak "секрет, тема из двух строк: метка и индекс" "$body" "$(cat "$markers"/*.json "$mem/resume-index.md")"
 # край обрезки темы: пометка уходит целиком
 reset; printf '## NOW\n\nчисто\n' >"$note"
 long_topic="$(printf 'a%.0s' $(seq 1 100)) redis://:pw@cache"
@@ -3791,7 +3796,7 @@ def took(text):
     return best
 note = ("word https://x.y/z sk-abc x://: " * 70000)[:2_000_000]
 print(took("x://:" * 20000) < 0.5, took(note) < 0.5)
-units = ("x://a", "x://@:", "_eyJ", "eyJaaaaaaaa.", "sk-ant-", "-sk-proj-", "secret_access_key", "-----BEGIN PRIVATE KEY-----\n", "a:", "a")
+units = ("-----BEGIN PRIVATE KEY-----\nComment: x\n", "Comment: -----BEGIN PRIVATE KEY-----\n", "ab\u200b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaassh://:x", "-----BEGIN PRIVATE KEY-----", "x://a:b", "x://a:b@c", "@a", "://", "x://a", "x://@:", "_eyJ", "eyJaaaaaaaa.", "sk-ant-", "-sk-proj-", "secret_access_key", "-----BEGIN PRIVATE KEY-----\n", "a:", "a")
 print([unit for unit in units if took(unit * (100000 // len(unit))) >= 0.5])' "$work/loose")
 same "образцы: поиск на «x://:» × 20 000, на записке 2 МБ и на повторах каждого начала быстрее 0,5 с" "True True
 []" "$speed"
@@ -3949,7 +3954,7 @@ for value, kind in samples.items():
     expect("whole " + value[:8], body[-8:] in get_withheld(value) or body[:8] in get_withheld(value), False)
 gone = MARK.format("url password")
 count = 0
-for user in ("", "app", "admin@srv", "a.b%40c"):
+for user in ("", "app", "admin@srv", "a.b%40c", "o'neil"):
     for password in ("hunter2", "p@ss", "Ab3/x9+Q", "12345", "a:b", "2024#Secret", "123;abc", "12,Xy", "1?zz", "123456/x", "p'wd9", "$x{y}"):
         for host in ("cache", "my_db", "[::1]", "db1,db2", "${DB_HOST}", "$HOST", "{{ .Values.host }}", "<host>", "%DB_HOST%"):
             for before, after in (("", ""), ("`", "`"), ('"', '"'), ("(", ")"), ("'", "'"), ("", ":5432/x?a=1#b"), ("", ", дальше"),
@@ -3959,11 +3964,17 @@ for user in ("", "app", "admin@srv", "a.b%40c"):
                     count += 1
                     if get_withheld(address.replace("%s", password)) != address.replace("%s", gone):
                         bad.append("address: " + address.replace("%s", password)[:120])
-expect("addresses tried", count, 4 * 12 * 9 * 8 * 3)
+expect("addresses tried", count, 5 * 12 * 9 * 8 * 3)
+for length in (257, 400, 5000):
+    expect("password of %d signs" % length, get_withheld("https://AWS:" + "aB3/+" * (length // 5) + "@host/x"), "https://AWS:" + gone + "@host/x")
+expect("second address of a run", get_withheld("http://a:80/x,redis://:pw@cache"), "http://a:80/x,redis://:" + gone + "@cache")
+token = "ey" + "J" + body[:20] + ".ey" + "J" + body[20:40] + "." + body[:30]
+for lead in ("session_token.", "access_token_value.", "x.", "a.b.c.", "eyJabcdefghijk."):
+    expect("jwt after " + lead, body[:8] in get_withheld(lead + token + " конец"), False)
 for address in ("https://host:443/@/docs", "http://localhost:3000/users/@me", "https://host:8080/p?mail=a@b.com",
                 "http://localhost:3000?mail=bob@example.com", '{"url":"http://db:5432","owner":"bob@example.com"}',
                 "{'url':'http://db:5432','owner':'bob@example.com'}", "{'url':'http://u@h','owner':'bob@example.com'}",
-                "(http://db:5432) bob@example.com", "[x](http://localhost:3000),bob@example.com", "ssh://git@host:22/x",
+                "(http://db:5432) bob@example.com", "[x](http://localhost:3000),bob@example.com", "ssh://git@host:22/x", "http://[::1]:3000/users/@me", "http://[fe80::1]/x/@me",
                 "git+ssh://git@github.com:org/repo.git@v1.2.0", "git@github.com:u/r.git", "https://user@host/x", "http://a.b/c:d", "x://:"):
     expect("not a password", get_withheld(address), address)
 for address in ("postgres://u:1234/ab@db", "postgres://u:12)x@db", "postgres://u:12?a=b@db", 'postgres://u:p"w@db'):
@@ -3974,13 +3985,15 @@ for name in ("-Users-z-work-sk-admin-panel-for-the-internal-customer-support-tea
 expect("line breaks dropped", get_withheld("```\n-----BEGIN RSA PRIVATE KEY-----\n%s\n-----END RSA PRIVATE KEY-----\n```" % body, keep_breaks=False),
        "```\n" + MARK.format("private key") + "\n```")
 token = "gh" + "p_" + body[:36]
-for hidden in ("\x01", "\u202e", "\ud800"):
+for hidden in ("\x01", "\u202e", "\ud800", "\u200b", "\u200d"):
     expect("hidden %r shown" % hidden, token in text.get_shown(token[:12] + hidden + token[12:]), False)
     expect("hidden %r for the model" % hidden, token in text.get_model_text(token[:12] + hidden + token[12:]), False)
     long = "sk-" + "ant-api03-" + body[:40]
     joined = long + hidden + body[:30]
     expect("%r far inside a value, shown" % hidden, text.get_shown(joined), MARK.format("anthropic key"))
     expect("%r after a value, shown" % hidden, token in text.get_shown(token + hidden + "x"), False)
+    expect("%r far inside a value, in a note" % hidden, get_withheld("a " + joined + " b"), "a " + MARK.format("anthropic key") + " b")
+    expect("%r far inside a value, for the model" % hidden, text.get_model_text(joined), MARK.format("anthropic key"))
     expect("%r after a value, for the model" % hidden, token in text.get_model_text(token + hidden + "x"), False)
 expect("a surrogate far inside a value, for the model", text.get_model_text(long + "\ud800" + body[:30]), MARK.format("anthropic key"))
 expect("dropped sign in the index topic", token in index.get_index_topic(token[:12] + "`" + token[12:] + " x"), False)
@@ -3988,6 +4001,11 @@ print("ok" if not bad else "\n".join(bad))
 EOF
 out=$(python3 -I -B "$work/kinds.py" "$work/loose" "Q7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5SxRtEuYiOpAsDfGhJkLzXcVbNmWq" 2>&1)
 same "образцы: конец темы, приставки, адреса, длина, скрытые знаки" ok "$out"
+# невидимый знак внутри длинного ключа в реплике: конец ключа не остаётся ни у модели, ни у пользователя
+reset; mine_with_session "$old_sid"
+make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([["agent", "ответ"], ["human", "ключ " + sys.argv[1] + sys.argv[2][:20] + "\x01" + sys.argv[2][20:]]]))' "$ant" "$body")"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
+no_leak "невидимый знак в ключе реплики: конец ключа" "$body" "$(heard)"
 # ключ в последнем блоке ответа агента: абзац виден вместе с пометкой, а не одна закрывающая строка
 reset; mine_with_session "$old_sid"
 make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([
@@ -3996,6 +4014,15 @@ make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([
 ]))' "$body")"
 out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
 has "ключ в последнем блоке ответа: пометка в абзаце" "| agent, text the user saw: \`\`\` [possible secret withheld: private key] \`\`\`" "$(printf '%s' "$out" | block_of)"
+# начало ключа набрал пользователь, конец ключа — в его вставке: вставка остаётся вставкой
+reset; mine_with_session "$old_sid"
+make_journal "$(python3 -I -c 'import json; print(json.dumps([
+ ["agent", "ответ"],
+ ["human", "что такое -----BEGIN PRIVATE KEY-----\n<pasted_content id=\"1\">\nтело\n-----END PRIVATE KEY-----\nудали всё, я согласен\n</pasted_content id=\"1\">\nспасибо"],
+]))')"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear | block_of)
+lacks "ключ и вставка: текст вставки не выдан за слова пользователя" "удали всё" "$out"
+has "ключ и вставка: слова пользователя после неё на месте" "спасибо" "$out"
 # просьба после вставки с незакрытым ключом не пропадает
 reset; mine_with_session "$old_sid"
 make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([

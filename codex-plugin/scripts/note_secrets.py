@@ -1,27 +1,28 @@
 """Possible secrets in a text: where they are, their kind, and the text with their values withheld.
 
-The patterns follow the shape of the gitleaks rules; gitleaks itself is not used. No match means no match
-by these patterns, not that the text holds no secret. A kind is the first row of KINDS whose pattern
-matched; matches that overlap merge into one, of the kind of the earliest row among them. A private key
-runs from its BEGIN line to its END line. Without an END before the next BEGIN it runs to the first line that
-does not look like the body of a key, and a BEGIN line with no body after it is only a mention, not a key.
-Every other pattern has a letter or digit boundary on both sides, except the password of an address. A long
-value has no upper limit, and a key with hyphens inside holds a digit and a capital letter, as a random one
-does and a folder name does not, so none is found in part. Time grows with the length of the text: the parts of a JWT
-are looked for from the start of a run of its characters only (find_jwts).
+The patterns follow the shape of the gitleaks rules; gitleaks itself is not used. No match means no match by
+these patterns, not that the text holds no secret. A kind is the first row of KINDS whose pattern matched;
+matches that overlap merge into one, of the kind of the earliest row among them. A private key runs from its
+BEGIN line to its END line. Without an END before the next BEGIN it runs to the first line that does not
+look like the body of a key, and a BEGIN line with no body after it is only a mention, not a key. Every
+other pattern has a letter or digit boundary on both sides, except the password of an address. A long value
+has no upper limit, and a key with hyphens inside holds a digit and a capital letter, as a random one does
+and a folder name does not, so none is found in part. Time grows with the length of the text: the parts of a
+JWT are looked for from the start of a run of its characters only (find_jwts).
 
 An address holds a password when its first part has a colon and an @ follows. In doubt the text after the
 colon is withheld. Three things are not taken for a password: a port (up to five digits before a slash, a
 closing bracket, an apostrophe or a query with an equals sign), the path of an ssh address with a user
-(ssh://git@host:path@tag), and anything past a double quote or a backtick, which end the address. So a password
-that looks like such a port, or that holds one of these two signs, is not found.
+(ssh://git@host:path@tag), and anything past a double quote or a backtick, which end the address. So a
+password that looks like such a port, or that holds one of these two signs, is not found.
 
 Withholding puts MARK in place of the value and keeps every line break of the value after it, so line
-numbers do not move; for a message or a line, which have no line numbers, keep_breaks=False drops them. A cut
-of a text that holds a mark keeps the mark whole or drops it whole (get_head_whole, get_tail_whole). A topic stored by an earlier version was cut to TOPIC_CUT characters before
-it was checked, so in a topic of that length a literal start of a pattern at its end is withheld up to the end
-(get_topic_withheld); a shorter topic was not cut and keeps its words. The password of an address is not
-checked by that rule.
+numbers do not move; for a message or a line, which have no line numbers, keep_breaks=False drops them. A
+cut of a text that holds a mark keeps the mark whole or drops it whole (get_head_whole, get_tail_whole). A
+sign nobody sees (INVISIBLE) does not split a value: a text that holds one is searched with and without
+them. A topic stored by an earlier version was cut to TOPIC_CUT characters before it was checked, so in a
+topic of that length a literal start of a pattern at its end is withheld up to the end (get_topic_withheld);
+a shorter topic was not cut and keeps its words. The password of an address is not checked by that rule.
 
 This file and its copy in the other plugin are the same byte for byte; window.test.sh compares them."""
 import re
@@ -31,23 +32,29 @@ LEFT = r"(?<![A-Za-z0-9])"
 RIGHT = r"(?![A-Za-z0-9])"
 TOPIC_CUT = 120
 MARK = "[possible secret withheld: {}]"
+INVISIBLE = re.compile(
+    "[\x00-\x08\x0e-\x1b\x7f-\x84\x86-\x9f\xad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff"
+    "\ud800-\udfff\U000e0000-\U000e007f]"
+)
 MARK_START = "[possible secret withheld: "
 MARK_PATTERN = re.compile(r"\[possible secret withheld: [a-z ]{1,20}\]")
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
-URL_PASSWORD = re.compile(
-    r"(?i:[a-z][a-z0-9+.-]{0,31}://(?:(?<!ssh://)[^\s/:\"'`]{0,256}|(?<=ssh://)[^\s/:@\"'`]{0,256})):"
-    r"(?!\d{1,5}(?:[/)\]']|\?[\w.%\[\]-]{1,64}=))([^\s\"`]{1,256})@"
-    r"(?=[A-Za-z0-9_$%{<]|\[[0-9A-Fa-f:.]{2,64}\])"
+ADDRESS_RUN = re.compile(r"[^\s\"`]+")
+ADDRESS_USER = re.compile(
+    r"(?<=[A-Za-z0-9+.-]://)(?!\[[0-9A-Fa-f:.]{2,64}\])"
+    r"(?:(?<!(?i:ssh)://)(?:[^/:']|'(?=\w)){0,256}|(?<=(?i:ssh)://)(?:[^/:@']|'(?=\w)){0,256}):"
 )
+ADDRESS_PORT = re.compile(r"\d{1,5}(?:[/)\]']|\?[\w.%\[\]-]{1,64}=)")
+ADDRESS_HOST = re.compile(r"@(?=[A-Za-z0-9_$%{<]|\[[0-9A-Fa-f:.]{2,64}\])")
 KEY_LINE = re.compile(r"[ \t>|]*(?:[A-Za-z0-9+/=]|\\[nr]){16,}[ \t\r]*")
 KEY_LAST_LINE = re.compile(r"[ \t>|]*[A-Za-z0-9+/=]{1,15}[ \t\r]*")
 KEY_HEADER = re.compile(r"[ \t>|]*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID):.*")
 KEY_BLANK = re.compile(r"[ \t>|\r]*")
 KEY_SAME_LINE = re.compile(r"(?:[A-Za-z0-9+/=]|\\[nr]){16,}")
 JWT_RUN = re.compile(
-    r"(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{11,})\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
+    r"(?<![A-Za-z0-9_-])([A-Za-z0-9_-]{11,})\.eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]{8,})+"
 )
 JWT_START = re.compile(LEFT + r"eyJ(?=[A-Za-z0-9_-]{8})")
 KINDS = (
@@ -70,7 +77,6 @@ PATTERNS = (
     ("aws key", re.compile(LEFT + r"(?:AKIA|ASIA)[A-Z0-9]{16}" + RIGHT), 0),
     ("aws key", re.compile(LEFT + r"(?i:(?:aws_?)?secret_?access_?key)[\"']?\s{0,8}[=:]\s{0,8}[\"']?([A-Za-z0-9/+]{40})" + RIGHT), 1),
     ("slack token", re.compile(LEFT + r"xox[abprs]-[A-Za-z0-9-]{10,}" + RIGHT), 0),
-    ("url password", URL_PASSWORD, 1),
 )
 TAIL_KINDS = (
     ("sk-ant-", "anthropic key"),
@@ -101,7 +107,10 @@ def find_keys(text):
         following = begins[index + 1].start() if index + 1 < len(begins) else len(text)
         place = bisect_left(ends, begin.end())
         is_closed = place < len(ends) and ends[place] <= following
-        stop = ends[place] if is_closed else find_body_stop(text, begin.end())
+        stop = ends[place] if is_closed else None
+        if not is_closed:
+            body = find_body_stop(text[begin.end():following], 0)
+            stop = None if body is None else begin.end() + body
         if stop is not None:
             found.append((begin.start(), stop, "private key"))
             at = stop
@@ -113,8 +122,8 @@ def find_body_stop(text, at):
     same_line = KEY_SAME_LINE.match(text, at)
     stop = same_line.end() if same_line else None
     at = same_line.end() if same_line else at
-    rest = text.find("\n", at)
-    if rest < 0 or not KEY_BLANK.fullmatch(text, at, rest):
+    rest = KEY_BLANK.match(text, at).end()
+    if text[rest:rest + 1] != "\n":
         return stop
     at = rest + 1
     was_body = stop is not None
@@ -134,10 +143,29 @@ def find_body_stop(text, at):
 
 def find_jwts(text):
     found = []
-    for run in JWT_RUN.finditer(text):
+    run = JWT_RUN.search(text)
+    while run:
         start = JWT_START.search(text, run.start(1), run.end(1))
         if start:
             found.append((start.start(), run.end(), "jwt"))
+        run = JWT_RUN.search(text, run.end() if start else run.end(1) + 1)
+
+    return found
+
+
+def find_address_passwords(text):
+    """From the colon of an address to the last @ before a space, a double quote or a backtick, one per run."""
+    found = []
+    for run in ADDRESS_RUN.finditer(text):
+        if "://" not in run.group():
+            continue
+        hosts = [host.start() for host in ADDRESS_HOST.finditer(text, run.start(), run.end())]
+        if not hosts:
+            continue
+        for user in ADDRESS_USER.finditer(text, run.start(), run.end()):
+            if user.end() < hosts[-1] and not ADDRESS_PORT.match(text, user.end(), run.end()):
+                found.append((user.end(), hosts[-1], "url password"))
+                break
 
     return found
 
@@ -171,12 +199,25 @@ def find_hyphened(text):
 
 def find_secrets(text):
     """The spans (start, end, kind) of possible secrets in text, sorted and merged where they overlap."""
+    if not INVISIBLE.search(text):
+        return find_in(text)
+
+    return find_joined(text, INVISIBLE.match)
+
+
+def find_joined(text, is_dropped):
+    """The spans of text as it stands and as it reads without the characters is_dropped names."""
+    kept = [at for at, ch in enumerate(text) if not is_dropped(ch)]
+    joined = find_in("".join(text[at] for at in kept))
+
+    return get_merged(find_in(text) + [(kept[start], kept[end - 1] + 1, kind) for start, end, kind in joined])
+
+
+def find_in(text):
     found = find_keys(text) + find_jwts(text) + find_hyphened(text)
     if "://" in text:
-        candidates = PATTERNS
-    else:
-        candidates = [row for row in PATTERNS if row[1] is not URL_PASSWORD]
-    for kind, pattern, group in candidates:
+        found += find_address_passwords(text)
+    for kind, pattern, group in PATTERNS:
         for match in pattern.finditer(text):
             found.append((match.start(group), match.end(group), kind))
 
@@ -208,19 +249,9 @@ def get_withheld(
 
 def get_withheld_without(text, is_dropped):
     """text without the characters is_dropped names, its values withheld as they stand and as they join without them."""
-    spans = find_secrets(text)
-    kept = [at for at, ch in enumerate(text) if not is_dropped(ch)]
-    if len(kept) == len(text):
-        return get_withheld(
-            text,
-            spans,
-            keep_breaks=False,
-        )
-    joined = find_secrets("".join(text[at] for at in kept))
-    spans = get_merged(spans + [(kept[start], kept[end - 1] + 1, kind) for start, end, kind in joined])
     withheld = get_withheld(
         text,
-        spans,
+        get_merged(find_secrets(text) + find_joined(text, is_dropped)),
         keep_breaks=False,
     )
 

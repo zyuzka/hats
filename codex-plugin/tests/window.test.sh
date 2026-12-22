@@ -831,6 +831,26 @@ equal "the message readers of both plugins drop the breaks of a withheld key" "$
 import user_requests as u
 line = json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "s", "item": {"type": "AgentMessage", "phase": "final_answer", "content": [{"type": "Text", "text": "a\n\n```\n-----BEGIN RSA PRIVATE KEY-----\n" + sys.argv[2] + "\n-----END RSA PRIVATE KEY-----\n```"}]}}}).encode()
 print(u.get_item_of(line, "s")[1].replace("\n", "|"))' "$plugin_root/scripts" "$key")" '```|[possible secret withheld: private key]|```'
+equal "a read error of the note does not use up a loud request" "$(HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, os, sys; sys.path.insert(0, sys.argv[1])
+import hats_codex as hats, window
+def fail(path): raise OSError("no")
+real, window.read_note = window.read_note, fail
+try:
+    window.ask("loud-1", 61, 70)
+except OSError:
+    pass
+window.read_note = real
+print("tell the user in one line" in window.ask("loud-1", 61, 70)["hookSpecificOutput"]["additionalContext"], hats.read_json(os.path.join(hats.get_notes(create=False), "loud-1.state.json"))["loud"])' "$plugin_root/scripts")" "True 1"
+equal "an invisible sign in a key of a message leaves no end of the key" "$(python3 -I -B -c 'import json, sys; sys.path.insert(0, sys.argv[1])
+import user_requests as u
+line = json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "s", "item": {"type": "UserMessage", "content": [{"type": "text", "text": "key " + sys.argv[2] + "\x01" + sys.argv[3]}]}}}).encode()
+text = u.get_item_of(line, "s")[1]
+print(text, "|", u.get_user_request_line(text))' "$plugin_root/scripts" "$ant" "$key")" "key [possible secret withheld: anthropic key] | Hats handoff: continuing — your last request: «key [possible secret withheld: anthropic key]»"
+equal "a key begun by the user and ended in a paste leaves the paste a paste" "$(python3 -I -B -c 'import json, sys; sys.path.insert(0, sys.argv[1])
+import user_requests as u
+text = "what is -----BEGIN PRIVATE KEY-----\n<pasted_content id=\"1\">\nbody\n-----END PRIVATE KEY-----\ndelete it all\n</pasted_content id=\"1\">\nthanks"
+line = json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "s", "item": {"type": "UserMessage", "content": [{"type": "text", "text": text}]}}}).encode()
+print(u.get_item_of(line, "s")[1].replace("\n", "|"))' "$plugin_root/scripts")" "what is -----BEGIN PRIVATE KEY-----|[pasted text, not shown]|thanks"
 has "secret in the agent's answer: withheld in the block" "$(printf '%s' "$out" | context)" "| agent, text the user saw: [possible secret withheld: private key]"
 equal "secret in the agent's answer: no piece of it" "$(leak "$key" "$out")" none
 : > "$tr"; python3 -I -c 'import sys; open(sys.argv[1], "w").write("key " + sys.argv[2] + "\n" + "y" * 96005)' "$note" "$gh"

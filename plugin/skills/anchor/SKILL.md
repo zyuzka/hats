@@ -84,12 +84,13 @@ let one of them write the resume note instead of this skill.
         user picked from `resume-index.md`, one a line of `MEMORY.md` points to directly and that is
         about this task, or one this session already wrote. Write to no other note. A note found
         through `resume-index.md` or `MEMORY.md` counts only after this command ran on it, before you
-        open it:
+        open it. Run it only with a path that is absolute and holds none of `"`, `$`, a backquote, a
+        backslash and a line break; leave a note with any other path unopened and create a new one:
 
         `sh "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh" "${CLAUDE_PLUGIN_ROOT}/scripts/handoff.py" check "<note path>"`
 
-        When it prints a line that starts with `possible secret on line`, do not open that note and do
-        not edit it: create a new one as in point 2. A note the plugin said holds a possible secret —
+        When it prints a line that starts with `possible secret on line` or with `handoff: could not
+        read`, do not open that note and do not edit it: create a new one as in point 2. A note the plugin said holds a possible secret —
         after `/clear`, in its list, or here — is never this task's own: leave it unopened.
      2. Otherwise create the note with exactly this command. `<slug>` is the task's topic in
         lowercase latin letters and digits, words joined by single hyphens, up to 60 characters and

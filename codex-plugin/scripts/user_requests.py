@@ -14,8 +14,9 @@ that is only the anchor command («анкор», "anchor", «якорь», any c
 its size limits and the anchor words are the Claude plugin's (handoff_requests.py), and window.test.sh
 compares them. The time budget differs: 1 s here (BUDGET_S), past it the outcome is `late`, against 0.5 s in
 the Claude hook, which shares one 3.5-second budget with its ps and git calls; note_back runs no other calls.
-A possible secret in a message (note_secrets.py) is withheld in the whole text of the item, before its request
-part or its last paragraph is taken and before any cut.
+A possible secret in a message (note_secrets.py) is withheld before any cut: in the user's request part once the
+marked pastes are out of it, so that a key cannot hide where a paste begins, and in the whole answer of the agent
+before its last paragraph is taken.
 """
 import json
 import os
@@ -199,9 +200,10 @@ def get_item_of(line, session):
     item = payload.get("item")
     if payload.get("thread_id") != session or not isinstance(item, dict):
         return None, None
-    text = get_withheld(get_content_text(item.get("content")), keep_breaks=False)
+    text = get_content_text(item.get("content"))
     if item.get("type") == "UserMessage" and is_request_text(text.strip()):
-        return "user", get_without_pastes(get_request_part(text)).strip()
+        return "user", get_withheld(get_without_pastes(get_request_part(text)), keep_breaks=False).strip()
+    text = get_withheld(text, keep_breaks=False)
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):
         return "agent", get_last_paragraph(text)
 
