@@ -7,7 +7,10 @@ struct CodexLook {
 
     mutating func findAnswering(_ targets: [CodexPluginTarget], in world: PluginWorld) -> CodexPluginTarget? {
         for target in targets where !timedOut.contains(target.cli) {
-            let outcome = world.run(target.createLine(["--version"], seconds: CodexPluginTargets.versionSeconds))
+            let outcome = world.run(target.createLine(
+                ClaudeCopy.versionArguments,
+                seconds: CodexPluginTargets.versionSeconds
+            ))
             unanswered.removeAll { $0.path == target.cli }
             guard outcome.end != .exited(0) else {
                 answered = target.cli

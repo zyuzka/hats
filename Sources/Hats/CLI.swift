@@ -12,7 +12,11 @@ enum CLI {
     static func status() -> Status? { findStatus(from: .real) }
 
     static func findStatus(from copies: ClaudeCopies) -> Status? {
-        guard let outcome = copies.findOutcome(of: ["auth", "status"]), outcome.end == .exited(0) else { return nil }
+        let outcome = copies.findOutcome(of: [
+            "auth",
+            "status",
+        ])
+        guard let outcome, outcome.end == .exited(0) else { return nil }
 
         return try? JSONDecoder().decode(Status.self, from: outcome.stdout)
     }

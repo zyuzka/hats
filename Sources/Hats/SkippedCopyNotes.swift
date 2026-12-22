@@ -26,7 +26,10 @@ final class SkippedCopyNotes {
         defer { lock.unlock() }
         guard written[copy.path] != copy.reason else { return }
         written[copy.path] = copy.reason
-        journal(operation, ["path": copy.path, "reason": copy.reason])
+        journal(operation, [
+            "path": copy.path,
+            "reason": copy.reason,
+        ])
     }
 
     func forget(_ path: String) {

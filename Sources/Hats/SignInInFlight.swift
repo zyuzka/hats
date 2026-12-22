@@ -1,12 +1,42 @@
 import Foundation
 
+struct SignInAttempt {
+    let run: SignInRun
+    let command: SignInCommand
+    let tried: [SkippedCopy]
+}
+
 final class SignInInFlight {
-    var run: SignInRun?
-    var commandToStartAgain: SignInCommand?
+    private let lock = NSLock()
+    private var held: SignInAttempt?
+    private var isOver = true
+
+    var attempt: SignInAttempt? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        return held
+    }
+
+    var run: SignInRun? { attempt?.run }
 
     var isInFlight: Bool {
-        guard let run else { return false }
+        lock.lock()
+        defer { lock.unlock() }
 
-        return run.isInFlight || (commandToStartAgain != nil && run.isEndedWithoutRunning)
+        return !isOver
+    }
+
+    func begin(_ attempt: SignInAttempt) {
+        lock.lock()
+        defer { lock.unlock() }
+        held = attempt
+        isOver = false
+    }
+
+    func finish() {
+        lock.lock()
+        defer { lock.unlock() }
+        isOver = true
     }
 }

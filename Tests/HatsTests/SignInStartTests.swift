@@ -51,7 +51,8 @@ final class SignInStartTests: XCTestCase {
     private func createSystem() -> FakeSystem {
         let system = FakeSystem(home: home.path)
         let copies = files.createCopies()
-        system.copyForSignIn = { try copies.findForSignIn(insteadOf: $0) }
+        system.variables = ["PATH": "/usr/bin:/bin"]
+        system.copyForSignIn = { try copies.findForSignIn(after: $0) }
 
         return system
     }
@@ -83,7 +84,7 @@ final class SignInStartTests: XCTestCase {
         let deleted = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355"))
         let other = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
         let system = createSystem()
-        XCTAssertEqual(try system.copyForSignIn(nil).path, deleted)
+        XCTAssertEqual(try system.copyForSignIn([]).path, deleted)
         let store = createFlow(system).store
         let hat = try store.add(email: "a@b.com", browser: .safari)
 
@@ -120,22 +121,68 @@ final class SignInStartTests: XCTestCase {
         wait { !self.window.isOpen }
     }
 
-    func testALoginThatEndsWith127TwiceClosesTheWindowAndSaysWhy() throws {
-        let path = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exit 127"))
+    func testEachCopyIsTriedOnceAndEachIsNamedWithItsLastLine() throws {
+        let logins = ["echo one; echo; exit 127", "echo two; kill -9 $$", "exit 126"]
+        let paths = try logins.enumerated().map { index, login in
+            try files.add("copy-\(index)", ClaudeCopyFiles.working("2.1.\(9 - index)", login: login))
+        }
         let flow = createFlow(createSystem())
         var said: [String] = []
         flow.sayItDidNotStart = { said.append($0.localizedDescription) }
 
-        try flow.openTheSignIn(createCommand(path), expecting: nil)
+        try flow.openTheSignIn(createCommand(paths[0]), expecting: nil)
         wait { !said.isEmpty }
 
-        XCTAssertEqual(files.searches, 1, "one second try, not a loop")
         XCTAssertEqual(said.count, 1)
-        XCTAssertTrue(said[0].contains("\(path): exit code 127"), said[0])
-        XCTAssertTrue(said[0].contains("Reinstall Claude Code"), said[0])
+        for line in [
+            "\(paths[0]): exit code 127: one",
+            "\(paths[1]): it was stopped by signal 9: two",
+            "\(paths[2]): exit code 126",
+            "Reinstall Claude Code",
+        ] { XCTAssertTrue(said[0].contains(line), "\(line) in \(said[0])") }
         XCTAssertFalse(window.isOpen)
         XCTAssertFalse(flow.inFlight.isInFlight)
-        XCTAssertEqual(getOperations(), ["signIn.startedAgain", "signIn.notStarted"])
+        XCTAssertEqual(getOperations(), ["signIn.startedAgain", "signIn.startedAgain", "signIn.notStarted"])
+    }
+
+    func testALoginThatReachedThePersonIsAnOrdinaryFailure() throws {
+        let address = "echo \"\(SignInTranscript.offer)https://claude.ai/x\"; "
+        for (login, code) in [(address + "exit 127", nil), (address + "kill -9 $$", nil), ("read code; exit 127", "c")] {
+            files.paths = []
+            let path = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", login: login))
+            try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+            let flow = createFlow(createSystem())
+            _ = flow.generations.take()
+
+            try flow.openTheSignIn(createCommand(path), expecting: nil)
+            let model = try XCTUnwrap(window.model)
+            if let code { model.submit(code) }
+            wait { flow.inFlight.run?.ending != nil }
+
+            XCTAssertEqual(getOperations(), [], login)
+            XCTAssertNotNil(model.trouble, login)
+            XCTAssertFalse(model.transcript.text.isEmpty, login)
+            XCTAssertTrue(window.isOpen, login)
+            XCTAssertFalse(flow.inFlight.isInFlight, login)
+            XCTAssertNotEqual(flow.generations.dutyHolder, 0, "the watch goes on: \(login)")
+        }
+    }
+
+    func testTheMainQueueRunsWhileTheFailureIsOnScreen() throws {
+        let path = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exit 127"))
+        let flow = createFlow(createSystem())
+        var isSaid = false
+        var hasTheQueueRun = false
+        flow.sayItDidNotStart = { _ in
+            DispatchQueue.main.async { hasTheQueueRun = true }
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+            XCTAssertTrue(hasTheQueueRun, "a dialog inside a block of the main queue stops every other block")
+            isSaid = true
+        }
+
+        try flow.openTheSignIn(createCommand(path), expecting: nil)
+
+        wait { isSaid }
     }
 
     func testALoginWhoseCopyFailsMovesToTheOtherOneWithAFreshWindow() throws {
@@ -252,7 +299,10 @@ final class SignInStartTests: XCTestCase {
 
     func testAStartThatFailsTwiceLeavesNoWindowAndOneLine() throws {
         let system = FakeSystem(home: home.path)
-        system.copyForSignIn = { _ in ClaudeCopy(path: "/nonexistent/claude", version: [2, 1], choice: 1) }
+        system.copyForSignIn = { tried in
+            guard tried.count < 2 else { throw SwitchError.cliDoesNotStart(tried) }
+            return ClaudeCopy(path: "/nonexistent/\(tried.count)/claude", version: [2, 1], choice: 1)
+        }
         let flow = createFlow(system)
         let hat = try flow.store.add(email: "a@b.com", browser: .safari)
 
