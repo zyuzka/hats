@@ -11,12 +11,16 @@ protocol SignInWindowFace: AnyObject {
 final class SignInWindow: NSObject, NSWindowDelegate, SignInWindowFace {
     private var window: NSWindow?
     private var closing = false
+    private weak var shown: SignInModel?
 
     var wasClosedByAPerson: () -> Void = { Journal.log("signIn.closeIgnored") }
 
     func show(_ model: SignInModel) {
         DockPresence.aWindowIsAboutToOpen()
+        let isNew = shown !== model
+        shown = model
         if let window {
+            if isNew { window.contentViewController = NSHostingController(rootView: SignInView(model: model)) }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return

@@ -3,9 +3,13 @@ import XCTest
 
 private final class FakeSignInWindow: SignInWindowFace {
     private(set) var isOpen = false
+    private(set) var model: SignInModel?
     var wasClosedByAPerson: () -> Void = {}
 
-    func show(_ model: SignInModel) { isOpen = true }
+    func show(_ model: SignInModel) {
+        isOpen = true
+        self.model = model
+    }
 
     func close() { isOpen = false }
 }
@@ -39,6 +43,7 @@ final class SignInStartTests: XCTestCase {
         )
         let flow = LoginFlow(store: store, window: window)
         flow.journaling = { [unowned self] in lines.append(($0, $1)) }
+        flow.sayItDidNotStart = { XCTFail("said without need: \($0.localizedDescription)") }
 
         return flow
     }
@@ -46,7 +51,7 @@ final class SignInStartTests: XCTestCase {
     private func createSystem() -> FakeSystem {
         let system = FakeSystem(home: home.path)
         let copies = files.createCopies()
-        system.copyForSignIn = { try copies.findForSignIn() }
+        system.copyForSignIn = { try copies.findForSignIn(insteadOf: $0) }
 
         return system
     }
@@ -78,7 +83,7 @@ final class SignInStartTests: XCTestCase {
         let deleted = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355"))
         let other = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
         let system = createSystem()
-        XCTAssertEqual(try system.copyForSignIn().path, deleted)
+        XCTAssertEqual(try system.copyForSignIn(nil).path, deleted)
         let store = createFlow(system).store
         let hat = try store.add(email: "a@b.com", browser: .safari)
 
@@ -115,16 +120,91 @@ final class SignInStartTests: XCTestCase {
         wait { !self.window.isOpen }
     }
 
-    func testALoginThatEndsWith127TwiceStops() throws {
+    func testALoginThatEndsWith127TwiceClosesTheWindowAndSaysWhy() throws {
         let path = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exit 127"))
         let flow = createFlow(createSystem())
+        var said: [String] = []
+        flow.sayItDidNotStart = { said.append($0.localizedDescription) }
 
         try flow.openTheSignIn(createCommand(path), expecting: nil)
-        wait { self.getOperations() == ["signIn.startedAgain"] && !flow.inFlight.isInFlight }
+        wait { !said.isEmpty }
 
         XCTAssertEqual(files.searches, 1, "one second try, not a loop")
-        flow.cancelTheSignIn()
+        XCTAssertEqual(said.count, 1)
+        XCTAssertTrue(said[0].contains("\(path): exit code 127"), said[0])
+        XCTAssertTrue(said[0].contains("Reinstall Claude Code"), said[0])
         XCTAssertFalse(window.isOpen)
+        XCTAssertFalse(flow.inFlight.isInFlight)
+        XCTAssertEqual(getOperations(), ["signIn.startedAgain", "signIn.notStarted"])
+    }
+
+    func testALoginWhoseCopyFailsMovesToTheOtherOneWithAFreshWindow() throws {
+        for login in ["echo first-run; exit 127", "echo first-run; kill -9 $$"] {
+            lines = []
+            files.paths = []
+            let failing = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", login: login))
+            let other = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "echo second-run; exec cat"))
+            let system = createSystem()
+            let choose = system.copyForSignIn
+            let flow = createFlow(system)
+            var wasInFlight: [Bool] = []
+            system.copyForSignIn = { [unowned flow] in
+                wasInFlight.append(flow.world.loginInFlight())
+                return try choose($0)
+            }
+
+            try flow.openTheSignIn(createCommand(failing), expecting: nil)
+            let model = try XCTUnwrap(window.model)
+            model.code = "typed-for-the-first"
+            wait { model.transcript.text.contains("second-run") }
+
+            XCTAssertEqual(wasInFlight, [true], "the watch must not take the gap for the end of the login")
+            XCTAssertEqual(lines.map { $0.details["path"] }, [other], login)
+            XCTAssertFalse(model.transcript.text.contains("first-run"), model.transcript.text)
+            XCTAssertEqual(model.code, "")
+
+            model.submit("a-pasted-code")
+            wait { model.transcript.text.components(separatedBy: "a-pasted-code").count == 3 }
+
+            flow.cancelTheSignIn()
+            wait { !self.window.isOpen }
+            XCTAssertEqual(flow.inFlight.run?.ending, .cancelled)
+            XCTAssertEqual(getOperations(), ["signIn.startedAgain"], "a cancelled login is not moved, though a signal ended it")
+        }
+    }
+
+    func testACancelledFirstRunIsNotStartedAgain() throws {
+        let path = try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+        let flow = createFlow(createSystem())
+        try flow.openTheSignIn(createCommand(path), expecting: nil)
+
+        flow.cancelTheSignIn()
+        wait { !self.window.isOpen }
+
+        XCTAssertEqual(flow.inFlight.run?.ending, .cancelled)
+        XCTAssertEqual(getOperations(), [])
+    }
+
+    func testARetryThatCannotStartEndsTheWatch() throws {
+        let broken = try files.add("homebrew", ClaudeCopyFiles.withoutInterpreter)
+        let system = FakeSystem(home: home.path)
+        var asked = 0
+        system.copyForSignIn = { _ in
+            asked += 1
+            guard asked == 1 else { throw SwitchError.cliNotFound }
+            return ClaudeCopy(path: broken, version: [2, 1], choice: 1)
+        }
+        let flow = createFlow(system)
+        var said = 0
+        flow.sayItDidNotStart = { _ in said += 1 }
+        let hat = try flow.store.add(email: "a@b.com", browser: .safari)
+
+        try flow.begin(hat.id, expecting: hat.email)
+        XCTAssertNotEqual(flow.generations.dutyHolder, 0, "the watch has begun")
+        wait { said == 1 }
+
+        XCTAssertEqual(flow.generations.dutyHolder, 0)
+        XCTAssertEqual(flow.generations.pollHolder, 0)
     }
 
     func testARefusedLoginIsNotStartedAgain() throws {
@@ -136,6 +216,7 @@ final class SignInStartTests: XCTestCase {
 
         XCTAssertFalse(flow.inFlight.isInFlight)
         XCTAssertEqual(getOperations(), [])
+        XCTAssertEqual(window.model?.trouble, HatsCopy.signInFailed(1))
         flow.cancelTheSignIn()
     }
 
@@ -171,7 +252,7 @@ final class SignInStartTests: XCTestCase {
 
     func testAStartThatFailsTwiceLeavesNoWindowAndOneLine() throws {
         let system = FakeSystem(home: home.path)
-        system.copyForSignIn = { ClaudeCopy(path: "/nonexistent/claude", version: [2, 1], choice: 1) }
+        system.copyForSignIn = { _ in ClaudeCopy(path: "/nonexistent/claude", version: [2, 1], choice: 1) }
         let flow = createFlow(system)
         let hat = try flow.store.add(email: "a@b.com", browser: .safari)
 

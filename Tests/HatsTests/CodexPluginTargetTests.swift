@@ -48,6 +48,38 @@ final class CodexPluginTargetTests: XCTestCase {
         XCTAssertEqual(CodexPluginTargets.find(in: fake.world())?.cli, "/n/bin/codex")
     }
 
+    func testACodexThatAnswersOnTheShellPathWritesNoLine() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex"]
+        fake.answers[shellKey] = FakePluginWorld.printed("\n__HATS_PATH__/opt/homebrew/bin:/n/bin")
+        let version = "/opt/homebrew/bin/codex --version"
+        var lines: [[String: String]] = []
+        let notes = SkippedCopyNotes(operation: "codexCopy.skipped") { _, details in lines.append(details) }
+
+        for _ in 1...2 {
+            fake.queue(version, [FakePluginWorld.printed("", code: 127), FakePluginWorld.printed("codex-cli 1.0.0")])
+            let target = CodexPluginTargets.find(in: fake.world(), notes: notes)
+            XCTAssertEqual(target?.environment["PATH"], "/opt/homebrew/bin:/n/bin", "the PATH it answered with")
+        }
+
+        XCTAssertEqual(lines, [])
+    }
+
+    func testACodexThatHungIsNotAskedAgainInTheSameLook() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex"]
+        fake.answers[shellKey] = FakePluginWorld.printed("\n__HATS_PATH__/opt/homebrew/bin:/n/bin")
+        let version = "/opt/homebrew/bin/codex --version"
+        fake.answers[version] = PluginCommandOutcome(end: .timedOut)
+        var lines: [[String: String]] = []
+        let notes = SkippedCopyNotes(operation: "codexCopy.skipped") { _, details in lines.append(details) }
+
+        _ = CodexPluginTargets.find(in: fake.world(), notes: notes)
+
+        XCTAssertEqual(fake.commands.filter { $0 == version }.count, 1)
+        XCTAssertEqual(lines, [["path": "/opt/homebrew/bin/codex", "reason": "timed out"]])
+    }
+
     func testWhenNoCodexAnswersTheFirstIsKeptSoTheRowCanSayWhy() {
         let fake = FakePluginWorld()
         fake.executables = ["/opt/homebrew/bin/codex"]

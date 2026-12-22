@@ -5,7 +5,7 @@ struct SystemWorld {
     var processEnvironment: (Int32, Set<String>?) -> ProcessEnvironmentRead
     var isTheRealCLI: (Int32) -> Bool?
     var cliStatus: () -> CLI.Status?
-    var copyForSignIn: () throws -> ClaudeCopy
+    var copyForSignIn: (_ failedPath: String?) throws -> ClaudeCopy
     var ownEnvironment: () -> [String: String]
     var home: () -> String
 
@@ -14,7 +14,7 @@ struct SystemWorld {
         processEnvironment: { ProcessEnvironment.read(pid: $0, keeping: $1) },
         isTheRealCLI: { TrustedCLI.isTheRealCLI(pid: $0) },
         cliStatus: { CLI.status() },
-        copyForSignIn: { try ClaudeCopies.real.findForSignIn() },
+        copyForSignIn: { try ClaudeCopies.real.findForSignIn(insteadOf: $0) },
         ownEnvironment: { ProcessInfo.processInfo.environment },
         home: { NSHomeDirectory() }
     )

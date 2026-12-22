@@ -13,6 +13,13 @@ struct ClaudeCopy: Equatable {
 
         return environment
     }
+
+    static func findVersion(in text: String) -> [Int]? {
+        guard let said = text.split(whereSeparator: \.isWhitespace).first else { return nil }
+        let numbers = (said.first == "v" ? said.dropFirst() : said).prefix { $0 != "-" && $0 != "+" }
+
+        return SessionHandoffTargets.getVersion(String(numbers))
+    }
 }
 
 struct ClaudeCopyLimits {
