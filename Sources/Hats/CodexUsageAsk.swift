@@ -4,6 +4,7 @@ struct CodexUsageAsk {
     let id: String
     let step: CodexUsageStep
     let isWorn: Bool
+    let askedAt: Date
 
     var login: SeenLogin? { step.getLogin(isWorn: isWorn) }
 }

@@ -48,9 +48,13 @@ enum CodexAutoSwitch {
     }
 
     private static func cleared(_ window: UsageWindow, at now: Date) -> UsageWindow {
-        guard let resetsAt = window.resetsAt, resetsAt <= now else { return window }
+        guard window.hasReset(by: now) else { return window }
 
-        return UsageWindow(used: 0, limit: window.limit, resetsAt: resetsAt)
+        return UsageWindow(
+            used: 0,
+            limit: window.limit,
+            resetsAt: window.resetsAt
+        )
     }
 }
 

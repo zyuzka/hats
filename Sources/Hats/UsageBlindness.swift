@@ -79,7 +79,7 @@ extension AutoSwitchPolicy {
         _ now: Date
     ) -> (window: LastLiveWindow, points: Int)? {
         guard let threshold, let window, window.percent >= Self.nearFrom(threshold) else { return nil }
-        guard window.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        guard !window.hasReset(by: now) else { return nil }
 
         return (LastLiveWindow(limit: limit, percent: window.percent), threshold - window.percent)
     }

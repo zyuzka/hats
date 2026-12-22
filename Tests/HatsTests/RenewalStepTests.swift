@@ -320,7 +320,7 @@ final class RenewalStepTests: XCTestCase {
         slots.answer = .renewed(RenewedLogin(accessToken: "a-2", refreshToken: "r-2", expiresAt: now,
                                              refreshExpiresAt: nil, scopes: [], account: nil))
         var world = slots.world(now: now)
-        world.mayRenew = { _ in false }
+        world.mayAsk = { _, _ in false }
 
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: world)
 

@@ -125,7 +125,11 @@ extension AutoSwitchPolicy {
             at: now
         )
         if let (limit, window) = crossedLimits(in: reading).first {
-            guard let next = nextHat(after: wearing, among: eligible, readings: known) else {
+            guard let next = nextHat(
+                after: wearing,
+                among: eligible,
+                readings: known
+            ) else {
                 let by = strandedBy(
                     after: wearing,
                     among: eligible,

@@ -15,7 +15,6 @@ struct CodexUsageRead: Equatable {
     let id: String
     let sentAt: Date
     let outcome: CodexUsageOutcome
-    var login: SeenLogin?
     var isWorn = false
 }
 
@@ -89,10 +88,8 @@ struct CodexUsageBook: Equatable {
         for id: String,
         sentAt: Date,
         every interval: TimeInterval,
-        login: SeenLogin? = nil,
         isWorn: Bool = false
     ) {
-        if let login { note(login, for: id) }
         if let held = sightings[id], held.at > sentAt { return }
         switch outcome {
         case .reading(let reading):
@@ -103,7 +100,13 @@ struct CodexUsageBook: Equatable {
             troubles[id] = trouble
             if trouble == .busy { busy.insert(id) }
             if trouble == .loginRefused { refusedLogins.insert(id) }
-            if !isWorn || !trouble.provesADeadLogin { noteWhetherTheLoginIsDead(trouble, for: id, at: sentAt) }
+            if !isWorn || !trouble.provesADeadLogin {
+                noteWhetherTheLoginIsDead(
+                    trouble,
+                    for: id,
+                    at: sentAt
+                )
+            }
             guard trouble.pausesTheHat else { return }
             pause.failed(
                 id,
@@ -120,7 +123,11 @@ struct CodexUsageBook: Equatable {
         logins.note(login, for: id)
     }
 
-    private mutating func noteWhetherTheLoginIsDead(_ trouble: CodexUsageTrouble, for id: String, at now: Date) {
+    private mutating func noteWhetherTheLoginIsDead(
+        _ trouble: CodexUsageTrouble,
+        for id: String,
+        at now: Date
+    ) {
         if trouble.provesADeadLogin {
             deadLogins[id] = now
         } else if trouble != .loginUnreadable {
@@ -132,8 +139,8 @@ struct CodexUsageBook: Equatable {
         refusedLogins.contains(id) ? .distantPast : sightings[id]?.at
     }
 
-    func getHatWithItsDeadLogin(_ hat: Account) -> Account {
-        guard let since = deadLogins[hat.id], !hat.wasRefusedSinceTheLastLogin else { return hat }
+    func getHatWithItsDeadLogin(_ hat: Account, worn: String?) -> Account {
+        guard hat.id != worn, !hat.wasRefusedSinceTheLastLogin, let since = deadLogins[hat.id] else { return hat }
         var dead = hat
         dead.authRefusedAt = since
 

@@ -25,7 +25,7 @@ extension AutoSwitchPolicy {
     private func hasEveryCrossedWindowReset(in reading: UsageReading, at now: Date) -> Bool {
         let crossed = crossedLimits(in: reading)
 
-        return !crossed.isEmpty && crossed.allSatisfy { $0.1.resetsAt.map { $0 <= now } ?? false }
+        return !crossed.isEmpty && crossed.allSatisfy { $0.1.hasReset(by: now) }
     }
 
     func nextHat(

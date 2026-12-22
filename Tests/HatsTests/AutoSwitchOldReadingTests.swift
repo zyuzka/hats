@@ -204,7 +204,7 @@ final class AutoSwitchOldReadingTests: XCTestCase {
             .appendingPathComponent("Sources/Hats/AppDelegate+Redraw.swift")
 
         XCTAssertTrue(try String(contentsOf: source, encoding: .utf8)
-            .contains("roomSeenAt: usage.roomSeenAt[hat.id]"),
+            .contains("roomSeenAt: usage.getRoomSeenAt(hat.id)"),
                       "without it the menu names another hat than the switch puts on")
     }
 }
@@ -264,7 +264,7 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
         }
     }
 
-    private func createRigWhoseDeadLoginIsRenewed(then answer: UsageFetch) -> PollRig {
+    private func createRigWhoseDeadLoginIsRenewed(then answer: UsageFetch, said account: String? = nil) -> PollRig {
         let rig = createRig(kills[0].1)
         XCTAssertFalse(rig.snapshot().rows[1].isSwitchable)
         rig.slots.answer = .renewed(RenewedLogin(
@@ -273,7 +273,7 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
             expiresAt: rig.now.addingTimeInterval(8 * 3600),
             refreshExpiresAt: nil,
             scopes: [],
-            account: nil
+            account: account
         ))
         rig.answers["token-b"] = answer
 
@@ -289,6 +289,33 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
         let refused = createRigWhoseDeadLoginIsRenewed(then: .refused(401))
         refused.poll()
         XCTAssertFalse(refused.snapshot().rows[1].isSwitchable, "the renewed token was refused at once")
+    }
+
+    func testARenewalOfAnotherAccountDoesNotBringTheHatBack() {
+        let own = createRigWhoseDeadLoginIsRenewed(then: .unreachable, said: "b@example.com")
+        own.poll()
+        XCTAssertTrue(own.snapshot().rows[1].isSwitchable)
+
+        let other = createRigWhoseDeadLoginIsRenewed(then: .unreachable, said: "else@example.com")
+        other.poll()
+        XCTAssertFalse(other.snapshot().rows[1].isSwitchable)
+    }
+
+    func testATroubleOfTheWornHatDoesNotMarkItOnceItIsTakenOff() {
+        let rig = PollRig(["a", "b"])
+        rig.answers = ["token-a": .errored(429)]
+        rig.poll()
+        rig.poll()
+        rig.slots.contents[FakeSlots.live] = nil
+        rig.poll(after: 30)
+        XCTAssertEqual(rig.watch.troubles["a"], .nothingStored)
+        rig.putOn("b")
+        rig.store("token-a", of: "a")
+
+        rig.poll(after: 30)
+
+        XCTAssertEqual(rig.asks(for: "a"), 2, "its request was skipped")
+        XCTAssertNil(rig.accounts[0].authRefusedAt, "and its stored login is good")
     }
 
     func testARenewalInADiscardedPollBringsTheHatBackToo() {
@@ -478,13 +505,8 @@ final class CodexOldReadingTests: XCTestCase {
         see("c", 20)
         see("b", 5, age: 60)
         for (token, trouble) in [("old", CodexUsageTrouble.loginRefused), ("new", .unreachable)] {
-            book.record(
-                .failed(trouble),
-                for: "b",
-                sentAt: now,
-                every: 60,
-                login: SeenLogin(token: token, isWorn: false)
-            )
+            book.note(SeenLogin(token: token, isWorn: false), for: "b")
+            fail("b", trouble)
         }
 
         XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "b")
@@ -497,6 +519,21 @@ final class CodexOldReadingTests: XCTestCase {
         fail("b", .busy)
 
         XCTAssertNil(rows(["a", "b"])[1].blocker, "the server answered for a login that is stored")
+    }
+
+    func testSigningInAgainSeesTheDeadMark() throws {
+        fail("b", .notStored)
+
+        XCTAssertTrue(hat("b").isSwitchable, "the stored hat knows nothing of it")
+        XCTAssertFalse(book.getHatWithItsDeadLogin(hat("b"), worn: "a").isSwitchable)
+        XCTAssertTrue(book.getHatWithItsDeadLogin(hat("b"), worn: "b").isSwitchable)
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats/AppDelegate+Actions.swift")
+        let text = try String(contentsOf: source, encoding: .utf8)
+        let relogin = try XCTUnwrap(text.components(separatedBy: "func relogin(").last?
+            .components(separatedBy: "func rename(").first)
+        XCTAssertTrue(relogin.contains("let hat = self.codex.usage.book.getHatWithItsDeadLogin("))
     }
 
     func testTheGatewayDoesNotTakeAHatWithADeadLogin() {
