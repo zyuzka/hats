@@ -213,12 +213,17 @@ final class ActivateSmokeTests: XCTestCase {
             osAccount: "activate-smoke-auto",
             keychain: keychain.world(),
             system: system.world(),
+            index: home.appendingPathComponent("accounts.json"),
             fetchingTokenIdentity: OfflineProfile.fetch
         )
         let decidedOn = try store.add(email: "decided-on@example.com", browser: nil)
         let live = try store.add(email: outgoingEmail, browser: nil)
         let arriving = try store.add(email: incomingEmail, browser: nil)
-        for hat in [live, arriving] {
+        let stored = [
+            live,
+            arriving,
+        ]
+        for hat in stored {
             keychain.contents[Slot.parked(hat.id)] = incoming
             store.noteStored(
                 hat.id,
@@ -244,5 +249,20 @@ final class ActivateSmokeTests: XCTestCase {
             targetMeters: .unavailable
         ), "the person already signed in to the target, so Hats switched nothing")
         XCTAssertEqual(keychain.contents[liveSlot], outgoing)
+    }
+
+    func testAfterALoginMadeByHandTheOfferToSwitchBackIsGoneAndNoUsageIsAskedAtOnce() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats/AppDelegate+AutoSwitch.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private func noteTheLoginMoved(")).upperBound
+        let end = try XCTUnwrap(source.range(of: "\n    }\n", range: start..<source.endIndex)).lowerBound
+        let body = source[start..<end]
+
+        XCTAssertTrue(body.contains("settings.autoSwitchRecord = nil\n        saveSettings()"))
+        XCTAssertTrue(body.contains("syncWithWorld(reportingErrors: false)"))
+        XCTAssertFalse(body.contains("usage.poll"), "the keychain may still hold the earlier login")
+        XCTAssertEqual(source.components(separatedBy: "noteTheLoginMoved(record)").count, 3, "both outcomes end there")
     }
 }

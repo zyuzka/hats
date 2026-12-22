@@ -54,22 +54,22 @@ extension AppDelegate {
         at now: Date,
         titles: (String) -> String
     ) {
-        guard let worn = outcome.record?.from else { return }
+        guard let record = outcome.record else { return }
         do {
             let hasSwitched = try store.hasSwitched(
                 to: id,
-                insteadOf: worn,
+                insteadOf: record.from,
                 meters: wornMetersForTheJournal(),
                 targetMeters: metersForTheJournal(of: id)
             )
-            guard hasSwitched else { return noteTheLoginMoved(from: worn, to: id) }
-            settings.autoSwitchRecord = outcome.record
+            guard hasSwitched else { return noteTheLoginMoved(record) }
+            settings.autoSwitchRecord = record
             saveSettings()
             Journal.log("autoSwitch.done", [
-                "limit": outcome.record?.journalReason ?? "-",
+                "limit": record.journalReason,
                 "to": id,
             ])
-            let seen = outcome.record.flatMap { usage.readAt[$0.from] }
+            let seen = usage.readAt[record.from]
             let notice = AutoSwitchEngine.notice(
                 for: outcome,
                 lastSeen: seen.map { now.timeIntervalSince($0) },
@@ -79,20 +79,21 @@ extension AppDelegate {
             syncWithWorld(reportingErrors: false)
             usage.poll(hatsForUsage())
         } catch SwitchError.liveMoved {
-            noteTheLoginMoved(from: worn, to: id)
+            noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
             redrawAfterTheLiveSlotMayHaveMoved()
         }
     }
 
-    private func noteTheLoginMoved(from worn: String, to id: String) {
+    private func noteTheLoginMoved(_ record: AutoSwitchRecord) {
         Journal.log("autoSwitch.loginMoved", [
-            "from": worn,
-            "to": id,
+            "from": record.from,
+            "to": record.to,
         ])
+        settings.autoSwitchRecord = nil
+        saveSettings()
         syncWithWorld(reportingErrors: false)
-        usage.poll(hatsForUsage())
     }
 
     func noteNowhereToGo(_ deadEnd: AutoSwitchDeadEnd, wearing: String?) {

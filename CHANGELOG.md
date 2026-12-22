@@ -18,6 +18,10 @@ what it shipped is folded into the single entry below, and public numbering star
   logging in again»: a click does not put it on and auto-switch does not choose it, until you log in or its
   usage reads again. The «next: …» line names the hat that auto-switch would put on. Codex hats follow the
   same rules.
+- **Auto-switch does not replace a login you have just made.** Hats decided by the hat it knew as worn and did
+  not look again before the switch. A `/login` it had not noticed yet could be replaced by the next hat. Now
+  Hats checks that the same hat is still worn; when it is not, it changes nothing and drops the offer to switch
+  back, which was about an earlier hat.
 - **Hats asks less often after a refusal.** When the usage request of a hat is refused (401, 403 or 429),
   Hats waits longer after each refusal, up to an hour for a Claude hat and 12 minutes for a Codex hat; for
   the hat you wear, never more than 10 minutes. A login that Claude refused to renew waits the same way.
@@ -47,9 +51,6 @@ what it shipped is folded into the single entry below, and public numbering star
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
   (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
   `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
-- **Auto-switch does not replace a login you have just made.** Hats decided by the hat it knew as worn and did
-  not look again before the switch. A `/login` it had not noticed yet could be replaced by the next hat. Now
-  Hats checks that the same hat is still worn; when it is not, it changes nothing and reads the usage again.
 - **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
   closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
   without a message. Now Hats keeps running, and the window says when the code was not taken.
