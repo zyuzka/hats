@@ -328,7 +328,7 @@ final class AccountStore {
             throw SwitchError.noBrowser(account.display)
         }
         let command = try SignInCommand.of(
-            executable: system.copyForSignIn(nil).path,
+            executable: system.copyForSignIn([]).path,
             email: account.email,
             browser: account.browser
         )

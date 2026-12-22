@@ -89,12 +89,7 @@ final class LoginFlow {
         let model = SignInModel(title: HatsCopy.signingInAs(expecting))
         model.stop = { [weak self] in self?.cancelTheSignIn() }
         window.wasClosedByAPerson = { [weak self] in self?.cancelTheSignIn() }
-        do {
-            try start(command, showing: model)
-            inFlight.commandToStartAgain = command
-        } catch {
-            try startAgain(command, after: error.localizedDescription, showing: model)
-        }
+        try start(command, after: [], showing: model)
         self.model = model
         window.show(model)
     }
@@ -105,6 +100,10 @@ final class LoginFlow {
     }
 
     func theSignInEnded(_ ending: SignInRun.Ending) {
+        if afterTheSignInStops == nil, let model, let attempt = inFlight.attempt, let failed = attempt.run.skippedCopy {
+            return replace(attempt, failed: failed, showing: model)
+        }
+        inFlight.finish()
         if let resume = afterTheSignInStops {
             afterTheSignInStops = nil
             window.close()
@@ -116,31 +115,31 @@ final class LoginFlow {
             window.close()
             model = nil
         case .failed(let status):
-            guard let skipped = inFlight.run?.skippedCopy else {
-                model?.trouble = HatsCopy.signInFailed(status)
-                return
-            }
-            replaceOrGiveUp(skipped)
+            model?.trouble = HatsCopy.signInFailed(status)
         }
     }
 
-    private func replaceOrGiveUp(_ skipped: SkippedCopy) {
+    private func replace(
+        _ attempt: SignInAttempt,
+        failed: SkippedCopy,
+        showing model: SignInModel
+    ) {
         do {
-            guard let model, let command = inFlight.commandToStartAgain else {
-                throw SwitchError.cliDoesNotStart([skipped])
-            }
-            try startAgain(command, after: skipped.reason, showing: model)
+            try startAgain(attempt.command, after: attempt.tried, failed: failed, showing: model)
         } catch {
+            inFlight.finish()
             generations.standDown(generations.dutyHolder)
             generations.stopPolling(generations.pollHolder)
             closeAfterNotStarting(error)
-            sayItDidNotStart(error)
+            RunLoop.main.perform { [sayItDidNotStart] in sayItDidNotStart(error) }
         }
     }
 
     private func closeAfterNotStarting(_ error: Error) {
         window.close()
         model = nil
-        journaling("signIn.notStarted", ["reason": error.localizedDescription])
+        journaling("signIn.notStarted", [
+            "reason": error.localizedDescription,
+        ])
     }
 }

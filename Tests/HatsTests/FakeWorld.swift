@@ -5,7 +5,7 @@ final class FakeSystem {
     var home: String
     var variables: [String: String] = [:]
     var status: CLI.Status?
-    var copyForSignIn: (String?) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
+    var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
     var table: ([String]) -> String? = { _ in "" }
     var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
     var trusts: (Int32) -> Bool? = { _ in false }
