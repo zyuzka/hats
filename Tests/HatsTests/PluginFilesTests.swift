@@ -2,6 +2,28 @@ import XCTest
 @testable import Hats
 
 final class PluginFilesTests: XCTestCase {
+    func testAFileOrFolderAnotherUserCanChangeIsNamed() throws {
+        let files = try ClaudeCopyFiles()
+        defer { files.removeAll() }
+        let file = try files.add("real", ClaudeCopyFiles.stub)
+        let link = files.folder.appendingPathComponent("links/claude").path
+        let real = files.folder.appendingPathComponent("real").path
+        let links = files.folder.appendingPathComponent("links").path
+        try FileManager.default.createDirectory(atPath: links, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: file)
+        XCTAssertNil(PluginFiles.findOwnerTrouble(of: link))
+        XCTAssertNil(PluginFiles.findOwnerTrouble(of: "/bin/sh"), "root is trusted")
+
+        for place in [file, real, links] {
+            try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: place)
+            let trouble = PluginFiles.findOwnerTrouble(of: link)
+            XCTAssertTrue(trouble?.hasPrefix("every user can change") == true, "\(place): \(trouble ?? "-")")
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: place)
+        }
+        let stranger = PluginFiles.findOwnerTrouble(of: link, user: getuid() + 1)
+        XCTAssertTrue(stranger?.hasSuffix("belongs to another user") == true, stranger ?? "-")
+    }
+
     private var folder: URL!
 
     override func setUpWithError() throws {

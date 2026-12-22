@@ -39,10 +39,10 @@ enum CodexPluginTargets {
         var look = CodexLook()
         defer { look.write(to: notes) }
         if let answering = look.findAnswering(known, in: world) { return answering }
-        guard let shellPath = findLoginShellPath(in: world) else { return known.first }
+        guard let shellPath = findLoginShellPath(in: world) else { return look.findFallback(among: known) }
         let onShellPath = findTargets(in: getFolders(shellPath), path: shellPath, world: world)
 
-        return look.findAnswering(onShellPath, in: world) ?? known.first ?? onShellPath.first
+        return look.findAnswering(onShellPath, in: world) ?? look.findFallback(among: known + onShellPath)
     }
 
     static func findTargets(
@@ -53,7 +53,13 @@ enum CodexPluginTargets {
         folders
             .map { $0 + "/codex" }
             .filter(world.isExecutableFile)
-            .map { createTarget(cli: $0, path: path, world: world) }
+            .map { cli in
+                createTarget(
+                    cli: cli,
+                    path: path,
+                    world: world
+                )
+            }
     }
 
     static func getFolders(_ path: String) -> [String] {

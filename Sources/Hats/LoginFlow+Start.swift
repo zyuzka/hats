@@ -7,10 +7,19 @@ extension LoginFlow {
         showing model: SignInModel
     ) throws {
         do {
-            try startRun(command, after: tried, showing: model)
+            try startRun(
+                command,
+                after: tried,
+                showing: model
+            )
         } catch {
             let failed = SkippedCopy(path: command.executable, reason: error.localizedDescription)
-            try startAgain(command, after: tried, failed: failed, showing: model)
+            try startAgain(
+                command,
+                after: tried,
+                failed: failed,
+                showing: model
+            )
         }
     }
 
@@ -23,6 +32,9 @@ extension LoginFlow {
         var everyFailure = tried
         everyFailure.append(failed)
         let copy = try store.system.copyForSignIn(everyFailure)
+        guard !everyFailure.contains(where: { $0.path == copy.path }) else {
+            throw SwitchError.cliDoesNotStart(everyFailure)
+        }
         journaling("signIn.startedAgain", [
             "after": "\(failed.path): \(failed.reason)",
             "path": copy.path,
@@ -30,7 +42,11 @@ extension LoginFlow {
         model.transcript = SignInTranscript()
         model.code = ""
         let next = command.createCopy(startedFrom: copy.path, own: store.system.ownEnvironment())
-        try start(next, after: everyFailure, showing: model)
+        try start(
+            next,
+            after: everyFailure,
+            showing: model
+        )
     }
 
     private func startRun(
@@ -46,6 +62,10 @@ extension LoginFlow {
         run.changed = { [weak model] transcript in model?.transcript = transcript }
         run.ended = { [weak self] ending in self?.theSignInEnded(ending) }
         try run.start(command)
-        inFlight.begin(SignInAttempt(run: run, command: command, tried: tried))
+        inFlight.begin(SignInAttempt(
+            run: run,
+            command: command,
+            tried: tried
+        ))
     }
 }

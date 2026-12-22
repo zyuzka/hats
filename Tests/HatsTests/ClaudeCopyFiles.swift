@@ -49,6 +49,7 @@ final class ClaudeCopyFiles {
 
     func createCopies(_ limits: ClaudeCopyLimits = ClaudeCopyLimits()) -> ClaudeCopies {
         var world = PluginWorld.real
+        world.home = { [folder] in folder.path }
         world.installedCLIs = { [self] in
             searches += 1
             return paths.filter(PluginFiles.isExecutableFile)

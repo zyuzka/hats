@@ -80,6 +80,22 @@ final class CodexPluginTargetTests: XCTestCase {
         XCTAssertEqual(lines, [["path": "/opt/homebrew/bin/codex", "reason": "timed out"]])
     }
 
+    func testACodexAnotherUserCanChangeIsNeverStarted() {
+        let fake = FakePluginWorld()
+        fake.addCodex("/opt/homebrew/bin/codex")
+        fake.ownerTroubles["/opt/homebrew/bin/codex"] = "every user can change it"
+        fake.answers[shellKey] = FakePluginWorld.printed("\n__HATS_PATH__/opt/homebrew/bin")
+        var lines: [[String: String]] = []
+        let notes = SkippedCopyNotes(operation: "codexCopy.skipped") { _, details in lines.append(details) }
+
+        XCTAssertNil(CodexPluginTargets.find(in: fake.world(), notes: notes))
+        XCTAssertFalse(fake.commands.contains("/opt/homebrew/bin/codex --version"))
+        XCTAssertEqual(lines, [["path": "/opt/homebrew/bin/codex", "reason": "every user can change it"]])
+
+        fake.addCodex("/usr/local/bin/codex")
+        XCTAssertEqual(CodexPluginTargets.find(in: fake.world(), notes: notes)?.cli, "/usr/local/bin/codex")
+    }
+
     func testWhenNoCodexAnswersTheFirstIsKeptSoTheRowCanSayWhy() {
         let fake = FakePluginWorld()
         fake.executables = ["/opt/homebrew/bin/codex"]
