@@ -11,9 +11,10 @@ from handoff_consts import (
     LINE_BREAK,
     LIST_DATA,
     LIST_HEAD,
+    LIST_SECRET_END,
+    LIST_SECRET_LEFT_OUT,
     LIST_SECRET_MARK,
     LIST_SECRET_RULE,
-    LIST_SECRET_START,
     MARK_INDENT,
     NO_ROOM_LINE,
     NOTE_DATA,
@@ -45,7 +46,6 @@ from handoff_text import (
     get_model_text,
     get_model_topic,
     get_note_noun,
-    get_safe,
     get_shown,
     get_topic,
     get_units,
@@ -164,12 +164,15 @@ def render_own(marker, text):
     return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 
 
-def get_list_head(marked):
-    return LIST_HEAD + (LIST_SECRET_RULE if marked else "") + LIST_DATA
+def get_list_head(is_any_marked, left_out=()):
+    rule = LIST_SECRET_RULE if is_any_marked else ""
+    missing = LIST_SECRET_LEFT_OUT.format(", ".join(f"note {index}" for index in left_out)) if left_out else ""
+
+    return LIST_HEAD + rule + missing + LIST_DATA
 
 
 def is_marked(block):
-    return bool(block) and LIST_SECRET_START in block[0]
+    return bool(block) and block[0].endswith(LIST_SECRET_END)
 
 
 def get_list_blocks(markers):
@@ -207,21 +210,38 @@ def get_list_blocks(markers):
 
 
 def get_list_text(blocks, marks=None):
-    """The list for the model within OUTPUT_LIMIT; a note marked as holding a possible secret goes whole or not at all."""
+    """The list for the model within OUTPUT_LIMIT; a note marked as holding a possible secret goes whole or not
+    at all, and the head names the ones left out."""
     text = get_joined(blocks, marks)
     if get_units(text) <= OUTPUT_LIMIT or not any(is_marked(block) for block in blocks[1:]):
         return cap_utf16(text, OUTPUT_LIMIT)
-    kept, kept_marks = [blocks[0]], []
-    for index, block in enumerate(blocks[1:], 1):
-        mark = marks[index - 1] if marks and index <= len(marks) else None
-        if is_marked(block) and get_units(get_joined(kept + [block], kept_marks + [mark])) > OUTPUT_LIMIT:
-            continue
-        kept.append(block)
-        kept_marks.append(mark)
-    if not any(is_marked(block) for block in kept[1:]):
-        kept[0] = [get_list_head(False)]
+    left_out = []
+    while True:
+        head = [get_list_head(True, left_out)]
+        found = find_marked_over_limit(head, blocks, marks, left_out)
+        if found is None:
+            return cap_utf16(get_joined(*get_kept(head, blocks, marks, left_out)), OUTPUT_LIMIT)
+        left_out = sorted([*left_out, found])
 
-    return cap_utf16(get_joined(kept, kept_marks), OUTPUT_LIMIT)
+
+def get_kept(head, blocks, marks, left_out, last=None):
+    kept, kept_marks = [head], []
+    for index, block in enumerate(blocks[1:last], 1):
+        if index not in left_out:
+            kept.append(block)
+            kept_marks.append(marks[index - 1] if marks and index <= len(marks) else None)
+
+    return kept, kept_marks
+
+
+def find_marked_over_limit(head, blocks, marks, left_out):
+    for index, block in enumerate(blocks[1:], 1):
+        if index in left_out or not is_marked(block):
+            continue
+        if get_units(get_joined(*get_kept(head, blocks, marks, left_out, index + 1))) > OUTPUT_LIMIT:
+            return index
+
+    return None
 
 
 def get_joined(blocks, marks=None):
@@ -252,7 +272,7 @@ def get_list_line(
 ):
     found = len(markers) + hidden
     head = f"{USER_LINE_START} {found} {get_note_noun(found)} from closed sessions in this folder:"
-    items = [f"{index}. \"{get_topic(marker)}\" — {get_shown(get_safe(marker['note']))}" for index, marker in enumerate(markers, 1)]
+    items = [f"{index}. \"{get_topic(marker)}\" — {get_shown(marker['note'])}" for index, marker in enumerate(markers, 1)]
     items = [item + (f"\n{MARK_INDENT}{mark}" if mark else "") for item, mark in zip(items, list(marks) + [None] * len(items))]
     tail = f"\ncould not check {unchecked} more {get_note_noun(unchecked)} in time" if unchecked else ""
     for kept in range(len(items), -1, -1):

@@ -49,8 +49,8 @@ def is_hidden_char(ch):
 
 
 def get_shown(text):
-    """text without hidden characters, checked for secrets again: a hidden character may have split one."""
-    return get_withheld("".join(ch for ch in text if not is_hidden_char(ch)))
+    """text without hidden characters, withheld before they go and after: one may end a secret or split it."""
+    return get_withheld("".join(ch for ch in get_withheld(text) if not is_hidden_char(ch)))
 
 
 def get_topic(marker):
@@ -58,7 +58,7 @@ def get_topic(marker):
 
 
 def get_model_text(text):
-    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs"))
+    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", get_withheld(text, keep_breaks=False)) if unicodedata.category(ch) != "Cs"))
 
 
 def get_model_path(path):
@@ -73,10 +73,6 @@ def get_model_topic(marker):
 
 def cap_chars(text, limit):
     return get_head_whole(text, text[:limit])
-
-
-def get_safe(text):
-    return get_withheld(text)
 
 
 def cap_middle(text, limit):

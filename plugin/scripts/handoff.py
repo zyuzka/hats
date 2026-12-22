@@ -361,8 +361,8 @@ the file, no "check the note yourself" when the check fails, and NOTE_SECRET_DAT
 Read, as the last line. A match only in the topic or in a message of the journal is withheld there, with no
 such line. In the list of closed sessions such a note gets " — holds a possible secret (line <n>, <kind>),
 not shown; do not open it" after its path, the head of the list asks never to open such a note but to ask
-the user — only when one is listed — and when the list passes 9,500 units such a note goes whole or not at
-all. Every note path, topic and folder printed — to the model, to the user, by `save`, `new`, `where` and
+the user — only when there is one — and when the list passes 9,500 units such a note goes whole or not at
+all; the head then names its number and asks not to look for its file. Every note path, topic and folder printed — to the model, to the user, by `save`, `new`, `where` and
 `check` — goes through the same withholding; marker files keep the path as written.
 
 `save` writes a marker only where the start hook is registered: in the folder's

@@ -33,7 +33,7 @@ from handoff_marks import (
 from handoff_proc import get_pid_state, get_verdict
 from handoff_render import get_joined, get_list_line, get_list_text
 from handoff_requests import get_user_request_line
-from handoff_text import cap_utf16, get_safe, get_shown, get_topic, get_units
+from handoff_text import cap_utf16, get_shown, get_topic, get_units
 
 
 def get_reader_states(
@@ -168,7 +168,7 @@ def get_clear_output(
     body,
     mark,
 ):
-    user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(get_safe(marker['note']))}"
+    user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(marker['note'])}"
     requests = marker.get("_requests")
     request = f"\n{get_user_request_line(requests['last'])}" if requests else ""
     if not has_mark(mark):

@@ -33,20 +33,18 @@ It never fails a turn: bad input or any error leaves it silent with exit code 0 
 """
 import json
 import os
-import stat
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import hats_codex as hats
-from note_secrets import find_secrets, get_found_lines, get_head_whole, get_withheld
+from note_file import NOTE_LIMIT, READ_LIMIT, read_note
+from note_secrets import get_head_whole
 from note_text import LINE_BREAK, get_model_path, get_shown
 from user_requests import find_requests, get_user_request_line
 
 SCRIPT = "note_back"
-NOTE_LIMIT = 24000
-READ_LIMIT = NOTE_LIMIT * 4 + 4
 QUOTE = "> "
 NOTE_OPEN = "--- note ---"
 NOTE_END = "--- end of note ---"
@@ -69,31 +67,6 @@ PARTLY_LINE = (
     "This note is longer than Hats reads (%d bytes), so it was not checked in full — do not open the file, ask "
     "the user and wait for the answer." % READ_LIMIT
 )
-
-
-def read_note(path):
-    """The note checked for possible secrets: {"text", "found", "whole"}, or None without a note."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except OSError:
-        return None
-    try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            return None
-        data = os.read(fd, READ_LIMIT + 1)
-    finally:
-        os.close(fd)
-    raw = data[:READ_LIMIT].decode("utf-8", errors="replace")
-    spans = find_secrets(raw)
-    text = get_withheld(raw, spans).strip()
-    if not text:
-        return None
-
-    return {
-        "text": text,
-        "found": get_found_lines(raw, spans),
-        "whole": len(data) <= READ_LIMIT,
-    }
 
 
 def get_warning(note):
@@ -139,7 +112,7 @@ def get_text(
 
 
 def get_user_line(path, requests):
-    line = "Hats handoff: gave the resume note back after the compaction — %s" % get_shown(get_withheld(path))
+    line = "Hats handoff: gave the resume note back after the compaction — %s" % get_shown(path)
 
     return line + ("\n" + get_user_request_line(requests["last"]) if requests else "")
 

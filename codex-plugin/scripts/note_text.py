@@ -26,12 +26,12 @@ def is_hidden(ch):
 
 
 def get_shown(text):
-    """text without hidden characters, checked for secrets again: a hidden character may have split one."""
-    return get_withheld("".join(ch for ch in text if not is_hidden(ch)))
+    """text without hidden characters, withheld before they go and after: one may end a secret or split it."""
+    return get_withheld("".join(ch for ch in get_withheld(text) if not is_hidden(ch)))
 
 
 def get_model_text(text):
-    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", text) if unicodedata.category(ch) != "Cs"))
+    return get_withheld("".join(ch for ch in LINE_BREAK.sub(" ", get_withheld(text, keep_breaks=False)) if unicodedata.category(ch) != "Cs"))
 
 
 def get_model_path(path):
