@@ -199,7 +199,7 @@ def get_item_of(line, session):
     item = payload.get("item")
     if payload.get("thread_id") != session or not isinstance(item, dict):
         return None, None
-    text = get_withheld(get_content_text(item.get("content")))
+    text = get_withheld(get_content_text(item.get("content")), keep_breaks=False)
     if item.get("type") == "UserMessage" and is_request_text(text.strip()):
         return "user", get_without_pastes(get_request_part(text)).strip()
     if item.get("type") == "AgentMessage" and item.get("phase") == "final_answer" and get_last_paragraph(text):

@@ -3724,8 +3724,11 @@ while r.get_units(r.get_joined([[r.get_list_head(False)], big + ["   " + "y" * 9
     big.append("   " + "y" * 90)
 marked = ["2. \"m\" — saved x: /n/b.md" + LIST_SECRET_MARK.format(3, "jwt"), "   unverified lines: 1"]
 text = r.get_list_text([[r.get_list_head(True)], big, marked, []])
-print(len(text.encode("utf-16-le")) // 2 <= 9500, "/n/b.md" in text, "Never open" in text, text.split("\n")[-1] == big[-1])' "$work/loose")
-same "секрет, список у предела: блок с пометкой ушёл целиком, правило заголовка ушло с ним" "True False False True" "$out"
+print(len(text.encode("utf-16-le")) // 2 <= 9500, "/n/b.md" in text, "possible secret too: note 2. If" in text)
+plain = ["1. \"x — holds a possible secret (line 1, jwt), not shown; do not open it\" — saved x: /n/a.md"]
+print(r.is_marked(plain), r.is_marked(marked))' "$work/loose")
+same "секрет, список у предела: блок с пометкой ушёл целиком, заголовок назвал его номер; тема с такими словами — не пометка" "True False True
+False True" "$out"
 
 # реплики: секрет в реплике пользователя — пометка в блоке и в «your last request», без «this note holds»;
 # ключ с пустой строкой в абзаце агента скрыт весь до выбора абзаца
@@ -3787,8 +3790,11 @@ def took(text):
         best = spent if best is None else min(best, spent)
     return best
 note = ("word https://x.y/z sk-abc x://: " * 70000)[:2_000_000]
-print(took("x://:" * 20000) < 0.5, took(note) < 0.5)' "$work/loose")
-same "образцы: поиск на «x://:» × 20 000 и на записке 2 МБ быстрее 0,5 с" "True True" "$speed"
+print(took("x://:" * 20000) < 0.5, took(note) < 0.5)
+units = ("x://a", "x://@:", "_eyJ", "eyJaaaaaaaa.", "sk-ant-", "-sk-proj-", "secret_access_key", "-----BEGIN PRIVATE KEY-----\n", "a:", "a")
+print([unit for unit in units if took(unit * (100000 // len(unit))) >= 0.5])' "$work/loose")
+same "образцы: поиск на «x://:» × 20 000, на записке 2 МБ и на повторах каждого начала быстрее 0,5 с" "True True
+[]" "$speed"
 
 # обзор 20-02: путь записки с секретом — после /clear, в списке и у нечитаемой записки
 secret_note="$mem/resume-$gh.md"
@@ -3876,6 +3882,8 @@ for over in 10 90 130 170 210 250; do
   same "секрет, список сверх предела на $over: путь только вместе с пометкой" "$(printf '%s\n' "$out" | grep -c 'n2\.md')" "$(printf '%s\n' "$out" | grep -c 'n2\.md.*not shown; do not open it$')"
 done
 lacks "секрет, список сверх предела: помеченная записка ушла" "n2.md" "$out"
+has "секрет, список сверх предела: заголовок назвал её номер и велел спросить" "holding a possible secret too: note 2. If the user picks one of them, do not look for its file: ask the user" "$out"
+has "секрет, список сверх предела: у пользователя тот же номер" "2. \"последняя\"" "$(told)"
 # строки проверки не влезли после /clear: последняя строка — напоминание без Read (предел уменьшен: иначе не наступает)
 out=$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1])
 import handoff_render as r
@@ -3940,17 +3948,43 @@ for value, kind in samples.items():
     expect("sample " + value[:8], kinds(value), [kind])
     expect("whole " + value[:8], body[-8:] in get_withheld(value) or body[:8] in get_withheld(value), False)
 for address in ("`redis://:%s@cache`", '"postgres://u:%s@db"', "(redis://:%s@cache)", "postgres://u:%s@my_db/x", "postgres://u:%s@[::1]/x",
-                "mongodb://u:%s@db1,db2/x", "postgres://u:%s@db, дальше"):
-    expect("address " + address, get_withheld(address % "hunter2"), address % MARK.format("url password"))
+                "mongodb://u:%s@db1,db2/x", "postgres://u:%s@db, дальше", "postgres://admin@srv:%s@srv.example.com/db",
+                "postgres://app:%s@${DB_HOST}:5432/app", "postgres://app:%s@$HOST/x", "postgres://app:%s@{{ .Values.host }}/x",
+                "postgres://app:%s@<host>/x", "postgres://app:%s@%%DB_HOST%%/x", "postgres://u:%s@host:5432/x?a=1#b", "HTTPS://u:%s@h",
+                '{"db":"postgres://app:%s@db:5432/x","pad":"' + "y" * 3000 + '","owner":"bob@example.com"}',
+                "'redis://:%s@cache','http://db:5432'"):
+    for password in ("hunter2", "p@ss", "Ab3/x9+Q", "12345", "a:b"):
+        expect("address " + address[:60], get_withheld(address.replace("%%", "%").replace("%s", password)),
+               address.replace("%%", "%").replace("%s", MARK.format("url password")))
+for address in ("https://host:443/@/docs", "http://localhost:3000/users/@me", "https://host:8080/p?mail=a@b.com",
+                "http://localhost:3000?mail=bob@example.com", "http://localhost:3000#bob@example.com",
+                '{"url":"http://db:5432","owner":"bob@example.com"}', "http://db:5432,bob@example.com", "(http://db:5432) bob@example.com",
+                "ssh://git@host:22/x", "git@github.com:u/r.git", "https://user@host/x", "http://a.b/c:d", "x://:"):
+    expect("not a password", get_withheld(address), address)
+for name in ("-Users-z-work-sk-admin-panel-for-the-internal-customer-support-team", "-w-sk-ant-tools-something-quite-long-here",
+             "sk-proj-" + "documentation-website-redesign-second-quarter"):
+    expect("folder name", get_withheld(name), name)
+expect("line breaks dropped", get_withheld("```\n-----BEGIN RSA PRIVATE KEY-----\n%s\n-----END RSA PRIVATE KEY-----\n```" % body, keep_breaks=False),
+       "```\n" + MARK.format("private key") + "\n```")
 token = "gh" + "p_" + body[:36]
 for hidden in ("\x01", "\u202e", "\ud800"):
     expect("hidden %r shown" % hidden, token in text.get_shown(token[:12] + hidden + token[12:]), False)
     expect("hidden %r for the model" % hidden, token in text.get_model_text(token[:12] + hidden + token[12:]), False)
+    expect("%r after a value, shown" % hidden, token in text.get_shown(token + hidden + "x"), False)
+    expect("%r after a value, for the model" % hidden, token in text.get_model_text(token + hidden + "x"), False)
 expect("dropped sign in the index topic", token in index.get_index_topic(token[:12] + "`" + token[12:] + " x"), False)
 print("ok" if not bad else "\n".join(bad))
 EOF
 out=$(python3 -I -B "$work/kinds.py" "$work/loose" "Q7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5SxRtEuYiOpAsDfGhJkLzXcVbNmWq" 2>&1)
 same "образцы: конец темы, приставки, адреса, длина, скрытые знаки" ok "$out"
+# ключ в последнем блоке ответа агента: абзац виден вместе с пометкой, а не одна закрывающая строка
+reset; mine_with_session "$old_sid"
+make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([
+ ["agent", "вступление\n\n```\n-----BEGIN RSA PRIVATE KEY-----\n" + sys.argv[1] + "\n" + sys.argv[1] + "\n-----END RSA PRIVATE KEY-----\n```"],
+ ["human", "дальше"],
+]))' "$body")"
+out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
+has "ключ в последнем блоке ответа: пометка в абзаце" "| agent, text the user saw: \`\`\` [possible secret withheld: private key] \`\`\`" "$(printf '%s' "$out" | block_of)"
 # просьба после вставки с незакрытым ключом не пропадает
 reset; mine_with_session "$old_sid"
 make_journal "$(python3 -I -c 'import json,sys; print(json.dumps([

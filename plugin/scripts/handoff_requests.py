@@ -275,7 +275,7 @@ def is_seen_answer(entry):
 
 
 def get_entry_text(entry):
-    text = get_withheld(get_message_text(entry))
+    text = get_withheld(get_message_text(entry), keep_breaks=False)
     if entry.get("type") == "assistant":
         return get_last_paragraph(text)
 

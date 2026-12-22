@@ -827,6 +827,10 @@ key="MIIEowIBAAKCAQEAQ7wX2mZk9rTb4Lp1Vn8Cy3Hd6Fj0Ga5S"
 reset; mkdir -p "$notes"; chmod 700 "$notes"; printf 'Next step: the essay\n' > "$note"
 events "$(python3 -I -c 'import json, sys; print(json.dumps([["final", "intro\n\n-----BEGIN RSA PRIVATE KEY-----\n\n" + sys.argv[1] + "\n-----END RSA PRIVATE KEY-----"], ["user", "go on"]]))' "$key")" > "$tr"
 out=$(run_back "$(input SessionStart ',"source":"compact"')")
+equal "the message readers of both plugins drop the breaks of a withheld key" "$(python3 -I -B -c 'import json, sys; sys.path.insert(0, sys.argv[1])
+import user_requests as u
+line = json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "s", "item": {"type": "AgentMessage", "phase": "final_answer", "content": [{"type": "Text", "text": "a\n\n```\n-----BEGIN RSA PRIVATE KEY-----\n" + sys.argv[2] + "\n-----END RSA PRIVATE KEY-----\n```"}]}}}).encode()
+print(u.get_item_of(line, "s")[1].replace("\n", "|"))' "$plugin_root/scripts" "$key")" '```|[possible secret withheld: private key]|```'
 has "secret in the agent's answer: withheld in the block" "$(printf '%s' "$out" | context)" "| agent, text the user saw: [possible secret withheld: private key]"
 equal "secret in the agent's answer: no piece of it" "$(leak "$key" "$out")" none
 : > "$tr"; python3 -I -c 'import sys; open(sys.argv[1], "w").write("key " + sys.argv[2] + "\n" + "y" * 96005)' "$note" "$gh"

@@ -6,7 +6,8 @@ matched; matches that overlap merge into one, of the kind of the earliest row am
 runs from its BEGIN line to its END line. Without an END before the next BEGIN it runs to the first line that
 does not look like the body of a key, and a BEGIN line with no body after it is only a mention, not a key.
 Every other pattern has a letter or digit boundary on both sides, except the password of an address. A long
-value has no upper limit, so none is found in part. Time grows with the length of the text: the parts of a JWT
+value has no upper limit, and a key with hyphens inside holds a digit and a capital letter, as a random one
+does and a folder name does not, so none is found in part. Time grows with the length of the text: the parts of a JWT
 are looked for from the start of a run of its characters only (find_jwts).
 
 Withholding puts MARK in place of the value and keeps every line break of the value after it, so line
@@ -24,14 +25,15 @@ LEFT = r"(?<![A-Za-z0-9])"
 RIGHT = r"(?![A-Za-z0-9])"
 TOPIC_CUT = 120
 MARK = "[possible secret withheld: {}]"
+HYPHENED = re.compile(r"sk-(?:ant|proj|svcacct|admin)-")
 MARK_START = "[possible secret withheld: "
 MARK_PATTERN = re.compile(r"\[possible secret withheld: [a-z ]{1,20}\]")
 LINE_BREAK = re.compile("(\r\n|[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029])")
 KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 KEY_END = re.compile(r"-----END [A-Z ]{0,40}PRIVATE KEY(?: BLOCK)?-----")
 URL_PASSWORD = re.compile(
-    r"(?i:[a-z][a-z0-9+.-]{0,31})://[^\s/:@]{0,256}:(?!\d{1,5}/)([^\s]{1,256})@"
-    r"(?=[A-Za-z0-9_]|\[[0-9A-Fa-f:.]{2,64}\])(?=[^\s@]{0,2048}(?:\s|$))"
+    r"(?i:[a-z][a-z0-9+.-]{0,31})://[^\s/:\"'`]{0,256}:(?!\d{1,5}[/?#,;)\]])([^\s\"'`]{1,256})@"
+    r"(?=[A-Za-z0-9_$%{<]|\[[0-9A-Fa-f:.]{2,64}\])"
 )
 KEY_LINE = re.compile(r"[ \t>|]*(?:[A-Za-z0-9+/=]|\\[nr]){16,}[ \t\r]*")
 KEY_LAST_LINE = re.compile(r"[ \t>|]*[A-Za-z0-9+/=]{1,15}[ \t\r]*")
@@ -61,11 +63,14 @@ PATTERNS = (
     ("slack token", re.compile(LEFT + r"xox[abprs]-[A-Za-z0-9-]{10,}" + RIGHT), 0),
     ("url password", URL_PASSWORD, 1),
 )
-TOPIC_TAIL = re.compile(LEFT + r"(?:sk-ant-|sk-|gh[pousr]_|github_pat_|AKIA|ASIA|xox|eyJ|-----BEGIN)")
 TAIL_KINDS = (
     ("sk-ant-", "anthropic key"),
     ("sk-", "api key"),
-    ("gh", "github token"),
+    ("ghp_", "github token"),
+    ("gho_", "github token"),
+    ("ghu_", "github token"),
+    ("ghs_", "github token"),
+    ("ghr_", "github token"),
     ("github_pat_", "github token"),
     ("AKIA", "aws key"),
     ("ASIA", "aws key"),
@@ -73,6 +78,7 @@ TAIL_KINDS = (
     ("eyJ", "jwt"),
     ("-----BEGIN", "private key"),
 )
+TOPIC_TAIL = re.compile(LEFT + "(" + "|".join(re.escape(start) for start, _ in TAIL_KINDS) + ")")
 
 
 def find_keys(text):
@@ -140,6 +146,11 @@ def get_merged(found):
     return merged
 
 
+def is_name(value):
+    """A value with the start of a hyphenated key but no digit or no capital letter, as in a folder's name."""
+    return bool(HYPHENED.match(value)) and not (re.search("[0-9]", value) and re.search("[A-Z]", value))
+
+
 def find_secrets(text):
     """The spans (start, end, kind) of possible secrets in text, sorted and merged where they overlap."""
     found = find_keys(text) + find_jwts(text)
@@ -149,13 +160,15 @@ def find_secrets(text):
         candidates = [row for row in PATTERNS if row[1] is not URL_PASSWORD]
     for kind, pattern, group in candidates:
         for match in pattern.finditer(text):
+            if is_name(match.group()):
+                continue
             found.append((match.start(group), match.end(group), kind))
 
     return get_merged(found)
 
 
-def get_withheld(text, spans=None):
-    """text with the value of every span replaced by MARK; the line breaks of a value stay after its mark."""
+def get_withheld(text, spans=None, keep_breaks=True):
+    """text with the value of every span replaced by MARK; keep_breaks leaves the line breaks of a value after it."""
     if spans is None:
         spans = find_secrets(text)
     if not spans:
@@ -164,7 +177,9 @@ def get_withheld(text, spans=None):
     at = 0
     for start, end, kind in spans:
         pieces.append(text[at:start])
-        pieces.append(MARK.format(kind) + "".join(LINE_BREAK.findall(text[start:end])))
+        pieces.append(MARK.format(kind))
+        if keep_breaks:
+            pieces.extend(LINE_BREAK.findall(text[start:end]))
         at = end
     pieces.append(text[at:])
 
@@ -199,10 +214,6 @@ def get_line_kinds(text, spans):
     return kinds
 
 
-def get_tail_kind(start):
-    return next(kind for prefix, kind in TAIL_KINDS if start.startswith(prefix))
-
-
 def get_topic_withheld(topic):
     """A stored topic with its values withheld; one long enough to have been cut loses a start of a pattern at its end."""
     text = get_withheld(topic)
@@ -211,7 +222,7 @@ def get_topic_withheld(topic):
     for match in TOPIC_TAIL.finditer(text):
         rest = text[match.start():]
         if match.group() == "-----BEGIN" or not any(ch.isspace() for ch in rest):
-            return text[:match.start()] + MARK.format(get_tail_kind(match.group()))
+            return text[:match.start()] + MARK.format(dict(TAIL_KINDS)[match.group()])
 
     return text
 
