@@ -2,6 +2,12 @@ import XCTest
 @testable import Hats
 
 final class KeychainWriteRouteTests: XCTestCase {
+    func testInputTheCommandDidNotTakeIsNotASuccess() {
+        let result = Keychain.run([], input: Data(count: 4 << 20), executable: "/usr/bin/true")
+
+        XCTAssertNotEqual(result.status, 0)
+    }
+
     func testHatsOwnItemsGoThroughTheSecurityAPI() {
         for service in [Slot.parked("A-1"), Slot.legacyParked("A-1"), Slot.codexParked("C-1")] {
             XCTAssertEqual(Keychain.route(for: service), .hatsOwned, service)

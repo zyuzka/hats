@@ -86,7 +86,8 @@ final class SessionStageContractTests: XCTestCase {
             "env": env,
             "now": now.timeIntervalSince1970 * 1000,
         ]
-        entry.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: input))
+        XCTAssertTrue(PipeSignal.hasTurnedOff(for: entry.fileHandleForWriting.fileDescriptor))
+        try entry.fileHandleForWriting.write(contentsOf: JSONSerialization.data(withJSONObject: input))
         try entry.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

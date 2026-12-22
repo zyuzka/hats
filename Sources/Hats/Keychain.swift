@@ -113,10 +113,10 @@ enum Keychain {
         do { try process.run() } catch {
             return Result(status: -1, stdout: "", stderr: error.localizedDescription)
         }
+        var isDelivered = true
         if let input {
             let writer = stdin.fileHandleForWriting
-            _ = fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1)
-            try? writer.write(contentsOf: input)
+            isDelivered = PipeSignal.hasWritten(input, to: writer)
             try? writer.close()
         }
 
@@ -125,7 +125,7 @@ enum Keychain {
         process.waitUntilExit()
 
         return Result(
-            status: process.terminationStatus,
+            status: isDelivered || process.terminationStatus != 0 ? process.terminationStatus : -1,
             stdout: String(data: outData, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             stderr: String(data: errData, encoding: .utf8) ?? ""

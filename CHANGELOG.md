@@ -47,6 +47,9 @@ what it shipped is folded into the single entry below, and public numbering star
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
   (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
   `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
+- **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
+  closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
+  without a message. Now Hats keeps running, and a code that was not delivered is not shown as sent.
 - **The next session also gets your last messages, word for word.** After `/clear` in Claude Code and after a
   Codex compaction, up to three of your last messages from the session's own journal, which Claude Code or
   Codex wrote and the model did not, go above the note, each after the paragraph of the answer you replied

@@ -22,9 +22,22 @@ enum LocalSockets {
         }
     }
 
-    static func get(_ target: String, port: Int) throws -> String {
+    static func isRefused(port: Int, within seconds: TimeInterval = 5) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            do {
+                close(try connected(to: port))
+            } catch {
+                if (error as? POSIXError)?.code == .ECONNREFUSED { return true }
+            }
+            usleep(5_000)
+        }
+
+        return false
+    }
+
+    static func connected(to port: Int) throws -> Int32 {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(fd) }
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -35,7 +48,18 @@ enum LocalSockets {
                 connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
-        guard connected == 0 else { throw CodexError.listenerFailed("connect \(errno)") }
+        guard connected == 0, PipeSignal.hasTurnedOff(for: fd) else {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            close(fd)
+            throw POSIXError(code)
+        }
+
+        return fd
+    }
+
+    static func get(_ target: String, port: Int) throws -> String {
+        let fd = try connected(to: port)
+        defer { close(fd) }
         let request = "GET \(target) HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n\r\n"
         _ = request.withCString { write(fd, $0, strlen($0)) }
         var received = Data()

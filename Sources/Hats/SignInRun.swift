@@ -76,7 +76,9 @@ final class SignInRun {
 
     func send(_ code: String) {
         guard process.isRunning, let data = (code + "\n").data(using: .utf8) else { return }
-        try? input.fileHandleForWriting.write(contentsOf: data)
+        guard PipeSignal.hasWritten(data, to: input.fileHandleForWriting) else {
+            return Journal.log("signIn.codeNotDelivered")
+        }
         wasSentACode = true
         transcript.sent(code)
         changed(transcript)

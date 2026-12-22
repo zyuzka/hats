@@ -59,6 +59,24 @@ final class SignInRunTests: XCTestCase {
         XCTAssertTrue(run.transcript.text.contains("one"))
     }
 
+    func testACodeForACommandThatClosedItsInputDoesNotEndHats() throws {
+        let run = SignInRun()
+        let ready = expectation(description: "the command closed its input")
+        run.changed = { if $0.text.contains("ready") { ready.fulfill() } }
+        let ended = expectation(description: "the command ended")
+        run.ended = { _ in ended.fulfill() }
+        ready.assertForOverFulfill = false
+        try run.start(command("/bin/sh", ["-c", "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; /bin/sleep 2"]))
+        wait(for: [ready], timeout: 10)
+        XCTAssertTrue(run.isRunning)
+
+        run.send("the-code")
+
+        XCTAssertTrue(run.transcript.awaitsTheCode, "a code nobody received is not shown as sent")
+        wait(for: [ended], timeout: 10)
+        XCTAssertEqual(run.ending, .signedIn)
+    }
+
     func testTheCodeAPersonTypesReachesTheCommandsInput() throws {
         let run = SignInRun()
         let echoed = expectation(description: "the code came back out")
