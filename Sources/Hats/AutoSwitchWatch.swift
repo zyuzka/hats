@@ -41,6 +41,7 @@ final class AutoSwitchWatch {
     var onAuthObservation: (Set<String>, Set<String>) -> Void = { _, _ in Journal.log("usage.authIgnored") }
     var onRenewals: ([String: RenewedLogin]) -> Set<String> = { _ in
         Journal.log("usage.renewalsIgnored")
+
         return []
     }
 

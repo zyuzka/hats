@@ -198,9 +198,19 @@ final class CodexUsageWaitTests: XCTestCase {
         poll.poll([personal], worn: nil) {}
 
         XCTAssertEqual(poll.book.troubles[personal.id], .notStored)
-        XCTAssertNil(try XCTUnwrap(ClaudeDoors.codexRows([hat], worn: nil, usage: poll.book).first).blocker)
+        XCTAssertNil(try findBlocker(of: hat, in: poll.book))
         hat.lastLoginAt = CodexFixture.now.addingTimeInterval(-5)
-        XCTAssertNotNil(try XCTUnwrap(ClaudeDoors.codexRows([hat], worn: nil, usage: poll.book).first).blocker)
+        XCTAssertNotNil(try findBlocker(of: hat, in: poll.book))
+    }
+
+    private func findBlocker(of hat: Account, in book: CodexUsageBook) throws -> String? {
+        let rows = ClaudeDoors.codexRows(
+            [hat],
+            worn: nil,
+            usage: book
+        )
+
+        return try XCTUnwrap(rows.first).blocker
     }
 
     private func store(_ refresh: String) {

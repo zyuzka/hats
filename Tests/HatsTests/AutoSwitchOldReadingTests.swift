@@ -314,7 +314,11 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
 
         rig.poll(after: 30)
 
-        XCTAssertEqual(rig.asks(for: "a"), 2, "its request was skipped")
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            2,
+            "its request was skipped"
+        )
         XCTAssertNil(rig.accounts[0].authRefusedAt, "and its stored login is good")
     }
 
