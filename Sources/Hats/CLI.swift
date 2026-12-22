@@ -9,50 +9,12 @@ enum CLI {
         let authMethod: String?
     }
 
-    static let executable: String? = {
-        for candidate in [
-            "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-            "\(NSHomeDirectory())/.local/bin/claude",
-        ] where FileManager.default.isExecutableFile(atPath: candidate) {
-            return candidate
-        }
-        return which("claude")
-    }()
+    static func status() -> Status? { findStatus(from: .real) }
 
-    static func status() -> Status? {
-        guard let output = run(["auth", "status"]) else { return nil }
-        guard let data = output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Status.self, from: data)
-    }
+    static func findStatus(from copies: ClaudeCopies) -> Status? {
+        guard let outcome = copies.findOutcome(of: ["auth", "status"]), outcome.end == .exited(0) else { return nil }
 
-    private static func which(_ name: String) -> String? {
-        run(executable: "/usr/bin/which", ["-a", name])?
-            .split(separator: "\n")
-            .first
-            .map(String.init)
-    }
-
-    private static func run(_ arguments: [String]) -> String? {
-        guard let executable else { return nil }
-        return run(executable: executable, arguments)
-    }
-
-    private static func run(executable: String, _ arguments: [String]) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        do { try process.run() } catch { return nil }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try? JSONDecoder().decode(Status.self, from: outcome.stdout)
     }
 
     static func shellQuote(_ value: String) -> String {

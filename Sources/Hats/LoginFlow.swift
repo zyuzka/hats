@@ -1,15 +1,11 @@
 import AppKit
 
-final class SignInInFlight {
-    var run: SignInRun?
-}
-
 final class LoginFlow {
-    private let store: AccountStore
+    let store: AccountStore
     let world: LoginWatchWorld
     let reader: LoginWatchReader
-    private let inFlight: SignInInFlight
-    private let window = SignInWindow()
+    let inFlight: SignInInFlight
+    private let window: SignInWindowFace
     private var model: SignInModel?
     private var afterTheSignInStops: (() -> Void)?
     var generations = WatchGeneration()
@@ -18,12 +14,19 @@ final class LoginFlow {
     var syncWithWorld: (Bool, CredentialClaim?) -> String? = { _, _ in nil }
     var lastTrouble: () -> String? = { nil }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
+    var sayItDidNotStart: (Error) -> Void = { HatDialogs.present($0, title: "Could not start that login") }
+    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
-    init(store: AccountStore, world injected: LoginWatchWorld? = nil) {
+    init(
+        store: AccountStore,
+        world injected: LoginWatchWorld? = nil,
+        window: SignInWindowFace = SignInWindow()
+    ) {
+        self.window = window
         let inFlight = SignInInFlight()
         self.store = store
         self.inFlight = inFlight
-        let world = injected ?? .of(store: store, signIn: { inFlight.run })
+        let world = injected ?? .of(store: store, signIn: inFlight)
         self.world = world
         self.reader = .of(world: world)
     }
@@ -57,12 +60,21 @@ final class LoginFlow {
     }
 
     func begin(_ id: String, expecting: String?) throws {
-        let identityBefore = store.liveIdentity()
-        let configuration = try CLIState.configurationNow()
+        do {
+            try startAndWatch(id, expecting: expecting)
+        } catch {
+            closeAfterNotStarting(error)
+            throw error
+        }
+    }
+
+    private func startAndWatch(_ id: String, expecting: String?) throws {
+        let configuration = try CLIState.configurationNow(world: store.system)
         let liveSlot = configuration.credentialService
         let pinned = configuration.source == .liveCLI
         let credentialBefore = store.liveSlotNow(inSlot: liveSlot)
         let command = try store.beginLogin(id)
+        let identityBefore = store.liveIdentity()
         try openTheSignIn(command, expecting: expecting)
         awaitCompletion(
             expecting: expecting,
@@ -73,21 +85,18 @@ final class LoginFlow {
         )
     }
 
-    private func openTheSignIn(_ command: SignInCommand, expecting: String?) throws {
-        let run = SignInRun()
+    func openTheSignIn(_ command: SignInCommand, expecting: String?) throws {
         let model = SignInModel(title: HatsCopy.signingInAs(expecting))
-        model.submit = { [weak run, weak model] code in
-            run?.send(code)
-            model?.code = ""
-        }
         model.stop = { [weak self] in self?.cancelTheSignIn() }
-        run.changed = { [weak model] transcript in model?.transcript = transcript }
-        run.ended = { [weak self] ending in self?.theSignInEnded(ending) }
         window.wasClosedByAPerson = { [weak self] in self?.cancelTheSignIn() }
-        inFlight.run = run
+        do {
+            try start(command, showing: model)
+            inFlight.commandToStartAgain = command
+        } catch {
+            try startAgain(command, after: error.localizedDescription, showing: model)
+        }
         self.model = model
         window.show(model)
-        try run.start(command)
     }
 
     func cancelTheSignIn() {
@@ -95,7 +104,7 @@ final class LoginFlow {
         run.cancel()
     }
 
-    private func theSignInEnded(_ ending: SignInRun.Ending) {
+    func theSignInEnded(_ ending: SignInRun.Ending) {
         if let resume = afterTheSignInStops {
             afterTheSignInStops = nil
             window.close()
@@ -107,7 +116,22 @@ final class LoginFlow {
             window.close()
             model = nil
         case .failed(let status):
-            model?.trouble = HatsCopy.signInFailed(status)
+            guard inFlight.isInFlight, let model, let command = inFlight.commandToStartAgain else {
+                model?.trouble = HatsCopy.signInFailed(status)
+                return
+            }
+            do {
+                try startAgain(command, after: "exit code \(status)", showing: model)
+            } catch {
+                closeAfterNotStarting(error)
+                sayItDidNotStart(error)
+            }
         }
+    }
+
+    private func closeAfterNotStarting(_ error: Error) {
+        window.close()
+        model = nil
+        journaling("signIn.notStarted", ["reason": error.localizedDescription])
     }
 }

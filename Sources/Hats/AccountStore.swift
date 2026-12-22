@@ -330,7 +330,11 @@ final class AccountStore {
         guard let browser = account.browser, browser.overridesBrowser else {
             throw SwitchError.noBrowser(account.display)
         }
-        let command = try SignInCommand.of(email: account.email, browser: account.browser)
+        let command = try SignInCommand.of(
+            executable: system.copyForSignIn().path,
+            email: account.email,
+            browser: account.browser
+        )
         try parkTheLiveLoginBeforeSigningIn(account)
         try persist(orRestore: snapshot)
 

@@ -22,6 +22,12 @@ final class SignInRun {
     var isInFlight: Bool { hasStarted && ending == nil }
     var hasSignedIn: Bool { ending == .signedIn }
 
+    var isEndedWithoutRunning: Bool {
+        guard case .failed(let status) = ending else { return false }
+
+        return PluginCommandEnd.codesOfACommandThatDidNotRun.contains(status)
+    }
+
     var changed: (SignInTranscript) -> Void = { _ in Journal.log("signIn.outputIgnored") }
     var ended: (Ending) -> Void = { _ in Journal.log("signIn.endingIgnored") }
 

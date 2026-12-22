@@ -12,6 +12,16 @@ enum PluginCommandEnd: Equatable {
     case signalled(Int32)
     case timedOut
     case notStarted(String)
+
+    static let codesOfACommandThatDidNotRun: Set<Int32> = [126, 127]
+
+    var asksForAnotherCopy: Bool {
+        switch self {
+        case .notStarted, .timedOut: return true
+        case .exited(let code): return Self.codesOfACommandThatDidNotRun.contains(code)
+        case .signalled: return false
+        }
+    }
 }
 
 struct PluginCommandOutcome: Equatable {

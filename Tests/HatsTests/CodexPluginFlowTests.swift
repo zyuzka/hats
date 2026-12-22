@@ -6,15 +6,20 @@ extension FakePluginWorld {
 
     static func withCodex() -> FakePluginWorld {
         let fake = FakePluginWorld()
-        fake.executables.insert(CodexPluginCLISamples.codex)
+        fake.addCodex(CodexPluginCLISamples.codex)
         fake.answer(codex(CodexPluginSteps.listArguments), CodexPluginCLISamples.listEmpty)
         fake.answer(codex(CodexPluginSteps.marketListArguments), CodexPluginCLISamples.marketsEmpty)
 
         return fake
     }
 
+    func addCodex(_ path: String) {
+        executables.insert(path)
+        answers[Self.key(path, ["--version"])] = Self.printed("codex-cli 0.179.0\n")
+    }
+
     var codexCommands: [[String]] {
-        runs.filter { $0.executable == CodexPluginCLISamples.codex }.map(\.arguments)
+        runs.filter { $0.executable == CodexPluginCLISamples.codex && $0.arguments != ["--version"] }.map(\.arguments)
     }
 }
 
