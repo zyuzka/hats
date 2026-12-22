@@ -337,7 +337,7 @@ Possible secrets (task 20-02, user decisions of 2026-12-21: withhold the value o
 cleans the note and the reader is guarded, with no command of its own to read a note). handoff_secrets.py
 finds them by eight patterns in the shape of gitleaks rules — private key, anthropic key, api key, github
 token, aws key, slack token, url password, jwt — and withholds a value as "[possible secret withheld:
-<kind>]", its line breaks kept after the mark so no line moves. No match means no match by these patterns.
+<kind>]", its line breaks kept after the mark so no line of a note moves; a message or a shown line drops them. No match means no match by these patterns.
 Every text read is searched first, whole: the note, the topic, a message of the journal. The checks then run
 on the text as written; a check line that would quote a value from a line that holds a match names only the
 line and the kind (" — not shown: the line holds a possible secret (<kind>)"), and a git fact on such a line
@@ -352,8 +352,9 @@ secret (<kind>) — no note created"). The topic is withheld before it is cut to
 topic of 120 characters, the length at which an earlier version cut it — when `save` writes it and whenever a
 marker or a line of resume-index.md is read — that ends in a literal start of a pattern (sk-, ghp_ and the
 other GitHub prefixes, github_pat_, AKIA, ASIA, xox, eyJ, -----BEGIN) with no whole match is withheld from
-that start to its end; the password of an address is not checked by that rule. resume-index.md keeps its format: a line whose topic or folder holds a match is
-rewritten with them withheld, the brackets of the mark dropped from the topic as any bracket is.
+that start to its end; the password of an address is not checked by that rule. resume-index.md keeps its
+format: a line whose topic or folder holds a match is rewritten with them withheld, the brackets of the mark
+dropped from the topic as any bracket is.
 The reader: after /clear a note that holds a match gives its excerpt withheld, "this note holds a possible
 secret (line <n>, <kind>); its value is withheld here; do not open the file — ask the user and wait for the
 answer." in place of "read the rest in the file.", the cut line "> [… cut]" instead of the one that points to
@@ -362,8 +363,9 @@ Read, as the last line. A match only in the topic or in a message of the journal
 such line. In the list of closed sessions such a note gets " — holds a possible secret (line <n>, <kind>),
 not shown; do not open it" after its path, the head of the list asks never to open such a note but to ask
 the user — only when there is one — and when the list passes 9,500 units such a note goes whole or not at
-all; the head then names its number and asks not to look for its file. Every note path, topic and folder printed — to the model, to the user, by `save`, `new`, `where` and
-`check` — goes through the same withholding; marker files keep the path as written.
+all; the head then names its number and asks not to look for its file. Every note path, topic and folder
+printed — to the model, to the user, by `save`, `new`, `where` and `check` — goes through the same
+withholding; marker files keep the path as written.
 
 `save` writes a marker only where the start hook is registered: in the folder's
 .claude/settings.local.json or .claude/settings.json, in <config>/settings.json, or, when these scripts

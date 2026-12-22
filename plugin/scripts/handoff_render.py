@@ -218,13 +218,31 @@ def get_list_text(blocks, marks=None):
     left_out = []
     while True:
         head = [get_list_head(True, left_out)]
-        found = find_marked_over_limit(head, blocks, marks, left_out)
+        found = find_marked_over_limit(
+            head,
+            blocks,
+            marks,
+            left_out,
+        )
         if found is None:
-            return cap_utf16(get_joined(*get_kept(head, blocks, marks, left_out)), OUTPUT_LIMIT)
+            kept = get_kept(
+                head,
+                blocks,
+                marks,
+                left_out,
+            )
+
+            return cap_utf16(get_joined(*kept), OUTPUT_LIMIT)
         left_out = sorted([*left_out, found])
 
 
-def get_kept(head, blocks, marks, left_out, last=None):
+def get_kept(
+    head,
+    blocks,
+    marks,
+    left_out,
+    last=None,
+):
     kept, kept_marks = [head], []
     for index, block in enumerate(blocks[1:last], 1):
         if index not in left_out:
@@ -234,11 +252,23 @@ def get_kept(head, blocks, marks, left_out, last=None):
     return kept, kept_marks
 
 
-def find_marked_over_limit(head, blocks, marks, left_out):
+def find_marked_over_limit(
+    head,
+    blocks,
+    marks,
+    left_out,
+):
     for index, block in enumerate(blocks[1:], 1):
         if index in left_out or not is_marked(block):
             continue
-        if get_units(get_joined(*get_kept(head, blocks, marks, left_out, index + 1))) > OUTPUT_LIMIT:
+        kept = get_kept(
+            head,
+            blocks,
+            marks,
+            left_out,
+            index + 1,
+        )
+        if get_units(get_joined(*kept)) > OUTPUT_LIMIT:
             return index
 
     return None
