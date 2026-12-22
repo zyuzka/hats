@@ -8,6 +8,7 @@ extension AutoSwitchWorld {
             missed: watch.missed,
             fresh: watch.freshInTheLastPoll,
             weeklyEverRead: watch.weeklyEverRead,
+            roomSeenAt: watch.roomSeenAt,
             from: call
         )
     }

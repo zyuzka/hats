@@ -8,7 +8,8 @@ enum CodexAutoSwitch {
             eligible: AutoSwitchEngine.eligible(in: rows),
             blocked: AutoSwitchEngine.blocked(in: rows),
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
-            blindness: UsageBlindness()
+            blindness: UsageBlindness(),
+            roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows)
         )
     }
 
@@ -30,7 +31,13 @@ enum CodexAutoSwitch {
     static func nextHat(policy: AutoSwitchPolicy, rows: [HatRowState], at now: Date) -> String? {
         let world = world(of: rows, at: now)
 
-        return policy.nextHat(after: world.wearing, among: world.eligible, readings: world.readings)
+        return policy.nextHat(
+            after: world.wearing,
+            among: world.eligible,
+            readings: world.readings,
+            roomSeenAt: world.roomSeenAt,
+            at: now
+        )
     }
 
     private static func afterTheResets(_ reading: UsageReading, at now: Date) -> UsageReading {

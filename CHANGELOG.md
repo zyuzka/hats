@@ -10,6 +10,19 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Auto-switch no longer trusts an old usage number, and passes over a hat whose login is dead.** A number
+  under the thresholds counts as room for 15 minutes; after that, or at once when the server answers 401
+  for a hat you do not wear, the hat is one whose usage is unknown and goes on only when no other hat has
+  room. A number past a threshold counts until its window resets. A hat you do not wear whose login the
+  server refused to renew, or whose stored login is missing or empty, is shown as «login refused — needs
+  logging in again»: a click does not put it on and auto-switch does not choose it, until you log in or its
+  usage reads again. The «next: …» line names the hat that auto-switch would put on. Codex hats follow the
+  same rules.
+- **Hats asks less often after a refusal.** When the usage request of a hat is refused (401, 403 or 429),
+  Hats waits longer after each refusal, up to an hour for a Claude hat and 12 minutes for a Codex hat; for
+  the hat you wear, never more than 10 minutes. A login that Claude refused to renew waits the same way.
+  Before, Hats asked again every 5 minutes, and every minute for Codex after 401 and 403. A new login, or
+  putting the hat on, ends the wait at the next check.
 - **A secret does not come back with the resume note.** The anchor skill and the Codex requests tell the model
   never to copy a credential, token, key or password into the note, only the name of the file it is in. When
   `save` finds a value shaped like one, it names the line and the kind and asks the model to replace it; the

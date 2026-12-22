@@ -1,0 +1,105 @@
+import XCTest
+@testable import Hats
+
+final class PollRig {
+    static let interval: TimeInterval = 300
+
+    let watch = AutoSwitchWatch(wakes: NotificationCenter())
+    let slots = FakeSlots([:])
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    var accounts: [Account] = []
+    var worn = "a"
+    var answers: [String: UsageFetch] = [:]
+    var asked: [String] = []
+    var policy = AutoSwitchPolicy(isOn: true)
+
+    init(_ ids: [String]) {
+        accounts = ids.map { id in
+            var hat = Account(id: id, email: "\(id)@example.com", browser: nil)
+            hat.hasStoredCredentials = true
+            hat.identity = CLIIdentity(oauthAccount: [:], userID: id)
+
+            return hat
+        }
+        for id in ids { store("token-\(id)", of: id) }
+        policy.order = ids
+        watch.clock = { [unowned self] in self.now }
+        watch.makeWorld = { [unowned self] _ in
+            var world = self.slots.world(now: self.now)
+            world.usage = { token in
+                self.asked.append(token)
+                return self.answers[token] ?? .unreachable
+            }
+            return world
+        }
+        watch.onAuthObservation = { [unowned self] refused, accepted in
+            let changes = AuthObservation.changes(
+                in: self.accounts,
+                refused: refused,
+                accepted: accepted,
+                at: self.now
+            )
+            for change in changes {
+                guard let index = self.accounts.firstIndex(where: { $0.id == change.id }) else { continue }
+                self.accounts[index].authRefusedAt = change.refusedAt
+            }
+        }
+        watch.start(hats: { [unowned self] in self.hats })
+    }
+
+    deinit { watch.stop() }
+
+    var hats: AutoSwitchWatch.Hats { accounts.map { ($0.id, $0.id == worn) } }
+
+    func slot(of id: String) -> String { id == worn ? FakeSlots.live : Slot.parked(id) }
+
+    func store(_ token: String, of id: String, expired: Bool = false) {
+        let expiry = expired ? milliseconds(now.addingTimeInterval(-60)) : nil
+        slots.contents[slot(of: id)] = credential(access: token, expiresAt: expiry, refresh: "refresh-\(id)")
+    }
+
+    func putOn(_ id: String) {
+        slots.contents[Slot.parked(worn)] = slots.contents[FakeSlots.live]
+        slots.contents[FakeSlots.live] = slots.contents[Slot.parked(id)]
+        worn = id
+    }
+
+    func poll(after wait: TimeInterval = PollRig.interval) {
+        now = now.addingTimeInterval(wait)
+        let landed = XCTestExpectation(description: "the poll landed")
+        watch.onReadings = { _ in landed.fulfill() }
+        watch.poll(hats, from: .timer)
+        XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed)
+    }
+
+    func asks(for id: String) -> Int { asked.filter { $0 == "token-\(id)" }.count }
+
+    func snapshot() -> HatsSnapshot {
+        var snapshot = HatsSnapshot()
+        snapshot.settings.autoSwitch = policy
+        snapshot.rows = accounts.map { hat in
+            HatRowState(
+                hat: hat,
+                isWearing: hat.id == worn,
+                usage: watch.readings[hat.id],
+                usageTrouble: watch.troubles[hat.id],
+                roomSeenAt: watch.roomSeenAt[hat.id],
+                now: now
+            )
+        }
+
+        return snapshot
+    }
+
+    func outcome() -> AutoSwitchOutcome {
+        let world = AutoSwitchWorld.of(snapshot: snapshot(), watch: watch, from: .aPollLanded)
+
+        return AutoSwitchEngine.outcome(policy: policy, world: world, now: now)
+    }
+
+    func used(_ percent: Int, resets: TimeInterval = 5 * 3600) -> UsageFetch {
+        let window = UsageWindow(used: percent, limit: 100, resetsAt: now.addingTimeInterval(resets))
+
+        return .reading(UsageReading(session: window, weekly: nil))
+    }
+}

@@ -15,6 +15,7 @@ struct CodexUsageRead: Equatable {
     let id: String
     let sentAt: Date
     let outcome: CodexUsageOutcome
+    var login: SeenLogin?
 }
 
 enum CodexUsageStep: Equatable {
@@ -31,6 +32,12 @@ enum CodexUsageStep: Equatable {
         }
 
         return .read(token: parts.accessToken, accountID: parts.accountID)
+    }
+
+    func getLogin(isWorn: Bool) -> SeenLogin? {
+        guard case .read(let token, _) = self else { return nil }
+
+        return SeenLogin(token: token, isWorn: isWorn)
     }
 
     static func of(_ ticket: CodexTicket, isWorn: Bool, desk: CodexDesk) -> CodexUsageStep {
@@ -61,17 +68,29 @@ struct CodexUsageBook: Equatable {
     private(set) var troubles: [String: CodexUsageTrouble] = [:]
     private(set) var pause = RenewalBackoff()
     private(set) var busy: Set<String> = []
+    private(set) var logins = SeenLogins()
+    private(set) var refusedLogins: Set<String> = []
+    private(set) var deadLogins: [String: Date] = [:]
 
     @discardableResult
     mutating func note(_ sighting: CodexUsageSighting, for id: String) -> CodexUsageNote {
         if let held = sightings[id], held.at > sighting.at { return .olderThanHeld }
         sightings[id] = sighting
         troubles.removeValue(forKey: id)
+        refusedLogins.remove(id)
+        deadLogins.removeValue(forKey: id)
 
         return .taken
     }
 
-    mutating func record(_ outcome: CodexUsageOutcome, for id: String, sentAt: Date, every interval: TimeInterval) {
+    mutating func record(
+        _ outcome: CodexUsageOutcome,
+        for id: String,
+        sentAt: Date,
+        every interval: TimeInterval,
+        login: SeenLogin? = nil
+    ) {
+        if let login { note(login, for: id) }
         if let held = sightings[id], held.at > sentAt { return }
         switch outcome {
         case .reading(let reading):
@@ -81,8 +100,41 @@ struct CodexUsageBook: Equatable {
         case .failed(let trouble):
             troubles[id] = trouble
             if trouble == .busy { busy.insert(id) }
-            if trouble.pausesTheHat { pause.failed(id, at: sentAt, pollingEvery: interval) }
+            if trouble == .loginRefused { refusedLogins.insert(id) }
+            noteWhetherTheLoginIsDead(trouble, for: id, at: sentAt)
+            guard trouble.pausesTheHat else { return }
+            pause.failed(
+                id,
+                at: sentAt,
+                pollingEvery: interval,
+                isWorn: login?.isWorn ?? false
+            )
         }
+    }
+
+    private mutating func note(_ login: SeenLogin, for id: String) {
+        if logins.isNew(login, for: id) { pause.succeeded(id) }
+        logins.note(login, for: id)
+    }
+
+    private mutating func noteWhetherTheLoginIsDead(_ trouble: CodexUsageTrouble, for id: String, at now: Date) {
+        if trouble.provesADeadLogin {
+            deadLogins[id] = now
+        } else if trouble != .loginUnreadable {
+            deadLogins.removeValue(forKey: id)
+        }
+    }
+
+    func getRoomSeenAt(_ id: String) -> Date? {
+        refusedLogins.contains(id) ? .distantPast : sightings[id]?.at
+    }
+
+    func getHatWithItsDeadLogin(_ hat: Account) -> Account {
+        guard let since = deadLogins[hat.id], !hat.wasRefusedSinceTheLastLogin else { return hat }
+        var dead = hat
+        dead.authRefusedAt = since
+
+        return dead
     }
 
     func allowsReading(_ id: String, at now: Date) -> Bool { pause.allows(id, at: now) }
@@ -97,5 +149,8 @@ struct CodexUsageBook: Equatable {
         troubles = troubles.filter { ids.contains($0.key) }
         busy = busy.filter { ids.contains($0) }
         pause.keep(ids)
+        logins.keep(ids)
+        refusedLogins = refusedLogins.intersection(ids)
+        deadLogins = deadLogins.kept(for: ids)
     }
 }

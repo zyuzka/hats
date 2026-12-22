@@ -20,6 +20,8 @@ final class AutoSwitchWatch {
     private(set) var readAt: [String: Date] = [:]
     private(set) var troubles: [String: UsageTrouble] = [:]
     private(set) var backoff = RenewalBackoff()
+    private(set) var logins = SeenLogins()
+    private(set) var refusedWhileParked: Set<String> = []
     private(set) var missed = MissedPolls()
     private(set) var freshInTheLastPoll: Set<String> = []
     private(set) var weeklyEverRead: Set<String> = []
@@ -31,6 +33,7 @@ final class AutoSwitchWatch {
     static let afterAWake: TimeInterval = 25
 
     var wakeDelay: TimeInterval = AutoSwitchWatch.afterAWake
+    var clock: () -> Date = Date.init
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var onReadings: ([String: UsageReading]) -> Void = { _ in Journal.log("usage.readingsIgnored") }
     var onAuthObservation: (Set<String>, Set<String>) -> Void = { _, _ in Journal.log("usage.authIgnored") }
@@ -80,12 +83,14 @@ final class AutoSwitchWatch {
         inFlight = true
         let osAccount = osAccount
         let makeWorld = makeWorld
-        let started = Date()
+        let started = clock()
         pollStartedAt = started
         let allowed = backoff.allowing(hats.map(\.id), at: started)
+        let logins = logins
         queue.async { [weak self] in
             var world = makeWorld(osAccount)
             world.mayRenew = { allowed.contains($0) }
+            world.hasANewLogin = { logins.isNew($0, for: $1) }
             let batch = Self.fetched(hats, world: world)
             DispatchQueue.main.async { self?.landed(batch, polled: hats, from: source) }
         }
@@ -114,7 +119,8 @@ final class AutoSwitchWatch {
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
         inFlight = false
         if !batch.renewals.isEmpty { onRenewals(batch.renewals) }
-        Self.noteOutcomes(into: &backoff, batch: batch, every: interval, at: pollStartedAt ?? Date())
+        noteTheLogins(of: batch)
+        Self.noteOutcomes(into: &backoff, batch: batch, every: interval, at: pollStartedAt ?? clock())
         guard timer != nil else {
             pending = nil
             return
@@ -130,7 +136,7 @@ final class AutoSwitchWatch {
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
         liveCredential = batch.liveCredential
         let fresh = Set(batch.readings.keys)
-        let stamp = Date()
+        let stamp = clock()
         lastPoll = LastPoll(at: stamp, liveSlot: batch.liveSlot)
         if polled.contains(where: { $0.isWearing && fresh.contains($0.id) }) { aliveAt = stamp }
         parked = parked.settled(
@@ -145,16 +151,27 @@ final class AutoSwitchWatch {
         readAt = readAt.kept(for: ids).merging(Self.stamps(for: fresh, at: stamp)) { _, new in new }
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
         backoff.keep(ids)
+        logins.keep(ids)
+        refusedWhileParked = refusedWhileParked.intersection(ids)
+            .subtracting(fresh)
+            .union(batch.refusedWhileParked)
         let troublesBefore = troubles
         troubles = troubles.kept(for: ids.subtracting(fresh)).merging(batch.troubles) { _, new in new }
         for change in UsageObservation.changes(from: troublesBefore, to: troubles, polled: ids) {
             Journal.log(change.journalEvent, change.details)
         }
-        onAuthObservation(batch.refused, fresh)
+        onAuthObservation(batch.refused.union(batch.deadLogins), fresh)
         onReadings(readings)
         if let pending {
             self.pending = nil
             poll(pending.hats, from: pending.source)
+        }
+    }
+
+    private func noteTheLogins(of batch: Batch) {
+        for (id, login) in batch.logins {
+            if logins.isNew(login, for: id) { backoff.succeeded(id) }
+            logins.note(login, for: id)
         }
     }
 
@@ -179,10 +196,21 @@ final class AutoSwitchWatch {
             guard case .renewalFailed = trouble else { continue }
             backoff.failed(id, at: now, pollingEvery: interval)
         }
-        for id in batch.waiting { backoff.failed(id, at: now, pollingEvery: interval) }
+        for id in batch.waiting {
+            backoff.failed(
+                id,
+                at: now,
+                pollingEvery: interval,
+                isWorn: batch.logins[id]?.isWorn ?? false
+            )
+        }
     }
 
     var roseWhileParked: [String: Int] { parked.rises }
+
+    var roomSeenAt: [String: Date] {
+        readAt.merging(Self.stamps(for: refusedWhileParked, at: .distantPast)) { _, refused in refused }
+    }
 
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
 
