@@ -9,7 +9,7 @@ import time
 import handoff_state
 from handoff_clock import out_of_time, test_pause, time_budget
 from handoff_consts import CHECK_SPARE_S, LOCK_SPARE_S, MARKER_LIMIT, TOOK_BUDGET_S
-from handoff_created import get_created_record, is_created_place
+from handoff_created import get_created_record, is_created_place, is_use_announced
 from handoff_facts import get_reader_states, get_took_output, has_mark
 from handoff_files import get_file_id, get_small_text, usable
 from handoff_markers import is_marker_shape, session_id
@@ -72,7 +72,7 @@ def find_marker_real(path, read_id):
     return os.path.realpath(kept), (marker["pid"], marker["started"])
 
 
-def find_took_group(path, read_id):
+def find_took_group(created, read_id):
     folder = state_dir()
     try:
         names = sorted(os.listdir(folder))
@@ -92,9 +92,8 @@ def find_took_group(path, read_id):
             reals.append(found[0])
         if found[1] not in authors:
             authors.append(found[1])
-    real = find_created_real(path, read_id)
-    if real is not None and real not in reals:
-        reals.append(real)
+    if created is not None and created not in reals:
+        reals.append(created)
 
     return reals, authors
 
@@ -204,7 +203,10 @@ def cmd_took(seen):
         seen.update(outcome="bad-input", session=session)
         return
     read_id = get_file_id(path) if is_note_place(path) else None
-    group = find_took_group(path, read_id) if read_id is not None else ([], [])
+    created = find_created_real(path, read_id) if read_id is not None else None
+    if created is not None:
+        is_use_announced()
+    group = find_took_group(created, read_id) if read_id is not None else ([], [])
     if group is None:
         seen.update(outcome="incomplete", session=session)
         return

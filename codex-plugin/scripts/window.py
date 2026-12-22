@@ -48,7 +48,7 @@ write goes to the journal as window-not-recorded and the hook goes on. On Stop i
 older than 30 days and temporary files older than 10 minutes, and in the notes folder state files and
 temporary files older than 30 days. A note there goes by its own term, keep_notes_days of
 window-thresholds.json (get_keep_days of hats_codex.py): 30 days without the file or the key, never when the
-removal is off or the value cannot be used (journaled as keep-days-unreadable). Only a regular file of this
+removal is off, the value cannot be used or there is no Hats folder (journaled as keep-days-unreadable). Only a regular file of this
 user with one hard link is removed, and never the note of the session the hook runs in. macOS may empty
 $TMPDIR earlier.
 
@@ -147,16 +147,19 @@ def is_swept(name, info, now):
     return bool(LEFT_TEMPORARY.fullmatch(name)) and now - info.st_mtime > TEMPORARY_AGE_S
 
 
-def sweep(folder, is_old):
-    now = time.time()
-    for name in os.listdir(folder):
-        path = os.path.join(folder, name)
-        try:
-            info = os.lstat(path)
-            if stat.S_ISREG(info.st_mode) and is_old(name, info, now):
-                os.unlink(path)
-        except OSError:
-            continue
+def sweep(fd, is_old):
+    """Removes old files through the descriptor alone: a folder swapped for a link later is not followed."""
+    try:
+        now = time.time()
+        for name in os.listdir(fd):
+            try:
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if stat.S_ISREG(info.st_mode) and is_old(name, info, now):
+                    os.unlink(name, dir_fd=fd)
+            except OSError:
+                continue
+    finally:
+        os.close(fd)
 
 
 def is_old_state(name, info, now):
@@ -173,16 +176,19 @@ def is_old_note(name, info, now, days):
 
 
 def sweep_notes(session):
-    notes = hats.get_notes(create=False)
-    if notes is None:
+    fd = hats.open_own_folder(hats.get_notes_folder(), 0o700)
+    if fd is None:
         return
-    sweep(notes, is_old_state)
     days, origin = hats.get_keep_days()
     if origin.startswith("unreadable"):
         hats.journal(SCRIPT, "Stop", "keep-days-unreadable", reason=origin)
-    if days is None:
-        return
-    sweep(notes, lambda name, info, now: name != session + ".md" and is_old_note(name, info, now, days))
+
+    def is_old(name, info, now):
+        if days is None or name == session + ".md":
+            return is_old_state(name, info, now)
+        return is_old_state(name, info, now) or is_old_note(name, info, now, days)
+
+    sweep(fd, is_old)
 
 
 def record_window(data, session, reading):
@@ -205,7 +211,9 @@ def record_window(data, session, reading):
         "written_at": hats.get_now_stamp(),
     })
     if data.get("hook_event_name") == "Stop":
-        sweep(folder, is_swept)
+        fd = hats.open_own_folder(folder)
+        if fd is not None:
+            sweep(fd, is_swept)
 
 
 def get_first_request(path, percent, save, reason):

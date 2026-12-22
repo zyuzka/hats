@@ -922,8 +922,10 @@ s=$(date +%s); out=$(CMP=0 start startup "$proj" PATH="$work/fakebin:$PATH"); e=
 empty "ps молчит — закрытые не показываются модели" "$out"
 same "ps молчит — пользователю «не успел проверить», а не «записок нет»" "Hats handoff: could not check 3 notes in time, none listed" "$(told)"
 if [ $((e - s)) -le 5 ]; then ok; else bad "ps молчит — хук укладывается в 5 с" "$((e - s)) с"; fi
+marker d "$me_pid" "$me_started" "$proj" "$note" "живая"
 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" PATH="$work/fakebin:$PATH" python3 -I "$HOOK" save --cwd "$proj" --note "$note" --topic t >/dev/null 2>&1
-if [ -f "$markers/a.json" ]; then ok; else bad "ps молчит — save не снимает отметку" "снята"; fi
+if [ -f "$markers/d.json" ]; then ok; else bad "ps молчит — save не снимает отметку процесса, который есть" "снята"; fi
+if [ ! -f "$markers/a.json" ]; then ok; else bad "ps молчит — save снимает отметку процесса, которого нет (os.kill)" "осталась"; fi
 printf '{"cwd":"%s","source":"startup"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" HANDOFF_TEST_BUDGET=1 PATH="$work/fakebin:$PATH" python3 -I "$HOOK" start >/dev/null 2>&1
 ms=$(python3 -I -c 'import json,sys; print(json.loads(open(sys.argv[1]).read().splitlines()[-1]).get("ms", "нет"))' "$markers/runs.log" 2>&1)
 case "$ms" in ''|*[!0-9]*) bad "ps молчит — время хука из runs.log" "ms=$ms" ;; *) if [ "$ms" -le 1700 ]; then ok; else bad "ps молчит — общий срок на все вызовы ps (время хука из runs.log)" "${ms} мс при сроке 1000"; fi ;; esac

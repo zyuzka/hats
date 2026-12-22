@@ -6,7 +6,7 @@ StateDirectory.url — and none at all for any other value, a relative path incl
 get_state_root in the Claude plugin's hats_common.py; the Codex plugin has its own folder, so this module
 holds its own copy, and window-fill.test.sh checks both copies against one table. The hooks never create
 the Hats folder: where Hats never ran, or where there is none, the hooks still work with the thresholds 80
-and 90, but write no window file for Hats and no journal line into it.
+and 90, but write no window file for Hats and no journal line into it; with none at all no note is removed.
 
 The notes folder is $TMPDIR/hats-codex-notes (/tmp when TMPDIR is not set): a folder the Codex sandbox may
 write to by default, so the model can write the note with its shell tool. Per session it holds the note,
@@ -94,6 +94,20 @@ def get_notes(create):
     return path
 
 
+def open_own_folder(path, mode=None):
+    """A descriptor of this user's own folder at path, not a link, with that mode when one is given; else None."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    info = os.fstat(fd)
+    if info.st_uid != os.getuid() or (mode is not None and stat.S_IMODE(info.st_mode) != mode):
+        os.close(fd)
+        return None
+
+    return fd
+
+
 def is_session(value):
     return isinstance(value, str) and SESSION.fullmatch(value) is not None
 
@@ -148,13 +162,14 @@ def get_thresholds():
 def get_keep_days():
     """(days, origin): after how many days a resume note is removed; days is None when no note is.
 
-    Read apart from the thresholds, so a bad value here leaves them as they are. No Hats folder, no file and
-    no key give 30 days, "default"; null, the removal switched off in Hats, gives None, "off"; anything else
+    Read apart from the thresholds, so a bad value here leaves them as they are. No file and no key
+    give 30 days, "default"; null, the removal switched off in Hats, gives None, "off"; anything else
     that is not a whole number from 7 to 365 gives None and "unreadable: <what>", which the caller records.
+    So does a HATS_STATE_HOME that names no folder: Hats may hold a longer term or none there.
     """
     root = get_hats_root()
     if root is None:
-        return DEFAULT_KEEP_DAYS, "default"
+        return None, "unreadable: HATS_STATE_HOME is not an absolute path"
     path = os.path.join(root, THRESHOLDS_FILE)
     try:
         os.lstat(path)

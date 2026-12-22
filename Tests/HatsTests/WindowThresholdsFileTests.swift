@@ -223,10 +223,13 @@ final class WindowThresholdsFileTests: XCTestCase {
         let update = source("Sources/Hats/AppDelegate+ContextThresholds.swift")
         let main = source("Sources/Hats/main.swift")
 
-        XCTAssertTrue(redraw.contains("        writeTheHatUsage()\n"
-                                          + "        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())\n"
-                                          + "        popover.model.snapshot.thresholdsNotWritten = contextChannel.notWritten\n"),
-                      "the file is written on every redraw, unconditionally, next to the hat usage")
+        XCTAssertTrue(redraw.contains("        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())\n"
+                                          + "        snapshot.thresholdsNotWritten = contextChannel.notWritten\n"
+                                          + "        popover.model.snapshot = snapshot\n"
+                                          + "        writeTheHatUsage()\n"),
+                      "the file is written on every redraw, unconditionally, before the snapshot is shown")
+        XCTAssertFalse(redraw.contains("popover.model.snapshot."
+                                           + "thresholdsNotWritten"), "the snapshot is published once")
         XCTAssertEqual(redraw.components(separatedBy: "contextChannel.setThresholds(").count, 2,
                        "once per redraw, and in redraw itself rather than elsewhere in the file")
         XCTAssertTrue(update.contains(
