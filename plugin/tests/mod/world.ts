@@ -53,6 +53,7 @@ type SceneOptions = {
   configDir?: string
   configRoot?: string
   env?: Record<string, string>
+  refusedEnv?: string
 }
 
 type Ending = { percent?: number; reason?: string; agentId?: string }
@@ -102,7 +103,9 @@ const createWorld = (options: SceneOptions) => {
   const isStateHome = options.hasStateHome !== false
   const configEnv = options.configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: options.configDir }
   const extraEnv = options.env ?? {}
-  mock.env(on, isStateHome ? { HOME, HATS_STATE_HOME: STATE, ...configEnv, ...extraEnv } : { HOME, ...configEnv, ...extraEnv })
+  const env: Record<string, string> = isStateHome ? { HOME, HATS_STATE_HOME: STATE, ...configEnv, ...extraEnv } : { HOME, ...configEnv, ...extraEnv }
+  if (options.refusedEnv === undefined) mock.env(on, env)
+  else on('env.get', (_$: any, e: any) => (e.name === options.refusedEnv ? { deny: 'refused by another mod' } : { value: env[e.name] }))
   const files = new Map<string, Entry>()
   const links = new Map<string, string>()
   const paths = createPaths(options.configRoot ?? CONFIG)

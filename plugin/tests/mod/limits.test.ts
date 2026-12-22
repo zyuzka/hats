@@ -935,6 +935,19 @@ describe('when Hats would move the session itself', () => {
     expect(scene.world.runs).toEqual(ANCHOR_ONLY)
   })
 
+  test('another mod refuses to give the token: nothing by the limit, the window threshold still anchors', async ($, on) => {
+    const scene = createScene($, { on, refusedEnv: 'CLAUDE_CODE_OAUTH_TOKEN' })
+    useFiles(scene)
+    await scene.start()
+    const turnId = await scene.startTurn(10)
+
+    setLimits(scene, { five: 81 })
+    await scene.endTurn(turnId, { percent: 75 })
+
+    expect(scene.world.logs).toEqual(['context 75% (anchor threshold 70%) — anchoring this session.'])
+    expect(scene.world.runs).toEqual(ANCHOR_ONLY)
+  })
+
   const broken = [
     { name: 'not JSON', text: 'not json' },
     { name: 'a switch cover not a boolean', text: JSON.stringify(createHatUsage({ switch_covers: { five_hour: 'no', seven_day: false } })) },
