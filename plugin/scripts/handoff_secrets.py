@@ -47,7 +47,8 @@ ADDRESS_USER = re.compile(
     r"(?:(?<!(?i:ssh)://)(?:[^/:']|'(?=\w)){0,256}|(?<=(?i:ssh)://)(?:[^/:@']|'(?=\w)){0,256}):"
 )
 ADDRESS_PORT = re.compile(r"\d{1,5}(?:[/)\]']|\?[\w.%\[\]-]{1,64}=)")
-ADDRESS_HOST = re.compile(r"@(?=[A-Za-z0-9_$%{<]|\[[0-9A-Fa-f:.]{2,64}\])")
+ADDRESS_HOST = re.compile(r"@(?=[A-Za-z0-9_$%{</?]|\[[0-9A-Fa-f:.]{2,64}\])")
+SAME_LENGTH_BREAKS = str.maketrans(dict.fromkeys("\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029", "\n"))
 KEY_LINE = re.compile(r"[ \t>|]*(?:[A-Za-z0-9+/=]|\\[nr]){16,}[ \t\r]*")
 KEY_LAST_LINE = re.compile(r"[ \t>|]*[A-Za-z0-9+/=]{1,15}[ \t\r]*")
 KEY_HEADER = re.compile(r"[ \t>|]*(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset|MessageID):.*")
@@ -78,6 +79,7 @@ PATTERNS = (
     ("aws key", re.compile(LEFT + r"(?i:(?:aws_?)?secret_?access_?key)[\"']?\s{0,8}[=:]\s{0,8}[\"']?([A-Za-z0-9/+]{40})" + RIGHT), 1),
     ("slack token", re.compile(LEFT + r"xox[abprs]-[A-Za-z0-9-]{10,}" + RIGHT), 0),
 )
+OPEN_PATTERNS = tuple((kind, re.compile(pattern.pattern.replace(RIGHT, "")), group) for kind, pattern, group in PATTERNS)
 TAIL_KINDS = (
     ("sk-ant-", "anthropic key"),
     ("sk-", "api key"),
@@ -109,7 +111,7 @@ def find_keys(text):
         is_closed = place < len(ends) and ends[place] <= following
         stop = ends[place] if is_closed else None
         if not is_closed:
-            body = find_body_stop(text[begin.end():following], 0)
+            body = find_body_stop(text[begin.end():following].translate(SAME_LENGTH_BREAKS), 0)
             stop = None if body is None else begin.end() + body
         if stop is not None:
             found.append((begin.start(), stop, "private key"))
@@ -206,18 +208,18 @@ def find_secrets(text):
 
 
 def find_joined(text, is_dropped):
-    """The spans of text as it stands and as it reads without the characters is_dropped names."""
+    """The spans of text as it stands and as it reads without the characters is_dropped names, where a value may run into what follows."""
     kept = [at for at, ch in enumerate(text) if not is_dropped(ch)]
-    joined = find_in("".join(text[at] for at in kept))
+    joined = find_in("".join(text[at] for at in kept), OPEN_PATTERNS)
 
     return get_merged(find_in(text) + [(kept[start], kept[end - 1] + 1, kind) for start, end, kind in joined])
 
 
-def find_in(text):
+def find_in(text, patterns=None):
     found = find_keys(text) + find_jwts(text) + find_hyphened(text)
     if "://" in text:
         found += find_address_passwords(text)
-    for kind, pattern, group in PATTERNS:
+    for kind, pattern, group in patterns or PATTERNS:
         for match in pattern.finditer(text):
             found.append((match.start(group), match.end(group), kind))
 
@@ -249,6 +251,8 @@ def get_withheld(
 
 def get_withheld_without(text, is_dropped):
     """text without the characters is_dropped names, its values withheld as they stand and as they join without them."""
+    if not any(is_dropped(ch) for ch in text):
+        return get_withheld(text, keep_breaks=False)
     withheld = get_withheld(
         text,
         get_merged(find_secrets(text) + find_joined(text, is_dropped)),
