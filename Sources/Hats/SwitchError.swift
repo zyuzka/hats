@@ -3,6 +3,7 @@ import Foundation
 enum SwitchError: LocalizedError {
     case unknownAccount(String)
     case cliNotFound
+    case cliDoesNotStart([SkippedCopy])
     case notCaptured(String)
     case nothingToCapture
     case noBrowser(String)
@@ -34,6 +35,10 @@ enum SwitchError: LocalizedError {
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."
+        case .cliDoesNotStart(let copies):
+            return "Claude Code is on this Mac, but it does not start, so there is nothing to sign in "
+                + "with.\n" + copies.map { "\($0.path): \($0.reason)" }.joined(separator: "\n")
+                + "\nReinstall Claude Code, then try again."
         case .notCaptured(let label):
             return "\(label) has no stored credentials yet — log in as that account, then capture it"
         case .nothingToCapture:

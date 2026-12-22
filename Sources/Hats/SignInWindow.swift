@@ -1,7 +1,14 @@
 import AppKit
 import SwiftUI
 
-final class SignInWindow: NSObject, NSWindowDelegate {
+protocol SignInWindowFace: AnyObject {
+    var wasClosedByAPerson: () -> Void { get set }
+
+    func show(_ model: SignInModel)
+    func close()
+}
+
+final class SignInWindow: NSObject, NSWindowDelegate, SignInWindowFace {
     private var window: NSWindow?
     private var closing = false
 

@@ -18,6 +18,7 @@ struct CodexPluginTarget: Equatable {
 enum CodexPluginTargets {
     static let fallbackShell = "/bin/zsh"
     static let shellSeconds: TimeInterval = 10
+    static let versionSeconds: TimeInterval = 10
     static let pathMarker = "__HATS_PATH__"
     static let printPath = "printf '\\n\(pathMarker)%s' \"$PATH\""
 
@@ -29,20 +30,44 @@ enum CodexPluginTargets {
         ]
     }
 
-    static func find(in world: PluginWorld) -> CodexPluginTarget? {
-        let home = world.home()
-        let own = world.ownEnvironment()
-        if let cli = findCLI(in: getKnownFolders(home: home), world: world) {
-            return createTarget(cli: cli, path: own["PATH"], world: world)
-        }
-        guard let shellPath = findLoginShellPath(in: world),
-              let cli = findCLI(in: getFolders(shellPath), world: world) else { return nil }
+    static func find(in world: PluginWorld, notes: SkippedCopyNotes = .codex) -> CodexPluginTarget? {
+        let known = findTargets(
+            in: getKnownFolders(home: world.home()),
+            path: world.ownEnvironment()["PATH"],
+            world: world
+        )
+        if let answering = findAnswering(known, in: world, notes: notes) { return answering }
+        guard let shellPath = findLoginShellPath(in: world) else { return known.first }
+        let onShellPath = findTargets(in: getFolders(shellPath), path: shellPath, world: world)
 
-        return createTarget(cli: cli, path: shellPath, world: world)
+        return findAnswering(onShellPath, in: world, notes: notes) ?? known.first ?? onShellPath.first
     }
 
-    static func findCLI(in folders: [String], world: PluginWorld) -> String? {
-        folders.map { $0 + "/codex" }.first(where: world.isExecutableFile)
+    static func findTargets(
+        in folders: [String],
+        path: String?,
+        world: PluginWorld
+    ) -> [CodexPluginTarget] {
+        folders
+            .map { $0 + "/codex" }
+            .filter(world.isExecutableFile)
+            .map { createTarget(cli: $0, path: path, world: world) }
+    }
+
+    static func findAnswering(
+        _ targets: [CodexPluginTarget],
+        in world: PluginWorld,
+        notes: SkippedCopyNotes
+    ) -> CodexPluginTarget? {
+        targets.first { target in
+            let outcome = world.run(target.createLine(["--version"], seconds: versionSeconds))
+            guard outcome.end != .exited(0) else {
+                notes.forget(target.cli)
+                return true
+            }
+            notes.write(SkippedCopy(path: target.cli, reason: outcome.trouble ?? "no answer"))
+            return false
+        }
     }
 
     static func getFolders(_ path: String) -> [String] {

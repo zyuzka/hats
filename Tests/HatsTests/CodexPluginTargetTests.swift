@@ -7,7 +7,7 @@ final class CodexPluginTargetTests: XCTestCase {
 
     func testCodexInAKnownFolderIsFoundWithoutAShell() {
         let fake = FakePluginWorld()
-        fake.executables = ["/usr/local/bin/codex"]
+        fake.addCodex("/usr/local/bin/codex")
 
         let target = CodexPluginTargets.find(in: fake.world())
 
@@ -16,12 +16,53 @@ final class CodexPluginTargetTests: XCTestCase {
                        "codex is a node script: its own folder comes first so env finds node")
         XCTAssertEqual(target?.codexHome, "/Users/someone/.codex")
         XCTAssertEqual(target?.environment["CODEX_HOME"], "/Users/someone/.codex")
-        XCTAssertEqual(fake.runs, [])
+        XCTAssertEqual(fake.commands, ["/usr/local/bin/codex --version"])
+        XCTAssertEqual(fake.runs.first?.environment["PATH"], target?.environment["PATH"],
+                       "the question goes out with the PATH the later commands get")
+    }
+
+    func testACodexThatDoesNotAnswerIsSkippedForTheNextOne() {
+        let fake = FakePluginWorld()
+        fake.addCodex("/usr/local/bin/codex")
+        fake.executables.insert("/opt/homebrew/bin/codex")
+        fake.answers["/opt/homebrew/bin/codex --version"] =
+            PluginCommandOutcome(end: .notStarted("Exec format error"))
+        var lines: [[String: String]] = []
+        let notes = SkippedCopyNotes(operation: "codexCopy.skipped") { _, details in lines.append(details) }
+
+        let targets = (1...2).map { _ in CodexPluginTargets.find(in: fake.world(), notes: notes) }
+
+        XCTAssertEqual(targets.map { $0?.cli }, ["/usr/local/bin/codex", "/usr/local/bin/codex"])
+        XCTAssertEqual(lines, [[
+            "path": "/opt/homebrew/bin/codex",
+            "reason": "it could not start: Exec format error",
+        ]], "one line for the skipped copy, however often Hats looks")
+    }
+
+    func testACodexThatDoesNotAnswerSendsTheSearchToTheLoginShell() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex"]
+        fake.addCodex("/n/bin/codex")
+        fake.answers[shellKey] = FakePluginWorld.printed("\n__HATS_PATH__/n/bin:/usr/bin")
+
+        XCTAssertEqual(CodexPluginTargets.find(in: fake.world())?.cli, "/n/bin/codex")
+    }
+
+    func testWhenNoCodexAnswersTheFirstIsKeptSoTheRowCanSayWhy() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex"]
+
+        XCTAssertEqual(CodexPluginTargets.find(in: fake.world())?.cli, "/opt/homebrew/bin/codex")
+        guard case .unknown(let reason) = CodexPluginSteps.findFace(in: fake.world()) else {
+            return XCTFail("a codex that is there but does not start is not a missing one")
+        }
+        XCTAssertTrue(reason.contains("could not start"), reason)
     }
 
     func testTheKnownFoldersAreLookedAtInOrder() {
         let fake = FakePluginWorld()
-        fake.executables = ["/opt/homebrew/bin/codex", "/Users/someone/.local/bin/codex"]
+        fake.addCodex("/opt/homebrew/bin/codex")
+        fake.addCodex("/Users/someone/.local/bin/codex")
 
         XCTAssertEqual(CodexPluginTargets.find(in: fake.world())?.cli, "/opt/homebrew/bin/codex")
         XCTAssertEqual(CodexPluginTargets.getKnownFolders(home: "/h"), [
@@ -33,7 +74,7 @@ final class CodexPluginTargetTests: XCTestCase {
 
     func testOtherwiseThePathOfALoginShellIsSearched() {
         let fake = FakePluginWorld()
-        fake.executables = ["/Users/someone/.nvm/versions/node/v22/bin/codex"]
+        fake.addCodex("/Users/someone/.nvm/versions/node/v22/bin/codex")
         fake.answers[shellKey] = FakePluginWorld.printed("\n__HATS_PATH__/Users/someone/.nvm/versions/node/v22/bin:/usr/bin")
 
         let target = CodexPluginTargets.find(in: fake.world())
