@@ -874,6 +874,67 @@ describe('when Hats would move the session itself', () => {
     expect(scene.world.runs).toEqual([])
   })
 
+  const foreign = [
+    { ANTHROPIC_BASE_URL: 'https://gateway.example.com' },
+    { ANTHROPIC_BASE_URL: 'http://api.anthropic.com.example.com' },
+    { ANTHROPIC_BASE_URL: 'http://127.example.com:8787' },
+    { ANTHROPIC_BASE_URL: 'not an address' },
+    { CLAUDE_CODE_OAUTH_TOKEN: 'token-of-another-account' },
+    { CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3' },
+    { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787', CLAUDE_CODE_OAUTH_TOKEN: 'token-of-another-account' },
+  ]
+  for (const env of foreign) {
+    test(`a login that is not the one of Hats, ${JSON.stringify(env)}: no warning and no anchor`, async ($, on) => {
+      const scene = createScene($, { on, env })
+      useFiles(scene)
+      await scene.start()
+      const turnId = await scene.startTurn(10)
+
+      const out = await toolAt(scene, { five: 81 })
+      await scene.endTurn(turnId, { percent: 10 })
+
+      expect(getContext(out)).toEqual([])
+      expect(scene.world.runs).toEqual([])
+      expect(getLimitStage(scene)?.five_hour?.warned ?? null).toBe(null)
+      expect(getLimitStage(scene)?.five_hour?.asked ?? null).toBe(null)
+    })
+  }
+
+  const own = [
+    { ANTHROPIC_BASE_URL: 'http://127.0.0.1:8787' },
+    { ANTHROPIC_BASE_URL: 'http://127.0.0.1:9100/' },
+    { ANTHROPIC_BASE_URL: 'http://localhost:8787' },
+    { ANTHROPIC_BASE_URL: 'http://localhost.:8787' },
+    { ANTHROPIC_BASE_URL: 'http://[::1]:8787' },
+    { ANTHROPIC_BASE_URL: 'http://[::ffff:127.0.0.1]:8787' },
+    { ANTHROPIC_BASE_URL: 'https://api.anthropic.com' },
+    { ANTHROPIC_BASE_URL: ' ', CLAUDE_CODE_OAUTH_TOKEN: '', CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '' },
+  ]
+  for (const env of own) {
+    test(`the login of Hats, ${JSON.stringify(env)}: the anchor`, async ($, on) => {
+      const scene = createScene($, { on, env })
+      useFiles(scene)
+      await scene.start()
+
+      await endTurnAt(scene, { five: 81 })
+
+      expect(scene.world.runs).toEqual(ANCHOR_ONLY)
+    })
+  }
+
+  test('a login that is not the one of Hats: the window threshold still anchors', async ($, on) => {
+    const scene = createScene($, { on, env: { CLAUDE_CODE_OAUTH_TOKEN: 'token-of-another-account' } })
+    useFiles(scene)
+    await scene.start()
+
+    const turnId = await scene.startTurn(10)
+    setLimits(scene, { five: 81 })
+    await scene.endTurn(turnId, { percent: 75 })
+
+    expect(scene.world.logs).toEqual(['context 75% (anchor threshold 70%) — anchoring this session.'])
+    expect(scene.world.runs).toEqual(ANCHOR_ONLY)
+  })
+
   const broken = [
     { name: 'not JSON', text: 'not json' },
     { name: 'a switch cover not a boolean', text: JSON.stringify(createHatUsage({ switch_covers: { five_hour: 'no', seven_day: false } })) },
