@@ -23,6 +23,15 @@ enum UsageTrouble: Equatable {
         }
     }
 
+    var provesADeadLogin: Bool {
+        switch self {
+        case .parkedNeedsLogin, .noTokenStored, .nothingStored:
+            return true
+        case .credentialUnreadable, .tokenExpired, .renewalFailed, .fetchFailed, .liveSlotUnknown, .codex:
+            return false
+        }
+    }
+
     var journalLine: String {
         switch self {
         case .nothingStored: return "no credential"

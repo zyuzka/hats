@@ -22,9 +22,11 @@ extension AutoSwitchWatch {
         switch Self.renewed(renewal.refreshToken, scopes: renewal.scopes, in: service, world: world) {
         case .minted(let login):
             batch.renewals[id] = login
+            batch.logins[id] = SeenLogin(token: login.accessToken, isWorn: false)
             Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
         case .trouble(let trouble):
-            batch.troubles[id] = trouble
+            batch.note(trouble, for: id, isWearing: false)
+            if trouble == .parkedNeedsLogin { batch.waiting.insert(id) }
         }
     }
 

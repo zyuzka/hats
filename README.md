@@ -420,7 +420,8 @@ do not follow a switch. Open a new shell once the app is up.
 Off by default. Turn it on and the app puts the next hat on when the worn one crosses its limit —
 90% of its 5-hour window or 95% of its weekly one, both adjustable in the panel. A hat comes off only
 when its own limit is reached. The one put on is the first in the order you set that has room; if
-none has room, the first whose usage could not be read. When every hat is spent the app says so in
+none has room, the first whose usage is unknown: it could not be read, or the last low number is over
+15 minutes old. A hat whose login needs logging in again is never put on. When every hat is spent the app says so in
 its log rather than holding in silence. A hat marked "On vacation" in Settings → Hats is never put on
 by the switch until you clear the mark; you can still put it on yourself from the menu, after a question
 that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
@@ -674,8 +675,8 @@ event; a reload keeps it with its deadline. Hats tells it once per hat, limit an
 **Hat limit**, the second section of **Settings › Context (beta)**, acts on the 5-hour and weekly limits when
 Hats will not move you off a limit itself: no other hat is free, auto-switch is off, the switch
 threshold of that limit is off, or Hats has not read the worn hat's usage for 15 minutes (it checks every 5
-minutes and at once after the Mac wakes). Each session reads the usage of
-its own account from Claude Code with every answer and compares it with **Warn at** and **Anchor at**
+minutes and at once after the Mac wakes; after the server refuses the request it waits, up to 10
+minutes). Each session reads the usage of its own account from Claude Code with every answer and compares it with **Warn at** and **Anchor at**
 (70% and 80% until you change them, each with its own switch; one pair for both limits). Past the first,
 the model is asked to tell you in one line — in the next tool result or with your next message; past
 the second, at the end of the turn the plugin shows `● hats: hat limit: 5-hour 81% (anchor threshold

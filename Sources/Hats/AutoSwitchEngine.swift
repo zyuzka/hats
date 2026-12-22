@@ -23,6 +23,7 @@ struct AutoSwitchWorld: Equatable {
     var blocked: [ShutOutHat] = []
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
+    var roomSeenAt: [String: Date] = [:]
 }
 
 enum AutoSwitchEngine {
@@ -40,6 +41,7 @@ enum AutoSwitchEngine {
             blocked: world.blocked,
             onVacation: world.onVacation,
             blindness: world.blindness,
+            roomSeenAt: world.roomSeenAt,
             at: now
         )
         switch decision {
@@ -112,7 +114,12 @@ enum AutoSwitchEngine {
             among: world.eligible,
             blocked: world.blocked,
             onVacation: world.onVacation,
-            readings: world.readings,
+            readings: policy.getReadingsForChoosing(
+                world.readings,
+                roomSeenAt: world.roomSeenAt,
+                wearing: world.wearing,
+                at: now
+            ),
             at: now
         )
     }

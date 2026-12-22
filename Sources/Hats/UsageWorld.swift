@@ -9,6 +9,7 @@ struct UsageWorld {
     var now: () -> Date
     var log: (String, [String: String]) -> Void
     var mayRenew: (String) -> Bool = { _ in true }
+    var hasANewLogin: (SeenLogin, String) -> Bool = { _, _ in false }
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(

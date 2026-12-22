@@ -21,9 +21,18 @@ enum CodexUsageTrouble: Equatable {
         }
     }
 
+    var provesADeadLogin: Bool {
+        switch self {
+        case .notStored, .loginIncomplete, .needsLogin: return true
+        case .loginUnreadable, .anotherAccountLive, .loginRefused, .awaitingRenewal, .busy, .serverError,
+             .refused, .unreadable, .unreachable: return false
+        }
+    }
+
     var pausesTheHat: Bool {
         switch self {
-        case .busy, .serverError, .unreachable: return true
+        case .busy, .serverError, .unreachable, .loginRefused: return true
+        case .refused(let status): return status == 403
         default: return false
         }
     }

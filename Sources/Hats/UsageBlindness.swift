@@ -47,6 +47,7 @@ extension AutoSwitchWorld {
         missed: MissedPolls,
         fresh: Set<String>,
         weeklyEverRead: Set<String>,
+        roomSeenAt: [String: Date] = [:],
         from call: AutoSwitchCall
     ) -> AutoSwitchWorld {
         AutoSwitchWorld(
@@ -60,7 +61,8 @@ extension AutoSwitchWorld {
                 fresh: fresh,
                 weeklyEverRead: weeklyEverRead,
                 from: call
-            )
+            ),
+            roomSeenAt: roomSeenAt
         )
     }
 }

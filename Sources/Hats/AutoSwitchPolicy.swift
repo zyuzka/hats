@@ -114,17 +114,24 @@ extension AutoSwitchPolicy {
         blocked: [ShutOutHat],
         onVacation: [HatOnVacation],
         blindness: UsageBlindness = UsageBlindness(),
+        roomSeenAt: [String: Date] = [:],
         at now: Date = Date()
     ) -> AutoSwitchDecision {
         guard isOn, let reading else { return .hold }
+        let known = getReadingsForChoosing(
+            readings,
+            roomSeenAt: roomSeenAt,
+            wearing: wearing,
+            at: now
+        )
         if let (limit, window) = crossedLimits(in: reading).first {
-            guard let next = nextHat(after: wearing, among: eligible, readings: readings) else {
+            guard let next = nextHat(after: wearing, among: eligible, readings: known) else {
                 let by = strandedBy(
                     after: wearing,
                     among: eligible,
                     blocked: blocked,
                     onVacation: onVacation,
-                    readings: readings,
+                    readings: known,
                     at: now
                 )
                 return .nowhereToGo(.atALimit(limit, by))
@@ -148,7 +155,7 @@ extension AutoSwitchPolicy {
                 among: eligible,
                 blocked: blocked,
                 onVacation: onVacation,
-                readings: readings,
+                readings: known,
                 at: now
             )
             return .nowhereToGo(.unreadableAndStranded(by))

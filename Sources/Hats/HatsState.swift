@@ -11,6 +11,7 @@ struct HatRowState: Identifiable, Equatable {
     let expiry: String?
     let usage: UsageReading?
     let usageTrouble: UsageTrouble?
+    let roomSeenAt: Date?
     let roseWhileParked: Int?
     let week: String?
     let weekSighting: WeekSighting?
@@ -26,6 +27,7 @@ struct HatRowState: Identifiable, Equatable {
         isWearing: Bool,
         usage: UsageReading?,
         usageTrouble: UsageTrouble?,
+        roomSeenAt: Date? = nil,
         roseWhileParked: Int? = nil,
         week: WeekSighting? = nil,
         chromeNames: [String: String] = [:],
@@ -42,6 +44,7 @@ struct HatRowState: Identifiable, Equatable {
         expiry = HatsCopy.expiry(for: hat, now: now)
         self.usage = usage
         self.usageTrouble = usageTrouble
+        self.roomSeenAt = roomSeenAt
         self.roseWhileParked = roseWhileParked
         weekSighting = week
         self.week = week.map {
@@ -144,10 +147,16 @@ struct HatsSnapshot: Equatable {
                    uniquingKeysWith: { _, last in last })
     }
 
-    var nextInLine: String? {
-        settings.autoSwitch.nextHat(after: wearing?.id,
-                                    among: AutoSwitchEngine.eligible(in: rows),
-                                    readings: readingByHat)
+    var nextInLine: String? { findNextInLine(at: Date()) }
+
+    func findNextInLine(at now: Date) -> String? {
+        settings.autoSwitch.nextHat(
+            after: wearing?.id,
+            among: AutoSwitchEngine.eligible(in: rows),
+            readings: readingByHat,
+            roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
+            at: now
+        )
     }
 
     var isEveryOtherHatOnVacation: Bool { Self.isEveryOtherHatOnVacation(in: rows) }

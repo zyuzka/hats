@@ -21,49 +21,59 @@ final class CodexUsagePoll {
         let world = desk.world
         let now = world.now()
         keep(Set(tickets.map(\.id)))
-        let due = tickets.filter {
-            book.allowsReading($0.id, at: now)
-                && !book.hasAGatewaySighting(of: $0.id, youngerThan: Self.interval, at: now)
-        }
+        let due = tickets.filter { !book.hasAGatewaySighting(of: $0.id, youngerThan: Self.interval, at: now) }
+        let asked = book
         guard !isReading, !due.isEmpty else { return }
         isReading = true
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
-            let steps = due.map { ($0.id, CodexUsageStep.of($0, isWorn: $0.id == worn, desk: desk)) }
+            let steps = due.compactMap { ticket -> CodexUsageAsk? in
+                let isWorn = ticket.id == worn
+                let step = CodexUsageStep.of(ticket, isWorn: isWorn, desk: desk)
+                let ask = CodexUsageAsk(id: ticket.id, step: step, login: step.getLogin(isWorn: isWorn))
+
+                return asked.allowsAsking(ask, at: now) ? ask : nil
+            }
             runUsage {
-                let reads = steps.map { id, step in Self.perform(step, for: id, now: world.now, send: send) }
+                let reads = steps.map { Self.perform($0, now: world.now, send: send) }
                 world.onMain {
                     guard let self else { return }
                     self.isReading = false
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    then()
+                    if !reads.isEmpty { then() }
                 }
             }
         }
     }
 
     static func perform(
-        _ step: CodexUsageStep,
-        for id: String,
+        _ ask: CodexUsageAsk,
         now: () -> Date,
         send: (URLRequest) -> (status: Int, body: Data?)
     ) -> CodexUsageRead {
         let sentAt = now()
-        switch step {
+        switch ask.step {
         case .trouble(let trouble):
-            return CodexUsageRead(id: id, sentAt: sentAt, outcome: .failed(trouble))
+            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: .failed(trouble), login: ask.login)
         case .read(let token, let accountID):
             let reply = send(CodexUsageFetch.request(token: token, accountID: accountID))
             let outcome = CodexUsageFetch.outcome(status: reply.status, body: reply.body)
-            return CodexUsageRead(id: id, sentAt: sentAt, outcome: outcome)
+
+            return CodexUsageRead(id: ask.id, sentAt: sentAt, outcome: outcome, login: ask.login)
         }
     }
 
     func record(_ read: CodexUsageRead) {
         if case .reading(let reading) = read.outcome { noteUnknownWindows(of: reading, for: read.id) }
         let wasBusy = book.busy.contains(read.id)
-        book.record(read.outcome, for: read.id, sentAt: read.sentAt, every: Self.interval)
+        book.record(
+            read.outcome,
+            for: read.id,
+            sentAt: read.sentAt,
+            every: Self.interval,
+            login: read.login
+        )
         guard !wasBusy, book.busy.contains(read.id) else { return }
         log("codexUsage.busy", ["hat": String(read.id.prefix(8)), "status": "429"])
     }
