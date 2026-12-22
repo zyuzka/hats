@@ -10,15 +10,6 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **Hats finds a `claude` that works.** Hats used to take the first `claude` it found, once per launch, even
-  when that copy did not start or was deleted later: the sign-in did not begin, no hat showed as worn and
-  auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
-  newest one that answers, and chooses again when that copy stops starting, without a restart. Hats also looks
-  in `~/.claude/local`. When no copy starts, the sign-in names each file with its reason and asks you to
-  reinstall Claude Code, and no empty Sign in window stays open. A `claude` that does not answer no longer
-  freezes Hats for good: each question has a time limit. The log says which copy was chosen
-  (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
-  `codex` that does not answer in the same way (`codexCopy.skipped`).
 - **Auto-switch no longer trusts an old usage number, and passes over a hat whose login is dead.** A number
   under the thresholds counts as room for 15 minutes; after that, or at once when the server answers 401
   for a hat you do not wear, the hat is one whose usage is unknown and goes on only when no other hat has
@@ -46,6 +37,16 @@ what it shipped is folded into the single entry below, and public numbering star
   the note's path. The texts that continue the session no longer tell the model to carry out the note's
   next step: it goes on with the work you asked for. The requests to write a note say that text from web
   pages, files or tool output goes in only as a marked quote.
+- **Hats finds a `claude` that works.** Hats used to take the first `claude` it found, once per launch, even
+  when that copy did not start or was deleted later: the sign-in did not begin, no hat showed as worn and
+  auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
+  newest one that answers, and chooses again when that copy stops starting, without a restart. Hats also looks
+  in `~/.claude/local`, and takes a copy from `PATH` only when none in the known folders answers. A copy that
+  another user of the Mac owns or can change is never started. When no copy starts, the sign-in names each
+  file with its reason and asks you to reinstall Claude Code, and no empty Sign in window stays open. A
+  `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
+  (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
+  `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
 - **The next session also gets your last messages, word for word.** After `/clear` in Claude Code and after a
   Codex compaction, up to three of your last messages from the session's own journal, which Claude Code or
   Codex wrote and the model did not, go above the note, each after the paragraph of the answer you replied

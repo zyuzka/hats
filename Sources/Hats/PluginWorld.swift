@@ -20,6 +20,7 @@ struct PluginWorld {
     var isDirectory: (String) -> Bool
     var isExecutableFile: (String) -> Bool
     var isSameFile: (String, String) -> Bool
+    var findOwnerTrouble: (String) -> String?
     var ownEnvironment: () -> [String: String]
     var home: () -> String
     var compareCopy: (_ copy: String, _ folder: String) -> CodexCopyState = { _, _ in
@@ -41,6 +42,7 @@ struct PluginWorld {
         isDirectory: { PluginFiles.isDirectory($0) },
         isExecutableFile: { PluginFiles.isExecutableFile($0) },
         isSameFile: { PluginFiles.isSameFile($0, $1) },
+        findOwnerTrouble: { PluginFiles.findOwnerTrouble(of: $0) },
         ownEnvironment: { ProcessInfo.processInfo.environment },
         home: { NSHomeDirectory() },
         compareCopy: { CodexPluginCopy.compare(copy: $0, folder: $1) },

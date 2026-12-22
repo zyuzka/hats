@@ -48,7 +48,8 @@ struct PluginCommandOutcome: Equatable {
         case .exited(let code):
             return lastErrorLine.map { "exit code \(code): \($0)" } ?? "exit code \(code)"
         case .signalled(let signal):
-            return "it was stopped by signal \(signal)"
+            return lastErrorLine.map { "it was stopped by signal \(signal): \($0)" }
+                ?? "it was stopped by signal \(signal)"
         case .timedOut:
             return "timed out"
         case .notStarted(let reason):

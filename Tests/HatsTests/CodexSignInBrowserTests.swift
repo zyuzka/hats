@@ -46,7 +46,7 @@ final class CodexSignInBrowserTests: XCTestCase {
             encoding: .utf8
         )
 
-        XCTAssertTrue(safari.contains("exec open -a Safari \"$@\""))
+        XCTAssertTrue(safari.contains("exec /usr/bin/open -a Safari \"$@\""))
         XCTAssertTrue(chrome.contains("--profile-directory='Profile 2' \"$@\""))
         XCTAssertNil(try BrowserChoice.systemDefault.wrapperScript())
     }

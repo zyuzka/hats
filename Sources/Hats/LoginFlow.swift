@@ -75,7 +75,16 @@ final class LoginFlow {
         let credentialBefore = store.liveSlotNow(inSlot: liveSlot)
         let command = try store.beginLogin(id)
         let identityBefore = store.liveIdentity()
-        try openTheSignIn(command, expecting: expecting)
+        let current = store.system.currentCopy()
+        let currentCommand = command.createCopy(
+            startedFrom: current?.path ?? command.executable,
+            own: store.system.ownEnvironment()
+        )
+        try openTheSignIn(
+            currentCommand,
+            after: current?.skipped ?? [],
+            expecting: expecting
+        )
         awaitCompletion(
             expecting: expecting,
             identityBefore: identityBefore,
@@ -85,11 +94,19 @@ final class LoginFlow {
         )
     }
 
-    func openTheSignIn(_ command: SignInCommand, expecting: String?) throws {
+    func openTheSignIn(
+        _ command: SignInCommand,
+        after skipped: [SkippedCopy],
+        expecting: String?
+    ) throws {
         let model = SignInModel(title: HatsCopy.signingInAs(expecting))
         model.stop = { [weak self] in self?.cancelTheSignIn() }
         window.wasClosedByAPerson = { [weak self] in self?.cancelTheSignIn() }
-        try start(command, after: [], showing: model)
+        try start(
+            command,
+            after: skipped,
+            showing: model
+        )
         self.model = model
         window.show(model)
     }
@@ -103,6 +120,7 @@ final class LoginFlow {
         if afterTheSignInStops == nil, let model, let attempt = inFlight.attempt, let failed = attempt.run.skippedCopy {
             return replace(attempt, failed: failed, showing: model)
         }
+        if ending == .signedIn { store.system.noteASignIn() }
         inFlight.finish()
         if let resume = afterTheSignInStops {
             afterTheSignInStops = nil
@@ -125,7 +143,12 @@ final class LoginFlow {
         showing model: SignInModel
     ) {
         do {
-            try startAgain(attempt.command, after: attempt.tried, failed: failed, showing: model)
+            try startAgain(
+                attempt.command,
+                after: attempt.tried,
+                failed: failed,
+                showing: model
+            )
         } catch {
             inFlight.finish()
             generations.standDown(generations.dutyHolder)

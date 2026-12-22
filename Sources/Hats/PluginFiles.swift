@@ -33,6 +33,25 @@ enum PluginFiles {
         return access(path, X_OK) == 0
     }
 
+    static func findOwnerTrouble(of path: String, user: uid_t = getuid()) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        let file = String(cString: resolved)
+        let places = [
+            file,
+            URL(fileURLWithPath: file).deletingLastPathComponent().path,
+            URL(fileURLWithPath: path).deletingLastPathComponent().path,
+        ]
+        for place in places {
+            var facts = stat()
+            guard stat(place, &facts) == 0 else { continue }
+            if facts.st_uid != 0, facts.st_uid != user { return "\(place) belongs to another user" }
+            if facts.st_mode & S_IWOTH != 0 { return "every user can change \(place)" }
+        }
+
+        return nil
+    }
+
     static func isSameFile(_ first: String, _ second: String) -> Bool {
         var one = stat()
         var other = stat()
@@ -45,17 +64,21 @@ enum PluginFiles {
 typealias PathTest = (String) -> Bool
 
 enum InstalledCLIs {
-    static func find(
-        home: String,
-        environment: [String: String],
-        isExecutable: PathTest
-    ) -> [String] {
-        let known = [
+    static func getKnownPaths(home: String) -> [String] {
+        [
             "/opt/homebrew/bin/claude",
             "/usr/local/bin/claude",
             home + "/.local/bin/claude",
             home + "/.claude/local/claude",
         ]
+    }
+
+    static func find(
+        home: String,
+        environment: [String: String],
+        isExecutable: PathTest
+    ) -> [String] {
+        let known = getKnownPaths(home: home)
         let onPath = (environment["PATH"] ?? "")
             .split(separator: ":")
             .filter { $0.hasPrefix("/") }
