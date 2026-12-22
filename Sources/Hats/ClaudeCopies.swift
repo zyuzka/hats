@@ -25,23 +25,36 @@ final class ClaudeCopies {
         skippedNotes = SkippedCopyNotes(operation: "claudeCopy.skipped", journal: journal)
     }
 
-    func findForSignIn() throws -> ClaudeCopy {
+    func findForSignIn(insteadOf failedPath: String?) throws -> ClaudeCopy {
         lock.lock()
         defer { lock.unlock() }
 
-        return try findNewest(because: "a sign-in looks for a copy again")
+        return try findNewest(insteadOf: failedPath, because: "a sign-in looks for a copy again")
     }
 
     func findOutcome(of arguments: [String]) -> PluginCommandOutcome? {
         guard let copy = try? findChosen() else { return nil }
         let first = getOutcome(of: arguments, from: copy)
-        guard first.end.asksForAnotherCopy else { return first }
+        guard first.end.asksForAnotherCopy else {
+            noteAnAnswer()
+            return first
+        }
         let trouble = "\(copy.path): \(first.trouble ?? "no answer")"
         guard let next = try? findReplacement(for: copy, because: trouble) else { return nil }
         let second = getOutcome(of: arguments, from: next)
-        if second.end.asksForAnotherCopy { giveUp(on: next, arguments: arguments, outcome: second) }
+        guard second.end.asksForAnotherCopy else {
+            noteAnAnswer()
+            return second
+        }
+        giveUp(on: next, arguments: arguments, outcome: second)
 
         return second
+    }
+
+    private func noteAnAnswer() {
+        lock.lock()
+        defer { lock.unlock() }
+        lastFailedCommand.clear()
     }
 
     private func findChosen() throws -> ClaudeCopy {
@@ -50,7 +63,7 @@ final class ClaudeCopies {
         if let refusal = failure.value(within: limits.failureKept) { throw refusal }
         if let chosen { return chosen }
 
-        return try findNewest(because: "no copy was chosen before")
+        return try findNewest(insteadOf: nil, because: "no copy was chosen before")
     }
 
     private func findReplacement(for failed: ClaudeCopy, because reason: String) throws -> ClaudeCopy {
@@ -59,7 +72,7 @@ final class ClaudeCopies {
         if let refusal = failure.value(within: limits.failureKept) { throw refusal }
         if let chosen, chosen.choice != failed.choice { return chosen }
 
-        return try findNewest(because: reason)
+        return try findNewest(insteadOf: failed.path, because: reason)
     }
 
     private func giveUp(
@@ -80,11 +93,13 @@ final class ClaudeCopies {
         ])
     }
 
-    private func findNewest(because reason: String) throws -> ClaudeCopy {
+    private func findNewest(insteadOf failedPath: String?, because reason: String) throws -> ClaudeCopy {
         choices += 1
         var best: ClaudeCopy?
         var skipped: [SkippedCopy] = []
-        for path in world.installedCLIs() {
+        let paths = world.installedCLIs()
+        for path in paths.filter({ $0 != failedPath }) + paths.filter({ $0 == failedPath }) {
+            if path == failedPath, best != nil { break }
             switch findVersion(of: path) {
             case .failure(let refusal):
                 let copy = SkippedCopy(path: path, reason: refusal.text)
@@ -108,7 +123,7 @@ final class ClaudeCopies {
             journal("claudeCopy.chosen", [
                 "path": best.path,
                 "reason": reason,
-                "version": best.version.map(String.init).joined(separator: "."),
+                "version": best.version.isEmpty ? "unknown" : best.version.map(String.init).joined(separator: "."),
             ])
         }
 
@@ -120,11 +135,8 @@ final class ClaudeCopies {
         guard outcome.end == .exited(0) else {
             return .failure(GroupRunRefusal(text: outcome.trouble ?? "no answer"))
         }
-        guard let version = SessionHandoffTargets.getVersion(outcome.stdoutText ?? "") else {
-            return .failure(GroupRunRefusal(text: "it did not say its version"))
-        }
 
-        return .success(version)
+        return .success(ClaudeCopy.findVersion(in: outcome.stdoutText ?? "") ?? [])
     }
 
     private func getOutcome(of arguments: [String], from copy: ClaudeCopy) -> PluginCommandOutcome {

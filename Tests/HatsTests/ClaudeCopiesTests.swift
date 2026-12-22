@@ -10,7 +10,7 @@ final class ClaudeCopiesTests: XCTestCase {
 
     private func getRefusal(_ copies: ClaudeCopies) -> SwitchError? {
         do {
-            let copy = try copies.findForSignIn()
+            let copy = try copies.findForSignIn(insteadOf: nil)
             XCTFail("chose \(copy.path)")
             return nil
         } catch {
@@ -22,14 +22,14 @@ final class ClaudeCopiesTests: XCTestCase {
         try files.add("homebrew", ClaudeCopyFiles.working("2.1.99"))
         let newest = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
 
-        XCTAssertEqual(try files.createCopies().findForSignIn().path, newest)
+        XCTAssertEqual(try files.createCopies().findForSignIn(insteadOf: nil).path, newest)
     }
 
     func testOfTwoCopiesOfOneVersionTheFirstOfTheListIsTaken() throws {
         let first = try files.add("homebrew", ClaudeCopyFiles.working("2.1.354"))
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
 
-        XCTAssertEqual(try files.createCopies().findForSignIn().path, first)
+        XCTAssertEqual(try files.createCopies().findForSignIn(insteadOf: nil).path, first)
     }
 
     func testAStubIsSkippedAndTheWornHatIsKnown() throws {
@@ -38,8 +38,8 @@ final class ClaudeCopiesTests: XCTestCase {
         let copies = files.createCopies()
 
         XCTAssertEqual(CLI.findStatus(from: copies)?.email, "a@b.com")
-        XCTAssertEqual(try copies.findForSignIn().path, working)
-        XCTAssertEqual(try copies.findForSignIn().path, working)
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: nil).path, working)
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: nil).path, working)
 
         XCTAssertEqual(files.getLines("claudeCopy.skipped"), [[
             "path": stub,
@@ -56,7 +56,7 @@ final class ClaudeCopiesTests: XCTestCase {
         let script = try files.add("homebrew", ClaudeCopyFiles.withoutInterpreter)
         let working = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
 
-        XCTAssertEqual(try files.createCopies().findForSignIn().path, working)
+        XCTAssertEqual(try files.createCopies().findForSignIn(insteadOf: nil).path, working)
         let line = try XCTUnwrap(files.getLines("claudeCopy.skipped").first)
         XCTAssertEqual(line["path"], script)
         XCTAssertTrue(line["reason"]?.hasPrefix("exit code 127") == true, "\(line)")
@@ -66,15 +66,98 @@ final class ClaudeCopiesTests: XCTestCase {
         let hung = try files.add("homebrew", "#!/bin/sh\nexec sleep 60\n")
         let working = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
 
-        XCTAssertEqual(try files.createCopies(ClaudeCopyLimits(version: 2)).findForSignIn().path, working)
+        XCTAssertEqual(try files.createCopies(ClaudeCopyLimits(version: 2)).findForSignIn(insteadOf: nil).path, working)
         XCTAssertEqual(files.getLines("claudeCopy.skipped"), [["path": hung, "reason": "timed out"]])
     }
 
-    func testACopyThatSaysNoVersionIsSkipped() throws {
-        try files.add("homebrew", "#!/bin/sh\necho hello\n")
-        let working = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+    func testACopyThatSaysNoReadableVersionIsTakenOnlyWhenNoOtherAnswers() throws {
+        let unnumbered = try files.add("homebrew", ClaudeCopyFiles.working("hello"))
+        XCTAssertEqual(try files.createCopies().findForSignIn(insteadOf: nil).path, unnumbered)
+        XCTAssertEqual(files.getLines("claudeCopy.skipped"), [])
 
-        XCTAssertEqual(try files.createCopies().findForSignIn().path, working)
+        let working = try files.add("local", ClaudeCopyFiles.working("0.1"))
+
+        XCTAssertEqual(try files.createCopies().findForSignIn(insteadOf: nil).path, working)
+    }
+
+    func testAVersionWithALetterOrASuffixIsRead() {
+        for said in ["2.1.354", "v2.1.354", "2.1.354-beta.1", "v2.1.354+build.7"] {
+            XCTAssertEqual(ClaudeCopy.findVersion(in: said + " (Claude Code)\n"), [2, 1, 354], said)
+        }
+        for said in ["", "hello", "v", "-1"] { XCTAssertNil(ClaudeCopy.findVersion(in: said), said) }
+    }
+
+    func testACopyWhoseCommandFailsGivesWayToAnotherThoughItIsNewer() throws {
+        for status in ["exit 127", "kill -9 $$"] {
+            files.paths = []
+            try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", status: status))
+            let other = try files.add("local", ClaudeCopyFiles.working("2.1.354", email: "second@b.com"))
+            let copies = files.createCopies()
+
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, "second@b.com", status)
+            XCTAssertEqual(files.getLines("claudeCopy.chosen").last?["path"], other, status)
+        }
+    }
+
+    func testTheCopyThatFailedIsTheLastResortOfTheNextSearch() throws {
+        let failed = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355"))
+        let other = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        let copies = files.createCopies()
+
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: failed).path, other)
+
+        try files.add("local", ClaudeCopyFiles.stub)
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: failed).path, failed)
+    }
+
+    func testACopyRunsWithTheInterpreterThatLiesOnlyBesideIt() throws {
+        let path = try files.add(
+            "homebrew",
+            ClaudeCopyFiles.working("2.1.354").replacingOccurrences(of: "#!/bin/sh", with: "#!/usr/bin/env hats-node")
+        )
+        let node = URL(fileURLWithPath: path).deletingLastPathComponent().appendingPathComponent("hats-node")
+        try "#!/bin/sh\nexec /bin/sh \"$@\"\n".write(to: node, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: node.path)
+        let copies = files.createCopies()
+
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: nil).path, path)
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "a@b.com")
+    }
+
+    func testTheSameTroubleAfterARecoveryIsWrittenAgain() throws {
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
+        for status in ["exit 127", nil, "exit 127"] {
+            try files.add("local", ClaudeCopyFiles.working("2.1.354", status: status))
+            _ = CLI.findStatus(from: copies)
+        }
+
+        XCTAssertEqual(files.getLines("claudeCopy.commandFailed").count, 2)
+    }
+
+    func testTwoThreadsThatSeeTheSameCopyFailShareOneNewSearch() throws {
+        let askers = files.folder.appendingPathComponent("askers").path
+        try files.add("homebrew", ClaudeCopyFiles.working(
+            "2.1.355",
+            status: "echo x >> '\(askers)'; "
+                + "while [ $(wc -l < '\(askers)') -lt 2 ]; do sleep 0.05; done; exit 127"
+        ))
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", email: "second@b.com"))
+        let copies = files.createCopies()
+        _ = try copies.findForSignIn(insteadOf: nil)
+        files.searches = 0
+        let lock = NSLock()
+        var answers: [String?] = []
+
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in
+            let email = CLI.findStatus(from: copies)?.email
+            lock.lock()
+            answers.append(email)
+            lock.unlock()
+        }
+
+        XCTAssertEqual(answers, ["second@b.com", "second@b.com"])
+        XCTAssertEqual(try String(contentsOfFile: askers, encoding: .utf8), "x\nx\n", "both saw the copy fail")
+        XCTAssertEqual(files.searches, 1)
     }
 
     func testWhenTheChosenCopyIsDeletedTheSameCallAnswersThroughAnother() throws {
@@ -163,7 +246,7 @@ final class ClaudeCopiesTests: XCTestCase {
 
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
 
-        XCTAssertEqual(try copies.findForSignIn().path, path)
+        XCTAssertEqual(try copies.findForSignIn(insteadOf: nil).path, path)
         XCTAssertEqual(CLI.findStatus(from: copies)?.email, "a@b.com", "and the status uses what the sign-in found")
     }
 

@@ -7,8 +7,10 @@ extension LoginFlow {
         showing model: SignInModel
     ) throws {
         defer { inFlight.commandToStartAgain = nil }
-        let copy = try store.system.copyForSignIn()
+        let copy = try store.system.copyForSignIn(command.executable)
         journaling("signIn.startedAgain", ["after": "\(command.executable): \(reason)", "path": copy.path])
+        model.transcript = SignInTranscript()
+        model.code = ""
         try start(command.createCopy(startedFrom: copy.path), showing: model)
     }
 
