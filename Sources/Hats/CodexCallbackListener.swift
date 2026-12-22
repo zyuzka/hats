@@ -57,10 +57,10 @@ final class CodexCallbackListener {
         defer { Darwin.close(client) }
         var timeout = timeval(tv_sec: 5, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        var noSignal: Int32 = 1
-        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
         guard let target = Self.requestTarget(readingFrom: client) else { return }
-        Self.write(answer(target), to: client)
+        let page = answer(target)
+        guard PipeSignal.hasTurnedOff(for: client) else { return }
+        Self.write(page, to: client)
     }
 
     static func requestTarget(readingFrom client: Int32) -> String? {

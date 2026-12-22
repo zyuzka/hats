@@ -128,7 +128,7 @@ final class CodexSignInRunTests: XCTestCase {
         let other = try LocalSockets.get("/auth/callback?code=again&state=\(state)", port: port)
         XCTAssertTrue(other.hasPrefix("HTTP/1.1 404"), other)
         deadlines.forEach { $0() }
-        XCTAssertThrowsError(try LocalSockets.get("/success", port: port), "the listener closes after its wait")
+        XCTAssertTrue(LocalSockets.isRefused(port: port), "the listener closes after its wait")
     }
 
     func testWithoutTheRunOnlyTheSuccessPathAnswersWithThePage() {
@@ -153,8 +153,7 @@ final class CodexSignInRunTests: XCTestCase {
         _ = try LocalSockets.get("/auth/callback?state=\(state)&error=access_denied", port: port)
 
         XCTAssertEqual(endings, [.refused("The sign-in page refused: access_denied.")])
-        Thread.sleep(forTimeInterval: 0.1)
-        XCTAssertThrowsError(try LocalSockets.get("/auth/callback", port: port), "nobody listens any more")
+        XCTAssertTrue(LocalSockets.isRefused(port: port), "nobody listens any more")
     }
 
     func testCancelAndTheDeadlineEachEndTheWaitWithNothingStored() throws {

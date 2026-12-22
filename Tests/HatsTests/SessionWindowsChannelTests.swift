@@ -29,7 +29,8 @@ final class SessionWindowsChannelTests: XCTestCase {
         process.standardOutput = output
         process.standardInput = entry
         try process.run()
-        entry.fileHandleForWriting.write(Data(input.utf8))
+        XCTAssertTrue(PipeSignal.hasTurnedOff(for: entry.fileHandleForWriting.fileDescriptor))
+        try? entry.fileHandleForWriting.write(contentsOf: Data(input.utf8))
         try entry.fileHandleForWriting.close()
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

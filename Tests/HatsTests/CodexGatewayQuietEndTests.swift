@@ -20,6 +20,7 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
             }
         }
         XCTAssertEqual(connected, 0)
+        XCTAssertTrue(PipeSignal.hasTurnedOff(for: socket))
         let request = "POST /\(secret)/codex/responses HTTP/1.1\r\nHost: 127.0.0.1\r\n"
             + "Content-Length: 2\r\n\r\n{}"
         let sent = request.utf8CString.withUnsafeBufferPointer { send(socket, $0.baseAddress, $0.count - 1, 0) }
