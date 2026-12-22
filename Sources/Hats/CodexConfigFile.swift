@@ -91,7 +91,7 @@ struct CodexConfigFile {
     }
 
     func target() throws -> URL {
-        guard mayFollowALink || !isALink(url) else { throw createFailure("\(name) is a link Hats does not follow") }
+        guard mayFollowALink else { return url }
         var current = url
         for _ in 0..<8 {
             guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: current.path) else {
@@ -110,7 +110,7 @@ struct CodexConfigFile {
     }
 
     func read(_ path: URL) throws -> String? {
-        guard let data = try mayFollowALink ? findData(at: path) : findDataWithoutLinks(at: path) else { return nil }
+        guard let data = try findData(at: path) else { return nil }
         guard let text = String(data: data, encoding: .utf8) else {
             throw createFailure("\(name) is not UTF-8 text")
         }

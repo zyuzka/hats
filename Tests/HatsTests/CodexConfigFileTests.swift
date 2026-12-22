@@ -138,10 +138,6 @@ final class CodexConfigFileTests: XCTestCase {
     }
 
     func testAFileThatMayNotBeALinkIsReadOnlyWhenItIsARegularFile() throws {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("hats-codex-links-\(UUID().uuidString.prefix(8))")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
         let real = folder.appendingPathComponent("real.config.toml")
         let link = folder.appendingPathComponent("link.config.toml")
         let pipe = folder.appendingPathComponent("pipe.config.toml")
@@ -153,12 +149,39 @@ final class CodexConfigFileTests: XCTestCase {
 
         XCTAssertEqual(try file.read(real), "model = 1\n")
         XCTAssertNil(try file.read(folder.appendingPathComponent("absent.config.toml")))
-        for (path, reason) in [link: "is a link", pipe: "is not a regular file"] {
-            XCTAssertThrowsError(try file.read(path)) {
-                XCTAssertTrue($0.localizedDescription.contains(reason), "\($0.localizedDescription)")
-            }
+        XCTAssertThrowsError(try file.read(link)) {
+            XCTAssertTrue($0.localizedDescription.contains("is a link"), $0.localizedDescription)
+        }
+        XCTAssertThrowsError(try file.read(pipe)) {
+            XCTAssertTrue($0.localizedDescription.contains("is not a regular file"), $0.localizedDescription)
         }
         try Data().write(to: real)
         XCTAssertEqual(try file.read(real), "", "an empty file is not an absent one")
+    }
+
+    func testTheTextOfALinkedFileNeverReachesTheEditOfAProfile() throws {
+        let other = folder.appendingPathComponent("other.toml")
+        let link = folder.appendingPathComponent("fast.config.toml")
+        try Data("secret = 1\n".utf8).write(to: other)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: other)
+        var file = CodexConfigFile(url: link)
+        file.mayFollowALink = false
+
+        XCTAssertEqual(try file.target(), link, "a profile is never looked up through a link")
+        XCTAssertThrowsError(try file.apply { text in
+            XCTFail("the edit was given \(text ?? "nothing")")
+            return .unchanged
+        })
+        XCTAssertEqual(try String(contentsOf: other, encoding: .utf8), "secret = 1\n")
+    }
+
+    func testAFileThatCannotBeOpenedSaysWhyAndNotThatItCouldNotBeWritten() throws {
+        let closed = folder.appendingPathComponent("closed.config.toml")
+        try Data("model = 1\n".utf8).write(to: closed)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+
+        XCTAssertThrowsError(try CodexConfigFile(url: closed).read(closed)) {
+            XCTAssertEqual(($0 as? POSIXError)?.code, .EACCES)
+        }
     }
 }
