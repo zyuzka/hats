@@ -11,6 +11,7 @@ final class PollRig {
     var worn = "a"
     var answers: [String: UsageFetch] = [:]
     var asked: [String] = []
+    var whenAsked: (String) -> Void = { _ in }
     var policy = AutoSwitchPolicy(isOn: true)
 
     init(_ ids: [String]) {
@@ -28,6 +29,7 @@ final class PollRig {
             var world = self.slots.world(now: self.now)
             world.usage = { token in
                 self.asked.append(token)
+                self.whenAsked(token)
                 return self.answers[token] ?? .unreachable
             }
             return world
@@ -64,11 +66,11 @@ final class PollRig {
         worn = id
     }
 
-    func poll(after wait: TimeInterval = PollRig.interval) {
+    func poll(after wait: TimeInterval = PollRig.interval, from source: PollSource = .timer) {
         now = now.addingTimeInterval(wait)
         let landed = XCTestExpectation(description: "the poll landed")
         watch.onReadings = { _ in landed.fulfill() }
-        watch.poll(hats, from: .timer)
+        watch.poll(hats, from: source)
         XCTAssertEqual(XCTWaiter.wait(for: [landed], timeout: 5), .completed)
     }
 

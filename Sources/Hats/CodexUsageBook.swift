@@ -16,6 +16,7 @@ struct CodexUsageRead: Equatable {
     let sentAt: Date
     let outcome: CodexUsageOutcome
     var login: SeenLogin?
+    var isWorn = false
 }
 
 enum CodexUsageStep: Equatable {
@@ -88,7 +89,8 @@ struct CodexUsageBook: Equatable {
         for id: String,
         sentAt: Date,
         every interval: TimeInterval,
-        login: SeenLogin? = nil
+        login: SeenLogin? = nil,
+        isWorn: Bool = false
     ) {
         if let login { note(login, for: id) }
         if let held = sightings[id], held.at > sentAt { return }
@@ -101,19 +103,20 @@ struct CodexUsageBook: Equatable {
             troubles[id] = trouble
             if trouble == .busy { busy.insert(id) }
             if trouble == .loginRefused { refusedLogins.insert(id) }
-            noteWhetherTheLoginIsDead(trouble, for: id, at: sentAt)
+            if !isWorn || !trouble.provesADeadLogin { noteWhetherTheLoginIsDead(trouble, for: id, at: sentAt) }
             guard trouble.pausesTheHat else { return }
             pause.failed(
                 id,
                 at: sentAt,
                 pollingEvery: interval,
-                isWorn: login?.isWorn ?? false
+                isWorn: isWorn
             )
         }
     }
 
-    private mutating func note(_ login: SeenLogin, for id: String) {
+    mutating func note(_ login: SeenLogin, for id: String) {
         if logins.isNew(login, for: id) { pause.succeeded(id) }
+        if logins.hasANewToken(login, for: id) { refusedLogins.remove(id) }
         logins.note(login, for: id)
     }
 

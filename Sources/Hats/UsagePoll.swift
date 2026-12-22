@@ -37,7 +37,7 @@ extension AutoSwitchWatch {
                 continue
             }
             guard let raw = stored else {
-                batch.note(.nothingStored, for: hat.id, isWearing: hat.isWearing)
+                batch.troubles[hat.id] = .nothingStored
                 continue
             }
             let payload = CredentialPayload(raw: raw)
@@ -46,7 +46,7 @@ extension AutoSwitchWatch {
             let mayAsk = world.mayRenew(hat.id) || world.hasANewLogin(login, hat.id)
             switch Self.step(for: payload, isWearing: hat.isWearing, at: world.now()) {
             case .trouble(let trouble):
-                batch.note(trouble, for: hat.id, isWearing: hat.isWearing)
+                batch.troubles[hat.id] = trouble
             case .fetch(let token):
                 batch.setLiveCredential(
                     from: token,

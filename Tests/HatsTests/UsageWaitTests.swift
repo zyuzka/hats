@@ -93,6 +93,66 @@ final class UsageWaitTests: XCTestCase {
         XCTAssertEqual(rig.asks(for: "b"), 3, "Hats' own renewal is not a new login for the wait")
     }
 
+    func testAPollWokenByHeadersAsksForTheWornHatInSpiteOfItsWait() {
+        let rig = PollRig(["a", "b"])
+        rig.answers = ["token-a": .errored(429), "token-b": .errored(429)]
+        rig.poll()
+        rig.poll()
+
+        rig.poll(after: 30)
+        XCTAssertEqual(rig.asks(for: "a"), 2, "any other poll waits")
+        rig.answers["token-a"] = rig.used(95)
+        rig.poll(after: 30, from: .usageHeaders)
+
+        XCTAssertEqual(rig.asks(for: "a"), 3)
+        XCTAssertEqual(rig.asks(for: "b"), 2, "a parked hat still waits")
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testAHeaderPollQueuedBehindARunningOneIsNotLostToALaterPoll() {
+        let rig = PollRig(["a"])
+        rig.answers = ["token-a": .errored(429)]
+        rig.whenAsked = { [unowned rig] _ in
+            rig.whenAsked = { _ in }
+            DispatchQueue.main.async {
+                rig.watch.poll(rig.hats, from: .usageHeaders)
+                rig.watch.poll(rig.hats, from: .timer)
+            }
+        }
+        rig.poll()
+        let queued = expectation(description: "the queued poll landed")
+        rig.watch.onReadings = { _ in queued.fulfill() }
+        wait(for: [queued], timeout: 5)
+
+        XCTAssertEqual(rig.asks(for: "a"), 2)
+    }
+
+    func testTheHeadersSayThatTheyWokeThePoll() throws {
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats/AppDelegate+UsageHeaders.swift")
+
+        XCTAssertTrue(try String(contentsOf: source, encoding: .utf8)
+            .contains("usage.poll(hatsForUsage(), from: .usageHeaders)"))
+    }
+
+    func testAPollDiscardedBecauseTheHatsMovedLeavesNoWait() {
+        let rig = PollRig(["a", "b", "c", "d"])
+        for (id, percent) in ["a": 95, "b": 5, "c": 95, "d": 20] { rig.answers["token-\(id)"] = rig.used(percent) }
+        rig.poll()
+        rig.answers["token-b"] = .refused(401)
+        rig.whenAsked = { [unowned rig] token in
+            guard token == "token-b" else { return }
+            rig.whenAsked = { _ in }
+            rig.putOn("c")
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(rig.asks(for: "b"), 3, "the second poll asks again")
+        XCTAssertEqual(rig.outcome().wearsHat, "d", "and the refusal is known")
+    }
+
     func testTheWaitOfAWornHatStopsAtTenMinutesForBothProviders() {
         let polls = { RenewalBackoff.pollsToWait(after: 9, pollingEvery: $0, isWorn: $1) }
 
@@ -183,6 +243,48 @@ final class CodexUsageWaitTests: XCTestCase {
 
         let gaps = zip(askedAt.dropFirst(), askedAt).map { $0.timeIntervalSince($1) }
         XCTAssertEqual(gaps.max(), 600)
+    }
+
+    func testAPausedCodexHatThatLosesItsLoginIsNoticedAtOnce() {
+        store("p")
+        server.answers = [(429, nil)]
+        let poll = createPoll()
+        poll.poll([personal], worn: nil) {}
+        keychain.contents[Slot.codexParked(personal.id)] = nil
+        var landed = 0
+
+        poll.poll([personal], worn: nil) { landed += 1 }
+
+        XCTAssertEqual(poll.book.troubles[personal.id], .notStored)
+        XCTAssertNotNil(poll.book.deadLogins[personal.id])
+        XCTAssertEqual(landed, 1)
+        XCTAssertEqual(server.sent.count, 1, "nothing is sent for it")
+    }
+
+    func testACodexHatTakenOffAndPutOnAgainDuringItsPauseIsAsked() throws {
+        store("p")
+        try CodexFixture.login(CodexFixture.personal, refresh: "p").write(to: home.auth)
+        server.answers = Array(repeating: (429, nil), count: 9)
+        let poll = createPoll()
+        poll.poll([personal], worn: personal.id) {}
+        poll.poll([personal], worn: nil) {}
+        XCTAssertEqual(server.sent.count, 1)
+
+        poll.poll([personal], worn: personal.id) {}
+
+        XCTAssertEqual(server.sent.count, 2)
+    }
+
+    func testAWornCodexHatWithoutALiveLoginIsNotMarkedDead() throws {
+        let poll = createPoll()
+        poll.poll([personal], worn: personal.id) {}
+        XCTAssertEqual(poll.book.troubles[personal.id], .notStored)
+        XCTAssertTrue(poll.book.deadLogins.isEmpty)
+
+        try Data(#"{"auth_mode":"chatgpt","tokens":{}}"#.utf8).write(to: home.auth)
+        poll.poll([personal], worn: personal.id) {}
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginIncomplete)
+        XCTAssertTrue(poll.book.deadLogins.isEmpty)
     }
 
     func testAPollThatAsksNobodyDecidesNothing() {

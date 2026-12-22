@@ -10,6 +10,7 @@ final class AutoSwitchWatch {
     private var inFlight = false
     private var pending: (hats: Hats, source: PollSource)?
     private var pollStartedAt: Date?
+    private var mustAskTheWornHat = false
     private var provider: (() -> Hats)?
     private let wakes: NotificationCenter
     private var wakeObserver: NSObjectProtocol?
@@ -76,6 +77,7 @@ final class AutoSwitchWatch {
     }
 
     func poll(_ hats: Hats, from source: PollSource = .outOfBand) {
+        if source == .usageHeaders { mustAskTheWornHat = true }
         guard !inFlight else {
             pending = (hats, source)
             return
@@ -85,9 +87,11 @@ final class AutoSwitchWatch {
         let makeWorld = makeWorld
         let started = clock()
         pollStartedAt = started
-        let allowed = backoff.allowing(hats.map(\.id), at: started)
+        var allowed = backoff.allowing(hats.map(\.id), at: started)
+        if mustAskTheWornHat { allowed.formUnion(hats.filter(\.isWearing).map(\.id)) }
+        mustAskTheWornHat = false
         let logins = logins
-        queue.async { [weak self] in
+        queue.async { [weak self, allowed] in
             var world = makeWorld(osAccount)
             world.mayRenew = { allowed.contains($0) }
             world.hasANewLogin = { logins.isNew($0, for: $1) }
@@ -119,8 +123,8 @@ final class AutoSwitchWatch {
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
         inFlight = false
         if !batch.renewals.isEmpty { onRenewals(batch.renewals) }
-        noteTheLogins(of: batch)
-        Self.noteOutcomes(into: &backoff, batch: batch, every: interval, at: pollStartedAt ?? clock())
+        let renewed = Set(batch.renewals.keys).subtracting(batch.refusedWhileParked)
+        if !renewed.isEmpty { onAuthObservation([], renewed) }
         guard timer != nil else {
             pending = nil
             return
@@ -131,6 +135,8 @@ final class AutoSwitchWatch {
             poll(now, from: source)
             return
         }
+        noteTheLogins(of: batch)
+        Self.noteOutcomes(into: &backoff, batch: batch, every: interval, at: pollStartedAt ?? clock())
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
@@ -160,7 +166,8 @@ final class AutoSwitchWatch {
         for change in UsageObservation.changes(from: troublesBefore, to: troubles, polled: ids) {
             Journal.log(change.journalEvent, change.details)
         }
-        onAuthObservation(batch.refused.union(batch.deadLogins), fresh)
+        let dead = polled.filter { !$0.isWearing && troubles[$0.id]?.provesADeadLogin == true }.map(\.id)
+        onAuthObservation(batch.refused.union(dead), fresh)
         onReadings(readings)
         if let pending {
             self.pending = nil
@@ -171,6 +178,7 @@ final class AutoSwitchWatch {
     private func noteTheLogins(of batch: Batch) {
         for (id, login) in batch.logins {
             if logins.isNew(login, for: id) { backoff.succeeded(id) }
+            if logins.hasANewToken(login, for: id) { refusedWhileParked.remove(id) }
             logins.note(login, for: id)
         }
     }

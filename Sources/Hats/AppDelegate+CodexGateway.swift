@@ -49,7 +49,12 @@ extension AppDelegate {
     private var codexGatewayHats: CodexGatewayHats {
         CodexGatewayHats(
             all: store.codexTickets,
-            candidates: store.codexHats.filter { $0.vacationSince == nil }.compactMap { store.codexTicket($0) }
+            candidates: CodexGatewayHats.findCandidates(
+                in: store.codexHats,
+                worn: store.codexActiveID,
+                usage: codex.usage.book,
+                ticket: { store.codexTicket($0) }
+            )
         )
     }
 

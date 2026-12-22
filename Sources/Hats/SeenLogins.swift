@@ -17,7 +17,11 @@ struct SeenLogins: Equatable {
         guard let before = held[id] else { return false }
         let wasPutOn = login.isWorn && !before.isWorn
 
-        return wasPutOn || before.fingerprint != login.fingerprint
+        return wasPutOn || hasANewToken(login, for: id)
+    }
+
+    func hasANewToken(_ login: SeenLogin, for id: String) -> Bool {
+        held[id].map { $0.fingerprint != login.fingerprint } ?? false
     }
 
     mutating func note(_ login: SeenLogin, for id: String) { held[id] = login }

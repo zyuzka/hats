@@ -26,6 +26,6 @@ extension AppDelegate {
             "limit": settings.autoSwitch.crossedLimits(in: reading).map(\.0.rawValue).joined(separator: ","),
             "usage": reading.journalLine,
         ])
-        usage.poll(hatsForUsage())
+        usage.poll(hatsForUsage(), from: .usageHeaders)
     }
 }
