@@ -59,6 +59,9 @@ what it shipped is folded into the single entry below, and public numbering star
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
   (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
   `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
+- **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
+  link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
+  link in one step, and it also refuses anything that is not a regular file.
 - **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
   closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
   without a message. Now Hats keeps running, and the window says when the code was not taken.

@@ -136,4 +136,29 @@ final class CodexConfigFileTests: XCTestCase {
         XCTAssertEqual(elsewhere.localizedDescription, "\(config.path) could not be written: disk full")
         XCTAssertEqual(atHome.localizedDescription, "~/other-codex/work.config.toml could not be written: disk full")
     }
+
+    func testAFileThatMayNotBeALinkIsReadOnlyWhenItIsARegularFile() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("hats-codex-links-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let real = folder.appendingPathComponent("real.config.toml")
+        let link = folder.appendingPathComponent("link.config.toml")
+        let pipe = folder.appendingPathComponent("pipe.config.toml")
+        try Data("model = 1\n".utf8).write(to: real)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0)
+        var file = CodexConfigFile(url: real)
+        file.mayFollowALink = false
+
+        XCTAssertEqual(try file.read(real), "model = 1\n")
+        XCTAssertNil(try file.read(folder.appendingPathComponent("absent.config.toml")))
+        for (path, reason) in [link: "is a link", pipe: "is not a regular file"] {
+            XCTAssertThrowsError(try file.read(path)) {
+                XCTAssertTrue($0.localizedDescription.contains(reason), "\($0.localizedDescription)")
+            }
+        }
+        try Data().write(to: real)
+        XCTAssertEqual(try file.read(real), "", "an empty file is not an absent one")
+    }
 }
