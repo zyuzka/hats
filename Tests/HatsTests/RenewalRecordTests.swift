@@ -52,7 +52,7 @@ final class RenewalRecordTests: XCTestCase {
             )
         }
 
-        let taken = store.noteRenewed([
+        let taken = store.setRenewed([
             own.id: said(own.email),
             other.id: said("someone@else.com"),
             "gone": said(nil),

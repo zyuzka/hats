@@ -38,7 +38,7 @@ struct UsageBar: Equatable {
 
     static func week(_ sighting: WeekSighting, timeZone: TimeZone, now: Date) -> UsageBar {
         let resets = sighting.window.resetsAt.map { UsageReading.dayAndClock($0, timeZone: timeZone) }
-        if let resetsAt = sighting.window.resetsAt, resetsAt <= now {
+        if sighting.window.hasReset(by: now) {
             return UsageBar(label: "week", percent: 0, tone: .neutral, fill: .emptyDashed, resets: resets)
         }
         let percent = clamped(sighting.window.percent)

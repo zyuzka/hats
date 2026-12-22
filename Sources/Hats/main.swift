@@ -96,7 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage.onAuthObservation = { [weak self] refused, accepted in
             self?.store.noteAuthObservation(refused: refused, accepted: accepted)
         }
-        usage.onRenewals = { [weak self] renewals in self?.store.noteRenewed(renewals) ?? [] }
+        usage.onRenewals = { [weak self] renewals in self?.store.setRenewed(renewals) ?? [] }
         usage.onReadings = { [weak self] _ in
             self?.rememberTheWeek()
             self?.redrawAndDecide()

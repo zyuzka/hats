@@ -161,7 +161,7 @@ final class AccountStore {
     }
 
     @discardableResult
-    func noteRenewed(_ renewals: [String: RenewedLogin]) -> Set<String> {
+    func setRenewed(_ renewals: [String: RenewedLogin]) -> Set<String> {
         var taken: Set<String> = []
         for (id, login) in renewals {
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { continue }
