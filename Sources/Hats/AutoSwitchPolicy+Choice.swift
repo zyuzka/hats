@@ -6,26 +6,19 @@ extension AutoSwitchPolicy {
     func getReadingsForChoosing(
         _ readings: [String: UsageReading],
         roomSeenAt: [String: Date],
-        wearing: String?,
         at now: Date
     ) -> [String: UsageReading] {
-        let wornHasReset = wearing
-            .flatMap { readings[$0] }
-            .map { hasEveryCrossedWindowReset(in: $0, at: now) } ?? false
-
-        return readings.filter { id, reading in
+        readings.filter { id, reading in
             guard crossedLimits(in: reading).isEmpty else {
-                return wornHasReset || !hasEveryCrossedWindowReset(in: reading, at: now)
+                return !runningLimits(in: reading, at: now).isEmpty
             }
 
             return roomSeenAt[id].map { now.timeIntervalSince($0) <= Self.lowNumberLastsFor } ?? true
         }
     }
 
-    private func hasEveryCrossedWindowReset(in reading: UsageReading, at now: Date) -> Bool {
-        let crossed = crossedLimits(in: reading)
-
-        return !crossed.isEmpty && crossed.allSatisfy { $0.1.hasReset(by: now) }
+    func runningLimits(in reading: UsageReading, at now: Date) -> [(UsageLimit, UsageWindow)] {
+        crossedLimits(in: reading).filter { !$0.1.hasReset(by: now) }
     }
 
     func nextHat(
@@ -38,7 +31,6 @@ extension AutoSwitchPolicy {
         let known = getReadingsForChoosing(
             readings,
             roomSeenAt: roomSeenAt,
-            wearing: wearing,
             at: now
         )
 

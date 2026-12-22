@@ -50,6 +50,23 @@ final class HeaderSightingTests: XCTestCase {
         )
     }
 
+    func testAKnownLimitWhoseWindowResetIsNotAlreadyKnown() {
+        for (resets, expected) in [(-1.0, HeaderSighting.pollNow), (60, .alreadyKnown)] {
+            let window = UsageWindow(used: 97, limit: 100, resetsAt: now.addingTimeInterval(resets))
+            var polls = PollsOnHeaders()
+
+            XCTAssertEqual(
+                polls.getDecision(
+                    credential: Self.work.fingerprint,
+                    reading: createReading(session: 86),
+                    world: createWorld(polled: UsageReading(session: window, weekly: nil)),
+                    at: now
+                ),
+                expected
+            )
+        }
+    }
+
     private func createPolls(pollingAt moment: Date) -> PollsOnHeaders {
         var polls = PollsOnHeaders()
         _ = polls.getDecision(

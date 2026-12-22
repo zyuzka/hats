@@ -12,6 +12,7 @@ struct LastPoll: Equatable {
 
 struct UsagePollBatch {
     var readings: [String: UsageReading] = [:]
+    var readAt: [String: Date] = [:]
     var troubles: [String: UsageTrouble] = [:]
     var refused: Set<String> = []
     var refusedWhileParked: Set<String> = []

@@ -121,10 +121,9 @@ extension AutoSwitchPolicy {
         let known = getReadingsForChoosing(
             readings,
             roomSeenAt: roomSeenAt,
-            wearing: wearing,
             at: now
         )
-        if let (limit, window) = crossedLimits(in: reading).first {
+        if let (limit, window) = runningLimits(in: reading, at: now).first {
             guard let next = nextHat(
                 after: wearing,
                 among: eligible,

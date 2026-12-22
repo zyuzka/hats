@@ -33,7 +33,7 @@ struct PollsOnHeaders {
         guard let live = world.liveCredential, live.hat == world.wearing else { return .credentialUnknown }
         guard live.fingerprint == credential else { return .anotherCredential }
         guard !world.policy.crossedLimits(in: reading).isEmpty else { return .underTheThresholds }
-        if let known = world.readings[live.hat], !world.policy.crossedLimits(in: known).isEmpty {
+        if let known = world.readings[live.hat], !world.policy.runningLimits(in: known, at: now).isEmpty {
             return .alreadyKnown
         }
         let tooSoon = isTooSoon(

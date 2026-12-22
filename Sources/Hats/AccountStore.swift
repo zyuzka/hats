@@ -332,11 +332,7 @@ final class AccountStore {
         }
         let command = try SignInCommand.of(email: account.email, browser: account.browser)
         try parkTheLiveLoginBeforeSigningIn(account)
-        let before = snapshot
-        if let index = accounts.firstIndex(of: account) {
-            accounts[index].lastLoginAt = Date()
-            try persist(orRestore: before)
-        }
+        try persist(orRestore: snapshot)
 
         return command
     }

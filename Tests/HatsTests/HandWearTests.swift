@@ -16,11 +16,13 @@ final class HandWearTests: XCTestCase {
     private var operations: [String] = []
     private var lines: [[String: String]] = []
 
+    private var usage = CodexUsageBook()
+
     private func createFlow(
         putting: ((Account, String?, @escaping (Bool) -> Void) -> Void)? = nil
     ) -> HandWearFlow {
         HandWearFlow(
-            hat: { [unowned self] in hats[$0] },
+            hat: { [unowned self] in hats[$0].map { usage.getHatWithItsDeadLogin($0, worn: worn[.codex]) } },
             worn: { [unowned self] in worn[$0] },
             settle: { [unowned self] work in
                 settled += 1
@@ -223,6 +225,26 @@ final class HandWearTests: XCTestCase {
             XCTAssertEqual(operations, [])
             XCTAssertEqual(redraws, 1)
         }
+    }
+
+    func testACodexLoginFoundDeadWhileTheQuestionWasOpenLeavesTheHatOff() throws {
+        let hat = createHat("abcdef0123", .codex, onVacation: true)
+        answer = true
+        onConfirm = { [unowned self] in
+            usage.record(.failed(.notStored), for: hat.id, sentAt: Date(), every: 60)
+        }
+
+        createFlow().click(hat.id)
+
+        XCTAssertEqual(asked, [hat.id])
+        XCTAssertEqual(put, [])
+        XCTAssertEqual(redraws, 1)
+        let source = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats/AppDelegate+HandWear.swift")
+        XCTAssertTrue(try String(contentsOf: source, encoding: .utf8).contains(
+            "return self.codex.usage.book.getHatWithItsDeadLogin(stored, worn: self.store.codexActiveID)"
+        ), "the app gives the flow the same hat")
     }
 
     func testAClickOnAHatNoLongerListedRedrawsTheMenu() {

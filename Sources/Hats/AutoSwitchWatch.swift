@@ -153,7 +153,9 @@ final class AutoSwitchWatch {
         let fresh = Set(batch.readings.keys)
         let stamp = clock()
         lastPoll = LastPoll(at: stamp, liveSlot: batch.liveSlot)
-        if polled.contains(where: { $0.isWearing && fresh.contains($0.id) }) { aliveAt = stamp }
+        let answeredAt = Self.stamps(for: fresh, at: stamp).merging(batch.readAt) { _, answered in answered }
+        readAt = readAt.kept(for: ids).merging(answeredAt) { _, new in new }
+        if let worn = polled.first(where: \.isWearing)?.id, let answered = answeredAt[worn] { aliveAt = answered }
         parked = parked.settled(
             after: PollObservation(
                 readings: readings,
@@ -163,7 +165,6 @@ final class AutoSwitchWatch {
             ),
             at: stamp
         )
-        readAt = readAt.kept(for: ids).merging(Self.stamps(for: fresh, at: stamp)) { _, new in new }
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
         backoff.keep(ids)
         logins.keep(ids)

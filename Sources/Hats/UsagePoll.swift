@@ -70,6 +70,7 @@ extension AutoSwitchWatch {
                     world: world
                 )
             }
+            if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
 
         return batch
