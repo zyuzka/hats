@@ -3796,9 +3796,18 @@ def took(text):
     return best
 note = ("word https://x.y/z sk-abc x://: " * 70000)[:2_000_000]
 print(took("x://:" * 20000) < 0.5, took(note) < 0.5)
+import handoff_secrets as module
+from handoff_text import get_shown
+calls = []
+real = module.find_in
+module.find_in = lambda *args: (calls.append(1), real(*args))[1]
+get_shown("слово " * 100000)
+module.find_in = real
+print(len(calls))
 units = ("-----BEGIN PRIVATE KEY-----\nComment: x\n", "Comment: -----BEGIN PRIVATE KEY-----\n", "ab\u200b", "aaaaaaaaaaaaaaaaaaaaaaaaaaaassh://:x", "-----BEGIN PRIVATE KEY-----", "x://a:b", "x://a:b@c", "@a", "://", "x://a", "x://@:", "_eyJ", "eyJaaaaaaaa.", "sk-ant-", "-sk-proj-", "secret_access_key", "-----BEGIN PRIVATE KEY-----\n", "a:", "a")
 print([unit for unit in units if took(unit * (100000 // len(unit))) >= 0.5])' "$work/loose")
-same "образцы: поиск на «x://:» × 20 000, на записке 2 МБ и на повторах каждого начала быстрее 0,5 с" "True True
+same "образцы: поиск на «x://:» × 20 000, на записке 2 МБ и на повторах каждого начала быстрее 0,5 с; обычный текст ищется один раз" "True True
+1
 []" "$speed"
 
 # обзор 20-02: путь записки с секретом — после /clear, в списке и у нечитаемой записки
@@ -3965,6 +3974,12 @@ for user in ("", "app", "admin@srv", "a.b%40c", "o'neil"):
                     if get_withheld(address.replace("%s", password)) != address.replace("%s", gone):
                         bad.append("address: " + address.replace("%s", password)[:120])
 expect("addresses tried", count, 5 * 12 * 9 * 8 * 3)
+for address in ("postgresql://app:%s@/orders?host=/var/run/postgresql", "postgres://app:%s@?host=/tmp"):
+    expect("no server " + address, get_withheld(address % "Example42"), address % gone)
+for line_break in ("\u2028", "\r", "\r\n", "\x85"):
+    key = "-----" + "BEGIN PRIVATE KEY-----" + line_break + body + line_break + "дальше текст"
+    expect("open key with %r" % line_break, body[:8] in get_withheld(key), False)
+    expect("text after it with %r" % line_break, get_withheld(key).endswith("дальше текст"), True)
 for length in (257, 400, 5000):
     expect("password of %d signs" % length, get_withheld("https://AWS:" + "aB3/+" * (length // 5) + "@host/x"), "https://AWS:" + gone + "@host/x")
 expect("second address of a run", get_withheld("http://a:80/x,redis://:pw@cache"), "http://a:80/x,redis://:" + gone + "@cache")
@@ -3994,6 +4009,8 @@ for hidden in ("\x01", "\u202e", "\ud800", "\u200b", "\u200d"):
     expect("%r after a value, shown" % hidden, token in text.get_shown(token + hidden + "x"), False)
     expect("%r far inside a value, in a note" % hidden, get_withheld("a " + joined + " b"), "a " + MARK.format("anthropic key") + " b")
     expect("%r far inside a value, for the model" % hidden, text.get_model_text(joined), MARK.format("anthropic key"))
+    split = token[:12] + hidden + token[12:] + hidden + "x"
+    expect("%r inside and after a value, shown" % hidden, body[10:18] in text.get_shown(split), False)
     expect("%r after a value, for the model" % hidden, token in text.get_model_text(token + hidden + "x"), False)
 expect("a surrogate far inside a value, for the model", text.get_model_text(long + "\ud800" + body[:30]), MARK.format("anthropic key"))
 expect("dropped sign in the index topic", token in index.get_index_topic(token[:12] + "`" + token[12:] + " x"), False)

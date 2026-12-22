@@ -24,7 +24,7 @@ def read_note(path):
     raw = data[:READ_LIMIT].decode("utf-8", errors="replace")
     spans = find_secrets(raw)
     text = get_withheld(raw, spans).strip()
-    if not text:
+    if not text and len(data) <= READ_LIMIT:
         return None
 
     return {

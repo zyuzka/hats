@@ -831,6 +831,8 @@ equal "the message readers of both plugins drop the breaks of a withheld key" "$
 import user_requests as u
 line = json.dumps({"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "s", "item": {"type": "AgentMessage", "phase": "final_answer", "content": [{"type": "Text", "text": "a\n\n```\n-----BEGIN RSA PRIVATE KEY-----\n" + sys.argv[2] + "\n-----END RSA PRIVATE KEY-----\n```"}]}}}).encode()
 print(u.get_item_of(line, "s")[1].replace("\n", "|"))' "$plugin_root/scripts" "$key")" '```|[possible secret withheld: private key]|```'
+python3 -I -c 'import sys; open(sys.argv[1], "w").write(" " * 96010 + "Next step: the essay")' "$note"
+has "a note with a blank start past the limit is not called missing" "$(run_back "$(input SessionStart ',"source":"compact"')" | context)" "so it was not checked in full"
 equal "a read error of the note does not use up a loud request" "$(HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, os, sys; sys.path.insert(0, sys.argv[1])
 import hats_codex as hats, window
 def fail(path): raise OSError("no")
