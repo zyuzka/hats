@@ -27,6 +27,7 @@ final class PollRig {
         watch.clock = { [unowned self] in self.now }
         watch.makeWorld = { [unowned self] _ in
             var world = self.slots.world(now: self.now)
+            world.now = { self.now }
             world.usage = { token in
                 self.asked.append(token)
                 self.whenAsked(token)

@@ -82,7 +82,7 @@ enum AutoSwitchEngine {
         guard policy.isOn else { return .off }
         guard let wearing = world.wearing else { return .noHatOn }
         guard let reading = world.readings[wearing] else { return .noReading }
-        guard policy.crossedLimits(in: reading).isEmpty else { return nil }
+        guard policy.runningLimits(in: reading, at: now).isEmpty else { return nil }
         guard world.blindness.isBlind else { return .underTheThresholds }
         guard policy.isNearAThreshold(reading, at: now) else { return .blindAndFar }
         guard policy.findEveryOtherHatOnVacation(
@@ -117,7 +117,6 @@ enum AutoSwitchEngine {
             readings: policy.getReadingsForChoosing(
                 world.readings,
                 roomSeenAt: world.roomSeenAt,
-                wearing: world.wearing,
                 at: now
             ),
             at: now

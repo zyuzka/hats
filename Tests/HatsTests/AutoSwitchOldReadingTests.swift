@@ -16,7 +16,6 @@ final class AutoSwitchOldReadingTests: XCTestCase {
         let known = policy.getReadingsForChoosing(
             ["b": reading],
             roomSeenAt: ["b": now.addingTimeInterval(-age)],
-            wearing: "a",
             at: now
         )
 
@@ -99,6 +98,59 @@ final class AutoSwitchOldReadingTests: XCTestCase {
 
             XCTAssertLessThanOrEqual(switches, 1, "resets in \(resets) s")
         }
+    }
+
+    func testAWornNumberWhoseWindowResetIsNoLimitSoThreeHatsChangeOnce() {
+        let rig = PollRig(["a", "b", "c"])
+        rig.answers = ["token-a": rig.used(10), "token-b": rig.used(97, resets: 3600)]
+        rig.poll()
+        rig.now = rig.now.addingTimeInterval(3600)
+        rig.answers = ["token-a": rig.used(97)]
+        rig.poll()
+        rig.answers = [:]
+        var worn: [String] = []
+
+        for _ in 1...30 {
+            rig.poll()
+            guard let next = rig.outcome().wearsHat else { continue }
+            rig.putOn(next)
+            worn.append(next)
+        }
+
+        XCTAssertEqual(worn, ["b"])
+        XCTAssertNotNil(
+            AutoSwitchEngine.reasonForHolding(
+                policy: rig.policy,
+                world: .of(snapshot: rig.snapshot(), watch: rig.watch, from: .aPollLanded),
+                at: rig.now
+            ),
+            "and the hold has a reason"
+        )
+    }
+
+    func testALimitThatStillRunsCountsBesideOneThatReset() {
+        let worn = UsageReading(session: reading(97, resets: -1).session, weekly: reading(99).session)
+        let world = AutoSwitchWorld(readings: ["a": worn], wearing: "a", eligible: ["a", "b"], onVacation: [])
+
+        XCTAssertEqual(
+            AutoSwitchEngine.outcome(policy: AutoSwitchPolicy(isOn: true), world: world, now: now).decision,
+            .fire(to: "b", limit: .weekly, resetsAt: now.addingTimeInterval(3600))
+        )
+    }
+
+    func testEachAnswerKeepsItsOwnTimeWhenTheMacSleptInTheMiddleOfAPoll() {
+        let rig = PollRig(["a", "b", "c"])
+        rig.answers = ["token-a": rig.used(95), "token-b": rig.used(5), "token-c": rig.used(20)]
+        rig.whenAsked = { [unowned rig] token in
+            if token == "token-c" { rig.now = rig.now.addingTimeInterval(20 * 60) }
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(rig.watch.readAt["b"], rig.now.addingTimeInterval(-20 * 60))
+        XCTAssertEqual(rig.watch.readAt["c"], rig.now)
+        XCTAssertEqual(rig.watch.aliveAt, rig.now.addingTimeInterval(-20 * 60), "the worn hat answered before the sleep")
+        assertEveryoneNames("c", rig)
     }
 
     func testTheSwitchStillHappensWhileNothingAnswersAndThenStaysPut() {
@@ -335,11 +387,10 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
         XCTAssertTrue(rig.snapshot().rows[1].isSwitchable)
     }
 
-    func testAnAbandonedSignInDoesNotHideTheDeadLoginWhileTheRenewalWaits() {
+    func testAMarkHiddenByAnOlderVersionsSignInComesBackWhileTheRenewalWaits() {
         let rig = createRig(kills[0].1)
         rig.poll()
         rig.accounts[1].lastLoginAt = rig.now.addingTimeInterval(1)
-        XCTAssertTrue(rig.snapshot().rows[1].isSwitchable)
 
         rig.poll()
 
@@ -362,10 +413,9 @@ final class AutoSwitchDeadLoginTests: XCTestCase {
         XCTAssertEqual(rig.outcome().wearsHat, "b")
     }
 
-    func testASignInThatWasOnlyBegunDoesNotHideTheDeadLogin() {
+    func testAMarkHiddenByAnOlderVersionsSignInComesBackOnTheNextPoll() {
         let rig = createRig(kills[1].1)
         rig.accounts[1].lastLoginAt = rig.now.addingTimeInterval(1)
-        XCTAssertTrue(rig.snapshot().rows[1].isSwitchable)
 
         rig.poll()
 

@@ -11,7 +11,11 @@ extension AppDelegate {
 
     private var handWear: HandWearFlow {
         HandWearFlow(
-            hat: { [weak self] id in self?.store.accounts.first { $0.id == id } },
+            hat: { [weak self] id in
+                guard let self, let stored = self.store.accounts.first(where: { $0.id == id }) else { return nil }
+
+                return self.codex.usage.book.getHatWithItsDeadLogin(stored, worn: self.store.codexActiveID)
+            },
             worn: { [weak self] tool in self?.wornHatID(on: tool) },
             settle: { [weak self] work in
                 guard let self else { return }

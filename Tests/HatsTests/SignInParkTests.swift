@@ -170,7 +170,37 @@ final class SignInParkTests: XCTestCase {
         XCTAssertTrue(keychain.writes.isEmpty)
     }
 
-    func testStartingASignInParksTheLiveLoginFirst() throws {
+    func testACancelledSignInLeavesTheDeadHatBlockedBeforeAnyPoll() throws {
+        try XCTSkipIf(CLI.executable == nil, "beginLogin needs the claude executable")
+        let (store, _, _) = world(status: loggedIn(as: wornEmail), live: liveLogin)
+        let worn = try store.add(email: wornEmail, browser: nil)
+        let dead = try store.add(email: targetEmail, browser: .firefox)
+        for hat in [worn, dead] {
+            store.noteStored(
+                hat.id,
+                payload: CredentialPayload(raw: credential(access: "a", expiresAt: nil)),
+                identity: CLIIdentity(oauthAccount: [:], userID: hat.id)
+            )
+        }
+        store.noteAuthObservation(refused: [dead.id], accepted: [], at: Date().addingTimeInterval(-60))
+
+        _ = try store.beginLogin(dead.id)
+
+        let spent = UsageReading(session: UsageWindow(used: 97, limit: 100, resetsAt: nil), weekly: nil)
+        let rows = store.accounts.filter { [worn.id, dead.id].contains($0.id) }.map {
+            HatRowState(
+                hat: $0,
+                isWearing: $0.id == worn.id,
+                usage: $0.id == worn.id ? spent : nil,
+                usageTrouble: nil
+            )
+        }
+        let outcome = CodexAutoSwitch.outcome(policy: AutoSwitchPolicy(isOn: true), rows: rows, at: Date())
+        XCTAssertEqual(rows.last?.blocker, "login refused — needs logging in again")
+        XCTAssertNil(outcome.wearsHat)
+    }
+
+    private func getBodyOfBeginLogin() throws -> String {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -179,7 +209,18 @@ final class SignInParkTests: XCTestCase {
         )
         let start = try XCTUnwrap(source.range(of: "func beginLogin(")).upperBound
         let rest = source[start...]
-        let body = rest[..<(try XCTUnwrap(rest.range(of: "\n    }")).upperBound)]
+
+        return String(rest[..<(try XCTUnwrap(rest.range(of: "\n    }")).upperBound)])
+    }
+
+    func testBeginningASignInIsNotRecordedAsALogin() throws {
+        XCTAssertFalse(try getBodyOfBeginLogin().contains("lastLoginAt"),
+                       "a login is known only once its credential is captured; the behaviour is tested above, "
+                           + "where the claude executable is present")
+    }
+
+    func testStartingASignInParksTheLiveLoginFirst() throws {
+        let body = try getBodyOfBeginLogin()
 
         XCTAssertTrue(body.contains("parkTheLiveLoginBeforeSigningIn"),
                       "beginLogin needs the claude executable, which CI does not have, so the call "

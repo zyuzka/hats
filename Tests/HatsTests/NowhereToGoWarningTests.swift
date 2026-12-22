@@ -625,18 +625,25 @@ final class NowhereToGoWarningTests: XCTestCase {
 
     func testAResetThatHasAlreadyPassedIsDroppedBeforeTheEarliestIsPicked() {
         let alreadyBack = now.addingTimeInterval(-1800)
+        func freesUp(in world: AutoSwitchWorld) -> Date? {
+            armed.whenSomethingFreesUp(
+                wearing: "work",
+                among: ["personal"],
+                readings: world.readings,
+                at: now
+            )
+        }
         let stale = world(["work": spent(resets: alreadyBack), "personal": spent(resets: resetsAt)],
                           eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: stale), spentAt(resetsAt),
+        XCTAssertEqual(freesUp(in: stale), resetsAt,
                        "a window that ran out at 07:30 is not the moment anything frees up at "
                            + "08:00, and taking the earliest before dropping the past ones hands "
                            + "the copy a date it then throws away - so the person is told no hour "
-                           + "at all while 09:00 was known all along. The path is reachable: a "
-                           + "failed poll keeps the previous reading, and crossing a threshold "
-                           + "never asks how old it is")
+                           + "at all while 09:00 was known all along. A failed poll "
+                           + "keeps the previous reading, so such a number does stay around")
         let onTheDot = world(["work": spent(resets: now), "personal": spent(resets: resetsAt)],
                              eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: onTheDot), spentAt(resetsAt),
+        XCTAssertEqual(freesUp(in: onTheDot), resetsAt,
                        "a window ending at this very second is not a moment anything frees up at - "
                            + "usageLine, parkedUsage and the banner's own tail all compare with a "
                            + "strict >, and \"it comes back at 08:00\" said at 08:00 tells nobody "
@@ -644,8 +651,11 @@ final class NowhereToGoWarningTests: XCTestCase {
         let allPast = world(["work": spent(resets: alreadyBack),
                              "personal": spent(resets: alreadyBack)],
                             eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: allPast), spentAt(nil),
-                       "and with every known reset behind us there is genuinely no hour to give")
+        XCTAssertNil(freesUp(in: allPast),
+                     "and with every known reset behind us there is genuinely no hour to give")
+        for world in [stale, onTheDot, allPast] {
+            XCTAssertEqual(decision(in: world), .hold, "a worn number whose window has reset is no limit")
+        }
     }
 
     func testAFailedWearPutsBackOnlyWhatNoPollHasContradicted() {
