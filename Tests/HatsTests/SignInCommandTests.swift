@@ -54,10 +54,10 @@ final class SignInCommandTests: XCTestCase {
             environment: ["PATH": "/a:/usr/bin", "BROWSER": "/wrapper.sh"]
         )
 
-        XCTAssertEqual(command.createCopy(startedFrom: "/b/claude"), SignInCommand(
+        XCTAssertEqual(command.createCopy(startedFrom: "/b/claude", own: ["PATH": "/usr/bin"]), SignInCommand(
             executable: "/b/claude",
             arguments: ["auth", "login", "--email", "a@b.com"],
-            environment: ["PATH": "/b:/a:/usr/bin", "BROWSER": "/wrapper.sh"]
+            environment: ["PATH": "/b:/usr/bin", "BROWSER": "/wrapper.sh"]
         ))
     }
 }

@@ -26,11 +26,10 @@ struct SignInCommand: Equatable {
         return SignInCommand(executable: executable, arguments: arguments, environment: environment)
     }
 
-    func createCopy(startedFrom path: String) -> SignInCommand {
-        SignInCommand(
-            executable: path,
-            arguments: arguments,
-            environment: ClaudeCopy.createEnvironment(for: path, from: environment)
-        )
+    func createCopy(startedFrom path: String, own: [String: String]) -> SignInCommand {
+        var moved = environment
+        moved["PATH"] = ClaudeCopy.createEnvironment(for: path, from: own)["PATH"]
+
+        return SignInCommand(executable: path, arguments: arguments, environment: moved)
     }
 }

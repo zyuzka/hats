@@ -13,7 +13,10 @@ enum PluginCommandEnd: Equatable {
     case timedOut
     case notStarted(String)
 
-    static let codesOfACommandThatDidNotRun: Set<Int32> = [126, 127]
+    static let codesOfACommandThatDidNotRun: Set<Int32> = [
+        126,
+        127,
+    ]
 
     var asksForAnotherCopy: Bool {
         switch self {
