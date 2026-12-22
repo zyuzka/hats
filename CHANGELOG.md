@@ -12,8 +12,8 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **No limit warning for a session that may spend another account.** A Claude session with
   `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
-  a host other than `api.anthropic.com` and this Mac, was warned and anchored as if its limits were those of
-  the worn hat. Now it gets no limit warning and no anchor for a limit, also when that host passes the login
+  a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if
+  its limits were those of the worn hat. Now it gets no limit warning and no anchor for a limit, also when that host passes the login
   of the hat on; the context window thresholds work in it as before.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
