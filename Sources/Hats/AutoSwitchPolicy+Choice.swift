@@ -13,8 +13,23 @@ extension AutoSwitchPolicy {
                 return !runningLimits(in: reading, at: now).isEmpty
             }
 
-            return roomSeenAt[id].map { now.timeIntervalSince($0) <= Self.lowNumberLastsFor } ?? true
+            return isYoung(roomSeenAt[id], at: now)
         }
+    }
+
+    func getBlindnessWithoutOldAnswers(
+        _ blindness: UsageBlindness,
+        roomSeenAt: [String: Date],
+        at now: Date
+    ) -> UsageBlindness {
+        var young = blindness
+        young.fresh = blindness.fresh.filter { isYoung(roomSeenAt[$0], at: now) }
+
+        return young
+    }
+
+    private func isYoung(_ seenAt: Date?, at now: Date) -> Bool {
+        seenAt.map { now.timeIntervalSince($0) <= Self.lowNumberLastsFor } ?? true
     }
 
     func runningLimits(in reading: UsageReading, at now: Date) -> [(UsageLimit, UsageWindow)] {

@@ -97,7 +97,11 @@ enum AutoSwitchEngine {
             after: wearing,
             among: world.eligible,
             readings: world.readings,
-            blindness: world.blindness,
+            blindness: policy.getBlindnessWithoutOldAnswers(
+                world.blindness,
+                roomSeenAt: world.roomSeenAt,
+                at: now
+            ),
             at: now
         ) == nil else { return nil }
 

@@ -227,6 +227,23 @@ final class HandWearTests: XCTestCase {
         }
     }
 
+    func testSwitchBackDoesNotPutOnAHatWhoseLoginDiedMeanwhile() {
+        eachTool { tool in
+            usage = CodexUsageBook()
+            let hat = createHat("abcdef0123-\(tool.rawValue)", tool, onVacation: false)
+            switch tool {
+            case .claudeCode: hats[hat.id]?.authRefusedAt = Date()
+            case .codex: usage.record(.failed(.notStored), for: hat.id, sentAt: Date(), every: 60)
+            }
+
+            createFlow().wear(hat.id, from: .switchBack)
+
+            XCTAssertEqual(put, [], "\(tool)")
+            XCTAssertEqual(operations, [])
+            XCTAssertEqual(redraws, 1, "the menu shows the hat as blocked")
+        }
+    }
+
     func testACodexLoginFoundDeadWhileTheQuestionWasOpenLeavesTheHatOff() throws {
         let hat = createHat("abcdef0123", .codex, onVacation: true)
         answer = true

@@ -163,6 +163,11 @@ extension AutoSwitchPolicy {
             )
             return .nowhereToGo(.unreadableAndStranded(by))
         }
+        let blindness = getBlindnessWithoutOldAnswers(
+            blindness,
+            roomSeenAt: roomSeenAt,
+            at: now
+        )
         let seen = candidatesReadInThisPoll(
             after: wearing,
             among: eligible,

@@ -81,6 +81,7 @@ struct HandWearFlow {
     }
 
     private func wear(_ chosen: Account, from: HandWear.From, over worn: String?) {
+        guard chosen.isSwitchable else { return redraw() }
         put(chosen, worn) { hasChanged in
             guard hasChanged else { return }
             journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
