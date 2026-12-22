@@ -22,6 +22,7 @@ struct ContextThresholds: Codable, Equatable {
     var afterSave = AfterSave.offerClear
     var drain = false
     var drainMinutes = ContextThresholds.defaultDrainMinutes
+    var keepNotesDays: Int? = ContextThresholds.defaultKeepNotesDays
 
     enum CodingKeys: String, CodingKey {
         case warnPercent
@@ -29,6 +30,7 @@ struct ContextThresholds: Codable, Equatable {
         case afterSave
         case drain
         case drainMinutes
+        case keepNotesDays
         case defaultsRevision
     }
 
@@ -39,6 +41,7 @@ struct ContextThresholds: Codable, Equatable {
         try c.encode(afterSave, forKey: .afterSave)
         try c.encode(drain, forKey: .drain)
         try c.encode(drainMinutes, forKey: .drainMinutes)
+        try c.encode(keepNotesDays, forKey: .keepNotesDays)
         try c.encode(Self.defaultsRevision, forKey: .defaultsRevision)
     }
 
@@ -151,6 +154,7 @@ extension ContextThresholds {
         afterSave = (try? c.decodeIfPresent(AfterSave.self, forKey: .afterSave)) ?? .offerClear
         drain = (try? c.decodeIfPresent(Bool.self, forKey: .drain)) ?? false
         drainMinutes = Self.findDrainMinutes(in: c)
+        keepNotesDays = Self.findKeepNotesDays(in: c)
     }
 }
 

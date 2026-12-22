@@ -15,6 +15,7 @@ extension SettingsDrafts {
         case .codexWeeklySwitch: return settings.codexAutoSwitch.weeklyThresholdPercent
         case .codexPort: return settings.codexGatewayPort
         case .codexWindow: return settings.codexContextWindow
+        case .keepNotes: return settings.contextThresholds.keepNotesDays
         }
     }
 
@@ -58,6 +59,8 @@ extension SettingsDrafts {
             return PercentBounds(Self.getRange(.settle))
         case .codexWindow:
             return PercentBounds(Self.getRange(.codexWindow))
+        case .keepNotes:
+            return PercentBounds(Self.getRange(.keepNotes))
         }
     }
 
@@ -68,6 +71,7 @@ extension SettingsDrafts {
         case .port, .codexPort: return .port
         case .settle: return .settle
         case .codexWindow: return .codexWindow
+        case .keepNotes: return .keepNotes
         }
     }
 
@@ -76,6 +80,7 @@ extension SettingsDrafts {
         case .port: return AppSettings.portRange
         case .settle: return AppSettings.settleRange
         case .codexWindow: return CodexCompactLimit.windowRange
+        case .keepNotes: return ContextThresholds.keepNotesRange
         }
     }
 

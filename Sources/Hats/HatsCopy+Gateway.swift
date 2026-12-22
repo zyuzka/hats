@@ -47,6 +47,9 @@ extension HatsCopy {
         case .codexWindow:
             let range = CodexCompactLimit.windowRange
             return "from \(range.lowerBound) to \(range.upperBound) tokens"
+        case .keepNotes:
+            let range = ContextThresholds.keepNotesRange
+            return "from \(range.lowerBound) to \(range.upperBound) days"
         }
     }
 

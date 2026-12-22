@@ -4050,6 +4050,14 @@ out=$(CMP=0 START_EXTRA="$with_journal" sid="$new_sid" start clear)
 has "вставка с незакрытым ключом: просьба после неё видна" "посмотри, пожалуйста" "$(printf '%s' "$out" | block_of)"
 no_leak "вставка с незакрытым ключом" "$body" "$(heard)"
 
+# --- срок хранения записок: что удаляет старт и что оставляет (keep_notes_cases.py, строка на проверку)
+keep_lines=0
+while IFS=$'\t' read -r verdict label problem; do
+  keep_lines=$((keep_lines+1))
+  if [ "$verdict" = ok ]; then ok; else bad "срок записок: $label" "$problem"; fi
+done < <(python3 -I "$plugin_root/tests/keep_notes_cases.py" "$work/loose" 2>&1)
+if [ $keep_lines -ge 160 ]; then ok; else bad "срок записок: набор прошёл до конца" "строк $keep_lines"; fi
+
 # --- README: как поставить плагин, как его выключить и что хук пишет на диск
 readme=$(cat "$plugin_root/../README.md" 2>/dev/null)
 has "README: как поставить плагин" "claude plugin install hats --marketplace zyuzka/hats" "$readme"

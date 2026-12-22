@@ -45,8 +45,12 @@ the fill after the last answer, last_token_usage.total_tokens / model_context_wi
 null without a usable total: the answer is in the window when the next request goes out, and percent
 does not count it yet, so a turn can end past the save threshold by its last answer alone; a failed
 write goes to the journal as window-not-recorded and the hook goes on. On Stop it removes such files
-older than 30 days and temporary files older than 10 minutes, and in the notes folder notes, state files
-and temporary files older than 30 days.
+older than 30 days and temporary files older than 10 minutes, and in the notes folder state files and
+temporary files older than 30 days. A note there goes by its own term, keep_notes_days of
+window-thresholds.json (get_keep_days of hats_codex.py): 30 days without the file or the key, never when the
+removal is off or the value cannot be used (journaled as keep-days-unreadable). Only a regular file of this
+user with one hard link is removed, and never the note of the session the hook runs in. macOS may empty
+$TMPDIR earlier.
 
 It never fails a turn: bad input, a session file without a usable token_count, an unexpected session id
 or any error leaves it silent with exit code 0; errors and requests go to the journal (hats_codex.py).
@@ -67,11 +71,13 @@ from note_file import read_note
 SCRIPT = "window"
 BLOCK = 1 << 20
 READ_LIMIT = 16 << 20
-MAX_AGE_S = 30 * 24 * 3600
+DAY_S = 24 * 3600
+MAX_AGE_S = 30 * DAY_S
 TEMPORARY_AGE_S = 10 * 60
 OWN_FILE = re.compile(r"[A-Za-z0-9-]{1,80}\.json")
 LEFT_TEMPORARY = re.compile(r"\.tmp-[A-Za-z0-9_-]{1,64}\.json")
-NOTES_FILE = re.compile(r"(?:[A-Za-z0-9-]{1,80}\.(?:md|state\.json)|\.tmp-[A-Za-z0-9_-]{1,64}\.(?:json|log))")
+NOTE = re.compile(r"[A-Za-z0-9-]{1,80}\.md")
+NOTE_STATE = re.compile(r"(?:[A-Za-z0-9-]{1,80}\.state\.json|\.tmp-[A-Za-z0-9_-]{1,64}\.(?:json|log))")
 CWD_LIMIT = 1024
 LOUD_LIMIT = 3
 EXTERNAL_TEXT_RULE = (
@@ -153,8 +159,30 @@ def sweep(folder, is_old):
             continue
 
 
-def is_old_note(name, info, now):
-    return bool(NOTES_FILE.fullmatch(name)) and now - info.st_mtime > MAX_AGE_S
+def is_old_state(name, info, now):
+    return bool(NOTE_STATE.fullmatch(name)) and now - info.st_mtime > MAX_AGE_S
+
+
+def is_old_note(name, info, now, days):
+    return (
+        bool(NOTE.fullmatch(name))
+        and info.st_uid == os.getuid()
+        and info.st_nlink == 1
+        and now - info.st_mtime > days * DAY_S
+    )
+
+
+def sweep_notes(session):
+    notes = hats.get_notes(create=False)
+    if notes is None:
+        return
+    sweep(notes, is_old_state)
+    days, origin = hats.get_keep_days()
+    if origin.startswith("unreadable"):
+        hats.journal(SCRIPT, "Stop", "keep-days-unreadable", reason=origin)
+    if days is None:
+        return
+    sweep(notes, lambda name, info, now: name != session + ".md" and is_old_note(name, info, now, days))
 
 
 def record_window(data, session, reading):
@@ -300,9 +328,7 @@ def run(data):
     if not hats.is_session(session) or event not in ("UserPromptSubmit", "Stop"):
         return None
     if event == "Stop":
-        notes = hats.get_notes(create=False)
-        if notes is not None:
-            sweep(notes, is_old_note)
+        sweep_notes(session)
     found = find_last_count(data.get("transcript_path"))
     if found is None:
         return None

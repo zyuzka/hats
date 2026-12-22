@@ -1,0 +1,378 @@
+"""Removing the notes older than the term set in Hats, at the end of the start hook.
+
+Every condition has to hold, and anything unread or unsure keeps the note. The processes are asked about
+before the locks: under them only answers already given count, and a process not asked about keeps the note.
+
+Part of handoff.py, which holds the contract of the whole hook."""
+import hashlib
+import os
+import stat
+import time
+from datetime import datetime, timedelta, timezone
+
+import handoff_state
+from handoff_clock import test_pause
+from handoff_consts import (
+    CLEAN_BUDGET_S,
+    CLEAN_LIMIT,
+    LOCK_STEP_S,
+    MARKER_LIMIT,
+    MEMORY_NAME,
+    MEMORY_SIZE_LIMIT,
+    READER_LIMIT,
+    SOURCE_SIZE_LIMIT,
+    STAMP,
+    TAKEN_LIMIT,
+)
+from handoff_created import find_created_keys, get_created_record, is_created_place, remove_created_record
+from handoff_files import get_regular_bytes, get_small_json, get_small_text
+from handoff_index import get_index_lock, remove_index_entry
+from handoff_markers import is_marker_shape
+from handoff_marks import get_mark_path, get_note_key, get_taken_kind, is_mark_shape, is_reader
+from handoff_paths import in_memory, state_dir
+from handoff_proc import get_pid_state, get_verdict
+from handoff_taken import get_taken_lock
+from hats_common import find_keep_days
+
+
+def clean_notes(seen):
+    deadline = handoff_state.deadline
+    try:
+        set_cleaned(seen, min(deadline, time.monotonic() + CLEAN_BUDGET_S))
+    except Exception as error:
+        seen["clean_error"] = type(error).__name__
+    finally:
+        handoff_state.deadline = deadline
+
+
+def set_cleaned(seen, until):
+    keys = find_created_keys()
+    if keys is None:
+        seen["clean"] = "records-unreadable"
+        return
+    if not keys:
+        return
+    days = find_keep_days()
+    if days is None:
+        seen["clean"] = "no-term"
+        return
+    handoff_state.deadline = until
+    run = {
+        "now": datetime.now(timezone.utc),
+        "age": timedelta(days=days),
+        "until": until,
+        "verdicts": {},
+        "locked": False,
+        "removed": 0,
+        "kept": {},
+    }
+    seen.update(removed=0, kept=run["kept"])
+    try:
+        folders = find_old_notes(get_turned(keys), run)
+        run["locked"] = True
+        for folder, found in folders.items():
+            clean_folder(folder, found, run)
+    finally:
+        seen["removed"] = run["removed"]
+
+
+def get_turned(keys):
+    first = os.getpid() % len(keys)
+
+    return keys[first:] + keys[:first]
+
+
+def set_kept(
+    run,
+    reason,
+    count=1,
+):
+    run["kept"][reason] = run["kept"].get(reason, 0) + count
+
+
+def is_late(run):
+    return time.monotonic() >= run["until"]
+
+
+def find_old_notes(keys, run):
+    markers = find_markers()
+    folders = {}
+    for index, key in enumerate(keys):
+        if is_late(run):
+            set_kept(run, "late", len(keys) - index)
+            break
+        reason, record, _ = get_checked_note(key, markers, run)
+        if reason not in (None, "gone"):
+            set_kept(run, reason)
+            continue
+        folders.setdefault(os.path.dirname(record["note"]), []).append(key)
+
+    return folders
+
+
+def clean_folder(
+    folder,
+    keys,
+    run,
+):
+    if is_late(run) or run["removed"] >= CLEAN_LIMIT:
+        set_kept(run, "late" if is_late(run) else "limit", len(keys))
+        return
+    lock, _ = get_index_lock(folder, 0)
+    if lock is None:
+        set_kept(run, "busy", len(keys))
+        return
+    try:
+        taken, _ = get_taken_lock(True, time.monotonic() + LOCK_STEP_S)
+        if taken is None:
+            set_kept(run, "busy", len(keys))
+            return
+        try:
+            clean_locked(keys, run)
+        finally:
+            os.close(taken)
+    finally:
+        os.close(lock)
+
+
+def clean_locked(keys, run):
+    stamp = get_state_stamp()
+    markers = find_markers()
+    for index, key in enumerate(keys):
+        if is_late(run) or run["removed"] >= CLEAN_LIMIT:
+            set_kept(run, "late" if is_late(run) else "limit", len(keys) - index)
+            return
+        reason, record, identity = get_checked_note(key, markers, run)
+        if reason == "gone":
+            remove_created_record(key)
+            continue
+        reason = reason or remove_note(record["note"], identity, stamp)
+        if reason:
+            set_kept(run, reason)
+            continue
+        remove_created_record(key)
+        run["removed"] += 1
+
+
+def remove_note(
+    note,
+    identity,
+    stamp,
+):
+    if in_memory(note) and remove_index_entry(os.path.dirname(note), os.path.basename(note)):
+        return "index"
+    test_pause()
+    try:
+        if get_identity(os.lstat(note)) != identity or get_state_stamp() != stamp:
+            return "changed"
+        os.unlink(note)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "not-removed"
+
+    return None
+
+
+def get_state_stamp():
+    return os.stat(state_dir()).st_mtime_ns
+
+
+def get_identity(info):
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
+def get_checked_note(
+    key,
+    markers,
+    run,
+):
+    state, record = get_created_record(key)
+    if state != "ok":
+        return "bad-record", None, None
+    note = record["note"]
+    if not is_created_place(note):
+        return "place", record, None
+    try:
+        info = os.lstat(note)
+    except FileNotFoundError:
+        return "gone" if os.path.isdir(os.path.dirname(note)) else "no-folder", record, None
+    except OSError:
+        return "unreadable", record, None
+    reason = (
+        get_record_reason(record, run)
+        or get_file_reason(info, run)
+        or get_marker_reason(note, info, markers, run)
+        or get_reader_reason(note, run)
+        or get_memory_reason(note)
+        or get_content_reason(note, info, record["sha256"])
+    )
+
+    return reason, record, get_identity(info)
+
+
+def get_age_reason(when, run):
+    if when > run["now"]:
+        return "clock"
+
+    return None if run["now"] - when > run["age"] else "fresh"
+
+
+def get_stamp_reason(value, run):
+    try:
+        when = datetime.strptime(value, STAMP).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return "clock"
+
+    return get_age_reason(when, run)
+
+
+def get_record_reason(record, run):
+    if record["saved_at"] is None:
+        return "not-saved"
+
+    return get_stamp_reason(record["saved_at"], run) or get_stamp_reason(record["created_at"], run)
+
+
+def get_file_reason(info, run):
+    if not stat.S_ISREG(info.st_mode):
+        return "not-file"
+    if info.st_uid != os.getuid():
+        return "owner"
+    if info.st_nlink != 1:
+        return "links"
+    try:
+        when = datetime.fromtimestamp(info.st_mtime, timezone.utc)
+    except (OSError, OverflowError, ValueError):
+        return "clock"
+
+    return get_age_reason(when, run)
+
+
+def find_markers():
+    try:
+        names = os.listdir(state_dir())
+    except OSError:
+        return None
+    markers = []
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        state, marker = get_small_json(os.path.join(state_dir(), name), MARKER_LIMIT)
+        if state == "absent":
+            continue
+        if state != "ok" or not is_marker_shape(marker):
+            return None
+        markers.append(marker)
+
+    return markers
+
+
+def is_marker_of(
+    marker,
+    note,
+    info,
+):
+    path = os.path.expanduser(marker["note"])
+    if path == note:
+        return True
+    try:
+        return os.path.samestat(os.stat(path), info)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def get_marker_reason(
+    note,
+    info,
+    markers,
+    run,
+):
+    if markers is None:
+        return "markers-unreadable"
+    for marker in markers:
+        if not is_marker_of(marker, note, info):
+            continue
+        reason = get_stamp_reason(marker["saved_at"], run) or get_process_reason(marker, run)
+        if reason:
+            return reason
+
+    return None
+
+
+def get_process_reason(entry, run):
+    key = entry["pid"], entry["started"]
+    if key not in run["verdicts"]:
+        if run["locked"]:
+            return "unknown-process"
+        run["verdicts"][key] = get_verdict(get_pid_state(entry["pid"], run["until"]), entry)
+    verdict = run["verdicts"][key]
+    if verdict == "dead":
+        return None
+
+    return "in-use" if verdict == "alive" else "unknown-process"
+
+
+def get_reader_reason(note, run):
+    kind = get_taken_kind()
+    if kind == "absent":
+        return None
+    key = get_note_key(note)
+    state, data = get_small_json(get_mark_path(key), TAKEN_LIMIT) if kind == "folder" else ("unreadable", None)
+    if state == "absent":
+        return None
+    if state != "ok" or not is_mark_shape(data, key) or len(data["readers"]) > READER_LIMIT:
+        return "readers-unreadable"
+    if not all(is_reader(entry) for entry in data["readers"]):
+        return "readers-unreadable"
+    for reader in data["readers"]:
+        reason = get_process_reason(reader, run)
+        if reason:
+            return reason
+
+    return None
+
+
+def get_memory_reason(note):
+    path = os.path.join(os.path.dirname(note), MEMORY_NAME)
+    try:
+        os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return "memory-unreadable"
+    text, error = get_small_text(path, MEMORY_SIZE_LIMIT)
+    if error:
+        return "memory-unreadable"
+
+    return "in-memory" if os.path.basename(note).casefold() in text.casefold() else None
+
+
+def get_content_reason(
+    note,
+    info,
+    sha,
+):
+    try:
+        fd = os.open(note, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return "unreadable"
+    try:
+        same = get_identity(os.fstat(fd)) == get_identity(info)
+        data, error = get_regular_bytes(fd, SOURCE_SIZE_LIMIT)
+    except OSError:
+        return "unreadable"
+    finally:
+        os.close(fd)
+    if error:
+        return "unreadable"
+
+    return None if same and hashlib.sha256(data).hexdigest() == sha else "edited"

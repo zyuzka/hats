@@ -39,6 +39,9 @@ DEFAULT_WARN = 80
 DEFAULT_SAVE = 90
 WARN_RANGE = range(10, 95)
 SAVE_RANGE = range(11, 96)
+KEEP_NOTES_KEY = "keep_notes_days"
+KEEP_NOTES_DAYS = range(7, 366)
+DEFAULT_KEEP_DAYS = 30
 
 
 def get_hats_root():
@@ -140,6 +143,37 @@ def get_thresholds():
     if warn is not None and save is not None and warn >= save:
         return DEFAULT_WARN, DEFAULT_SAVE, f"unreadable: warn_percent={warn} not below save_percent={save}"
     return warn, save, "file"
+
+
+def get_keep_days():
+    """(days, origin): after how many days a resume note is removed; days is None when no note is.
+
+    Read apart from the thresholds, so a bad value here leaves them as they are. No Hats folder, no file and
+    no key give 30 days, "default"; null, the removal switched off in Hats, gives None, "off"; anything else
+    that is not a whole number from 7 to 365 gives None and "unreadable: <what>", which the caller records.
+    """
+    root = get_hats_root()
+    if root is None:
+        return DEFAULT_KEEP_DAYS, "default"
+    path = os.path.join(root, THRESHOLDS_FILE)
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return DEFAULT_KEEP_DAYS, "default"
+    except OSError as error:
+        return None, f"unreadable: {type(error).__name__}"
+    data = read_json(path, THRESHOLDS_LIMIT)
+    if data is None:
+        return None, "unreadable: not a JSON object in a regular file"
+    if KEEP_NOTES_KEY not in data:
+        return DEFAULT_KEEP_DAYS, "default"
+    days = data[KEEP_NOTES_KEY]
+    if days is None:
+        return None, "off"
+    if type(days) is not int or days not in KEEP_NOTES_DAYS:
+        return None, f"unreadable: {KEEP_NOTES_KEY}={json.dumps(days)[:80]}"
+
+    return days, "file"
 
 
 def write_whole(folder, name, record):

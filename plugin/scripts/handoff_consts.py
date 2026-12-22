@@ -7,7 +7,11 @@ from datetime import timedelta
 HEAD_LIMIT = 6500
 OUTPUT_LIMIT = 9500
 LIST_LIMIT = 5
-MAX_AGE = timedelta(days=30)
+SHOWN_AGE = timedelta(days=30)
+CLEAN_BUDGET_S = 0.5
+CLEAN_LIMIT = 20
+CREATED_FOLDER = "created"
+CREATED_LIMIT = 64 * 1024
 PROBLEM_LIMIT = 10
 STATE_FACT_LIMIT = 4
 TIME_BUDGET_S = 3.5
@@ -38,6 +42,7 @@ PROJECT_FOLDER_LENGTH = 16
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SLUG_LIMIT = 60
 NAME_TRIES = 99
+NOTE_NAME = re.compile(rf"resume-{SLUG.pattern}\.md")
 INDEX_NAME = "resume-index.md"
 MEMORY_NAME = "MEMORY.md"
 SERVICE_NAMES = {

@@ -421,6 +421,52 @@ run_window "$(input Stop)" >/dev/null
 for f in old-1.md old-1.state.json .tmp-old.json; do [ -e "$notes/$f" ] && bad "notes sweep" "$f kept" || ok; done
 for f in fresh-1.md hooks.log; do [ -e "$notes/$f" ] && ok || bad "notes sweep" "$f removed"; done
 
+# 11d. The note goes by keep_notes_days, state and temporary files by 30 days. One table for Hats and both
+# plugins (keep-notes-days.json): for each text of window-thresholds.json, a note one day short of the term
+# stays and one a day past it goes; with no term even a note 400 days old stays.
+aged() { python3 -I -c 'import os,sys,time; t=time.time()-float(sys.argv[2])*86400; os.utime(sys.argv[1],(t,t))' "$1" "$2"; }
+old_note() { printf 'x' > "$notes/$1.md"; aged "$notes/$1.md" "$2"; }  # old_note <name> <days>
+keep_table="$plugin_root/../plugin/tests/fixtures/keep-notes-days.json"
+keep_count=$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["files"]))' "$keep_table" 2>/dev/null)
+if [ "${keep_count:-0}" -ge 18 ]; then ok; else bad "keep-notes table" "cases: ${keep_count:-none}"; fi
+for i in $(seq 0 $((${keep_count:-0} - 1))); do
+  bare_reset; percent_of 20 > "$tr"; mkdir -m 700 "$notes"
+  term=$(python3 -I -c 'import json,sys
+case = json.load(open(sys.argv[1]))["files"][int(sys.argv[2])]
+if case["text"] is not None:
+    open(sys.argv[3], "w").write(case["text"])
+print(case["codex"], case["name"])' "$keep_table" "$i" "$root/window-thresholds.json")
+  name="keep-notes table, ${term#* }"; term=${term%% *}
+  if [ "$term" = None ]; then old_note far 400; old_note near 100; else old_note far $((term + 1)); old_note near $((term - 1)); fi
+  printf 'x' > "$notes/s.state.json"; aged "$notes/s.state.json" 31
+  run_window "$(input Stop)" >/dev/null
+  left=$(ls "$notes" | tr '\n' ' ')
+  if [ "$term" = None ]; then equal "$name: no note removed, the state is" "$left" "far.md near.md "
+  else equal "$name: the older note and the state removed" "$left" "near.md "; fi
+done
+keep() { printf '{"warn_percent": 60, "save_percent": 70, "keep_notes_days": %s}' "$1" > "$root/window-thresholds.json"; }
+
+# 11e. 91 days with a term of 90: another session's note goes, the current one's stays, so do a link, a hard
+# link and a note in a folder others may enter. A bad term is journaled and leaves the thresholds alone.
+reset; keep 90; percent_of 61 > "$tr"; mkdir -m 700 "$notes"
+old_note other 91; old_note "$sid" 91; old_note hard 91; ln "$notes/hard.md" "$work/hard-copy"
+ln -s "$work/hard-copy" "$notes/link.md"; python3 -I -c 'import os,sys; os.utime(sys.argv[1],(1,1),follow_symlinks=False)' "$notes/link.md"
+old_note ahead -1
+run_window "$(input Stop)" >/dev/null
+equal "91 days, term 90: only the other session's note is removed" "$(cd "$notes" && ls | sort | tr '\n' ' ')" "$(printf '%s\n' "$sid.md" ahead.md hard.md link.md | sort | tr '\n' ' ')"
+rm -f "$work/hard-copy"
+reset; keep 90; percent_of 20 > "$tr"; mkdir -m 755 "$notes"; chmod 755 "$notes"; old_note other 91
+run_window "$(input Stop)" >/dev/null
+if [ -e "$notes/other.md" ]; then ok; else bad "a notes folder with mode 755" "the note was removed"; fi
+reset; keep '"90"'; percent_of 61 > "$tr"; mkdir -m 700 "$notes"; old_note other 400
+run_window "$(input Stop)" >/dev/null
+has "a bad term: journaled" "$(cat "$journal")" '"keep-days-unreadable"'
+if [ -e "$notes/other.md" ]; then ok; else bad "a bad term" "the note was removed"; fi
+has "a bad term: the thresholds still count" "$(run_window "$(input UserPromptSubmit)" | context)" "do that at 70%"
+lacks "a bad term: the thresholds are not called unreadable" "$(cat "$journal")" '"thresholds-unreadable"'
+reset; keep null; percent_of 20 > "$tr"; mkdir -m 700 "$notes"; run_window "$(input Stop)" >/dev/null
+lacks "removal off: nothing journaled" "$(cat "$journal" 2>/dev/null)" "keep-days"
+
 # 13. Exactly at the warning threshold asks; one percent below stays silent. Without a file it is 80.
 reset; percent_of 60 > "$tr"
 has "exactly 60%" "$(run_window "$(input UserPromptSubmit)" | context)" "write a resume note"
@@ -714,6 +760,9 @@ source = open(sys.argv[1], encoding="utf-8").read()
 body = source.split("static let text = ", 1)[1].split("\n    static let", 1)[0]
 print("".join(json_text for json_text in re.findall(r"\"((?:[^\"\\\\]|\\\\.)*)\"", body)), end="")' "$plugin_root/../Sources/Hats/CodexContinueSteps.swift")
 equal "the Hats turn is CodexContinueSteps.text" "$hats_turn" "$swift_turn"
+has "the Hats turn agrees with «do not open the file»" "$hats_turn" "if the message with the note says not to open its file, do not open it."
+lacks "the Hats turn does not send the model to the file" "$hats_turn" "when you read its file"
+equal "README quotes the Hats turn" "$(python3 -I -c 'import sys; print(sys.argv[2] in " ".join(open(sys.argv[1], encoding="utf-8").read().split()))' "$plugin_root/../README.md" "$hats_turn")" "True"
 python3 -I -c 'import sys; open(sys.argv[1], "w").write("\n".join(["x" * 300000] * 40 + ["{\"tail\": 1}"]) + "\n")' "$work/big.jsonl"
 same_block=$(python3 -I -B -c 'import os, sys, time; sys.path[:0] = [sys.argv[1] + "/scripts", sys.argv[1] + "/../plugin/scripts"]
 import user_requests as codex, handoff_requests as claude, handoff_consts as c

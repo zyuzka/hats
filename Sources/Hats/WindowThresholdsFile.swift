@@ -14,6 +14,7 @@ struct WindowThresholdsFile {
     let stageFolder: URL
     private(set) var written: ContextThresholds?
     private(set) var writtenLimits: LimitThresholds?
+    private(set) var notWritten: String?
 
     init(root: URL = StateDirectory.url) {
         url = root.appendingPathComponent(Self.name)
@@ -27,6 +28,7 @@ struct WindowThresholdsFile {
             "after_save": thresholds.afterSave.rawValue,
             "drain": thresholds.drain,
             "drain_minutes": thresholds.drainMinutes,
+            "keep_notes_days": thresholds.keepNotesDays ?? NSNull(),
             "limit_warn_percent": limits.warnPercent ?? NSNull(),
             "limit_save_percent": limits.savePercent ?? NSNull(),
             "written_at": ISO8601DateFormatter().string(from: writtenAt),
@@ -55,7 +57,10 @@ struct WindowThresholdsFile {
             try Self.getData(thresholds, limits: limits, writtenAt: now).write(to: url, options: .atomic)
             written = thresholds
             writtenLimits = limits
+            notWritten = nil
         } catch {
+            written = nil
+            notWritten = error.localizedDescription
             return .failed(error.localizedDescription)
         }
 

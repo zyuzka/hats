@@ -4,13 +4,13 @@ Part of handoff.py, which holds the contract of the whole hook."""
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from handoff_consts import MARKER_FIELDS, SESSION_ID
+from handoff_consts import MARKER_FIELDS, SESSION_ID, SHOWN_AGE
 from handoff_files import usable
 from handoff_paths import allowed_note, config_root, state_dir
 from handoff_secrets import get_topic_withheld
-from hats_common import write_text_whole
+from hats_common import find_keep_days, write_text_whole
 
 
 def checked_markers():
@@ -103,6 +103,12 @@ def saved_time(marker):
         return datetime.strptime(marker["saved_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
         return None
+
+
+def get_shown_age():
+    days = find_keep_days()
+
+    return SHOWN_AGE if days is None else timedelta(days=days)
 
 
 def registered(path):

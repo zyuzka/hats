@@ -15,6 +15,8 @@ struct ContextThresholdsPanel: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
+            KeepNotesRow(model: model, drafts: drafts)
+            Divider()
             threshold(
                 HatsCopy.warnAt,
                 field: .contextWarn,

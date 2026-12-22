@@ -9,6 +9,7 @@ final class WindowThresholdsFileTests: XCTestCase {
         "after_save",
         "drain",
         "drain_minutes",
+        "keep_notes_days",
         "limit_warn_percent",
         "limit_save_percent",
         "written_at",
@@ -223,7 +224,8 @@ final class WindowThresholdsFileTests: XCTestCase {
         let main = source("Sources/Hats/main.swift")
 
         XCTAssertTrue(redraw.contains("        writeTheHatUsage()\n"
-                                          + "        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())\n"),
+                                          + "        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())\n"
+                                          + "        popover.model.snapshot.thresholdsNotWritten = contextChannel.notWritten\n"),
                       "the file is written on every redraw, unconditionally, next to the hat usage")
         XCTAssertEqual(redraw.components(separatedBy: "contextChannel.setThresholds(").count, 2,
                        "once per redraw, and in redraw itself rather than elsewhere in the file")

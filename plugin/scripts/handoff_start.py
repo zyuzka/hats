@@ -13,14 +13,22 @@ from handoff_consts import (
     CHECK_SPARE_S,
     LIST_LIMIT,
     LOCK_SPARE_S,
-    MAX_AGE,
     SOURCE_SIZE_LIMIT,
     UNREADABLE_NOTE,
     USER_LINE_START,
 )
+from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
 from handoff_files import read_regular, same_path, usable
-from handoff_markers import checked_markers, handed_session, load_markers, record_handed, saved_time, session_id
+from handoff_markers import (
+    checked_markers,
+    get_shown_age,
+    handed_session,
+    load_markers,
+    record_handed,
+    saved_time,
+    session_id,
+)
 from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
@@ -131,6 +139,7 @@ def cmd_start(seen):
         seen.update(outcome="gave-note", receiver=receiver)
         return 0
     say(*find_closed_list(cwd, markers, seen))
+    clean_notes(seen)
     return 0
 
 
@@ -145,6 +154,7 @@ def cmd_list(cwd):
 
 def find_closed_list(cwd, markers, seen):
     now = datetime.now(timezone.utc)
+    shown_age = get_shown_age()
     closed = []
     unchecked = 0
     for marker in markers:
@@ -153,7 +163,7 @@ def find_closed_list(cwd, markers, seen):
         if not here:
             continue
         when = saved_time(marker)
-        if when is None or now - when > MAX_AGE:
+        if when is None or now - when > shown_age:
             continue
         state = "unknown" if late else liveness(marker)
         if state == "unknown":

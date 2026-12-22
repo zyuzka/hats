@@ -13,12 +13,14 @@ enum SettingsField: CaseIterable, Hashable {
     case codexWeeklySwitch
     case codexPort
     case codexWindow
+    case keepNotes
 }
 
 enum PlainSettingsField: Equatable {
     case port
     case settle
     case codexWindow
+    case keepNotes
 }
 
 struct SettingsDraft: Equatable {
@@ -113,7 +115,7 @@ final class SettingsDrafts: ObservableObject {
         case .limitWarn: return .limitSave
         case .limitSave: return .limitWarn
         case .sessionSwitch, .weeklySwitch, .port, .settle, .codexSessionSwitch, .codexWeeklySwitch,
-             .codexPort, .codexWindow: return nil
+             .codexPort, .codexWindow, .keepNotes: return nil
         }
     }
 
@@ -145,10 +147,12 @@ final class SettingsDrafts: ObservableObject {
     private func getContext(in settings: AppSettings, value: (SettingsField) -> Int?) -> ContextThresholds? {
         let warn = value(.contextWarn)
         let save = value(.contextSave)
-        guard warn != nil || save != nil else { return nil }
+        let days = value(.keepNotes)
+        guard warn != nil || save != nil || days != nil else { return nil }
         var next = settings.contextThresholds
         next.warnPercent = warn ?? next.warnPercent
         next.savePercent = save ?? next.savePercent
+        next.keepNotesDays = days ?? next.keepNotesDays
 
         return ContextThresholds.isAUsablePair(warn: next.warnPercent, save: next.savePercent) ? next : nil
     }

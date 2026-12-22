@@ -3,11 +3,10 @@
 Part of handoff.py, which holds the contract of the whole hook."""
 import hashlib
 import os
-import stat
 from datetime import datetime, timezone
 
 from handoff_consts import NOTE_KEY, READER_LIMIT, READS_KEY_LIMIT, STAMP, TAKEN_FOLDER, TAKEN_LIMIT
-from handoff_files import get_cached_id, get_small_json, usable
+from handoff_files import get_cached_id, get_folder_kind, get_small_json, usable
 from handoff_markers import marker_file
 from handoff_paths import state_dir
 from handoff_text import get_json_bytes
@@ -36,14 +35,7 @@ def get_taken_folder():
 
 
 def get_taken_kind():
-    try:
-        info = os.lstat(get_taken_folder())
-    except FileNotFoundError:
-        return "absent"
-    except OSError:
-        return "other"
-
-    return "folder" if stat.S_ISDIR(info.st_mode) else "other"
+    return get_folder_kind(get_taken_folder())
 
 
 def get_note_key(real):

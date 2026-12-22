@@ -1,0 +1,42 @@
+{
+  "about": "The term of the resume notes, one table for Hats (KeepNotesDaysTests.swift) and both plugins (keep_notes_cases.py, window.test.sh). files: the text of window-thresholds.json (null: no file) and the days after which each plugin removes a note (null: it removes none). settings: the text of settings.json (null: no file) and what Hats writes as keep_notes_days.",
+  "key": "keep_notes_days",
+  "min": 7,
+  "max": 365,
+  "default": 90,
+  "files": [
+    {"name": "no file", "text": null, "claude": null, "codex": 30},
+    {"name": "no key", "text": "{\"warn_percent\": 80}", "claude": null, "codex": 30},
+    {"name": "the default", "text": "{\"keep_notes_days\": 90}", "claude": 90, "codex": 90},
+    {"name": "the least", "text": "{\"keep_notes_days\": 7}", "claude": 7, "codex": 7},
+    {"name": "the most", "text": "{\"keep_notes_days\": 365}", "claude": 365, "codex": 365},
+    {"name": "removal off", "text": "{\"keep_notes_days\": null}", "claude": null, "codex": null},
+    {"name": "a string", "text": "{\"keep_notes_days\": \"90\"}", "claude": null, "codex": null},
+    {"name": "zero", "text": "{\"keep_notes_days\": 0}", "claude": null, "codex": null},
+    {"name": "below the least", "text": "{\"keep_notes_days\": 6}", "claude": null, "codex": null},
+    {"name": "above the most", "text": "{\"keep_notes_days\": 366}", "claude": null, "codex": null},
+    {"name": "negative", "text": "{\"keep_notes_days\": -90}", "claude": null, "codex": null},
+    {"name": "a fraction", "text": "{\"keep_notes_days\": 90.0}", "claude": null, "codex": null},
+    {"name": "a boolean", "text": "{\"keep_notes_days\": true}", "claude": null, "codex": null},
+    {"name": "a list", "text": "{\"keep_notes_days\": [90]}", "claude": null, "codex": null},
+    {"name": "not JSON", "text": "{\"keep_notes_days\": 90", "claude": null, "codex": null},
+    {"name": "not an object", "text": "[90]", "claude": null, "codex": null},
+    {"name": "empty", "text": "", "claude": null, "codex": null},
+    {"name": "bad thresholds beside a good term", "text": "{\"warn_percent\": \"x\", \"save_percent\": 5, \"keep_notes_days\": 45}", "claude": 45, "codex": 45}
+  ],
+  "settings": [
+    {"name": "no file", "text": null, "written": 90},
+    {"name": "no thresholds", "text": "{}", "written": 90},
+    {"name": "thresholds without the key", "text": "{\"contextThresholds\": {\"warnPercent\": 70}}", "written": 90},
+    {"name": "a term", "text": "{\"contextThresholds\": {\"keepNotesDays\": 365}}", "written": 365},
+    {"name": "removal off", "text": "{\"contextThresholds\": {\"keepNotesDays\": null}}", "written": null},
+    {"name": "a string", "text": "{\"contextThresholds\": {\"keepNotesDays\": \"365\"}}", "written": null},
+    {"name": "zero", "text": "{\"contextThresholds\": {\"keepNotesDays\": 0}}", "written": null},
+    {"name": "above the most", "text": "{\"contextThresholds\": {\"keepNotesDays\": 366}}", "written": null},
+    {"name": "bad thresholds beside a good term", "text": "{\"contextThresholds\": {\"warnPercent\": \"x\", \"keepNotesDays\": 45}}", "written": 45},
+    {"name": "thresholds of another type", "text": "{\"contextThresholds\": \"x\"}", "written": null},
+    {"name": "null thresholds", "text": "{\"contextThresholds\": null}", "written": null},
+    {"name": "not JSON", "text": "{\"contextThresholds\": {\"keepNotesDays\": 365}", "written": null},
+    {"name": "not an object", "text": "[]", "written": null}
+  ]
+}

@@ -17,7 +17,6 @@ from handoff_consts import (
     INDEX_NAME,
     INDEX_SIZE_LIMIT,
     INDEX_TOPIC_DROP,
-    MAX_AGE,
     MEMORY_LINE,
     MEMORY_LOADED_LINES,
     MEMORY_LOADED_UNITS,
@@ -27,6 +26,7 @@ from handoff_consts import (
     PROJECT_FOLDER_LENGTH,
 )
 from handoff_files import fcntl, get_small_text, is_regular_file, is_same_file, try_lock
+from handoff_markers import get_shown_age
 from handoff_paths import in_memory, is_service_name, note_in_memory, state_dir
 from handoff_secrets import get_topic_withheld, get_withheld
 from hats_common import write_text_whole
@@ -39,7 +39,7 @@ def get_index_wait():
     return INDEX_LOCK_S
 
 
-def get_index_lock(folder):
+def get_index_lock(folder, wait):
     if fcntl is None:
         return None, "no file locking here"
     digest = hashlib.sha256(os.fsencode(folder)).hexdigest()[:PROJECT_FOLDER_LENGTH]
@@ -52,7 +52,7 @@ def get_index_lock(folder):
         )
     except OSError as error:
         return None, f"lock cannot be opened: {error.strerror or error}"
-    wait_until = time.monotonic() + get_index_wait()
+    wait_until = time.monotonic() + wait
     while not try_lock(fd):
         if time.monotonic() >= wait_until:
             os.close(fd)
@@ -84,7 +84,7 @@ def is_kept_entry(
     match,
     folder,
     name,
-    now,
+    since,
 ):
     other = match.group("name")
     try:
@@ -97,7 +97,7 @@ def is_kept_entry(
         and not is_same_file(os.path.join(folder, other), os.path.join(folder, name))
         and is_indexable(other)
         and not is_service_name(other)
-        and now - saved <= MAX_AGE
+        and saved >= since
         and is_regular_file(os.path.join(folder, other))
     )
 
@@ -135,7 +135,7 @@ def set_index_file(
     text, error = get_index_text(path)
     if error:
         return error
-    now = datetime.now(timezone.utc)
+    since = datetime.now(timezone.utc) - get_shown_age()
     kept = []
     for line in text.split("\n")[1:]:
         match = INDEX_LINE.fullmatch(line)
@@ -143,7 +143,7 @@ def set_index_file(
             match,
             folder,
             name,
-            now,
+            since,
         ):
             kept.append(get_kept_line(line, match))
     lines = [
@@ -163,6 +163,36 @@ def set_index_file(
         )
     except (OSError, ValueError) as error:
         return f"{INDEX_NAME} cannot be written: {error}"
+
+    return None
+
+
+def is_entry_of(
+    line,
+    folder,
+    name,
+):
+    match = INDEX_LINE.fullmatch(line)
+    if match is None:
+        return False
+    other = match.group("name")
+
+    return other == name or is_same_file(os.path.join(folder, other), os.path.join(folder, name))
+
+
+def remove_index_entry(folder, name):
+    path = os.path.join(folder, INDEX_NAME)
+    text, error = get_index_text(path)
+    if error:
+        return error
+    lines = text.split("\n")
+    kept = [line for line in lines if not is_entry_of(line, folder, name)]
+    if kept == lines:
+        return None
+    try:
+        write_text_whole(folder, INDEX_NAME, "\n".join(kept))
+    except (OSError, ValueError) as failure:
+        return f"{INDEX_NAME} cannot be written: {failure}"
 
     return None
 
@@ -250,7 +280,11 @@ def set_memory_line(folder):
     return find_memory_line(path)
 
 
-def set_index(note, marker):
+def set_index(
+    note,
+    marker,
+    lock_error,
+):
     real = os.path.realpath(note)
     if not in_memory(real):
         reason = "the memory folder is a link" if note_in_memory(note) is not None else "note not in Claude Code's memory"
@@ -258,17 +292,14 @@ def set_index(note, marker):
     folder, name = os.path.dirname(real), os.path.basename(real)
     if not is_indexable(name):
         return ["index not updated: note name cannot be indexed", MEMORY_SKIPPED]
-    lock, error = get_index_lock(folder)
+    if lock_error:
+        return [f"index not updated: {lock_error}", MEMORY_SKIPPED]
+    error = set_index_file(
+        folder,
+        name,
+        marker,
+    )
     if error:
         return [f"index not updated: {error}", MEMORY_SKIPPED]
-    try:
-        error = set_index_file(
-            folder,
-            name,
-            marker,
-        )
-        if error:
-            return [f"index not updated: {error}", MEMORY_SKIPPED]
-        return ["index: updated", f"MEMORY.md: {set_memory_line(folder)}"]
-    finally:
-        os.close(lock)
+
+    return ["index: updated", f"MEMORY.md: {set_memory_line(folder)}"]

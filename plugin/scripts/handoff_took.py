@@ -9,6 +9,7 @@ import time
 import handoff_state
 from handoff_clock import out_of_time, test_pause, time_budget
 from handoff_consts import CHECK_SPARE_S, LOCK_SPARE_S, MARKER_LIMIT, TOOK_BUDGET_S
+from handoff_created import find_created_keys, get_created_record, is_created_place
 from handoff_facts import get_reader_states, get_took_output, has_mark
 from handoff_files import get_file_id, get_small_text, usable
 from handoff_markers import is_marker_shape, session_id
@@ -91,8 +92,22 @@ def find_took_group(read_id):
             reals.append(found[0])
         if found[1] not in authors:
             authors.append(found[1])
+    for key in find_created_keys() or ():
+        if out_of_time():
+            return None
+        real = find_created_real(key, read_id)
+        if real is not None and real not in reals:
+            reals.append(real)
 
     return reals, authors
+
+
+def find_created_real(key, read_id):
+    state, record = get_created_record(key)
+    if state != "ok" or get_file_id(record["note"]) != read_id or not is_created_place(record["note"]):
+        return None
+
+    return record["note"]
 
 
 def find_live_authors(
