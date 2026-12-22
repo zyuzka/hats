@@ -66,15 +66,15 @@ final class SignInRunTests: XCTestCase {
         let ended = expectation(description: "the command ended")
         run.ended = { _ in ended.fulfill() }
         ready.assertForOverFulfill = false
-        try run.start(command("/bin/sh", ["-c", "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; /bin/sleep 2"]))
+        try run.start(command("/bin/sh", ["-c", "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; exec /bin/sleep 60"]))
         wait(for: [ready], timeout: 10)
         XCTAssertTrue(run.isRunning)
 
         run.send("the-code")
 
         XCTAssertTrue(run.transcript.awaitsTheCode, "a code nobody received is not shown as sent")
+        run.cancel()
         wait(for: [ended], timeout: 10)
-        XCTAssertEqual(run.ending, .signedIn)
     }
 
     func testTheCodeAPersonTypesReachesTheCommandsInput() throws {

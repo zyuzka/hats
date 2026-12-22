@@ -17,7 +17,10 @@ final class CodexCallbackListenerTests: XCTestCase {
 
             return CodexSignInRun.successPage
         }
-        defer { listener.close() }
+        defer {
+            mayAnswer.signal()
+            listener.close()
+        }
         let first = try send("/first", to: port)
         defer { close(first) }
         XCTAssertEqual(isTaken.wait(timeout: .now() + 10), .success)
