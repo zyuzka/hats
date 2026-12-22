@@ -109,7 +109,12 @@ final class ActivateSmokeTests: XCTestCase {
                          payload: CredentialPayload(raw: incoming),
                          identity: identity(of: incomingEmail, userID: "user-incoming"))
 
-        try store.activate(arriving.id, meters: .unavailable, targetMeters: .unavailable)
+        XCTAssertTrue(try store.hasSwitched(
+            to: arriving.id,
+            insteadOf: leaving.id,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        ))
 
         XCTAssertEqual(system.processTables.count, 2,
                        "the process table is read twice per sweep — once for executables, once for "
@@ -197,5 +202,47 @@ final class ActivateSmokeTests: XCTestCase {
             meters: .unavailable,
             targetMeters: .unavailable
         ), "the login asked about is still live, so the switch goes on")
+    }
+
+    func testAnAutomaticSwitchLeavesALoginMadeSinceItsDecision() throws {
+        let liveSlot = CLIState.credentialService(environment: [:])
+        let keychain = FakeKeychain([liveSlot: outgoing])
+        let system = FakeSystem(home: home.path)
+        system.status = loggedIn(as: outgoingEmail)
+        let store = AccountStore(
+            osAccount: "activate-smoke-auto",
+            keychain: keychain.world(),
+            system: system.world(),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        let decidedOn = try store.add(email: "decided-on@example.com", browser: nil)
+        let live = try store.add(email: outgoingEmail, browser: nil)
+        let arriving = try store.add(email: incomingEmail, browser: nil)
+        for hat in [live, arriving] {
+            keychain.contents[Slot.parked(hat.id)] = incoming
+            store.noteStored(
+                hat.id,
+                payload: CredentialPayload(raw: incoming),
+                identity: identity(of: hat.email, userID: hat.id)
+            )
+        }
+
+        XCTAssertThrowsError(try store.hasSwitched(
+            to: arriving.id,
+            insteadOf: decidedOn.id,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        )) {
+            guard case SwitchError.liveMoved = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(keychain.contents[liveSlot], outgoing)
+
+        XCTAssertFalse(try store.hasSwitched(
+            to: live.id,
+            insteadOf: decidedOn.id,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        ), "the person already signed in to the target, so Hats switched nothing")
+        XCTAssertEqual(keychain.contents[liveSlot], outgoing)
     }
 }

@@ -54,12 +54,15 @@ extension AppDelegate {
         at now: Date,
         titles: (String) -> String
     ) {
+        guard let worn = outcome.record?.from else { return }
         do {
-            try store.activate(
-                id,
+            let hasSwitched = try store.hasSwitched(
+                to: id,
+                insteadOf: worn,
                 meters: wornMetersForTheJournal(),
                 targetMeters: metersForTheJournal(of: id)
             )
+            guard hasSwitched else { return noteTheLoginMoved(from: worn, to: id) }
             settings.autoSwitchRecord = outcome.record
             saveSettings()
             Journal.log("autoSwitch.done", [
@@ -75,10 +78,21 @@ extension AppDelegate {
             if let notice { Notifier.post(title: notice.0, body: notice.1) }
             syncWithWorld(reportingErrors: false)
             usage.poll(hatsForUsage())
+        } catch SwitchError.liveMoved {
+            noteTheLoginMoved(from: worn, to: id)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
             redrawAfterTheLiveSlotMayHaveMoved()
         }
+    }
+
+    private func noteTheLoginMoved(from worn: String, to id: String) {
+        Journal.log("autoSwitch.loginMoved", [
+            "from": worn,
+            "to": id,
+        ])
+        syncWithWorld(reportingErrors: false)
+        usage.poll(hatsForUsage())
     }
 
     func noteNowhereToGo(_ deadEnd: AutoSwitchDeadEnd, wearing: String?) {
