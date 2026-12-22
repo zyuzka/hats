@@ -246,7 +246,7 @@ commands:
   and offers nothing.
 
 Hats finds `codex` in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` or on the `PATH` of a new login
-shell, takes the first one that answers `codex --version`, and runs it with `CODEX_HOME` set the way Hats
+shell, takes the first one that answers `codex --version` and that no other user can change, and runs it with `CODEX_HOME` set the way Hats
 reads the Codex folder. Without `codex` the row says "Codex not found".
 
 Without Hats, the same install is two commands:
@@ -827,9 +827,10 @@ sets nothing, because the block asks the relay first. So a leftover block is ine
 hand, see [Switching by itself](#switching-by-itself) above, which names the markers and the profiles.
 
 **The sign-in says that Claude Code does not start.** Hats looks for `claude` in `/opt/homebrew/bin`,
-`/usr/local/bin`, `~/.local/bin`, `~/.claude/local` and on the `PATH` it was started with, and takes the
-newest copy that answers `claude --version`. The message names every copy it found and why that copy did not
-start. Reinstall Claude Code, then sign in again; Hats needs no restart.
+`/usr/local/bin`, `~/.local/bin` and `~/.claude/local`, and takes the newest copy that answers
+`claude --version`; the `PATH` it was started with is searched only when none of those answers. A copy is
+never started when the file or its folder belongs to another user or every user can change it. The message
+names every copy it tried and why that copy did not start. Reinstall Claude Code, then sign in again; Hats needs no restart.
 
 **You replaced the app in place and it will not launch.** That is the stale bundle record described
 under [Updating](#updating), for an update by hand. Deleting `/Applications/Hats.app` and moving the

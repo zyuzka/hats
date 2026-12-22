@@ -7,7 +7,8 @@ struct ClaudeCopy: Equatable {
 
     let path: String
     let version: [Int]
-    let choice: Int
+    var choice: Int
+    var skipped: [SkippedCopy] = []
 
     static func createEnvironment(for path: String, from own: [String: String]) -> [String: String] {
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path

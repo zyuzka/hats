@@ -4,9 +4,15 @@ struct CodexLook {
     private var unanswered: [SkippedCopy] = []
     private var answered: String?
     private var timedOut: Set<String> = []
+    private var refused: Set<String> = []
 
     mutating func findAnswering(_ targets: [CodexPluginTarget], in world: PluginWorld) -> CodexPluginTarget? {
-        for target in targets where !timedOut.contains(target.cli) {
+        for target in targets where !timedOut.contains(target.cli) && !refused.contains(target.cli) {
+            if let trouble = world.findOwnerTrouble(target.cli) {
+                refused.insert(target.cli)
+                unanswered.append(SkippedCopy(path: target.cli, reason: trouble))
+                continue
+            }
             let outcome = world.run(target.createLine(
                 ClaudeCopy.versionArguments,
                 seconds: CodexPluginTargets.versionSeconds
@@ -21,6 +27,10 @@ struct CodexLook {
         }
 
         return nil
+    }
+
+    func findFallback(among targets: [CodexPluginTarget]) -> CodexPluginTarget? {
+        targets.first { !refused.contains($0.cli) }
     }
 
     func write(to notes: SkippedCopyNotes) {

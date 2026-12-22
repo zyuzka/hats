@@ -29,12 +29,31 @@ final class ClaudeCopies {
         )
     }
 
+    var current: ClaudeCopy? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        return chosen
+    }
+
+    func forgetTheFailure() {
+        lock.lock()
+        defer { lock.unlock() }
+        choices += 1
+        chosen?.choice = choices
+        failure.forget()
+    }
+
     func findForSignIn(after tried: [SkippedCopy]) throws -> ClaudeCopy {
         lock.lock()
         defer { lock.unlock() }
         choices += 1
         let untried = world.installedCLIs().filter { path in !tried.contains { $0.path == path } }
-        let search = probe.getSearch(of: untried, choice: choices)
+        let search = probe.findSearch(
+            of: untried,
+            lastResort: nil,
+            choice: choices
+        )
         if search.best == nil, !tried.isEmpty { throw SwitchError.cliDoesNotStart(tried + search.skipped) }
 
         return try findChoice(in: search, because: "a sign-in looks for a copy again")
@@ -44,24 +63,29 @@ final class ClaudeCopies {
         guard let copy = try? findChosen() else { return nil }
         let first = probe.getOutcome(of: arguments, from: copy)
         guard first.end.asksForAnotherCopy else {
-            noteAnAnswer()
+            noteAnAnswer(of: copy)
             return first
         }
-        let trouble = "\(copy.path): \(first.trouble ?? "no answer")"
-        guard let next = try? findReplacement(for: copy, because: trouble) else { return nil }
+        let failed = SkippedCopy(path: copy.path, reason: first.trouble ?? "no answer")
+        guard let next = try? findReplacement(for: copy, because: "\(failed.path): \(failed.reason)") else { return nil }
         let second = probe.getOutcome(of: arguments, from: next)
         guard second.end.asksForAnotherCopy else {
-            noteAnAnswer()
+            noteAnAnswer(of: next)
             return second
         }
-        giveUp(on: next, arguments: arguments, outcome: second)
+        giveUp(
+            on: next,
+            arguments: arguments,
+            outcome: second
+        )
 
         return second
     }
 
-    private func noteAnAnswer() {
+    private func noteAnAnswer(of copy: ClaudeCopy) {
         lock.lock()
         defer { lock.unlock() }
+        if chosen?.path == copy.path { failure.forget() }
         lastFailedCommand.clear()
     }
 
@@ -91,34 +115,33 @@ final class ClaudeCopies {
         lock.lock()
         defer { lock.unlock() }
         guard chosen?.choice == copy.choice else { return }
-        let reason = outcome.trouble ?? "no answer"
+        let failed = SkippedCopy(path: copy.path, reason: outcome.trouble ?? "no answer")
         failure.keep(.cliDoesNotStart([
-            SkippedCopy(path: copy.path, reason: reason),
+            failed,
         ]))
-        guard lastFailedCommand.shouldWrite(copy.path + reason) else { return }
+        guard lastFailedCommand.shouldWrite(failed.path + failed.reason) else { return }
         journal("claudeCopy.commandFailed", [
             "command": arguments.joined(separator: " "),
-            "path": copy.path,
-            "reason": reason,
+            "path": failed.path,
+            "reason": failed.reason,
         ])
     }
 
     private func findNewest(insteadOf failedPath: String?, because reason: String) throws -> ClaudeCopy {
-        let paths = world.installedCLIs()
         choices += 1
-        var search = probe.getSearch(of: paths.filter { $0 != failedPath }, choice: choices)
-        if search.best == nil {
-            let lastResort = probe.getSearch(of: paths.filter { $0 == failedPath }, choice: choices)
-            search.best = lastResort.best
-            search.skipped += lastResort.skipped
-        }
+        let search = probe.findSearch(
+            of: world.installedCLIs(),
+            lastResort: failedPath,
+            choice: choices
+        )
 
         return try findChoice(in: search, because: reason)
     }
 
     private func findChoice(in search: ClaudeCopySearch, because reason: String) throws -> ClaudeCopy {
         chosen = search.best
-        guard let best = search.best else {
+        chosen?.skipped = search.skipped
+        guard let best = chosen else {
             lastPath.clear()
             let refusal = search.skipped.isEmpty ? SwitchError.cliNotFound : .cliDoesNotStart(search.skipped)
             failure.keep(refusal)

@@ -30,6 +30,10 @@ struct SignInCommand: Equatable {
         var moved = environment
         moved["PATH"] = ClaudeCopy.createEnvironment(for: path, from: own)["PATH"]
 
-        return SignInCommand(executable: path, arguments: arguments, environment: moved)
+        return SignInCommand(
+            executable: path,
+            arguments: arguments,
+            environment: moved
+        )
     }
 }

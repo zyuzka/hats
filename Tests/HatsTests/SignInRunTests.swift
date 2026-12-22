@@ -40,6 +40,25 @@ final class SignInRunTests: XCTestCase {
                            + "it worked")
     }
 
+    func testAClosedOutputQueuesNothingMore() throws {
+        let run = SignInRun()
+        let lock = NSLock()
+        var queued = 0
+        run.onMain = { work in
+            lock.lock()
+            queued += 1
+            lock.unlock()
+            DispatchQueue.main.async(execute: work)
+        }
+
+        _ = try endingOf(run, command("/bin/sh", ["-c", "echo one; exec >&- 2>&-; /bin/sleep 1"]))
+
+        lock.lock()
+        defer { lock.unlock() }
+        XCTAssertLessThan(queued, 10, "the end of the output was read again and again")
+        XCTAssertTrue(run.transcript.text.contains("one"))
+    }
+
     func testTheCodeAPersonTypesReachesTheCommandsInput() throws {
         let run = SignInRun()
         let echoed = expectation(description: "the code came back out")

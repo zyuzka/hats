@@ -1,8 +1,15 @@
 import Foundation
 
 struct SkippedCopy: Equatable {
+    static let longestReason = 300
+
     let path: String
     let reason: String
+
+    init(path: String, reason: String) {
+        self.path = path
+        self.reason = String(reason.prefix(Self.longestReason))
+    }
 }
 
 final class SkippedCopyNotes {

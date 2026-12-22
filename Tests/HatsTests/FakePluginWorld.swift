@@ -15,6 +15,7 @@ final class FakePluginWorld {
     var directories: Set<String> = [configFolder]
     var executables: Set<String> = []
     var sameFiles: Set<String> = []
+    var ownerTroubles: [String: String] = [:]
     var environment = [
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "SHELL": shell,
@@ -92,6 +93,7 @@ final class FakePluginWorld {
             isSameFile: { [self] first, second in
                 first == second || self.sameFiles.contains(first + "=" + second)
             },
+            findOwnerTrouble: { [self] path in self.ownerTroubles[path] },
             ownEnvironment: { [self] in self.environment },
             home: { Self.home },
             compareCopy: { [self] copy, folder in

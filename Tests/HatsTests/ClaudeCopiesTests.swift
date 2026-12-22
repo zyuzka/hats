@@ -80,6 +80,78 @@ final class ClaudeCopiesTests: XCTestCase {
         XCTAssertEqual(try files.createCopies().findForSignIn(after: []).path, working)
     }
 
+    func testACopyFromThePathIsStartedOnlyWhenNoKnownFolderAnswers() throws {
+        let marker = files.folder.appendingPathComponent("started").path
+        let known = try files.add(".local/bin", ClaudeCopyFiles.working("2.1.354"))
+        let onPath = try files.add("elsewhere", "#!/bin/sh\necho x >> '\(marker)'\necho 99.0.0\n")
+        let copies = files.createCopies()
+
+        XCTAssertEqual(try copies.findForSignIn(after: []).path, known)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker), "nobody needed the copy on PATH")
+
+        try files.add(".local/bin", ClaudeCopyFiles.stub)
+        XCTAssertEqual(try copies.findForSignIn(after: []).path, onPath)
+    }
+
+    func testACopyEveryUserCanChangeIsNeverStarted() throws {
+        let marker = files.folder.appendingPathComponent("started").path
+        let open = try files.add("homebrew", "#!/bin/sh\necho x >> '\(marker)'\necho 99.0.0\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: open)
+        let safe = try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+
+        XCTAssertEqual(try files.createCopies().findForSignIn(after: []).path, safe)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker))
+        let line = try XCTUnwrap(files.getLines("claudeCopy.skipped").first)
+        XCTAssertEqual(line["path"], open)
+        XCTAssertTrue(line["reason"]?.hasPrefix("every user can change") == true, "\(line)")
+    }
+
+    func testASuccessfulSignInLetsTheStatusBeAskedAtOnce() throws {
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", status: "exit 127"))
+        let copies = files.createCopies()
+        XCTAssertNil(CLI.findStatus(from: copies))
+        try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        XCTAssertNil(CLI.findStatus(from: copies), "the failure is remembered")
+
+        copies.forgetTheFailure()
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "a@b.com")
+    }
+
+    func testAnAnswerOfTheCurrentCopyClearsTheFailureAnotherCallRemembered() throws {
+        let slow = files.folder.appendingPathComponent("slow").path
+        let go = files.folder.appendingPathComponent("go").path
+        let answer = "echo '{\"loggedIn\": true, \"email\": \"a@b.com\"}'"
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", status: """
+        if [ -e '\(go)' ]; then \(answer); elif mkdir '\(slow)' 2>/dev/null; then
+        while [ ! -e '\(go)' ]; do sleep 0.05; done; \(answer); else exit 127; fi
+        """))
+        let copies = files.createCopies()
+        let answered = expectation(description: "the slow call answered")
+        DispatchQueue.global().async {
+            XCTAssertNotNil(CLI.findStatus(from: copies))
+            answered.fulfill()
+        }
+        let started = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: slow) },
+            object: nil
+        )
+        wait(for: [started], timeout: 8)
+        XCTAssertNil(CLI.findStatus(from: copies))
+
+        XCTAssertTrue(FileManager.default.createFile(atPath: go, contents: nil))
+        wait(for: [answered], timeout: 10)
+
+        XCTAssertNotNil(CLI.findStatus(from: copies))
+    }
+
+    func testAReasonIsCutTo300Characters() {
+        let refusal = SwitchError.cliDoesNotStart([SkippedCopy(path: "/a", reason: String(repeating: "x", count: 9_000))])
+
+        XCTAssertEqual(refusal.errorDescription?.filter { $0 == "x" }.count, 300)
+    }
+
     func testAVersionWithALetterOrASuffixIsRead() {
         for said in ["2.1.354", "v2.1.354", "2.1.354-beta.1", "v2.1.354+build.7"] {
             XCTAssertEqual(ClaudeCopy.findVersion(in: said + " (Claude Code)\n"), [2, 1, 354], said)

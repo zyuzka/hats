@@ -66,9 +66,9 @@ enum BrowserChoice: Codable, Equatable, Hashable {
         case .chrome(let channel, let profile):
             return BrowserChoice.chromeCommand(channel: channel, profile: profile)
         case .firefox:
-            return "open -a Firefox \"$@\""
+            return "/usr/bin/open -a Firefox \"$@\""
         case .safari:
-            return "open -a Safari \"$@\""
+            return "/usr/bin/open -a Safari \"$@\""
         case .systemDefault:
             return nil
         }
@@ -97,7 +97,7 @@ enum BrowserChoice: Codable, Equatable, Hashable {
     }
 
     static func chromeCommand(channel: ChromeChannel, profile: String) -> String {
-        "open -na " + CLI.shellQuote(channel.application)
+        "/usr/bin/open -na " + CLI.shellQuote(channel.application)
             + " --args --profile-directory=" + CLI.shellQuote(profile) + " \"$@\""
     }
 

@@ -30,6 +30,24 @@ struct SignInTranscript: Equatable {
         return awaitsTheCode ? .waitingForTheCode : .working
     }
 
+    static let longestCharacter = 4
+
+    static func getText(of data: Data, isLast: Bool) -> (text: String, tail: Data) {
+        for length in 0..<longestCharacter where !isLast && length <= data.count {
+            guard let text = String(data: data.dropLast(length), encoding: .utf8) else { continue }
+
+            return (text, Data(data.suffix(length)))
+        }
+
+        return (String(bytes: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self), Data())
+    }
+
+    var hasAskedThePerson: Bool { text.contains("https://") || text.contains(Self.prompt) }
+
+    var textWithoutAddresses: String {
+        text.split(whereSeparator: \.isNewline).filter { !$0.contains("://") }.joined(separator: "\n")
+    }
+
     var signInURL: URL? {
         guard let after = text.components(separatedBy: Self.offer).dropFirst().first else { return nil }
         return URL(string: String(after.prefix { !$0.isWhitespace }))
