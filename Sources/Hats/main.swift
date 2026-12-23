@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var gatewayEnvironment: GatewayEnvironmentReport?
     var autoCompactWindow: AutoCompactWindowCheck?
     var sessionModels = SessionModels()
+    var checkedModels: Set<String> = []
     var changing: String?
     var lookAtTheProcessTable: [Session]??
     var updater: AppUpdater?

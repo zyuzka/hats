@@ -3,7 +3,7 @@ import Foundation
 enum ClaudeModelName {
     static let pattern = "\\Aclaude-[a-z0-9.-]{1,60}\\z"
     static let tailPattern = "(-[0-9]{8})?(\\[[^\\]]*\\])?\\z"
-    static let millionByNamePattern = "\\Aclaude-[a-z]+-([5-9]|[1-9][0-9])(-|\\z)"
+    static let millionByNamePattern = "\\Aclaude-(?!fable-)[a-z]+-([6-9]|[1-9][0-9])(-|\\z)"
 
     static func isName(_ text: String) -> Bool {
         text.range(of: pattern, options: .regularExpression) != nil

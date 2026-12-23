@@ -24,24 +24,23 @@ struct AutoCompactWindows: Equatable {
 
     func findWindow(of model: String) -> Int? {
         let family = ClaudeModelName.getFamily(model)
-        let own = models.first { ClaudeModelName.getBase($0.key) == model } ?? models.first { $0.key == family }
+        let spelled = models.keys.sorted().first { ClaudeModelName.getBase($0) == model }
 
-        return own?.value ?? shared
+        return models[model] ?? spelled.flatMap { models[$0] } ?? family.flatMap { models[$0] } ?? shared
     }
 
     func getCheck(layers: [AutoCompactWindows], sessionModels: Set<String>) -> AutoCompactWindowCheck {
         if isEnabled == false { return .enough }
-        if variable != nil || sessionModels.isEmpty { return isEnoughForSomeModel ? .enough : .small(models: []) }
-        let small = sessionModels.filter { model in
-            (layers.lazy.compactMap { $0.findWindow(of: model) }.first ?? 0) < AutoCompactWindow.needed
+        if let variable { return variable >= AutoCompactWindow.needed ? .enough : .small(models: []) }
+        let isEnough: (String) -> Bool = { model in
+            (layers.lazy.compactMap { $0.findWindow(of: model) }.first ?? 0) >= AutoCompactWindow.needed
         }
+        guard !sessionModels.isEmpty else {
+            let isEnoughForSome = isEnough("") || models.keys.contains { isEnough(ClaudeModelName.getBase($0)) }
+            return isEnoughForSome ? .enough : .small(models: [])
+        }
+        let small = sessionModels.filter { !isEnough($0) }
 
         return small.isEmpty ? .enough : .small(models: small.sorted())
-    }
-
-    private var isEnoughForSomeModel: Bool {
-        if let variable { return variable >= AutoCompactWindow.needed }
-
-        return (shared ?? 0) >= AutoCompactWindow.needed || models.values.contains { $0 >= AutoCompactWindow.needed }
     }
 }

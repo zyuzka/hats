@@ -86,6 +86,17 @@ final class AutoCompactWindowTests: XCTestCase {
         }
     }
 
+    func testTheExactNameWinsOverAnotherSpellingOfTheModel() {
+        let fake = FakePluginWorld()
+        userFile(fake, [AutoCompactWindow.modelsKey: [
+            "claude-opus-5-6": [AutoCompactWindow.key: 1_000_000],
+            "claude-opus-5-6[1m]": [AutoCompactWindow.key: 400_000],
+            "opus": [AutoCompactWindow.key: 400_000],
+        ]])
+
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-6"]), .enough)
+    }
+
     func testTheVariableAndCompactionTurnedOffDecideForEveryModel() {
         let fake = FakePluginWorld()
         fake.environment[AutoCompactWindow.variable] = "1M"
@@ -168,12 +179,12 @@ final class AutoCompactWindowTests: XCTestCase {
         XCTAssertEqual(check(fake), .small(models: []))
     }
 
-    func testAManagedSharedWindowOf400kAndAUserModelEntryOf1MIsEnough() {
+    func testAManagedSharedWindowOf400kWinsOverAUserModelEntryOf1M() {
         let fake = FakePluginWorld()
         fake.files[AutoCompactWindow.managedFile] = json([AutoCompactWindow.key: 400_000])
         userFile(fake, model("claude-opus-5-5", "1M"))
 
-        XCTAssertEqual(check(fake), .enough)
+        XCTAssertEqual(check(fake), .small(models: []))
     }
 
     func testAManagedModelEntryWinsOverTheUserEntryOfTheSameModel() {
@@ -271,6 +282,8 @@ final class AutoCompactWindowTests: XCTestCase {
         XCTAssertTrue(small.contains("not a project's .claude/settings*.json"))
         XCTAssertTrue(named.contains("not set for claude-a, claude-b. "))
         XCTAssertTrue(named.contains("/autocompact 1000000 in a session on each model named here"))
+        XCTAssertTrue(named.contains("and sessions on it skip them"))
+        XCTAssertTrue(small.contains("and Claude sessions skip them"))
         XCTAssertTrue(broken.contains("/x.json: bad"))
         XCTAssertFalse(broken.contains("compacts a session before"))
         XCTAssertTrue(broken.contains("not a project's .claude/settings*.json"))

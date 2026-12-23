@@ -5,15 +5,15 @@ struct SessionModels {
 
     private var seen: [String: Date] = [:]
 
-    mutating func note(_ windows: [SessionWindow]) {
+    mutating func note(_ windows: [SessionWindow], now: Date) {
         for window in windows {
             guard let model = window.findMillionModel() else { continue }
-            seen[model] = max(seen[model] ?? .distantPast, window.measuredAt)
+            seen[model] = max(seen[model] ?? .distantPast, min(window.measuredAt, now))
         }
     }
 
     func getRecent(at now: Date) -> Set<String> {
-        Set(seen.filter { abs(now.timeIntervalSince($0.value)) <= Self.horizon }.keys)
+        Set(seen.filter { now.timeIntervalSince($0.value) <= Self.horizon }.keys)
     }
 }
 

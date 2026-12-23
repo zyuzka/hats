@@ -18,12 +18,14 @@ extension HatsCopy {
         case .none, .enough:
             return nil
         case .small(let models):
-            let named = models.isEmpty ? "" : " for " + models.joined(separator: ", ")
-            let place = models.isEmpty ? "in Claude Code" : "in a session on each model named here"
+            let isNamed = !models.isEmpty
+            let named = isNamed ? " for " + models.joined(separator: ", ") : ""
+            let sessions = isNamed ? "sessions on it" : "Claude sessions"
+            let place = isNamed ? "in a session on each model named here" : "in Claude Code"
             return "The compaction window of Claude Code is under 1,000,000 or not set\(named). Claude Code then "
-                + "compacts a session before these thresholds (by default at about 367k tokens), and Claude "
-                + "sessions skip them. Type /autocompact 1000000 \(place) to compact at about 967k. "
-                + autoCompactWindowScope
+                + "compacts a session before these thresholds (by default at about 367k tokens), and \(sessions) "
+                + "skip them. Type /autocompact 1000000 \(place) to compact at about 967k; it does not help when "
+                + "managed settings hold a smaller window. " + autoCompactWindowScope
         case .unreadable(let file, let reason):
             return "Hats could not read \(file): \(reason), so it does not know the compaction window of Claude "
                 + "Code. If that window is under 1,000,000, Claude sessions skip these thresholds; "
