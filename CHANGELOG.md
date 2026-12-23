@@ -10,6 +10,13 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The shell block checks that it is Hats on the port.** A new shell sent Claude Code through the gateway when
+  the answer on its port held a text that is the same in every copy of Hats, so another program that took the
+  port first could get your login. Now the block runs `gateway-check.sh`, a short script that Hats writes into
+  its own folder, for you only, while the gateway runs. It holds a key that is new at each start of Hats, asks
+  the port a random question, and the variables are set only when the answer was made with that key for that
+  port. Hats rewrites its block in your shell profile at the next start. A block that you pasted elsewhere with
+  **Copy variables** stays as it was: copy it again.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
   the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create

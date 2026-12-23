@@ -250,4 +250,18 @@ final class GatewayListenerLifecycleTests: XCTestCase {
                      "the Try <port+1> button is clicked repeatedly by design, and a failed bind "
                          + "creates no listener, so only successful changes retire anything")
     }
+
+    func testTheCheckScriptIsThereOnlyWhileAListenerIsHeld() throws {
+        try XCTSkipIf(
+            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
+            "these tests write into the state folder of Hats"
+        )
+        GatewayProcess.port = 0
+        XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))
+
+        GatewayProcess.stop()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))
+    }
 }

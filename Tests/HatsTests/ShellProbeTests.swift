@@ -38,6 +38,21 @@ final class ShellProbeTests: XCTestCase {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
+    override func setUpWithError() throws {
+        try XCTSkipIf(
+            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
+            "these tests write into the state folder of Hats"
+        )
+        GatewayCheckFile.sync(isServing: true)
+    }
+
+    override func tearDown() {
+        if ProcessInfo.processInfo.environment[StateDirectory.overrideName] != nil {
+            GatewayCheckFile.sync(isServing: false)
+        }
+        super.tearDown()
+    }
+
     private func exported(from block: String, adding extras: [String: String] = [:]) throws -> String {
         try sourcing(block, adding: extras)
     }
@@ -64,7 +79,9 @@ final class ShellProbeTests: XCTestCase {
         defer { ours.stop() }
         let port = try XCTUnwrap(ours.boundPort)
         XCTAssertEqual(try exported(from: block(for: port)), "http://127.0.0.1:\(port)",
-                       "the gateway answers its control path with its own marker in the body")
+                       "the gateway knows the key of the script")
+        GatewayCheckFile.sync(isServing: false)
+        XCTAssertEqual(try exported(from: block(for: port)), Self.unset, "without the script nothing is trusted")
     }
 
     func testEveryWayAStrangerCanAnswerIsRefused() throws {
@@ -85,6 +102,28 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(try exported(from: block(for: catchAll.port)), Self.unset,
                        "a stranger answering 200 to every path is the case a status-code check misses")
 
+        let heard = GatewayCheck.ofThisLaunch.getAnswer(to: String(repeating: "0", count: 32), port: 8787)
+        let replayer = try listener { _ in .fixed(status: 200, headers: [:], body: heard) }
+        defer { replayer.stop() }
+        XCTAssertEqual(try exported(from: block(for: replayer.port)), Self.unset,
+                       "an answer that Hats gave earlier does not fit a new question")
+
+        let hats = GatewayServer(port: 0, refusal: nil, usageSink: nil)
+        try hats.start()
+        defer { hats.stop() }
+        let other = try XCTUnwrap(hats.boundPort)
+        let relay = try listener { request in
+            let nonce = GatewayCheck.findNonce(in: request.path) ?? ""
+            return .fixed(
+                status: 200,
+                headers: [:],
+                body: GatewayCheck.ofThisLaunch.getAnswer(to: nonce, port: other)
+            )
+        }
+        defer { relay.stop() }
+        XCTAssertEqual(try exported(from: block(for: relay.port)), Self.unset,
+                       "an answer passed on from Hats on another port is for that port")
+
         let impostor = try listener { _ in .fixed(status: 204, headers: [:], body: "") }
         defer { impostor.stop() }
         XCTAssertEqual(try exported(from: block(for: impostor.port)), Self.unset,
@@ -92,20 +131,25 @@ final class ShellProbeTests: XCTestCase {
     }
 
     func testAProxyInTheEnvironmentCannotAnswerForTheGateway() throws {
-        let cached = #"{"served_by" : "\#(GatewayPaths.marker)", "requests" : 1}"#
-        let proxy = try listener { _ in .fixed(status: 200, headers: [:], body: cached) }
+        let vacatedPort = NIOTestListener()
+        try vacatedPort.start()
+        let deadPort = vacatedPort.port
+        vacatedPort.stop()
+        let proxy = try listener { request in
+            let nonce = request.path.components(separatedBy: GatewayPaths.probe).last ?? ""
+            return .fixed(
+                status: 200,
+                headers: [:],
+                body: GatewayCheck.ofThisLaunch.getAnswer(to: nonce, port: deadPort)
+            )
+        }
         defer { proxy.stop() }
-        let vacated = NIOTestListener()
-        try vacated.start()
-        let deadPort = vacated.port
-        vacated.stop()
 
         let viaProxy = ["http_proxy": "http://127.0.0.1:\(proxy.port)",
                         "all_proxy": "http://127.0.0.1:\(proxy.port)"]
         XCTAssertEqual(try exported(from: block(for: deadPort), adding: viaProxy), Self.unset,
-                       "curl honours http_proxy even for a loopback URL — measured. A proxy holding "
-                           + "a cached copy of our own status answers with our own marker, so the "
-                           + "body check alone cannot save this: the request must never leave")
+                       "curl honours http_proxy even for a loopback URL — measured. This proxy gives the right "
+                           + "answer, so only the request that never leaves saves us")
     }
 
     func testWithTheAppGoneNothingIsExported() throws {

@@ -113,6 +113,7 @@ extension AppDelegate {
     }
 
     func redrawAndDecide() {
+        GatewayProcess.syncTheCheckFile()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()

@@ -1,0 +1,84 @@
+import XCTest
+@testable import Hats
+
+final class GatewayCheckTests: XCTestCase {
+    private var folder: URL!
+    private var file: URL { folder.appendingPathComponent("deep/" + GatewayCheckFile.name) }
+
+    override func setUpWithError() throws {
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent("gateway-check-\(UUID().uuidString)")
+    }
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: folder)
+        super.tearDown()
+    }
+
+    func testTheScriptIsThereForItsOwnerOnlyWhileTheGatewayServes() throws {
+        GatewayCheckFile.sync(isServing: true, at: file)
+        GatewayCheckFile.sync(isServing: true, at: file)
+
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+        let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
+        XCTAssertEqual(names, [GatewayCheckFile.name])
+
+        GatewayCheckFile.sync(isServing: false, at: file)
+        GatewayCheckFile.sync(isServing: false, at: file)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testTheScriptOfAnEarlierLaunchIsReplaced() throws {
+        GatewayCheckFile.sync(isServing: true, at: file, check: GatewayCheck(key: "earlier"))
+
+        GatewayCheckFile.sync(isServing: true, at: file)
+
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
+    }
+
+    func testTheAnswerDependsOnTheKeyThePortAndTheQuestion() {
+        let nonce = String(repeating: "a", count: 32)
+        let answer = GatewayCheck(key: "k").getAnswer(to: nonce, port: 1)
+
+        XCTAssertEqual(answer.count, 64)
+        XCTAssertNotEqual(answer, GatewayCheck(key: "l").getAnswer(to: nonce, port: 1))
+        XCTAssertNotEqual(answer, GatewayCheck(key: "k").getAnswer(to: nonce, port: 2))
+        XCTAssertNotEqual(answer, GatewayCheck(key: "k").getAnswer(to: String(nonce.reversed()) + "b", port: 1))
+    }
+
+    func testOnlyThirtyTwoHexadecimalDigitsAreAQuestion() {
+        let good = "0123456789abcdef0123456789abcdef"
+        XCTAssertEqual(GatewayCheck.findNonce(in: GatewayPaths.probe + good), good)
+        for bad in ["", "0", good + "0", good.uppercased(), good + "\n", String(repeating: "\u{FF11}", count: 32)] {
+            XCTAssertNil(GatewayCheck.findNonce(in: GatewayPaths.probe + bad), bad)
+        }
+        XCTAssertNil(GatewayCheck.findNonce(in: "/" + good))
+    }
+
+    func testThePathInTheProfileIsTheSameOnEveryMacAndSafeInAShell() {
+        XCTAssertEqual(
+            GatewayCheckFile.getShellPath(
+                of: "/Users/a/Library/Application Support/Hats/gateway-check.sh",
+                home: "/Users/a"
+            ),
+            "~/Library/Application\\ Support/Hats/gateway-check.sh"
+        )
+        XCTAssertEqual(GatewayCheckFile.getShellPath(of: "/tmp/$(id);x", home: "/Users/a"), "/tmp/\\$\\(id\\)\\;x")
+    }
+
+    func testABlockOfTheTimeOfThePublicMarkerIsReplaced() {
+        let url = "http://127.0.0.1:8787"
+        let block = ShellEnvironment.block(baseURL: url, dialect: .posix)
+        let check = "/bin/sh \(GatewayCheckFile.getShellPath()) \(url) 2>/dev/null"
+        let old = block.replacingOccurrences(
+            of: check,
+            with: "/usr/bin/curl -sf --noproxy '*' -m 1 \(url)/__gateway__/status | /usr/bin/grep -qF -- hats-gateway"
+        )
+
+        let updated = ShellEnvironment.applied(to: "x=1\n" + old + "\n", baseURL: url, dialect: .posix, serving: true)
+
+        XCTAssertNotEqual(old, block)
+        XCTAssertEqual(updated, "x=1\n" + block + "\n")
+    }
+}
