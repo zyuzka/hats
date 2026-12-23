@@ -16,7 +16,7 @@ enum GatewayCheckFile {
 
     static func write(_ check: GatewayCheck, to url: URL) throws {
         let files = FileManager.default
-        if files.contents(atPath: url.path) == Data(check.script.utf8) { return }
+        if files.contents(atPath: url.path) == Data(check.script.utf8), isPrivate(url) { return }
         try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fresh = url.appendingPathExtension(UUID().uuidString)
         guard files.createFile(
@@ -30,6 +30,12 @@ enum GatewayCheckFile {
             unlink(fresh.path)
             throw error
         }
+    }
+
+    private static func isPrivate(_ url: URL) -> Bool {
+        let facts = try? FileManager.default.attributesOfItem(atPath: url.path)
+
+        return facts?[.type] as? FileAttributeType == .typeRegular && facts?[.posixPermissions] as? Int == 0o600
     }
 
     static func remove(_ check: GatewayCheck, at url: URL) throws {

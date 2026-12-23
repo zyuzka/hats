@@ -29,6 +29,26 @@ final class GatewayCheckTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testAScriptThatOthersCanReadIsWrittenAgainForItsOwnerOnly() throws {
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+
+        let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600)
+    }
+
+    func testAFolderInThePlaceOfTheScriptIsNotRemoved() throws {
+        let kept = file.appendingPathComponent("kept")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: kept)
+
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+    }
+
     func testTheScriptOfAnEarlierLaunchIsReplaced() throws {
         XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file, check: GatewayCheck(key: "earlier")))
 
