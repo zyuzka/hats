@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var pollsOnHeaders = PollsOnHeaders()
     var gatewayEnvironment: GatewayEnvironmentReport?
     var autoCompactWindow: AutoCompactWindowCheck?
+    var sessionModels = SessionModels()
     var changing: String?
     var lookAtTheProcessTable: [Session]??
     var updater: AppUpdater?

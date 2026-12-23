@@ -73,6 +73,7 @@ extension AppDelegate {
 
     func showTheContextRows() {
         popover.model.snapshot.contextRows = SessionWindow.getMenuRows(sessionWindows.windows, now: Date())
+        checkTheAutoCompactWindowOfNewModels()
     }
 
     private func markBannerSeen(on tool: Tool) {

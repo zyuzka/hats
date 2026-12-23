@@ -1,20 +1,27 @@
 import Foundation
 
-extension SessionWindow {
-    static let modelHorizon: TimeInterval = 24 * 3600
-    static let modelPattern = "^claude-[a-z0-9.-]{1,60}$"
-    static let modelDatePattern = "-[0-9]{8}$"
+struct SessionModels {
+    static let horizon: TimeInterval = 24 * 3600
 
-    static func getModels(_ windows: [SessionWindow], now: Date) -> Set<String> {
-        Set(windows.compactMap { $0.findModel(at: now) })
+    private var seen: [String: Date] = [:]
+
+    mutating func note(_ windows: [SessionWindow]) {
+        for window in windows {
+            guard let model = window.findMillionModel() else { continue }
+            seen[model] = max(seen[model] ?? .distantPast, window.measuredAt)
+        }
     }
 
-    private func findModel(at now: Date) -> String? {
-        guard abs(now.timeIntervalSince(measuredAt)) <= Self.modelHorizon,
-              let window, window >= AutoCompactWindow.needed,
-              let model, model.range(of: Self.modelPattern, options: .regularExpression) != nil
-        else { return nil }
+    func getRecent(at now: Date) -> Set<String> {
+        Set(seen.filter { abs(now.timeIntervalSince($0.value)) <= Self.horizon }.keys)
+    }
+}
 
-        return model.replacingOccurrences(of: Self.modelDatePattern, with: "", options: .regularExpression)
+extension SessionWindow {
+    func findMillionModel() -> String? {
+        guard let model, ClaudeModelName.isName(model) else { return nil }
+        let isAMillion = window.map { $0 >= AutoCompactWindow.needed } ?? ClaudeModelName.isOfAMillionByName(model)
+
+        return isAMillion ? ClaudeModelName.getBase(model) : nil
     }
 }

@@ -17,10 +17,19 @@ extension AppDelegate {
     }
 
     func checkTheAutoCompactWindow() {
+        sessionModels.note(sessionWindows.windows)
         autoCompactWindow = AutoCompactWindow.check(
             in: .real,
-            sessionModels: SessionWindow.getModels(sessionWindows.windows, now: Date())
+            sessionModels: sessionModels.getRecent(at: Date())
         )
+    }
+
+    func checkTheAutoCompactWindowOfNewModels() {
+        let known = sessionModels.getRecent(at: Date())
+        sessionModels.note(sessionWindows.windows)
+        guard sessionModels.getRecent(at: Date()) != known else { return }
+        checkTheAutoCompactWindow()
+        popover.model.snapshot.autoCompactWindow = autoCompactWindow
     }
 
     func syncTheCodexWindow() {

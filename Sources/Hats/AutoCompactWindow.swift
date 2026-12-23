@@ -2,8 +2,7 @@ import Foundation
 
 enum AutoCompactWindowCheck: Equatable {
     case enough
-    case small
-    case smallFor(models: [String])
+    case small(models: [String])
     case unreadable(file: String, reason: String)
 }
 
@@ -32,6 +31,7 @@ enum AutoCompactWindow {
     ) -> AutoCompactWindowCheck {
         var windows = AutoCompactWindows()
         var managedWindows = AutoCompactWindows()
+        let userWindows: AutoCompactWindows
         for file in managed {
             switch findWindows(in: file) {
             case .failure(let refusal):
@@ -45,13 +45,20 @@ enum AutoCompactWindow {
         case .failure(let refusal):
             return refusal.check
         case .success(let found):
+            userWindows = found
             windows.takeMissing(from: found)
         }
         if let tokens = findUsableVariable(environment[variable]) {
             windows.variable = tokens
         }
 
-        return windows.getCheck(sessionModels: sessionModels)
+        return windows.getCheck(
+            layers: [
+                managedWindows,
+                userWindows,
+            ],
+            sessionModels: sessionModels
+        )
     }
 
     static func findUsableVariable(_ value: Any?) -> Int? {
