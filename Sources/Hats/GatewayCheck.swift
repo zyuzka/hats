@@ -26,7 +26,7 @@ struct GatewayCheck {
         nonce=$(/usr/bin/od -An -N16 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
         want=$(printf '%s:%s:%s' "$key" "${1##*:}" "$nonce" | /usr/bin/openssl dgst -sha256)
         want=${want##* }
-        got=$(/usr/bin/curl -sf --noproxy '*' -m \(ShellEnvironment.probeTimeoutSeconds) "$1\(GatewayPaths.probe)$nonce")
+        got=$(/usr/bin/curl -q -sf --noproxy '*' -m \(ShellEnvironment.probeTimeoutSeconds) "$1\(GatewayPaths.probe)$nonce")
         [ "${#nonce}" -eq 32 ] && [ "${#want}" -eq 64 ] && [ "$got" = "$want" ]
 
         """

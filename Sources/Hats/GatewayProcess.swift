@@ -42,8 +42,16 @@ enum GatewayProcess {
 
     static var heldPorts: [Int] { [servingPort, retiredPort].compactMap { $0 } }
 
+    private(set) static var checkFileTrouble: String?
+
     static func syncTheCheckFile() {
-        GatewayCheckFile.sync(isServing: !heldPorts.isEmpty)
+        let trouble = GatewayCheckFile.sync(isServing: !heldPorts.isEmpty)
+        if let trouble, trouble != checkFileTrouble {
+            Journal.log("gateway.checkFileFailed", [
+                "reason": trouble,
+            ])
+        }
+        checkFileTrouble = trouble
     }
 
     private static func listeningPort(of listener: GatewayServer?) -> Int? {

@@ -4,8 +4,11 @@ import XCTest
 final class GatewayListenerLifecycleTests: XCTestCase {
     private var portBeforeTheTest = 8787
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try XCTSkipIf(
+            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
+            "these tests write into the state folder of Hats"
+        )
         portBeforeTheTest = GatewayProcess.port
     }
 
@@ -252,10 +255,6 @@ final class GatewayListenerLifecycleTests: XCTestCase {
     }
 
     func testTheCheckScriptIsThereOnlyWhileAListenerIsHeld() throws {
-        try XCTSkipIf(
-            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
-            "these tests write into the state folder of Hats"
-        )
         GatewayProcess.port = 0
         XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
         XCTAssertTrue(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))

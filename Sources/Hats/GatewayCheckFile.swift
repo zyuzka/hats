@@ -5,14 +5,12 @@ enum GatewayCheckFile {
 
     static var url: URL { StateDirectory.url.appendingPathComponent(name) }
 
-    static func sync(isServing: Bool, at url: URL = url, check: GatewayCheck = .ofThisLaunch) {
+    static func sync(isServing: Bool, at url: URL = url, check: GatewayCheck = .ofThisLaunch) -> String? {
         do {
-            if isServing { try write(check, to: url) } else { try remove(at: url) }
+            if isServing { try write(check, to: url) } else { try remove(check, at: url) }
+            return nil
         } catch {
-            Journal.log("gateway.checkFileFailed", [
-                "serving": "\(isServing)",
-                "reason": error.localizedDescription,
-            ])
+            return error.localizedDescription
         }
     }
 
@@ -34,8 +32,8 @@ enum GatewayCheckFile {
         }
     }
 
-    static func remove(at url: URL) throws {
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
+    static func remove(_ check: GatewayCheck, at url: URL) throws {
+        guard FileManager.default.contents(atPath: url.path) == Data(check.script.utf8) else { return }
         try FileManager.default.removeItem(at: url)
     }
 

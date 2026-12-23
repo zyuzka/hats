@@ -15,8 +15,8 @@ final class GatewayCheckTests: XCTestCase {
     }
 
     func testTheScriptIsThereForItsOwnerOnlyWhileTheGatewayServes() throws {
-        GatewayCheckFile.sync(isServing: true, at: file)
-        GatewayCheckFile.sync(isServing: true, at: file)
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
 
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
@@ -24,15 +24,15 @@ final class GatewayCheckTests: XCTestCase {
         let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         XCTAssertEqual(names, [GatewayCheckFile.name])
 
-        GatewayCheckFile.sync(isServing: false, at: file)
-        GatewayCheckFile.sync(isServing: false, at: file)
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testTheScriptOfAnEarlierLaunchIsReplaced() throws {
-        GatewayCheckFile.sync(isServing: true, at: file, check: GatewayCheck(key: "earlier"))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file, check: GatewayCheck(key: "earlier")))
 
-        GatewayCheckFile.sync(isServing: true, at: file)
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
 
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
     }
@@ -80,5 +80,20 @@ final class GatewayCheckTests: XCTestCase {
 
         XCTAssertNotEqual(old, block)
         XCTAssertEqual(updated, "x=1\n" + block + "\n")
+    }
+
+    func testTheScriptOfAnotherRunningCopyIsLeftAlone() throws {
+        let other = GatewayCheck(key: "other")
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file, check: other))
+
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), other.script)
+    }
+
+    func testAScriptThatCannotBeWrittenIsTold() throws {
+        try Data().write(to: folder)
+
+        XCTAssertNotNil(GatewayCheckFile.sync(isServing: true, at: file))
     }
 }

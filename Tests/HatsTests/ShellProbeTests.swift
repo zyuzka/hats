@@ -43,12 +43,12 @@ final class ShellProbeTests: XCTestCase {
             ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
             "these tests write into the state folder of Hats"
         )
-        GatewayCheckFile.sync(isServing: true)
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true))
     }
 
     override func tearDown() {
         if ProcessInfo.processInfo.environment[StateDirectory.overrideName] != nil {
-            GatewayCheckFile.sync(isServing: false)
+            XCTAssertNil(GatewayCheckFile.sync(isServing: false))
         }
         super.tearDown()
     }
@@ -80,8 +80,24 @@ final class ShellProbeTests: XCTestCase {
         let port = try XCTUnwrap(ours.boundPort)
         XCTAssertEqual(try exported(from: block(for: port)), "http://127.0.0.1:\(port)",
                        "the gateway knows the key of the script")
-        GatewayCheckFile.sync(isServing: false)
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false))
         XCTAssertEqual(try exported(from: block(for: port)), Self.unset, "without the script nothing is trusted")
+    }
+
+    func testTheCurlSettingsOfTheUserDoNotSpoilTheAnswer() throws {
+        let ours = GatewayServer(port: 0, refusal: nil, usageSink: nil)
+        try ours.start()
+        defer { ours.stop() }
+        let port = try XCTUnwrap(ours.boundPort)
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("curlrc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Data("include\nwrite-out = \"%{http_code}\"\n".utf8).write(to: home.appendingPathComponent(".curlrc"))
+
+        XCTAssertEqual(
+            try exported(from: block(for: port), adding: ["CURL_HOME": home.path]),
+            "http://127.0.0.1:\(port)"
+        )
     }
 
     func testEveryWayAStrangerCanAnswerIsRefused() throws {

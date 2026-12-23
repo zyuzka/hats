@@ -98,6 +98,7 @@ struct HatsSnapshot: Equatable {
     var changing: String?
     var startAtLogin = LoginItem.face(for: .notRegistered)
     var retiredPort: Int?
+    var gatewayCheckTrouble: String?
     var portRefusal: String?
     var everySession: [Session]?
     var reducesMotion = false
