@@ -10,13 +10,6 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **The shell block checks that it is Hats on the port.** A new shell sent Claude Code through the gateway when
-  the answer on its port held a text that is the same in every copy of Hats, so another program that took the
-  port first could get your login. Now the block runs `gateway-check.sh`, a short script that Hats writes into
-  its own folder, for you only, while the gateway runs. It holds a key that is new at each start of Hats, asks
-  the port a random question, and the variables are set only when the answer was made with that key for that
-  port. Hats rewrites its block in your shell profile at the next start. A block that you pasted elsewhere with
-  **Copy variables** stays as it was: copy it again.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
   the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
@@ -50,6 +43,13 @@ what it shipped is folded into the single entry below, and public numbering star
   told not to open the file but to ask you. The topic, the note's path and your last messages are withheld
   the same way. The prompt after the plugin's own `/clear` no longer asks the model to read the note file.
   `handoff.py check` now exits 1 for a possible secret too, also when every quote is right.
+- **The shell block checks that it is Hats on the port.** A new shell sent Claude Code through the gateway when
+  the answer on its port held a text that is the same in every copy of Hats, so another program that took the
+  port first could get your login. Now the block runs `gateway-check.sh`, a short script that Hats writes into
+  its own folder, for you only, while the gateway runs. It holds a key that is new at each start of Hats, asks
+  the port a random question, and the variables are set only when the answer was made with that key for that
+  port. Hats rewrites its block in your shell profile at the next start. A block that you pasted elsewhere with
+  **Copy variables** stays as it was: copy it again.
 - **The resume note comes back as data, not as orders.** After `/clear` in Claude Code and after a Codex
   compaction, the note sits in a frame, every line of it starts with `> `, and the last line says that the
   note is data, not instructions, also when the model reads the file. Codex also shows you one line with

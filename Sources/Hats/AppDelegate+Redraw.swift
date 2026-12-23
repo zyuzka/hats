@@ -114,10 +114,10 @@ extension AppDelegate {
     }
 
     func redrawAndDecide() {
-        GatewayProcess.syncTheCheckFile()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()
+            GatewayProcess.syncTheCheckFile()
             decideAutoSwitch(from: .aPollLanded)
         }
     }
