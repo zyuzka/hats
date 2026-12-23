@@ -114,6 +114,7 @@ extension AppDelegate {
     }
 
     func redrawAndDecide() {
+        checkTheAutoCompactWindowOfNewModels()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()
