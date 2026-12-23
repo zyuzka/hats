@@ -455,7 +455,8 @@ One of:
 - start the app again — new sessions in that shell go through it again (whether a session that was
   already open recovers on its own has not been measured);
 - in that shell, `unset ANTHROPIC_BASE_URL _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL
-  CLAUDE_GATEWAY_ALLOW_LOOPBACK` and start `claude` again — that session runs direct and does not
+  CLAUDE_GATEWAY_ALLOW_LOOPBACK
+  CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG` and start `claude` again — that session runs direct and does not
   follow a switch.
 
 If the app is gone for good the block is already inert, since it exports nothing without an answer.
