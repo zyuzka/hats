@@ -60,6 +60,7 @@ final class SessionWindowFileTests: XCTestCase {
         XCTAssertEqual(window.session, "5a32129e-d019")
         XCTAssertEqual(window.cwd, "/Volumes/work/projects/hats")
         XCTAssertNil(window.title)
+        XCTAssertEqual(window.model, "claude-opus-5-5")
         XCTAssertEqual(window.tokens, 449_659)
         XCTAssertEqual(window.window, 1_000_000)
         XCTAssertEqual(window.percent, 45)

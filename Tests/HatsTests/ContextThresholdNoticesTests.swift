@@ -40,6 +40,7 @@ final class ContextThresholdNoticesTests: XCTestCase {
             session: session,
             cwd: "/elsewhere",
             title: title,
+            model: nil,
             tokens: 1,
             window: nil,
             percent: nil,

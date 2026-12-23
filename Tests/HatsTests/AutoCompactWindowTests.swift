@@ -12,8 +12,8 @@ final class AutoCompactWindowTests: XCTestCase {
         [AutoCompactWindow.modelsKey: [name: [AutoCompactWindow.key: window]]]
     }
 
-    private func check(_ fake: FakePluginWorld) -> AutoCompactWindowCheck {
-        AutoCompactWindow.check(in: fake.world())
+    private func check(_ fake: FakePluginWorld, sessionModels: Set<String> = []) -> AutoCompactWindowCheck {
+        AutoCompactWindow.check(in: fake.world(), sessionModels: sessionModels)
     }
 
     private func userFile(_ fake: FakePluginWorld, _ object: [String: Any]) {
@@ -35,6 +35,68 @@ final class AutoCompactWindowTests: XCTestCase {
         ]])
 
         XCTAssertEqual(check(fake), .enough)
+    }
+
+    func testAModelOfASessionWithoutItsOwnWindowIsNamed() {
+        let fake = FakePluginWorld()
+        userFile(fake, model("claude-opus-5-5", 1_000_000))
+
+        XCTAssertEqual(
+            check(fake, sessionModels: ["claude-sonnet-5-6", "claude-opus-5-6", "claude-opus-5-5"]),
+            .smallFor(models: ["claude-opus-5-6", "claude-sonnet-5-6"])
+        )
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-5"]), .enough)
+    }
+
+    func testTheSharedWindowServesAModelWithoutAnEntryAndTheEntryWinsOverIt() {
+        let fake = FakePluginWorld()
+        var settings = model("claude-opus-5-5", 400_000)
+        settings[AutoCompactWindow.key] = 1_000_000
+        userFile(fake, settings)
+
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-6"]), .enough)
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-5"]), .smallFor(models: ["claude-opus-5-5"]))
+    }
+
+    func testTheVariableAndCompactionTurnedOffDecideForEveryModel() {
+        let fake = FakePluginWorld()
+        fake.environment[AutoCompactWindow.variable] = "1M"
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-6"]), .enough)
+
+        fake.environment[AutoCompactWindow.variable] = "400k"
+        XCTAssertEqual(check(fake, sessionModels: ["claude-opus-5-6"]), .small)
+
+        let off = FakePluginWorld()
+        userFile(off, [AutoCompactWindow.enabledKey: false])
+        XCTAssertEqual(check(off, sessionModels: ["claude-opus-5-6"]), .enough)
+    }
+
+    func testTheModelsAreThoseOfSessionsOfTheLastDayWithAWindowOf1M() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func session(_ model: String?, window: Int? = 1_000_000, hoursAgo: Double = 1) -> SessionWindow {
+            SessionWindow(
+                session: "s",
+                cwd: nil,
+                title: nil,
+                model: model,
+                tokens: 1,
+                window: window,
+                percent: window == nil ? nil : 0,
+                state: .read,
+                measuredAt: now.addingTimeInterval(-hoursAgo * 3600)
+            )
+        }
+        let windows = [
+            session("claude-opus-5-6"),
+            session("claude-sonnet-5-6-20261215", hoursAgo: 23),
+            session("claude-opus-5-5", hoursAgo: 25),
+            session("claude-haiku-4-5", window: 200_000),
+            session("claude-mythos-9", window: nil),
+            session("two\nlines"),
+            session(nil),
+        ]
+
+        XCTAssertEqual(SessionWindow.getModels(windows, now: now), ["claude-opus-5-6", "claude-sonnet-5-6"])
     }
 
     func testNoKeyAndNoVariableIsSmall() {
@@ -200,12 +262,15 @@ final class AutoCompactWindowTests: XCTestCase {
         XCTAssertNil(HatsCopy.getAutoCompactWindowWarning(nil))
         XCTAssertNil(HatsCopy.getAutoCompactWindowWarning(.enough))
         let small = HatsCopy.getAutoCompactWindowWarning(.small) ?? ""
+        let named = HatsCopy.getAutoCompactWindowWarning(.smallFor(models: ["claude-a", "claude-b"])) ?? ""
         let broken = HatsCopy.getAutoCompactWindowWarning(.unreadable(file: "/x.json", reason: "bad")) ?? ""
 
         XCTAssertTrue(small.contains("/autocompact 1000000"))
         XCTAssertTrue(small.contains("about 967k"))
         XCTAssertFalse(small.contains("1 000 000"))
         XCTAssertTrue(small.contains("not a project's .claude/settings*.json"))
+        XCTAssertTrue(named.contains("not set for claude-a, claude-b. "))
+        XCTAssertTrue(named.contains("/autocompact 1000000 in a session on each model"))
         XCTAssertTrue(broken.contains("/x.json: bad"))
         XCTAssertFalse(broken.contains("compacts a session before"))
         XCTAssertTrue(broken.contains("not a project's .claude/settings*.json"))

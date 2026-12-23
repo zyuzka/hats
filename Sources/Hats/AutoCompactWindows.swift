@@ -22,8 +22,15 @@ struct AutoCompactWindows: Equatable {
         models.merge(later.models) { _, later in later }
     }
 
-    var isEnough: Bool {
-        if isEnabled == false { return true }
+    func getCheck(sessionModels: Set<String>) -> AutoCompactWindowCheck {
+        if isEnabled == false { return .enough }
+        if variable != nil || sessionModels.isEmpty { return isEnoughForSomeModel ? .enough : .small }
+        let small = sessionModels.filter { (models[$0] ?? shared ?? 0) < AutoCompactWindow.needed }
+
+        return small.isEmpty ? .enough : .smallFor(models: small.sorted())
+    }
+
+    private var isEnoughForSomeModel: Bool {
         if let variable { return variable >= AutoCompactWindow.needed }
 
         return (shared ?? 0) >= AutoCompactWindow.needed || models.values.contains { $0 >= AutoCompactWindow.needed }

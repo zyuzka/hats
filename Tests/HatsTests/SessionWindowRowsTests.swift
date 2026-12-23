@@ -17,6 +17,7 @@ final class SessionWindowRowsTests: XCTestCase {
             session: session,
             cwd: cwd,
             title: title,
+            model: nil,
             tokens: state == .compacted ? nil : tokens,
             window: percent == nil ? nil : 1_000_000,
             percent: percent,

@@ -17,7 +17,10 @@ extension AppDelegate {
     }
 
     func checkTheAutoCompactWindow() {
-        autoCompactWindow = AutoCompactWindow.check(in: .real)
+        autoCompactWindow = AutoCompactWindow.check(
+            in: .real,
+            sessionModels: SessionWindow.getModels(sessionWindows.windows, now: Date())
+        )
     }
 
     func syncTheCodexWindow() {

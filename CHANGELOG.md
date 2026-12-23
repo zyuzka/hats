@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The compaction window is checked for the models you use.** A new Claude model starts without a compaction
+  window of its own, so Claude Code compacts its sessions at about 367k tokens, before the context thresholds.
+  Hats said nothing when any other model had a window of a million. Now the warning in the Context (beta) tab
+  names each model of the Claude sessions of the last 24 hours whose window is under a million.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
   the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
