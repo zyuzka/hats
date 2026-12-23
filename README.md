@@ -714,7 +714,13 @@ less than an hour from the first one seen is the same episode, and a new session
 is warned and anchored again. An anchor for a limit that did not save — the check failed, you pressed
 Esc, the command did not start, a hook failed — is asked once more at the end of the next turn, and not
 again in that episode if it fails a second time. The plugin acts only in a session whose keychain item is the one of the
-worn hat (`credential_service` in `hat-usage.json`); Hats writes the thresholds to
+worn hat (`credential_service` in `hat-usage.json`) and that signs in with it: a session with
+`CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL`
+on a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, spends another account or may
+do so, and gets no limit warning and no anchor for a limit, also when that host passes the login of the hat
+on. The port is not compared: a proxy on `127.0.0.1` that signs in with another account is not told apart
+from the gateway of Hats.
+Hats writes the thresholds to
 `window-thresholds.json` as `limit_warn_percent` and `limit_save_percent`. The stage file of each
 session carries the limit events, and a running Hats shows one notification for each hat, limit, reset
 and stage, titled with the hat and the percent — `work — 5-hour 81%` with «No other hat to switch to. Sessions anchor at the end of their

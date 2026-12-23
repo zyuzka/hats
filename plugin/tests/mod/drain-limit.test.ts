@@ -142,6 +142,16 @@ const warnFive = async (scene: any) => {
 }
 
 describe('the drain refusal by a limit', () => {
+  test('a login that is not the one of Hats: a subagent is not refused', async ($, on) => {
+    const scene = await startScene($, on, {}, { env: { CLAUDE_CODE_OAUTH_TOKEN: 'token-of-another-account' } })
+    await scene.startTurn(10)
+    await toolAt(scene, { five: 72 })
+
+    const agent = await toolAt(scene, { five: 73 }, AGENT)
+
+    expect(agent.deny).toBe(undefined)
+  })
+
   test('the warning delivered, the anchor ahead, under Hats and nowhere to go: a subagent is refused, an echo runs', async ($, on) => {
     const scene = await startScene($, on)
     await scene.startTurn(10)
