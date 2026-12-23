@@ -6,7 +6,7 @@ final class GatewayListenerLifecycleTests: XCTestCase {
 
     override func setUpWithError() throws {
         try XCTSkipIf(
-            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
+            (ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty,
             "these tests write into the state folder of Hats"
         )
         portBeforeTheTest = GatewayProcess.port
@@ -262,5 +262,26 @@ final class GatewayListenerLifecycleTests: XCTestCase {
         GatewayProcess.stop()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))
+    }
+
+    func testTheGateIsShutWhileTheScriptCannotBeBroughtUpToDate() throws {
+        GatewayProcess.port = 0
+        XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
+        let place = GatewayCheckFile.url.deletingLastPathComponent().path
+        try Data("old".utf8).write(to: GatewayCheckFile.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: place)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: place)
+            GatewayProcess.syncTheCheckFile()
+        }
+
+        GatewayProcess.syncTheCheckFile()
+        XCTAssertFalse(GatewayCheckGate.shared.isOpen)
+        XCTAssertNotNil(GatewayProcess.checkFileTrouble)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: place)
+        GatewayProcess.syncTheCheckFile()
+        XCTAssertTrue(GatewayCheckGate.shared.isOpen)
+        XCTAssertNil(GatewayProcess.checkFileTrouble)
     }
 }

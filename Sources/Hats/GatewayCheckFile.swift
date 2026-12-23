@@ -3,7 +3,7 @@ import Foundation
 enum GatewayCheckFile {
     static let name = "gateway-check.sh"
 
-    static var url: URL { StateDirectory.url.appendingPathComponent(name) }
+    static var url: URL { StateDirectory.current.appendingPathComponent(name) }
 
     static func sync(isServing: Bool, at url: URL = url, check: GatewayCheck = .ofThisLaunch) -> String? {
         do {

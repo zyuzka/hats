@@ -40,14 +40,14 @@ final class ShellProbeTests: XCTestCase {
 
     override func setUpWithError() throws {
         try XCTSkipIf(
-            ProcessInfo.processInfo.environment[StateDirectory.overrideName] == nil,
+            (ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty,
             "these tests write into the state folder of Hats"
         )
         XCTAssertNil(GatewayCheckFile.sync(isServing: true))
     }
 
     override func tearDown() {
-        if ProcessInfo.processInfo.environment[StateDirectory.overrideName] != nil {
+        if !(ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty {
             XCTAssertNil(GatewayCheckFile.sync(isServing: false))
         }
         super.tearDown()
@@ -82,6 +82,32 @@ final class ShellProbeTests: XCTestCase {
                        "the gateway knows the key of the script")
         XCTAssertNil(GatewayCheckFile.sync(isServing: false))
         XCTAssertEqual(try exported(from: block(for: port)), Self.unset, "without the script nothing is trusted")
+    }
+
+    func testAScriptThatHatsCouldNotUpdateIsNotConfirmed() throws {
+        let ours = GatewayServer(port: 0, refusal: nil, usageSink: nil)
+        try ours.start()
+        defer { ours.stop() }
+        let port = try XCTUnwrap(ours.boundPort)
+        defer { GatewayCheckGate.shared.setOpen(true) }
+
+        GatewayCheckGate.shared.setOpen(false)
+        XCTAssertEqual(try exported(from: block(for: port)), Self.unset, "it may hold an earlier setting")
+
+        GatewayCheckGate.shared.setOpen(true)
+        XCTAssertEqual(try exported(from: block(for: port)), "http://127.0.0.1:\(port)")
+    }
+
+    func testALongAnswerIsCutAndRefused() throws {
+        let talker = try listener { request in
+            let nonce = GatewayCheck.findNonce(in: request.path) ?? ""
+            let port = Int(request.headers["Host"]?.split(separator: ":").last ?? "0") ?? 0
+            let right = GatewayCheck.ofThisLaunch.getAnswer(to: nonce, port: port)
+            return .fixed(status: 200, headers: [:], body: right + String(repeating: "x", count: 1_000_000))
+        }
+        defer { talker.stop() }
+
+        XCTAssertEqual(try exported(from: block(for: talker.port)), Self.unset)
     }
 
     func testTheCurlSettingsOfTheUserDoNotSpoilTheAnswer() throws {

@@ -20,7 +20,7 @@ extension GatewayHandler {
             respond(context: context, status: .forbidden, body: denied)
             return
         }
-        if let nonce = GatewayCheck.findNonce(in: path) {
+        if GatewayCheckGate.shared.isOpen, let nonce = GatewayCheck.findNonce(in: path) {
             let answer = GatewayCheck.ofThisLaunch.getAnswer(to: nonce, port: server.boundPort ?? server.port)
             respond(context: context, status: .ok, body: Data(answer.utf8))
             return

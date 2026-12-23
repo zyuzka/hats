@@ -52,6 +52,7 @@ enum GatewayProcess {
             ])
         }
         checkFileTrouble = trouble
+        GatewayCheckGate.shared.setOpen(trouble == nil)
     }
 
     private static func listeningPort(of listener: GatewayServer?) -> Int? {
