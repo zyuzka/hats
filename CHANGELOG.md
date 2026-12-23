@@ -10,11 +10,6 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **The compaction window is checked for the models you use.** A new Claude model starts without a compaction
-  window of its own, so Claude Code compacts its sessions at about 367k tokens, before the context thresholds.
-  Hats said nothing when any other model had a window of a million. Now the warning in the Context (beta) tab
-  names each model, seen in a Claude session in the last 24 hours while Hats was running, whose window is under
-  a million. Hats also takes the managed settings before yours for a model, as Claude Code does.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
   the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
@@ -67,6 +62,11 @@ what it shipped is folded into the single entry below, and public numbering star
 - **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
   link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
   link in one step, and it also refuses anything that is not a regular file.
+- **The compaction window is checked for the models you use.** A new Claude model starts without a compaction
+  window of its own, so Claude Code compacts its sessions at about 367k tokens, before the context thresholds.
+  Hats said nothing when any other model had a window of a million. Now the warning in the Context (beta) tab
+  names each model, seen in a Claude session in the last 24 hours while Hats was running, whose window is under
+  a million. Hats also takes the managed settings before yours for a model, as Claude Code does.
 - **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
   closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
   without a message. Now Hats keeps running, and the window says when the code was not taken.

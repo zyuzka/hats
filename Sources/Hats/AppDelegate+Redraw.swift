@@ -114,12 +114,12 @@ extension AppDelegate {
     }
 
     func redrawAndDecide() {
-        checkTheAutoCompactWindowOfNewModels()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()
             decideAutoSwitch(from: .aPollLanded)
         }
+        checkTheAutoCompactWindowOfNewModels()
     }
 
     var wantsTheProcessTable: Bool {
