@@ -296,6 +296,6 @@ final class ShellProfileTests: XCTestCase {
         let report = GatewayEnvironmentReport(verdict: nil, profilePath: nil, wrote: false)
         XCTAssertTrue(report.isWarning)
         XCTAssertEqual(report.menuLine,
-                       "unknown login shell — set the three gateway variables yourself")
+                       "unknown login shell — set the gateway variables yourself (Copy variables)")
     }
 }

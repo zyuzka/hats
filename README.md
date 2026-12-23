@@ -415,6 +415,16 @@ The other side of the same coin: a shell opened *before* the app started — a t
 tabs at login, before the login item has run — has no gateway variables, and sessions started in it
 do not follow a switch. Open a new shell once the app is up.
 
+Since 2.1.333 Claude Code notices that an open session belongs to another account than the one you are
+logged in with now. It then sends nothing and asks which account to use; a subagent of that session fails.
+**Settings › Gateway › Go on in open sessions without asking after a switch** answers in advance: the block
+in your shell profile then also sets `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`. The switch is kept on this Mac, in
+`gateway-check.sh`, so a profile that you share between Macs does not carry it to another. It is off by default, because the
+session then goes on with its whole conversation under the hat you wear, also one of another organization. It
+works in sessions started through the gateway from a shell opened after you turn it on. Turned off, the
+block sets it no more: shells already open, and a tmux server started from one, keep the variable until they end,
+and the same variable set by you elsewhere, such as in `settings.json`, stays.
+
 ## Switching by itself
 
 Off by default. Turn it on and the app puts the next hat on when the worn one crosses its limit —
@@ -843,7 +853,8 @@ app was force-killed, crashed or deleted, since a normal quit cleans up after it
 Hats again, or in that shell:
 
 ```sh
-unset ANTHROPIC_BASE_URL _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL CLAUDE_GATEWAY_ALLOW_LOOPBACK
+unset ANTHROPIC_BASE_URL _CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL CLAUDE_GATEWAY_ALLOW_LOOPBACK \
+  CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG
 ```
 
 Only a shell opened *while* the relay was serving reaches that state; one opened after it stopped

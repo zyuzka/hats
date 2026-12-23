@@ -5,6 +5,8 @@ struct GatewayCheck {
     static let ofThisLaunch = GatewayCheck(key: CodexGatewayPaths.newSecret())
     static let noncePattern = "\\A[0-9a-f]{32}\\z"
 
+    static let keepQuestion = "keep-sessions"
+
     let key: String
 
     static func findNonce(in path: String) -> String? {
@@ -20,9 +22,11 @@ struct GatewayCheck {
             .joined()
     }
 
-    var script: String {
-        """
-        key=\(key)
+    var firstLine: String { "key=\(key)\n" }
+
+    func getScript(keepsSessions: Bool) -> String {
+        firstLine + """
+        if [ "$1" = \(Self.keepQuestion) ]; then [ \(keepsSessions) = true ]; exit; fi
         nonce=$(/usr/bin/od -An -N16 -tx1 /dev/urandom | /usr/bin/tr -d ' \\n')
         want=$(printf '%s:%s:%s' "$key" "${1##*:}" "$nonce" | /usr/bin/openssl dgst -sha256)
         want=${want##* }

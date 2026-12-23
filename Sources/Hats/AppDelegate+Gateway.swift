@@ -61,6 +61,18 @@ extension AppDelegate {
         redraw()
     }
 
+    func setKeepsSessionsOnAccountChange(_ isOn: Bool) {
+        guard settings.keepsSessionsOnAccountChange != isOn else { return }
+        settings.keepsSessionsOnAccountChange = isOn
+        GatewayProcess.keepsSessionsOnAccountChange = isOn
+        saveSettings()
+        GatewayProcess.syncTheCheckFile()
+        Journal.log("gateway.keepsSessions", [
+            "on": "\(isOn)",
+        ])
+        redraw()
+    }
+
     func restartGateway() {
         let decision = GatewayStopDecision.forARestart(
             ports: GatewayProcess.heldPorts,

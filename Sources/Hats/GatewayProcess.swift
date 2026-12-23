@@ -3,6 +3,8 @@ import Foundation
 enum GatewayProcess {
     static var port = 8787
 
+    static var keepsSessionsOnAccountChange = false
+
     static var usageSink: ((String, UsageReading) -> Void)?
 
     static var baseURL: String { baseURL(port: port) }
@@ -45,7 +47,10 @@ enum GatewayProcess {
     private(set) static var checkFileTrouble: String?
 
     static func syncTheCheckFile() {
-        let trouble = GatewayCheckFile.sync(isServing: !heldPorts.isEmpty)
+        let trouble = GatewayCheckFile.sync(
+            isServing: !heldPorts.isEmpty,
+            keepsSessions: keepsSessionsOnAccountChange
+        )
         if let trouble, trouble != checkFileTrouble {
             Journal.log("gateway.checkFileFailed", [
                 "reason": trouble,

@@ -7,7 +7,7 @@ struct GatewayEnvironmentReport: Equatable {
 
     var menuLine: String? {
         guard let verdict else {
-            return "unknown login shell — set the three gateway variables yourself"
+            return "unknown login shell — set the gateway variables yourself (Copy variables)"
         }
         switch verdict {
         case .unreadable:
