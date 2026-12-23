@@ -27,13 +27,13 @@ final class CodexServiceLoginReread {
     typealias Expected = (email: String?, owner: CodexOwner?)
 
     private let socket: URL
+    private let loginFile: URL
     private let connect: Connect
     private let log: Log
     private let run: Run
     private let stale: CodexServiceStaleLogin
     private let lock = NSLock()
     private var latest: (hat: String, expected: Expected)?
-    private var wanted: Expected?
 
     init(
         codex: URL = CodexHome.real.url,
@@ -43,6 +43,7 @@ final class CodexServiceLoginReread {
         stale: CodexServiceStaleLogin = .shared
     ) {
         socket = codex.appendingPathComponent(CodexContinueRun.socketPath)
+        loginFile = codex.appendingPathComponent("auth.json")
         self.connect = connect ?? { path in
             CodexServiceSession(client: try CodexServiceClient.connect(path: path, group: CodexContinueRun.group))
         }
@@ -56,7 +57,6 @@ final class CodexServiceLoginReread {
         let identity = CodexAuth(data: login)?.identity
         lock.lock()
         latest = (hat, (identity?.email, identity?.owner))
-        wanted = latest?.expected
         lock.unlock()
         run { [self] in rereadTheLatest() }
     }
@@ -66,21 +66,26 @@ final class CodexServiceLoginReread {
     }
 
     private func recheckNow() {
-        lock.lock()
-        let expected = latest == nil ? wanted : nil
-        lock.unlock()
-        guard let expected, stale.account != nil else { return }
+        guard stale.account != nil, !hasANewerLogin() else { return }
         guard FileManager.default.fileExists(atPath: socket.path) else { return stale.setAccount(nil) }
         do {
             let link = try connect(socket.path)
             defer { link.close() }
             let account = try link.findHeldAccount()
-            guard !hasANewerLogin() else { return }
-            if Self.isTheExpectedAccount(account, expected) { stale.setAccount(nil) }
+            guard !hasANewerLogin(), let identity = CodexAuth(data: try Data(contentsOf: loginFile))?.identity else {
+                return
+            }
+            let expected: Expected = (identity.email, identity.owner)
+            let isExpected = Self.isTheExpectedAccount(account, expected)
+            let isUnsure = isExpected && account.owner == nil && expected.owner != nil
+            guard !isUnsure else { return }
+            stale.setAccount(isExpected ? nil : account.email ?? HatsCopy.codexServiceUnnamedAccount)
         } catch CodexServiceError.noService {
             stale.setAccount(nil)
         } catch {
-            log("codexService.recheck.failed", ["detail": String(describing: error)])
+            log("codexService.recheck.failed", [
+                "detail": String(describing: error),
+            ])
         }
     }
 

@@ -42,34 +42,53 @@ final class CodexServiceStaleLoginTests: XCTestCase {
         XCTAssertNil(harness.stale.account)
     }
 
+    private func recheck(_ held: CodexServiceAccount, login: Data) throws -> String? {
+        try login.write(to: harness.folder.appendingPathComponent("auth.json"))
+        harness.link.answer = .success(held)
+        harness.makeReread().recheck()
+        harness.runTheQueue()
+
+        return harness.stale.account
+    }
+
     func testAServiceRestartedByHandIsNoticedWithoutARefreshOfTheToken() throws {
         try harness.makeTheSocketFile()
-        let reread = harness.makeReread()
-        harness.stale.recheck = { reread.recheck() }
-        harness.link.answer = .success(other)
-        reread.reread(for: "hat-work-123", login: CodexFixture.login(CodexFixture.work, refresh: "w-1"))
-        harness.runTheQueue()
+        let work = CodexFixture.login(CodexFixture.work, refresh: "w-1")
+        var changes = 0
+        harness.stale.setAccount("other@example.com")
+        harness.stale.onChange = { changes += 1 }
 
-        harness.stale.recheckIfHeld()
-        harness.runTheQueue()
-        XCTAssertEqual(harness.stale.account, "other@example.com")
+        XCTAssertEqual(try recheck(other, login: work), "other@example.com")
+        let nameless = CodexServiceAccount(email: "work@example.com", owner: nil)
+        XCTAssertEqual(try recheck(nameless, login: work), "other@example.com", "the workspace is not known")
+        XCTAssertEqual(changes, 0)
+        XCTAssertNil(try recheck(CodexRereadHarness.work, login: work))
 
-        harness.link.answer = .success(CodexRereadHarness.work)
-        harness.stale.recheckIfHeld()
-        harness.runTheQueue()
-        XCTAssertNil(harness.stale.account)
-        XCTAssertEqual(harness.link.asked, 1)
-        XCTAssertEqual(harness.link.rechecked, 2)
+        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(harness.link.asked, 0)
+        XCTAssertEqual(harness.link.rechecked, 3)
+        XCTAssertNil(try recheck(other, login: work), "nothing is asked once the service holds the hat")
+        XCTAssertEqual(harness.link.rechecked, 3)
+    }
 
-        harness.stale.recheckIfHeld()
-        XCTAssertEqual(harness.queued.count, 0, "nothing to check once the service holds the hat")
+    func testTheLoginOfTheFileDecidesAlsoWhenCodexWroteIt() throws {
+        try harness.makeTheSocketFile()
+        harness.stale.setAccount("somebody@example.com")
+        let personal = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
+
+        XCTAssertEqual(try recheck(CodexRereadHarness.work, login: personal), "work@example.com")
+        XCTAssertNil(try recheck(other, login: personal))
     }
 
     func testTheNoteNamesTheAccountTheHarmAndTheCommand() {
-        let note = HatsCopy.getCodexServiceNote("other@example.com")
+        let served = HatsCopy.getCodexServiceNote("other@example.com", isGatewayServing: true)
+        let direct = HatsCopy.getCodexServiceNote("other@example.com", isGatewayServing: false)
 
-        XCTAssertTrue(note.contains("other@example.com"))
-        XCTAssertTrue(note.contains("/status"))
-        XCTAssertTrue(note.contains("codex app-server daemon restart"))
+        for note in [served, direct] {
+            XCTAssertTrue(note.contains("still holds other@example.com: /status"))
+            XCTAssertTrue(note.contains("codex app-server daemon restart"))
+        }
+        XCTAssertTrue(served.contains("go from the hat you wear"))
+        XCTAssertFalse(direct.contains("hat you wear"))
     }
 }

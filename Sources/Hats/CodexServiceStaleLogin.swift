@@ -7,6 +7,7 @@ final class CodexServiceStaleLogin {
     private var held: String?
 
     var recheck: (() -> Void)?
+    var onChange: (() -> Void)?
 
     var account: String? {
         lock.lock()
@@ -22,7 +23,9 @@ final class CodexServiceStaleLogin {
 
     func setAccount(_ account: String?) {
         lock.lock()
-        defer { lock.unlock() }
+        let hasChanged = held != account
         held = account
+        lock.unlock()
+        if hasChanged { onChange?() }
     }
 }

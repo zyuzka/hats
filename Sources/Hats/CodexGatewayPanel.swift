@@ -45,7 +45,7 @@ struct CodexGatewayPanel: View {
                 Text(note).font(.system(size: 11)).foregroundStyle(Color.orange)
             }
             if let account = face.staleServiceAccount {
-                Text(HatsCopy.getCodexServiceNote(account))
+                Text(HatsCopy.getCodexServiceNote(account, isGatewayServing: face.status.isServing))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.orange)
                     .textSelection(.enabled)

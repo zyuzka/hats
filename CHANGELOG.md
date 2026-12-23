@@ -12,8 +12,8 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **Hats says when the Codex service kept the old account.** After a switch to a Codex hat of another
   workspace, the background service of Codex does not take the new login, so `/status`, the limits in its
-  window and Pulse show the old account; the model's requests go from the hat you wear. The Codex gateway
-  settings now say so, with the command that restarts the service once no Codex session is at work.
+  window and Pulse show the old account; requests go from the hat you wear while the Codex gateway runs. The
+  Codex gateway settings now say so, with the command that restarts the service once no Codex session is at work.
 - **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
   resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
   the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create

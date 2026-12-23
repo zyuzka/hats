@@ -11,6 +11,10 @@ extension AppDelegate {
         )
     }
 
+    func showTheCodexGateway() {
+        popover.model.snapshot.codexGateway = codexGatewayFace
+    }
+
     func setCodexGateway(enabled: Bool) {
         askBeforeTheCodexThreadsLoseTheGateway(skipping: enabled) { [weak self] in
             guard let self else { return }

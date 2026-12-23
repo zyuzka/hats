@@ -3,9 +3,12 @@ import Foundation
 extension HatsCopy {
     static let codexServiceUnnamedAccount = "another account"
 
-    static func getCodexServiceNote(_ account: String) -> String {
-        "The background service of Codex still holds \(account): /status, the limits in its window and Pulse show "
-            + "that account. Requests go from the hat you wear. When no Codex session is at work, run "
+    static func getCodexServiceNote(_ account: String, isGatewayServing: Bool) -> String {
+        let requests = isGatewayServing
+            ? "Requests that go through the gateway go from the hat you wear. "
+            : "The gateway is not running, so its requests go from that account too. "
+        return "The background service of Codex still holds \(account): /status, the limits in its window and Pulse show "
+            + "that account. " + requests + "When no Codex session is at work, run "
             + "codex app-server daemon restart: it breaks the connection of open Codex windows."
     }
 
