@@ -5,4 +5,5 @@ struct CodexGatewayFace: Equatable {
     var hasCodexHats = false
     var configNote: String?
     var threads = 0
+    var staleServiceAccount: String?
 }

@@ -1,6 +1,14 @@
 import Foundation
 
 extension HatsCopy {
+    static let codexServiceUnnamedAccount = "another account"
+
+    static func getCodexServiceNote(_ account: String) -> String {
+        "The background service of Codex still holds \(account): /status, the limits in its window and Pulse show "
+            + "that account. Requests go from the hat you wear. When no Codex session is at work, run "
+            + "codex app-server daemon restart: it breaks the connection of open Codex windows."
+    }
+
     static let codexRestartWindowsTitle = "Codex now goes through Hats"
     static let codexRestartWindows = "Restart the Codex windows that are open, so they go through Hats. "
         + "Windows opened from now on go through it by themselves."

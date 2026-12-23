@@ -2,6 +2,7 @@ import Foundation
 
 protocol CodexLoginLink: AnyObject {
     func findAccountAfterRereadingLogin() throws -> CodexServiceAccount
+    func findHeldAccount() throws -> CodexServiceAccount
     func close()
 }
 
@@ -29,20 +30,24 @@ final class CodexServiceLoginReread {
     private let connect: Connect
     private let log: Log
     private let run: Run
+    private let stale: CodexServiceStaleLogin
     private let lock = NSLock()
     private var latest: (hat: String, expected: Expected)?
+    private var wanted: Expected?
 
     init(
         codex: URL = CodexHome.real.url,
         connect: Connect? = nil,
         log: @escaping Log = Journal.log,
-        run: Run? = nil
+        run: Run? = nil,
+        stale: CodexServiceStaleLogin = .shared
     ) {
         socket = codex.appendingPathComponent(CodexContinueRun.socketPath)
         self.connect = connect ?? { path in
             CodexServiceSession(client: try CodexServiceClient.connect(path: path, group: CodexContinueRun.group))
         }
         self.log = log
+        self.stale = stale
         let queue = DispatchQueue(label: "dev.tmk.hats.codex-login-reread")
         self.run = run ?? { queue.async(execute: $0) }
     }
@@ -51,13 +56,38 @@ final class CodexServiceLoginReread {
         let identity = CodexAuth(data: login)?.identity
         lock.lock()
         latest = (hat, (identity?.email, identity?.owner))
+        wanted = latest?.expected
         lock.unlock()
         run { [self] in rereadTheLatest() }
+    }
+
+    func recheck() {
+        run { [self] in recheckNow() }
+    }
+
+    private func recheckNow() {
+        lock.lock()
+        let expected = latest == nil ? wanted : nil
+        lock.unlock()
+        guard let expected, stale.account != nil else { return }
+        guard FileManager.default.fileExists(atPath: socket.path) else { return stale.setAccount(nil) }
+        do {
+            let link = try connect(socket.path)
+            defer { link.close() }
+            let account = try link.findHeldAccount()
+            guard !hasANewerLogin() else { return }
+            if Self.isTheExpectedAccount(account, expected) { stale.setAccount(nil) }
+        } catch CodexServiceError.noService {
+            stale.setAccount(nil)
+        } catch {
+            log("codexService.recheck.failed", ["detail": String(describing: error)])
+        }
     }
 
     func rereadNow(for hat: String, expecting expected: Expected) {
         let short = String(hat.prefix(8))
         guard FileManager.default.fileExists(atPath: socket.path) else {
+            stale.setAccount(nil)
             return log("codexService.loginReread.skipped", ["hat": short, "reason": "noService"])
         }
         do {
@@ -66,14 +96,17 @@ final class CodexServiceLoginReread {
             let account = try link.findAccountAfterRereadingLogin()
             guard !hasANewerLogin() else { return }
             guard Self.isTheExpectedAccount(account, expected) else {
+                stale.setAccount(account.email ?? HatsCopy.codexServiceUnnamedAccount)
                 return log("codexService.loginReread.otherAccount", [
                     "hat": short,
                     "account": account.email ?? "-",
                     "expected": expected.email ?? "-",
                 ])
             }
+            stale.setAccount(nil)
             log("codexService.loginReread.done", ["hat": short, "account": account.email ?? "-"])
         } catch CodexServiceError.noService(let detail) {
+            stale.setAccount(nil)
             log("codexService.loginReread.skipped", ["hat": short, "reason": "noService", "detail": detail])
         } catch {
             let detail = (error as? CodexServiceError).map { "\($0.reason): \($0.detail)" } ?? String(describing: error)
