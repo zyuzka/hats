@@ -41,6 +41,13 @@ Not affiliated with Anthropic.
   About every six hours Hats reads the release feed of this repository on GitHub (with the
   automatic look turned off, only when you press Check for Updates…; see [Updating](#updating)),
   and it downloads a release only after you press Install. Nothing goes anywhere else.
+- **It renews Claude logins itself.** The login of a hat you do not wear expires, so Hats renews it at
+  `platform.claude.com`, under the client ID that Claude Code uses. After a switch it also asks
+  `api.anthropic.com` whose login it put on, to tell a wrong copy from the right one.
+- **Remote Control does not work through the gateway.** Claude Code offers it only when
+  `ANTHROPIC_BASE_URL` is unset or points at `api.anthropic.com`
+  ([Remote Control](https://code.claude.com/docs/en/remote-control)). To use it, start `claude` from a shell
+  without that variable: `env -u ANTHROPIC_BASE_URL claude`.
 - **It cannot sign you out.** Removing a hat forgets its stored copy; the account that is currently
   live keeps working.
 - **It does not carry claude.ai connectors across hats.** A connector such as Slack or Atlassian is
@@ -52,7 +59,15 @@ Not affiliated with Anthropic.
 
 - **Add only accounts of your own as hats** — a Claude subscription, or for Codex an OpenAI login.
   Anthropic's [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) do not let you share an
-  account, and Hats does not check whose account a hat is.
+  account, and Hats does not check whose account a hat is. They are the terms for Free, Pro, Max and Ultra; for
+  Team, Enterprise and the API it is the [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) and
+  the agreement of your organization, so ask its administrator before you add such an account.
+- **OpenAI has its own rules for Codex hats.** Its [Terms of Use](https://openai.com/policies/row-terms-of-use/)
+  for individuals say "You may not share your account credentials or make your account available to anyone
+  else", and forbid to "circumvent any rate limits or restrictions". The
+  [Services Agreement](https://openai.com/policies/services-agreement/) for business plans forbids to
+  "configure the Services to avoid Usage Limits". Whether moving to another account of your own at a limit
+  falls under these words is OpenAI's to say; Hats does not know the answer.
 - **Hats keeps a copy of each hat's sign-in in your Mac's keychain, and its gateway relays Claude
   Code's requests.** Anthropic's rules for third-party developers say that "developers may not
   collect, store, or intermediate Claude.ai credentials or session tokens"
