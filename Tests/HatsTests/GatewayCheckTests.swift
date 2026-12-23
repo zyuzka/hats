@@ -129,4 +129,16 @@ final class GatewayCheckTests: XCTestCase {
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
+
+    func testAScriptThatCannotBeRewrittenDoesNotKeepAnEarlierConsent() throws {
+        let place = file.deletingLastPathComponent()
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: true, at: file))
+        let long = place.appendingPathComponent(String(repeating: "n", count: 230))
+        try FileManager.default.moveItem(at: file, to: long)
+
+        let trouble = GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: long)
+
+        XCTAssertNotNil(trouble, "the temporary name is longer than a file name may be")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: long.path))
+    }
 }

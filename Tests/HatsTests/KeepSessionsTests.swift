@@ -2,15 +2,14 @@ import XCTest
 @testable import Hats
 
 final class KeepSessionsTests: XCTestCase {
-    private func warning(
+    private func getWarnings(
         _ verdict: ShellEnvironment.Verdict?,
-        wrote: Bool,
+        wrote: Bool = false,
         isOn: Bool = true,
-        isServing: Bool = true,
         notSaved: String? = nil
-    ) -> String? {
+    ) -> [String] {
         var snapshot = HatsSnapshot()
-        snapshot.gateway = isServing ? .running : .failed("off")
+        snapshot.gateway = .running
         snapshot.settings.keepsSessionsOnAccountChange = isOn
         snapshot.settingsNotSaved = notSaved
         snapshot.environment = GatewayEnvironmentReport(
@@ -19,18 +18,23 @@ final class KeepSessionsTests: XCTestCase {
             wrote: wrote
         )
 
-        return HatsCopy.getKeepSessionsWarning(snapshot)
+        return HatsCopy.getKeepSessionsWarnings(snapshot)
     }
 
-    func testTheRowSaysWhenTheSwitchIsOnButNotInForce() {
-        XCTAssertNil(warning(.ours, wrote: false))
-        XCTAssertNil(warning(.absent, wrote: true))
-        XCTAssertNil(warning(.foreign(value: "http://x"), wrote: false, isOn: false), "nothing was asked for")
-        XCTAssertNil(warning(.withdrawn, wrote: false, isServing: false))
-        XCTAssertNotNil(warning(.oursOutdated(current: ""), wrote: false))
-        XCTAssertNotNil(warning(.foreign(value: "http://x"), wrote: false))
-        XCTAssertNotNil(warning(nil, wrote: false))
-        XCTAssertTrue(warning(.ours, wrote: false, isOn: false, notSaved: "disk full")?.contains("disk full") == true)
+    func testTheRowSaysWhenTheSwitchIsOnButTheProfileHasNoBlock() {
+        XCTAssertEqual(getWarnings(.ours), [])
+        XCTAssertEqual(getWarnings(.absent, wrote: true), [])
+        XCTAssertEqual(getWarnings(.foreign(value: "http://x"), isOn: false), [], "nothing was asked for")
+        XCTAssertEqual(getWarnings(.oursOutdated(current: "")).count, 1)
+        XCTAssertEqual(getWarnings(.foreign(value: "http://x")).count, 1)
+        XCTAssertEqual(getWarnings(nil).count, 1)
+    }
+
+    func testSettingsThatWereNotSavedDoNotHideTheOtherWarning() {
+        let both = getWarnings(nil, notSaved: "disk full")
+
+        XCTAssertEqual(both.count, 2)
+        XCTAssertTrue(both[0].contains("disk full"))
     }
 
     func testSessionsAreAskedAboutTheAccountUntilTheSettingIsTurnedOn() throws {

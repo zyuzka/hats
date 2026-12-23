@@ -20,7 +20,8 @@ final class ShellProbeTests: XCTestCase {
         var environment = ProcessInfo.processInfo.environment
         for stripped in [ShellEnvironment.baseURLName,
                          "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
-                         "CLAUDE_GATEWAY_ALLOW_LOOPBACK"] {
+                         "CLAUDE_GATEWAY_ALLOW_LOOPBACK",
+                         ShellEnvironment.accountDialogName] {
             environment.removeValue(forKey: stripped)
         }
         environment.merge(extras) { _, new in new }
@@ -132,7 +133,6 @@ final class ShellProbeTests: XCTestCase {
         defer { ours.stop() }
         let port = try XCTUnwrap(ours.boundPort)
         let shared = block(for: port)
-        let environment = [ShellEnvironment.accountDialogName: ""]
 
         for isOn in [false, true, false] {
             XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: isOn))
@@ -141,7 +141,6 @@ final class ShellProbeTests: XCTestCase {
                     shared,
                     shell: shell,
                     arguments: shell == "/bin/zsh" ? ["-f"] : [],
-                    adding: environment,
                     reading: ShellEnvironment.accountDialogName
                 )
                 XCTAssertEqual(value, isOn ? "1" : Self.unset, "\(shell), switch \(isOn)")

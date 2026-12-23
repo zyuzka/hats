@@ -12,9 +12,14 @@ enum GatewayCheckFile {
         check: GatewayCheck = .ofThisLaunch
     ) -> String? {
         do {
-            if isServing { try write(check.getScript(keepsSessions: keepsSessions), to: url) } else { try remove(check, at: url) }
+            guard isServing else {
+                try remove(check, at: url)
+                return nil
+            }
+            try write(check.getScript(keepsSessions: keepsSessions), to: url)
             return nil
         } catch {
+            try? remove(check, at: url)
             return error.localizedDescription
         }
     }
