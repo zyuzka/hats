@@ -71,6 +71,43 @@ final class CodexServiceStaleLoginTests: XCTestCase {
         XCTAssertEqual(harness.link.rechecked, 3)
     }
 
+    func testAnUnansweredFirstReadIsCheckedAgainAtTheNextPoll() throws {
+        try harness.makeTheSocketFile()
+        reread(.success(CodexRereadHarness.work))
+        XCTAssertFalse(harness.stale.needsACheck)
+
+        reread(.failure(CodexServiceError.timedOut("account/read")))
+
+        XCTAssertTrue(harness.stale.needsACheck)
+        XCTAssertEqual(
+            try recheck(other, login: CodexFixture.login(CodexFixture.work, refresh: "w-1")),
+            "other@example.com"
+        )
+    }
+
+    func testTheWorkspaceIsComparedAlsoWithoutAUser() throws {
+        try harness.makeTheSocketFile()
+        harness.stale.setAccount("other@example.com")
+        let work = CodexFixture.login(CodexFixture.work, refresh: "w-1")
+        let owner = CodexFixture.work.owner
+        let elsewhere = CodexServiceAccount(email: "work@example.com", owner: nil, workspace: "acct-elsewhere")
+        let here = CodexServiceAccount(email: "work@example.com", owner: nil, workspace: owner.accountID)
+
+        XCTAssertEqual(try recheck(elsewhere, login: work), "work@example.com in another workspace")
+        XCTAssertNil(try recheck(here, login: work))
+    }
+
+    func testAServiceThatSignedOutHoldsNoAccount() throws {
+        try harness.makeTheSocketFile()
+        harness.stale.setAccount("other@example.com")
+        harness.link.answer = .success(CodexServiceAccount(email: nil, owner: nil))
+
+        harness.makeReread().recheck()
+        harness.runTheQueue()
+
+        XCTAssertNil(harness.stale.account)
+    }
+
     func testTheLoginOfTheFileDecidesAlsoWhenCodexWroteIt() throws {
         try harness.makeTheSocketFile()
         harness.stale.setAccount("somebody@example.com")
