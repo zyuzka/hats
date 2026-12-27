@@ -115,7 +115,13 @@ final class AutoSwitchWatch {
                     since: silentSince
                 )
             }
-            if source == .person { world.read = Self.createPersonsRead(world.read, silence: slotWait.silence) }
+            if source == .person {
+                world.read = Self.createPersonsRead(
+                    world.read,
+                    silence: slotWait.silence,
+                    now: now
+                )
+            }
             let batch = Self.fetched(hats, world: world)
             DispatchQueue.main.async { self?.landed(batch, polled: hats, from: source) }
         }

@@ -118,6 +118,58 @@ final class KeychainSilenceTests: XCTestCase {
         XCTAssertTrue(mustWait(Slot.parked("b"), after: 0))
     }
 
+    func testAnAnswerAboutEitherNameEndsTheReadSilenceOfBoth() {
+        let names = [Slot.parked("b"), Keychain.stagingName(for: Slot.parked("b"))]
+        for (silentName, asked) in [(names[0], names[1]), (names[1], names[0])] {
+            for isAPersons in [false, true] {
+                let record = KeychainSilence()
+                for call in [KeychainCall.read, .write] {
+                    record.noteSilence(
+                        of: silentName,
+                        during: call,
+                        startedAt: Date()
+                    )
+                }
+
+                if isAPersons {
+                    record.notePersonsRead(of: asked, at: Date())
+                } else {
+                    record.noteAnswer(
+                        of: asked,
+                        to: .read,
+                        at: Date()
+                    )
+                }
+
+                XCTAssertEqual(Array(record.getEpisodes(of: silentName).keys), isAPersons ? [] : [.write])
+            }
+        }
+    }
+
+    func testASilenceBookedLateDoesNotBeatANewerAnswer() {
+        let started = Date()
+        for call in [KeychainCall.read, .write, .cleanUp] {
+            record.noteAnswer(
+                of: live,
+                to: call,
+                at: started.addingTimeInterval(10)
+            )
+            record.noteSilence(
+                of: live,
+                during: call,
+                startedAt: started
+            )
+            XCTAssertNil(record.getEpisodes(of: live)[call])
+
+            record.noteSilence(
+                of: live,
+                during: call,
+                startedAt: started.addingTimeInterval(11)
+            )
+            XCTAssertNotNil(record.getEpisodes(of: live)[call])
+        }
+    }
+
     func testASilentCleanUpHoldsOnlyTheNextCleanUp() {
         let parked = Slot.parked("b")
         let wait = SlotWait(silence: record, interval: 300)

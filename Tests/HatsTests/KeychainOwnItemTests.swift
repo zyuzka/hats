@@ -101,7 +101,11 @@ final class KeychainOwnItemTests: XCTestCase {
         store.cleanUp(parked)
         XCTAssertEqual(store.order, [])
 
-        store.silence.noteAnswer(of: parked, to: .cleanUp)
+        store.silence.noteAnswer(
+            of: parked,
+            to: .cleanUp,
+            at: Date()
+        )
         store.cleanUp(parked)
         XCTAssertEqual(store.items, [parked: new])
     }
@@ -176,7 +180,7 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertEqual(stuck.items, [staging: new])
     }
 
-    func testACopyThatCannotBeReadIsAskedOfSecurityAndNeverRemoved() throws {
+    func testACopyThatCannotBeReadIsAskedOfSecurityAndOnlyAMarkedOneStays() throws {
         for (old, isChecked, asked) in [(old, true, staging), (old, false, nil), (nil, false, staging)] {
             let store = createStore(
             old: old,
@@ -193,10 +197,79 @@ final class KeychainOwnItemTests: XCTestCase {
 
             XCTAssertEqual(names, [asked].compactMap { $0 })
             XCTAssertEqual(value, asked == nil ? old : new)
+            guard isChecked else {
+                try store.write(parked, newest)
+                XCTAssertEqual(store.items, [parked: newest])
+                continue
+            }
             XCTAssertThrowsError(try store.write(parked, newest))
             XCTAssertEqual(store.removes, [])
-            XCTAssertNotNil(store.items[staging])
+            XCTAssertEqual(store.items[staging], new, "the marked login is not touched")
         }
+    }
+
+    private func createStoreWithALeftover(old: Data?) -> KeychainItemStore {
+        let store = createStore(old: old, copy: new)
+        store.refused = [staging]
+
+        return store
+    }
+
+    func testALeftoverIsRemovedBeforeTheAddAlsoBesideAnOldItemThatIsRefused() throws {
+        for refused in [[staging], [staging, parked]] {
+            let store = createStoreWithALeftover(old: old)
+            store.refused = Set(refused)
+
+            try store.write(parked, newest)
+
+            XCTAssertEqual(Array(store.order.prefix(2)), ["remove \(staging)", "add \(staging)"])
+            XCTAssertEqual(store.items, [parked: newest])
+        }
+    }
+
+    func testALeftoverThatIsTheOnlyLoginIsKeptBeforeItIsRemoved() throws {
+        let store = createStoreWithALeftover(old: nil)
+
+        try store.write(parked, newest)
+
+        XCTAssertEqual(Array(store.order.prefix(3)), ["ask \(staging)", "add \(parked)", "remove \(staging)"])
+        XCTAssertEqual(store.items, [parked: newest])
+
+        for spoil in [{ $0.securityIsSilent = true }, { $0.addStatus = errSecAuthFailed }] as [(KeychainItemStore) -> Void] {
+            let stuck = createStoreWithALeftover(old: nil)
+            spoil(stuck)
+            XCTAssertThrowsError(try stuck.write(parked, newest))
+            XCTAssertEqual(stuck.items, [staging: new], "without its value in hand the only login stays")
+        }
+    }
+
+    func testASilentRemovalOfALeftoverChangesNothingAndIsNotTriedAgainAtOnce() {
+        let store = createStoreWithALeftover(old: old)
+        store.silentRemoveOf = staging
+        store.silentRemoveLands = false
+
+        XCTAssertThrowsError(try store.write(parked, newest)) { XCTAssertTrue($0 is KeychainUnanswered) }
+        XCTAssertThrowsError(try store.write(parked, newest))
+
+        XCTAssertEqual(store.order, ["remove \(staging)"])
+        XCTAssertEqual(store.items, [parked: old, staging: new])
+    }
+
+    func testAWriteDoesNotRemoveALeftoverThatAnotherOneRemoves() throws {
+        let store = createStoreWithALeftover(old: old)
+        var items = store.createItems()
+        items.remove = { name in
+            XCTAssertThrowsError(try store.write(self.parked, self.new), "a second remove could land on the new copy")
+            try store.remove(name)
+        }
+
+        try Keychain.removeTheLeftover(
+            of: parked,
+            items: items,
+            silence: store.silence
+        )
+
+        XCTAssertEqual(store.removes, [staging])
     }
 
     func testACheckedCopyThatCannotBeReadCanStillTakeItsPlace() {

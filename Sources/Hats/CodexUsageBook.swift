@@ -57,7 +57,9 @@ enum CodexUsageStep: Equatable {
                     return .trouble(.loginUnanswered)
                 }
                 data = try desk.heldOrStored(ticket)
-                if personAskedAt != nil { world.keychain.silence.notePersonsRead(of: Slot.codexParked(ticket.id)) }
+                if personAskedAt != nil {
+                    world.keychain.silence.notePersonsRead(of: Slot.codexParked(ticket.id), at: world.now())
+                }
             }
         } catch CodexError.notStoredYet {
             data = nil

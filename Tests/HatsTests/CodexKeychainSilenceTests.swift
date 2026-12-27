@@ -78,6 +78,18 @@ final class CodexKeychainSilenceTests: XCTestCase {
         XCTAssertEqual(server.sent.count, 3)
     }
 
+    func testACodexLoginThatCouldNotBeStoredIsNotRenewed() {
+        let poll = createPoll()
+        keychain.unwritable = [slot: KeychainError(operation: "write", detail: "a leftover is in the way")]
+
+        poll.desk.renew([personal], forcing: [personal.id]) { _ in }
+        XCTAssertTrue(server.sent.isEmpty, "the refresh token is not spent")
+
+        keychain.unwritable = [:]
+        poll.desk.renew([personal], forcing: [personal.id]) { _ in }
+        XCTAssertEqual(server.sent.count, 1)
+    }
+
     func testTheRenewalTickCleansUpTheCodexSlots() {
         let poll = createPoll()
 

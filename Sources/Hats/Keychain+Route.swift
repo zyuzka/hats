@@ -13,7 +13,11 @@ extension Keychain {
             let items = items ?? .real(account: account, silence: silence)
             switch lookForOwnItem(service: service, items: items) {
             case .value(let value):
-                for name in [service, stagingName(for: service)] { silence.noteAnswer(of: name, to: .read) }
+                silence.noteAnswer(
+                    of: service,
+                    to: .read,
+                    at: Date()
+                )
                 return value
             case .askSecurity(let name): asked = name
             }
@@ -27,7 +31,7 @@ extension Keychain {
         )
     }
 
-    private static func findValue(
+    static func findValue(
         service: String,
         account: String,
         find: ([String]) -> Result,

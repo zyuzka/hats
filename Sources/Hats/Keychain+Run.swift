@@ -1,17 +1,6 @@
 import Darwin
 import Foundation
 
-struct KeychainUnanswered: LocalizedError, Equatable {
-    let operation: String
-    let seconds: TimeInterval
-
-    var errorDescription: String? { "\(operation) failed: \(Self.getDetail(after: seconds))" }
-
-    static func getDetail(after seconds: TimeInterval) -> String {
-        "the keychain command did not answer within \(String(format: "%g", seconds)) seconds"
-    }
-}
-
 extension Keychain {
     static let answerLimit: TimeInterval = 60
     static let stopPause: TimeInterval = 2
@@ -127,7 +116,13 @@ extension Keychain {
                 startedAt: started
             )
         }
-        if result.status >= 0 { silence.noteAnswer(of: item, to: call) }
+        if result.status >= 0 {
+            silence.noteAnswer(
+                of: item,
+                to: call,
+                at: Date()
+            )
+        }
 
         return result
     }

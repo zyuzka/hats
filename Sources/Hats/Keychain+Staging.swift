@@ -2,10 +2,17 @@ import Foundation
 import Security
 
 extension Keychain {
-    private static let ownItemLock = NSLock()
-    private static var cleaning: Set<String> = []
+    static let ownItemLock = NSLock()
+    static var cleaning: Set<String> = []
 
     static func stagingName(for service: String) -> String { "Hats writing \(service)" }
+
+    static func getBothNames(of item: String) -> [String] {
+        let prefix = stagingName(for: "")
+        let service = item.hasPrefix(prefix) ? String(item.dropFirst(prefix.count)) : item
+
+        return [service, stagingName(for: service)]
+    }
 
     static func writeOwnItem(
         service: String,
@@ -13,6 +20,11 @@ extension Keychain {
         items: OwnItems,
         silence: KeychainSilence
     ) throws {
+        try removeTheLeftover(
+            of: service,
+            items: items,
+            silence: silence
+        )
         try ownItemLock.withLock {
             try saveTheCopy(
                 of: service,
@@ -34,6 +46,9 @@ extension Keychain {
     ) throws {
         let staging = stagingName(for: service)
         let earlier = items.readCopy(staging)
+        if case .present(nil, _) = earlier {
+            throw KeychainError(operation: "write \(service)", detail: "\(staging) could not be read and is kept")
+        }
         let saved = earlier == .missing ? items.add(staging, data) : items.update(staging, data)
         guard saved == errSecSuccess else {
             throw KeychainError(operation: "write \(service)", detail: message(for: saved))

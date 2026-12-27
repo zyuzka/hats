@@ -29,11 +29,12 @@ extension AutoSwitchWatch {
 
     static func createPersonsRead(
         _ read: @escaping (String) throws -> Data?,
-        silence: KeychainSilence
+        silence: KeychainSilence,
+        now: @escaping () -> Date
     ) -> (String) throws -> Data? {
         { slot in
             let value = try read(slot)
-            silence.notePersonsRead(of: slot)
+            silence.notePersonsRead(of: slot, at: now())
 
             return value
         }

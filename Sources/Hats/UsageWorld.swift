@@ -13,6 +13,7 @@ struct UsageWorld {
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
     var cleanUp: (String) -> Void
+    var prepareToWrite: (String) throws -> Void
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
@@ -24,7 +25,8 @@ struct UsageWorld {
             now: Date.init,
             log: { Journal.log($0, $1) },
             mustWait: { keychain.mustWait($0, at: Date()) },
-            cleanUp: keychain.cleanUp
+            cleanUp: keychain.cleanUp,
+            prepareToWrite: keychain.prepareToWrite
         )
     }
 

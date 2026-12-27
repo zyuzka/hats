@@ -216,6 +216,18 @@ final class KeychainSilencePollTests: XCTestCase {
         ))
     }
 
+    func testALoginThatCouldNotBeStoredIsNotRenewed() {
+        let rig = createRig()
+        rig.store("old", of: "b", expired: true)
+        rig.slots.answer = createRenewal(for: rig)
+        rig.slots.unwritable = [parked: KeychainError(operation: "write", detail: "a leftover is in the way")]
+
+        rig.poll()
+
+        XCTAssertTrue(rig.slots.renewals.isEmpty, "the refresh token is not spent")
+        XCTAssertEqual(rig.watch.troubles["b"], .renewalFailed("an old copy of the login could not be removed"))
+    }
+
     func testAParkedHatIsRenewedAsSoonAsTheLiveSlotAnswers() {
         for worn in ["a", "nobody"] {
             let rig = createRig()
@@ -311,7 +323,11 @@ final class KeychainSilencePollTests: XCTestCase {
         rig.poll()
         noteASilentWrite(of: rig)
 
-        rig.slots.silence.noteAnswer(of: live, to: .read)
+        rig.slots.silence.noteAnswer(
+            of: live,
+            to: .read,
+            at: rig.now
+        )
         XCTAssertNil(rig.outcome().wearsHat, "a read of the program does not clear a silent write")
         rig.poll(after: 5, from: .outOfBand)
         XCTAssertNil(rig.outcome().wearsHat)

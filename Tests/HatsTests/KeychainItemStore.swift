@@ -14,6 +14,7 @@ final class KeychainItemStore {
     var failRemoveOf: String?
     var silentRemoveOf: String?
     var silentRemoveLands = true
+    var securityIsSilent = false
     var liveSlot: String?
     let silence = KeychainSilence()
 
@@ -53,6 +54,12 @@ final class KeychainItemStore {
                 return self.markStatus
             },
             remove: { try self.remove($0) },
+            askSecurity: { name in
+                self.order.append("ask \(name)")
+                guard !self.securityIsSilent else { throw KeychainUnanswered(operation: "read \(name)", seconds: 60) }
+
+                return self.items[name]
+            },
             rename: { self.rename($0, $1) }
         )
     }
@@ -92,6 +99,7 @@ final class KeychainItemStore {
         if name == failRemoveOf { throw KeychainError(operation: "delete \(name)", detail: "refused") }
         items[name] = nil
         checked.remove(name)
+        refused.remove(name)
     }
 
     private func rename(_ from: String, _ to: String) -> OSStatus {
@@ -143,6 +151,7 @@ final class KeychainItemStore {
             delete: { try self.remove($0) },
             parkedAccountIDs: { [] },
             cleanUp: { self.cleanUp($0) },
+            prepareToWrite: { _ in },
             silence: silence
         )
     }

@@ -86,6 +86,10 @@ final class CodexDesk {
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }
         guard backoff.allows(hat.id, at: now) else { return nil }
         guard forced || CodexRenewal.isDue(auth, at: now) else { return nil }
+        do { try world.keychain.prepareToWrite(Slot.codexParked(hat.id)) } catch {
+            Journal.log("codex.renew.notAttempted", ["reason": error.localizedDescription])
+            return nil
+        }
         let reply = world.send(CodexRenewal.request(refreshToken: refresh))
 
         return settle(CodexRenewal.answer(status: reply.status, body: reply.body), for: hat, auth: auth, at: now)

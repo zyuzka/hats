@@ -11,6 +11,7 @@ final class FakeSlots {
     var answersBeforeTheSilence: [String: Int] = [:]
     var reads: [String] = []
     var cleanUps: [String] = []
+    var unwritable: [String: Error] = [:]
     var writeFailures: Set<String> = []
     var renewals: [(refreshToken: String, scopes: [String])] = []
     var writes: [(service: String, data: Data)] = []
@@ -37,7 +38,11 @@ final class FakeSlots {
                     throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
                 }
                 self.answersBeforeTheSilence[service, default: 0] -= 1
-                self.silence.noteAnswer(of: service, to: .read)
+                self.silence.noteAnswer(
+                    of: service,
+                    to: .read,
+                    at: now
+                )
                 if self.readFailures.contains(service) {
                     throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
                 }
@@ -56,7 +61,11 @@ final class FakeSlots {
                 }
                 guard !self.swallowsWrites else { return }
                 self.contents[service] = data
-                self.silence.noteAnswer(of: service, to: .write)
+                self.silence.noteAnswer(
+                    of: service,
+                    to: .write,
+                    at: now
+                )
             },
             renew: { [unowned self] refreshToken, scopes in
                 self.renewals.append((refreshToken, scopes))
@@ -78,7 +87,8 @@ final class FakeSlots {
                     since: .distantPast
                 )
             },
-            cleanUp: { [unowned self] in self.cleanUps.append($0) }
+            cleanUp: { [unowned self] in self.cleanUps.append($0) },
+            prepareToWrite: { [unowned self] in if let refusal = self.unwritable[$0] { throw refusal } }
         )
     }
 }

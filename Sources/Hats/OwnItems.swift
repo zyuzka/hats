@@ -13,6 +13,7 @@ struct OwnItems {
     var update: (String, Data) -> OSStatus
     var markChecked: (String) -> OSStatus
     var remove: (String) throws -> Void
+    var askSecurity: (String) throws -> Data?
     var rename: (String, String) -> OSStatus
 
     static func real(account: String, silence: KeychainSilence) -> OwnItems {
@@ -48,17 +49,29 @@ struct OwnItems {
                     silence: silence
                 )
             },
+            askSecurity: { service in
+                try Keychain.findValue(
+                    service: service,
+                    account: account,
+                    find: { Keychain.run($0) },
+                    silence: silence
+                )
+            },
             rename: { staging, service in
                 Keychain.updateOwnItem(
                     service: staging,
                     account: account,
-                    changes: [
-                        kSecAttrService: service,
-                        kSecAttrLabel: service,
-                        kSecAttrComment: "",
-                    ]
+                    changes: createRename(to: service)
                 )
             }
         )
+    }
+
+    private static func createRename(to service: String) -> [CFString: Any] {
+        [
+            kSecAttrService: service,
+            kSecAttrLabel: service,
+            kSecAttrComment: "",
+        ]
     }
 }
