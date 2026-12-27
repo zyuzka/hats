@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
+  that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
+  without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the
+  session, and the plugin gave it no limit warning. Now both use the same item.
 - **A switch that was cut short no longer costs a hat its login.** When Hats stopped halfway through a switch,
   the login of the new hat was live under the name of the old one, and the next switch stored it over the old
   hat's own login. Now Hats checks whose login is live before it stores it: it compares the login with the stored

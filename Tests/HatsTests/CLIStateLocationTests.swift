@@ -574,6 +574,40 @@ final class CLIStateLocationTests: XCTestCase {
                        "and once it survives, it outranks the other variable as the CLI has it")
     }
 
+    func testAnEmptySecureStorageVariableReachesTheCredentialNameThroughTheFilter() {
+        let kept = CLIState.configuration(from: [
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            "CLAUDE_CONFIG_DIR": "/tmp/alt",
+        ])
+
+        XCTAssertEqual(CLIState.credentialService(environment: kept), "Claude Code-credentials",
+                       "measured on Claude Code 2.1.331: with the variable set and empty the login is "
+                           + "in the item without a hash, whatever CLAUDE_CONFIG_DIR says")
+    }
+
+    func testAnEmptySecureStorageVariableAloneIsTheSameConfigurationAsNone() {
+        for alone in ["", "  "] {
+            XCTAssertEqual(
+                CLIState.configuration(from: [
+                    "CLAUDE_SECURESTORAGE_CONFIG_DIR": alone,
+                ]),
+                [:],
+                "it names the same item, so two such sessions must not look like two configurations "
+                    + "and make Hats refuse a switch"
+            )
+        }
+        XCTAssertEqual(
+            CLIState.configuration(from: [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+                "CLAUDE_CONFIG_DIR": "relative",
+            ]),
+            [
+                "CLAUDE_CONFIG_DIR": "relative",
+            ],
+            "a relative folder gives no hash either way"
+        )
+    }
+
     func testAWriterSweepsFreshAndOnlyAReaderMayUseTheMemory() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

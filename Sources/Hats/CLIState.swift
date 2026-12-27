@@ -144,6 +144,10 @@ enum CLIState {
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !value.isEmpty { kept[key] = value }
         }
+        let isHashedByTheFolder = kept[configDirVariable]?.hasPrefix("/") ?? false
+        if isHashedByTheFolder, environment[secureStorageDirVariable] != nil, kept[secureStorageDirVariable] == nil {
+            kept[secureStorageDirVariable] = ""
+        }
         return kept
     }
 

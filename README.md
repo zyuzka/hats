@@ -789,9 +789,8 @@ anchor, and an idle session hears nothing. Not supported: Claude Code does not t
 account a session spends, so "nowhere to go" is judged by the worn hat while the percent is the
 session's own — a session without the gateway before its pass is renewed, or a gateway session before
 it takes the new pass, may spend another account; a change of account whose reset is less than an hour
-from the old one counts as the same episode; sessions with different settings, when Hats does not know
-its keychain item, get nothing; and a session with `CLAUDE_SECURESTORAGE_CONFIG_DIR` set empty never
-matches, because Hats counts its keychain item with a hash and Claude Code without one.
+from the old one counts as the same episode; and sessions with different settings, when Hats does not
+know its keychain item, get nothing.
 
 With **Clear and go on from the note** the plugin clears the session itself, after a save on the
 threshold that it checked — never after an «анкор» you said. It shows `anchored at 56% — clearing the
