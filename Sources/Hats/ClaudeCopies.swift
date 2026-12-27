@@ -120,7 +120,6 @@ final class ClaudeCopies {
         failures.remove(copy.file)
         failures.isRoundOpen = false
         refusal.forget()
-        if latest.best?.file == copy.file { isChoiceSpent = false }
         notes.forgetTheFailures()
     }
 
@@ -184,7 +183,7 @@ final class ClaudeCopies {
     ) -> ClaudeCopy? {
         choices += 1
         let installed = world.installedCLIs()
-        failures.dropOutdated(installed: installed)
+        failures.dropOutdated(installed: installed, except: justFailed)
         var search = probe.findSearch(
             in: failures.getGroups(of: installed, justFailed: justFailed),
             choice: choices,
@@ -200,7 +199,6 @@ final class ClaudeCopies {
         isChoiceSpent = false
         guard let best = search.best else {
             notes.forgetTheChoice()
-            failures.isRoundOpen = false
             refusal.keep(())
             return nil
         }

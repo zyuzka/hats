@@ -149,18 +149,11 @@ final class ClaudeCopyGapsTests: XCTestCase {
         XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
     }
 
-    func testALateFailureGoesOnToTheCopyNobodyAskedYet() throws {
+    private func askSlowly(_ copies: ClaudeCopies, expecting email: String?, during body: () throws -> Void) throws {
         let slow = files.folder.appendingPathComponent("slow").path
-        let go = files.folder.appendingPathComponent("go").path
-        try files.add("a", ClaudeCopyFiles.working("2.1.9", status: """
-        if mkdir '\(slow)' 2>/dev/null; then while [ ! -e '\(go)' ]; do sleep 0.05; done; fi; exit 127
-        """))
-        try files.add("b", failing("2.1.8", "b"))
-        try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
-        let copies = files.createCopies()
-        let answered = expectation(description: "the slow call answered")
+        let answered = expectation(description: "the slow call ended")
         DispatchQueue.global().async {
-            XCTAssertEqual(CLI.findStatus(from: copies)?.email, "third@b.com")
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, email)
             answered.fulfill()
         }
         let started = XCTNSPredicateExpectation(
@@ -168,11 +161,68 @@ final class ClaudeCopyGapsTests: XCTestCase {
             object: nil
         )
         wait(for: [started], timeout: 8)
-        XCTAssertNil(CLI.findStatus(from: copies))
-        XCTAssertTrue(FileManager.default.createFile(atPath: go, contents: nil))
+        try body()
+        XCTAssertTrue(FileManager.default.createFile(atPath: slow + "/go", contents: nil))
         wait(for: [answered], timeout: 10)
+    }
 
-        XCTAssertEqual(getAsked(), ["b"])
+    private func failingSlowlyOnce(_ version: String, _ name: String) -> String {
+        let slow = files.folder.appendingPathComponent("slow").path
+        return ClaudeCopyFiles.working(version, status: """
+        echo \(name) >> '\(marker)'
+        if mkdir '\(slow)' 2>/dev/null; then while [ ! -e '\(slow)/go' ]; do sleep 0.05; done; fi; exit 127
+        """)
+    }
+
+    func testALateFailureGoesOnToTheCopyNobodyAskedYet() throws {
+        try files.add("a", failingSlowlyOnce("2.1.9", "a"))
+        try files.add("b", failing("2.1.8", "b"))
+        try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
+        let copies = files.createCopies()
+
+        try askSlowly(copies, expecting: "third@b.com") { XCTAssertNil(CLI.findStatus(from: copies)) }
+
+        XCTAssertEqual(getAsked(), ["a", "a", "b"])
+    }
+
+    func testALateFailureStartsNothingWhileTheRefusalOfAllIsKept() throws {
+        try files.add("a", failingSlowlyOnce("2.1.9", "a"))
+        try files.add("b", failing("2.1.8", "b"))
+        let copies = files.createCopies()
+
+        try askSlowly(copies, expecting: nil) { XCTAssertNil(CLI.findStatus(from: copies)) }
+
+        XCTAssertEqual(getAsked(), ["a", "a", "b"])
+        XCTAssertEqual(files.searches, 2)
+    }
+
+    func testALateSecondFailureDoesNotUndoTheChoiceOfASignIn() throws {
+        try files.add("a", failing("2.1.9", "a"))
+        try files.add("b", failingSlowlyOnce("2.1.8", "b"))
+        let copies = files.createCopies()
+
+        try askSlowly(copies, expecting: nil) {
+            try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+            _ = try copies.findForSignIn(after: [])
+        }
+
+        XCTAssertEqual(files.searches, 3)
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+        XCTAssertEqual(files.searches, 3, "the choice of the sign-in is used without a new search")
+    }
+
+    func testAnAnswerEndsTheRoundSoAnOldMarkDoesNotCount() throws {
+        try files.add("a", failing("2.1.9", "a"))
+        try files.add("b", failing("2.1.8", "b"))
+        try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
+        try files.add("d", ClaudeCopyFiles.working("2.1.6"))
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
+        XCTAssertNil(CLI.findStatus(from: copies))
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "third@b.com")
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+        try files.add("c", failing("2.1.7", "c"))
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
     }
 
     func testTwoThreadsThatSeeTheOnlyCopyFailShareOneNewSearch() throws {
@@ -220,6 +270,8 @@ final class ClaudeCopyGapsTests: XCTestCase {
                 copies.forgetTheFailure()
                 XCTAssertEqual(CLI.findStatus(from: copies)?.email, "second@b.com")
                 XCTAssertEqual(copies.current?.path, second)
+                try files.add("b", failing("2.1.8", "b"))
+                XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com", "no mark is left on it")
             } else {
                 XCTAssertEqual(try copies.findForSignIn(after: []).path, first)
                 XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
@@ -338,6 +390,8 @@ final class ClaudeCopyGapsTests: XCTestCase {
 
         XCTAssertEqual(try choose(true), links[1])
         XCTAssertEqual(try choose(false), other)
+        let both = links.map { SkippedCopy(path: $0, reason: "it failed", couldNotStart: true) }
+        XCTAssertEqual(try copies.findForSignIn(after: both).path, other)
     }
 
     func testALinkThatWasPassedOverIsNotTriedAgainByTheSignIn() throws {
@@ -408,10 +462,10 @@ final class ClaudeCopyGapsTests: XCTestCase {
     }
 
     func testAfterARefusalOfAllTheNewestIsAskedFirst() throws {
-        try files.add("a", failing("2.1.9", "a"))
-        try files.add("b", failing("2.1.8", "b"))
+        let first = try files.add("a", failing("2.1.9", "a"))
+        let second = try files.add("b", failing("2.1.8", "b"))
         let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
-        XCTAssertNil(CLI.findStatus(from: copies))
+        XCTAssertEqual(getNamed(copies), ["\(first): exit code 127", "\(second): exit code 127"])
         try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
         try files.add("b", ClaudeCopyFiles.working("2.1.8"))
 

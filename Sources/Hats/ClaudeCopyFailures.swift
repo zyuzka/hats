@@ -38,9 +38,9 @@ struct ClaudeCopyFailures {
         isRoundOpen = false
     }
 
-    mutating func dropOutdated(installed: [InstalledCLI]) {
+    mutating func dropOutdated(installed: [InstalledCLI], except justFailed: String?) {
         marks = marks.filter { file, _ in
-            installed.contains { $0.file == file } && (isRoundOpen || isFresh(file))
+            installed.contains { $0.file == file } && (isRoundOpen || isFresh(file) || file == justFailed)
         }
     }
 
