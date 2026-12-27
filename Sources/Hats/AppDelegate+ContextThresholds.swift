@@ -17,7 +17,15 @@ extension AppDelegate {
     }
 
     func checkTheAutoCompactWindow() {
-        autoCompactWindow = AutoCompactWindow.check(in: .real)
+        checkedModels = sessionModels.getRecent(at: Date())
+        autoCompactWindow = AutoCompactWindow.check(in: .real, sessionModels: checkedModels)
+    }
+
+    func checkTheAutoCompactWindowOfNewModels() {
+        sessionModels.note(sessionWindows.windows, now: Date())
+        guard sessionModels.getRecent(at: Date()) != checkedModels else { return }
+        checkTheAutoCompactWindow()
+        popover.model.snapshot.autoCompactWindow = autoCompactWindow
     }
 
     func syncTheCodexWindow() {

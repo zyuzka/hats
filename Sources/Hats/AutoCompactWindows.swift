@@ -22,10 +22,25 @@ struct AutoCompactWindows: Equatable {
         models.merge(later.models) { _, later in later }
     }
 
-    var isEnough: Bool {
-        if isEnabled == false { return true }
-        if let variable { return variable >= AutoCompactWindow.needed }
+    func findWindow(of model: String) -> Int? {
+        let family = ClaudeModelName.getFamily(model)
+        let spelled = models.keys.sorted().first { ClaudeModelName.getBase($0) == model }
 
-        return (shared ?? 0) >= AutoCompactWindow.needed || models.values.contains { $0 >= AutoCompactWindow.needed }
+        return models[model] ?? spelled.flatMap { models[$0] } ?? family.flatMap { models[$0] } ?? shared
+    }
+
+    func getCheck(layers: [AutoCompactWindows], sessionModels: Set<String>) -> AutoCompactWindowCheck {
+        if isEnabled == false { return .enough }
+        if let variable { return variable >= AutoCompactWindow.needed ? .enough : .small(models: []) }
+        let isEnough: (String) -> Bool = { model in
+            (layers.lazy.compactMap { $0.findWindow(of: model) }.first ?? 0) >= AutoCompactWindow.needed
+        }
+        guard !sessionModels.isEmpty else {
+            let isEnoughForSome = isEnough("") || models.keys.contains { isEnough(ClaudeModelName.getBase($0)) }
+            return isEnoughForSome ? .enough : .small(models: [])
+        }
+        let small = sessionModels.filter { !isEnough($0) }
+
+        return small.isEmpty ? .enough : .small(models: small.sorted())
     }
 }

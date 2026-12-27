@@ -632,8 +632,10 @@ compaction comes before the higher threshold that is on, the context thresholds 
 when that changes. Hat limits are not affected. A Claude Code that does not report its window keeps the
 thresholds working, with one line saying the window was not checked. Hats itself reads the
 `autoCompactWindow` setting — the shared key or an entry under `modelSettings` — from the managed settings
-and your `settings.json`, and shows a warning under the switches in **Settings › Context (beta)** when none of them
-is a million or more. It does not turn anything off: the switches also serve Codex. Hats reads its own
+and your `settings.json`. It takes the models with a million-token window that it saw in Claude sessions in the last 24 hours while it was
+running, and shows a warning under the switches in **Settings › Context (beta)** that names each one whose window
+is under a million: a new model starts without an entry of its own. Within one file an entry of the model wins
+over the shared key, and the managed settings win over yours. When it saw no such session, the warning comes when no setting at all is a million or more. It does not turn anything off: the switches also serve Codex. Hats reads its own
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder

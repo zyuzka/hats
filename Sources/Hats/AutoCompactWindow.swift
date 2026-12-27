@@ -2,7 +2,7 @@ import Foundation
 
 enum AutoCompactWindowCheck: Equatable {
     case enough
-    case small
+    case small(models: [String])
     case unreadable(file: String, reason: String)
 }
 
@@ -26,10 +26,12 @@ enum AutoCompactWindow {
     static func check(
         environment: [String: String],
         managed: [AutoCompactSettingsFile],
-        user: AutoCompactSettingsFile
+        user: AutoCompactSettingsFile,
+        sessionModels: Set<String>
     ) -> AutoCompactWindowCheck {
         var windows = AutoCompactWindows()
         var managedWindows = AutoCompactWindows()
+        let userWindows: AutoCompactWindows
         for file in managed {
             switch findWindows(in: file) {
             case .failure(let refusal):
@@ -43,13 +45,20 @@ enum AutoCompactWindow {
         case .failure(let refusal):
             return refusal.check
         case .success(let found):
+            userWindows = found
             windows.takeMissing(from: found)
         }
         if let tokens = findUsableVariable(environment[variable]) {
             windows.variable = tokens
         }
 
-        return windows.isEnough ? .enough : .small
+        return windows.getCheck(
+            layers: [
+                managedWindows,
+                userWindows,
+            ],
+            sessionModels: sessionModels
+        )
     }
 
     static func findUsableVariable(_ value: Any?) -> Int? {
@@ -107,7 +116,7 @@ enum AutoCompactWindow {
 }
 
 extension AutoCompactWindow {
-    static func check(in world: PluginWorld) -> AutoCompactWindowCheck {
+    static func check(in world: PluginWorld, sessionModels: Set<String>) -> AutoCompactWindowCheck {
         let environment = world.ownEnvironment()
         let dropIns = world.listFiles(managedDropIns)
             .filter { $0.hasSuffix(".json") && !$0.hasPrefix(".") }
@@ -120,7 +129,8 @@ extension AutoCompactWindow {
         return check(
             environment: environment,
             managed: ([managedFile] + dropIns).map { AutoCompactSettingsFile(path: $0, read: world.readFile($0)) },
-            user: AutoCompactSettingsFile(path: user, read: world.readFile(user))
+            user: AutoCompactSettingsFile(path: user, read: world.readFile(user)),
+            sessionModels: sessionModels
         )
     }
 }

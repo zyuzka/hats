@@ -10,6 +10,7 @@ struct SessionWindow: Equatable {
     let session: String
     let cwd: String?
     let title: String?
+    let model: String?
     let tokens: Int?
     let window: Int?
     let percent: Int?
@@ -84,6 +85,7 @@ enum SessionWindowFile {
             session: raw.session,
             cwd: raw.cwd,
             title: raw.title,
+            model: raw.model?.text,
             tokens: raw.tokens,
             window: raw.window,
             percent: raw.percent,
@@ -110,10 +112,19 @@ enum SessionWindowFile {
     }
 }
 
+private struct TextOrNothing: Decodable {
+    let text: String?
+
+    init(from decoder: Decoder) throws {
+        text = try? decoder.singleValueContainer().decode(String.self)
+    }
+}
+
 private struct SessionWindowFields: Decodable {
     let session: String
     let cwd: String?
     let title: String?
+    let model: TextOrNothing?
     let tokens: Int?
     let window: Int?
     let percent: Int?
@@ -124,6 +135,7 @@ private struct SessionWindowFields: Decodable {
         case session
         case cwd
         case title
+        case model
         case tokens
         case window
         case percent
