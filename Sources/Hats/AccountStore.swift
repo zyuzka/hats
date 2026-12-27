@@ -253,16 +253,14 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
-            guard isKnownToBeFree(live, for: email) else {
-                journaling("reconcile.credentialNotClaimed", [
-                    "account": email,
-                    "known": "no, and its login may be another hat's",
-                    "live": Journal.fingerprint(live),
-                ])
-                return .credentialUnclaimed
-            }
+            guard !isRefusedAsAnotherHats(live, statedAs: email) else { return .credentialUnclaimed }
             let account = try add(email: email, browser: nil)
-            try capture(into: account.id, observing: email, credential: live, using: configuration)
+            try storeLive(
+                live,
+                into: account,
+                observing: email,
+                using: configuration
+            )
             return .reconciled(account: email, changed: true)
         }
 
@@ -300,6 +298,7 @@ final class AccountStore {
             ])
             return .credentialUnclaimed
         }
+        guard !isRefusedAsAnotherHats(live, statedAs: match.email) else { return .credentialUnclaimed }
         try capture(into: match.id, observing: email, credential: live, using: configuration)
         return .reconciled(account: email, changed: true)
     }

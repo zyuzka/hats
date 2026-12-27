@@ -27,7 +27,7 @@ enum SwitchError: LocalizedError {
     case liveMoved(String)
     case storedLoginIsAnothers(String, owner: String)
     case storedLoginIsTheLiveOne(String, statedAs: String)
-    case liveChangedDuringTheCheck
+    case liveChangedDuringTheCheck, wornButNotParked(String)
 
     var errorDescription: String? {
         switch self {
@@ -36,13 +36,14 @@ enum SwitchError: LocalizedError {
         case .liveMoved(let live):
             return "the live login moved to \(live) after you were asked, so nothing was changed"
         case .storedLoginIsAnothers(let label, let owner):
-            return "the login stored for \(label) is really \(owner)'s. Nothing was changed. "
-                + "Log in as \(label) again: that stores its own login."
+            return "\(label)'s stored login is really \(owner)'s. Nothing was changed. Log in as \(label) again."
         case .storedLoginIsTheLiveOne(let label, let stated):
             return "\(label)'s stored login is already live under the name \(stated), and Hats could not ask "
                 + "Anthropic whose it is. Nothing was changed. Try again online, or log in as \(label) again."
         case .liveChangedDuringTheCheck:
             return "a login or the account name changed while Hats checked them. Nothing was changed. Try again."
+        case .wornButNotParked(let label):
+            return "\(label) is on, but its login could not be stored for later. Log in to it again if it is refused."
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."
@@ -89,9 +90,8 @@ enum SwitchError: LocalizedError {
                 + "now holds a login that neither this switch nor the previous one wrote — "
                 + "another Claude signed in or refreshed while this switch was running. It "
                 + "was left alone rather than overwritten, so that login is intact and in "
-                + "use. The account name Claude Code shows may still be the previous one, and a "
-                + "refresh does not correct it. Put on the hat you want while Anthropic can be reached: "
-                + "Hats may have to ask it whose login is live before the switch can put the name right."
+                + "use. The account name may still be the previous one. Put on the hat you want while "
+                + "Anthropic can be reached: Hats may have to ask it whose login is live to put it right."
         case .notRecorded(let what, let cause):
             return "\(what) took effect, but the account list could not be saved "
                 + "(\(cause)). Nothing has been lost and nothing needs undoing; the "

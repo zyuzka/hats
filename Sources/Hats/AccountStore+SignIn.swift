@@ -8,14 +8,6 @@ extension AccountStore {
             Journal.log("signIn.liveNotParked", ["reason": "sessions use another configuration"])
             return
         }
-        do {
-            try parkTheLiveLogin(before: target, using: configuration)
-        } catch SwitchError.liveChangedDuringTheCheck {
-            try parkTheLiveLogin(before: target, using: configuration)
-        }
-    }
-
-    private func parkTheLiveLogin(before target: Account, using configuration: CLIConfiguration) throws {
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:
@@ -43,8 +35,8 @@ extension AccountStore {
             of: live,
             inSlot: configuration.credentialService,
             statedAs: stated,
-            at: "signIn"
-        ).email
+            before: target
+        )
         guard !Account.sameAddress(email, target.email) else { return }
         guard claudeHats.contains(where: { Account.sameAddress($0.email, email) }) else {
             Journal.log("signIn.liveNotParked", [
@@ -59,5 +51,25 @@ extension AccountStore {
             belongingTo: email,
             statedIn: configuration.stateFile()
         )
+    }
+
+    private func getOwner(
+        of live: Data,
+        inSlot liveSlot: String,
+        statedAs stated: String,
+        before target: Account
+    ) throws -> String {
+        if Account.sameAddress(stated, target.email) {
+            let holder = getMatch(for: live, statedAs: stated).onlyHolder
+
+            return claudeHats.first { $0.id == holder }?.email ?? stated
+        }
+
+        return try getOwner(
+            of: live,
+            inSlot: liveSlot,
+            statedAs: stated,
+            at: "signIn"
+        ).email
     }
 }

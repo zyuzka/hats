@@ -9,6 +9,13 @@ extension AccountStore {
         let target = seen.target
         let stated = try getStatedOwner(of: seen.live)
         let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
+        if !isNamedAsTarget {
+            try requireStillLive(
+                expected,
+                stated: stated,
+                ownedBy: nil
+            )
+        }
         let stateFile = configuration.stateFile()
         let owner = try getOwner(ofTheLiveLoginIn: seen, statedAs: stated)
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }

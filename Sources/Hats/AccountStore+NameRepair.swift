@@ -33,7 +33,7 @@ extension AccountStore {
         let stateFileURL = try stateFile.require()
         try requireUnchanged(seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
-        var parkFailure: Error?
+        var isParked = true
         if live != seen.incoming {
             do {
                 try park(
@@ -42,7 +42,12 @@ extension AccountStore {
                     statedIn: stateFile
                 )
             } catch {
-                parkFailure = error
+                isParked = false
+                journaling("park.failed", [
+                    "owner": target.email,
+                    "payload": Journal.fingerprint(live),
+                    "reason": error.localizedDescription,
+                ])
             }
         }
         try noteTheSwitchDone(
@@ -50,7 +55,7 @@ extension AccountStore {
             target: target,
             liveAfter: live
         )
-        if let parkFailure { throw WornButNotSaved(cause: parkFailure) }
+        guard isParked else { throw WornButNotSaved(cause: SwitchError.wornButNotParked(target.display)) }
     }
 
     func storeTheLoginAlreadyLive(

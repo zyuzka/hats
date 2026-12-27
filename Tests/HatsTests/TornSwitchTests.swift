@@ -460,26 +460,45 @@ final class TornSwitchTests: XCTestCase {
     func testADiscoveredNameOverAKnownLoginAddsNoHat() throws {
         let world = try world(live: loginB, named: stranger)
 
-        for isUnreadable in [
+        let outcome = try world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
+
+        XCTAssertEqual(outcome, .credentialUnclaimed)
+        XCTAssertEqual(lines.map(\.operation), [
+            "reconcile.credentialNotClaimed",
+        ])
+        XCTAssertEqual(world.store.claudeHats.count, 3)
+        assertNothingWritten(world, named: stranger)
+    }
+
+    func testAKnownHatWithoutALoginIsNotGivenAnotherHatsLogin() throws {
+        let world = try world(live: loginB, named: stranger)
+        let empty = try world.store.add(email: stranger, browser: nil)
+
+        let outcome = try world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
+
+        XCTAssertEqual(outcome, .credentialUnclaimed)
+        XCTAssertEqual(lines.last?.details["heldBy"], mailB)
+        XCTAssertNil(slot(empty, in: world))
+        assertNothingWritten(world, named: stranger)
+    }
+
+    func testAnUnreadableSlotDoesNotKeepANewAccountOut() throws {
+        for isKnown in [
             false,
             true,
         ] {
-            if isUnreadable {
-                world.keychain.contents[liveSlot] = Self.login("fresh")
-                world.keychain.readFailures = [
-                    Slot.parked(world.a.id),
-                ]
-            }
-            lines = []
+            let fresh = Self.login("fresh")
+            let world = try world(live: fresh, named: stranger)
+            if isKnown { _ = try world.store.add(email: stranger, browser: nil) }
+            world.keychain.readFailures = [
+                Slot.parked(world.a.id),
+            ]
 
             let outcome = try world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
 
-            XCTAssertEqual(outcome, .credentialUnclaimed)
-            XCTAssertEqual(lines.map(\.operation), [
-                "reconcile.credentialNotClaimed",
-            ])
-            XCTAssertEqual(world.store.claudeHats.count, 3)
-            assertNothingWritten(world, named: stranger)
+            XCTAssertEqual(outcome, .reconciled(account: stranger, changed: true))
+            let adopted = try XCTUnwrap(world.store.claudeHats.first { $0.email == stranger })
+            XCTAssertEqual(slot(adopted, in: world), fresh)
         }
     }
 
@@ -698,24 +717,23 @@ final class TornSwitchTests: XCTestCase {
         XCTAssertEqual(slot(world.a, in: world), newA)
     }
 
-    func testANewHatTakesTheLiveLoginOnlyWhenItIsKnownToBeFree() throws {
+    func testAnAddedHatTakesTheLiveLoginUnlessAnotherHatHoldsIt() throws {
         let world = try world(live: loginB, named: stranger)
-        XCTAssertFalse(world.store.canStoreTheLiveLogin(for: stranger), "B holds it")
+        XCTAssertFalse(try world.store.canStoreTheLiveLogin(for: stranger), "B holds it")
 
         world.keychain.contents[liveSlot] = Self.login("fresh")
-        XCTAssertTrue(world.store.canStoreTheLiveLogin(for: stranger))
-
         world.keychain.readFailures = [
             Slot.parked(world.a.id),
         ]
-        XCTAssertFalse(world.store.canStoreTheLiveLogin(for: stranger), "A's slot could hold it")
+        XCTAssertTrue(try world.store.canStoreTheLiveLogin(for: stranger), "an unreadable slot does not refuse")
+
+        world.keychain.contents[liveSlot] = nil
+        XCTAssertFalse(try world.store.canStoreTheLiveLogin(for: stranger), "nothing to store: sign in")
+
         world.keychain.readFailures = [
             liveSlot,
         ]
-        XCTAssertFalse(world.store.canStoreTheLiveLogin(for: stranger))
-        world.keychain.readFailures = []
-        world.keychain.contents[liveSlot] = nil
-        XCTAssertFalse(world.store.canStoreTheLiveLogin(for: stranger))
+        XCTAssertThrowsError(try world.store.canStoreTheLiveLogin(for: stranger), "a sign-in could overwrite it")
     }
 
     func testAddingAHatSignsInWhenTheLiveLoginIsNotFree() throws {
@@ -726,7 +744,7 @@ final class TornSwitchTests: XCTestCase {
             encoding: .utf8
         )
         let marks = try [
-            "let canStoreIt = isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)",
+            "let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)",
             "self.store.add(",
             "if canStoreIt {",
             "self.store.capture(into: hat.id)",
@@ -771,19 +789,33 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: mailA)
     }
 
-    func testALoginRenewedOnceDuringTheQuestionAtSignInIsParked() throws {
+    func testSigningInToTheNamedHatAsksNothingAndNeverStops() throws {
         let world = try world(live: Self.login("renewed"), named: mailA)
-        let newer = Self.login("newer")
         profile = { [unowned self] _ in
-            world.keychain.contents[self.liveSlot] = newer
+            world.keychain.contents[self.liveSlot] = Self.login("newer")
 
-            return self.identity(self.mailB)
+            return .unreachable
         }
 
-        try world.store.parkTheLiveLoginBeforeSigningIn(world.c)
+        try world.store.parkTheLiveLoginBeforeSigningIn(world.a)
 
+        XCTAssertEqual(questionsOnMainDuringTheSwitch, [])
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testSigningInToTheNamedHatParksALoginOnlyAnotherHatHolds() throws {
+        let newer = credential(
+            access: "b-newer",
+            expiresAt: 4_000_000_000_000,
+            refresh: "b-refresh"
+        )
+        let world = try world(live: newer, named: mailA)
+
+        try world.store.parkTheLiveLoginBeforeSigningIn(world.a)
+
+        XCTAssertEqual(questionsOnMainDuringTheSwitch, [])
         XCTAssertEqual(slot(world.b, in: world), newer)
-        XCTAssertEqual(world.keychain.writes.count, 1)
+        XCTAssertEqual(slot(world.a, in: world), loginA)
     }
 
     func testATargetSlotRenewedDuringTheQuestionStopsTheSwitch() throws {
@@ -824,6 +856,19 @@ final class TornSwitchTests: XCTestCase {
             return true
         }
         assertNothingWritten(world, named: mailC)
+    }
+
+    func testANameThatCannotBeReadAgainIsNotAChange() throws {
+        let world = try world(live: Self.login("b-renewed"), named: mailA)
+        profile = { [unowned self] _ in
+            try? Data("{}".utf8).write(to: self.home.appendingPathComponent(".claude.json"))
+
+            return self.identity(self.mailB)
+        }
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(live(in: world), loginC)
     }
 
     func testALoginHeldByTwoOtherHatsIsNotStoredUnderTheName() throws {
@@ -875,19 +920,34 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: mailA)
     }
 
-    func testASwitchDecidedByTheRealOwnerGoesOnThoughTheNameMoved() throws {
+    func testASwitchToTheNamedHatDecidedByTheRealOwnerGoesOn() throws {
         let renewed = Self.login("b-renewed")
         let world = try world(live: renewed, named: mailA)
         profileSays(mailB)
 
         XCTAssertTrue(try put(
-            on: world.c,
+            on: world.a,
             in: world,
             over: mailB
         ))
 
         XCTAssertEqual(slot(world.b, in: world), renewed)
-        XCTAssertEqual(live(in: world), loginC)
+        XCTAssertEqual(live(in: world), loginA)
+    }
+
+    func testANameThatMovedStopsTheSwitchBeforeAnyQuestion() throws {
+        let world = try world(live: Self.login("b-renewed"), named: mailA)
+        profileSays(mailB)
+
+        XCTAssertThrowsError(try put(
+            on: world.c,
+            in: world,
+            over: mailB
+        )) {
+            guard case SwitchError.liveMoved = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(questionsOnMainDuringTheSwitch, [])
+        assertNothingWritten(world, named: mailA)
     }
 
     func testANamePutRightWhoseLoginCannotBeParkedIsStillASwitch() throws {
@@ -899,8 +959,10 @@ final class TornSwitchTests: XCTestCase {
         profileSays(mailB)
 
         XCTAssertThrowsError(try put(on: world.b, in: world)) {
-            XCTAssertTrue(($0 as? WornButNotSaved)?.cause is KeychainError, "\($0)")
+            guard case SwitchError.wornButNotParked? = ($0 as? WornButNotSaved)?.cause else { return XCTFail("\($0)") }
+            XCTAssertTrue($0.localizedDescription.contains("\(self.mailB) is on"), $0.localizedDescription)
         }
+        XCTAssertTrue(lines.contains { $0.operation == "park.failed" && $0.details["owner"] == mailB })
         XCTAssertEqual(nameOnDisk(), mailB)
         XCTAssertEqual(world.store.activeID, world.b.id)
         XCTAssertEqual(live(in: world), renewed)

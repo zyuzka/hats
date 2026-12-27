@@ -39,7 +39,7 @@ extension AccountStore {
         if let doubt = match.doubt {
             let verdict = getProfileVerdict(on: live, expecting: stated)
             try requireUnchanged(live, inSlot: liveSlot)
-            guard let now = liveEmail(), Account.sameAddress(now, stated) else {
+            if let now = liveEmail(), !Account.sameAddress(now, stated) {
                 throw SwitchError.liveChangedDuringTheCheck
             }
             line["reason"] = doubt
@@ -75,27 +75,6 @@ extension AccountStore {
 
     func requireUnchanged(_ live: Data?, inSlot liveSlot: String) throws {
         guard try keychain.read(liveSlot) == live else { throw SwitchError.liveChangedDuringTheCheck }
-    }
-
-    func requireNotStoredUnderAnotherHat(_ live: Data, statedAs stated: String) throws {
-        let match = getMatch(for: live, statedAs: stated)
-        guard !match.holders.contains(where: { $0 == match.named }),
-              let owner = claudeHats.first(where: { match.holders.contains($0.id) }) else { return }
-
-        throw SwitchError.identityMismatch(expected: stated, actual: owner.email)
-    }
-
-    func canStoreTheLiveLogin(for email: String) -> Bool {
-        guard let configuration = try? CLIState.configurationNow(world: system),
-              case .holding(let live) = liveSlotNow(inSlot: configuration.credentialService) else { return false }
-
-        return isKnownToBeFree(live, for: email)
-    }
-
-    func isKnownToBeFree(_ live: Data, for email: String) -> Bool {
-        let match = getMatch(for: live, statedAs: email)
-
-        return match.unreadable.isEmpty && match.holders.allSatisfy { $0 == match.named }
     }
 
     func getStatedOwner(of live: Data?) throws -> String? {

@@ -14,7 +14,7 @@ extension AppDelegate: HatsActions {
                 do {
                     let live = self.store.liveEmail()
                     let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
-                    let canStoreIt = isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)
+                    let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)
                     var hat = try self.store.add(email: wanted.email, browser: wanted.browser)
                     if let name = wanted.name {
                         hat.name = name
