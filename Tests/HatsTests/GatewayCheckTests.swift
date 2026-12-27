@@ -15,25 +15,25 @@ final class GatewayCheckTests: XCTestCase {
     }
 
     func testTheScriptIsThereForItsOwnerOnlyWhileTheGatewayServes() throws {
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
 
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.getScript(keepsSessions: false))
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
         let names = try FileManager.default.contentsOfDirectory(atPath: file.deletingLastPathComponent().path)
         XCTAssertEqual(names, [GatewayCheckFile.name])
 
-        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
-        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false, at: file))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func testAScriptThatOthersCanReadIsWrittenAgainForItsOwnerOnly() throws {
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
 
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
 
         let mode = try FileManager.default.attributesOfItem(atPath: file.path)[.posixPermissions] as? Int
         XCTAssertEqual(mode, 0o600)
@@ -44,17 +44,17 @@ final class GatewayCheckTests: XCTestCase {
         try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: kept)
 
-        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false, at: file))
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
     }
 
     func testTheScriptOfAnEarlierLaunchIsReplaced() throws {
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file, check: GatewayCheck(key: "earlier")))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file, check: GatewayCheck(key: "earlier")))
 
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
 
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.script)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), GatewayCheck.ofThisLaunch.getScript(keepsSessions: false))
     }
 
     func testTheAnswerDependsOnTheKeyThePortAndTheQuestion() {
@@ -104,16 +104,41 @@ final class GatewayCheckTests: XCTestCase {
 
     func testTheScriptOfAnotherRunningCopyIsLeftAlone() throws {
         let other = GatewayCheck(key: "other")
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true, at: file, check: other))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file, check: other))
 
-        XCTAssertNil(GatewayCheckFile.sync(isServing: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false, at: file))
 
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), other.script)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), other.getScript(keepsSessions: false))
     }
 
     func testAScriptThatCannotBeWrittenIsTold() throws {
         try Data().write(to: folder)
 
-        XCTAssertNotNil(GatewayCheckFile.sync(isServing: true, at: file))
+        XCTAssertNotNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
+    }
+
+    func testAChangeOfTheSwitchReachesTheScriptAndTheScriptIsStillOurs() throws {
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: file))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: true, at: file))
+        XCTAssertEqual(
+            try String(contentsOf: file, encoding: .utf8),
+            GatewayCheck.ofThisLaunch.getScript(keepsSessions: true)
+        )
+
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false, at: file))
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testAScriptThatCannotBeRewrittenDoesNotKeepAnEarlierConsent() throws {
+        let place = file.deletingLastPathComponent()
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: true, at: file))
+        let long = place.appendingPathComponent(String(repeating: "n", count: 230))
+        try FileManager.default.moveItem(at: file, to: long)
+
+        let trouble = GatewayCheckFile.sync(isServing: true, keepsSessions: false, at: long)
+
+        XCTAssertNotNil(trouble, "the temporary name is longer than a file name may be")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: long.path))
     }
 }

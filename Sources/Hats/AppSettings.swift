@@ -33,6 +33,7 @@ struct AppSettings: Codable, Equatable {
     var codexGatewayPort = CodexGatewayPaths.defaultPort
     var isCodexGatewayEnabled: Bool?
     var codexGatewaySecret: String?
+    var keepsSessionsOnAccountChange = false
     var codexConfigCreatedByHats = false
     var hasToldToRestartCodexWindows = false
     var hasCodexHats = false
@@ -68,6 +69,8 @@ struct AppSettings: Codable, Equatable {
             ?? LimitThresholds()
         usageDisplay = (try? c.decodeIfPresent(UsageDisplay.self, forKey: .usageDisplay)) ?? .percent
         popoverTab = (try? c.decodeIfPresent(Tool.self, forKey: .popoverTab)) ?? .claudeCode
+        keepsSessionsOnAccountChange =
+            (try? c.decodeIfPresent(Bool.self, forKey: .keepsSessionsOnAccountChange)) ?? false
         try decodeTheCodexGateway(from: decoder)
     }
 

@@ -5,23 +5,33 @@ enum GatewayCheckFile {
 
     static var url: URL { StateDirectory.current.appendingPathComponent(name) }
 
-    static func sync(isServing: Bool, at url: URL = url, check: GatewayCheck = .ofThisLaunch) -> String? {
+    static func sync(
+        isServing: Bool,
+        keepsSessions: Bool,
+        at url: URL = url,
+        check: GatewayCheck = .ofThisLaunch
+    ) -> String? {
         do {
-            if isServing { try write(check, to: url) } else { try remove(check, at: url) }
+            guard isServing else {
+                try remove(check, at: url)
+                return nil
+            }
+            try write(check.getScript(keepsSessions: keepsSessions), to: url)
             return nil
         } catch {
+            try? remove(check, at: url)
             return error.localizedDescription
         }
     }
 
-    static func write(_ check: GatewayCheck, to url: URL) throws {
+    static func write(_ script: String, to url: URL) throws {
         let files = FileManager.default
-        if files.contents(atPath: url.path) == Data(check.script.utf8), isPrivate(url) { return }
+        if files.contents(atPath: url.path) == Data(script.utf8), isPrivate(url) { return }
         try files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let fresh = url.appendingPathExtension(UUID().uuidString)
         guard files.createFile(
             atPath: fresh.path,
-            contents: Data(check.script.utf8),
+            contents: Data(script.utf8),
             attributes: [.posixPermissions: 0o600]
         ) else { throw CocoaError(.fileWriteUnknown) }
         do {
@@ -39,7 +49,8 @@ enum GatewayCheckFile {
     }
 
     static func remove(_ check: GatewayCheck, at url: URL) throws {
-        guard FileManager.default.contents(atPath: url.path) == Data(check.script.utf8) else { return }
+        let held = FileManager.default.contents(atPath: url.path)
+        guard held?.starts(with: Data(check.firstLine.utf8)) == true else { return }
         try FileManager.default.removeItem(at: url)
     }
 

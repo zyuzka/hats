@@ -1,8 +1,36 @@
 import Foundation
 
 extension HatsCopy {
+    static let keepSessionsLabel = "Go on in open sessions without asking after a switch"
+    static let keepSessionsDetail =
+        "Claude Code asks before an open session goes on under another account, and stops until you answer. With "
+            + "this on it does not ask: the session and its whole conversation go on under the hat you wear, also "
+            + "one of another organization. It works for sessions started through the gateway from a new shell."
+
+    static func getKeepSessionsWarnings(_ snapshot: HatsSnapshot) -> [String] {
+        var warnings: [String] = []
+        if let reason = snapshot.settingsNotSaved {
+            warnings.append(
+                "Hats could not save its settings, so this switch may be different when Hats starts again: \(reason)"
+            )
+        }
+        if snapshot.settings.keepsSessionsOnAccountChange, hasNoBlockInTheProfile(snapshot) {
+            warnings.append(
+                "Hats has no up-to-date block of its own in your shell profile, so this switch works only where you "
+                    + "added the block yourself with Copy variables."
+            )
+        }
+
+        return warnings
+    }
+
+    private static func hasNoBlockInTheProfile(_ snapshot: HatsSnapshot) -> Bool {
+        snapshot.gateway.isServing && snapshot.environment?.isWarning == true
+    }
+
     static func getGatewayCheckTrouble(_ reason: String) -> String {
-        "Hats could not keep gateway-check.sh in its folder (\(reason)), so new shells do not go through the gateway."
+        "Hats could not bring gateway-check.sh in its folder up to date (\(reason)). New shells may not go through "
+            + "the gateway, or may follow an earlier setting."
     }
 
     static let codexGatewayPortLabel = "Codex gateway port"

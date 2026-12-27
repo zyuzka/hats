@@ -64,6 +64,7 @@ final class RecordingActions: HatsActions {
     func switchBackCodex() {}
     func setCodexGateway(enabled: Bool) {}
     func setCodexContinue(_ isOn: Bool) {}
+    func setKeepsSessionsOnAccountChange(_ isOn: Bool) {}
 
     func applyCodexWindow(_ window: Int) {
         calls.append("codexWindow \(window)")

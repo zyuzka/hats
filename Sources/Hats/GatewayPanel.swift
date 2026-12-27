@@ -11,6 +11,7 @@ struct GatewayPanel: View {
             runRow
             portRow
             GatewaySettleRow(model: model, drafts: drafts)
+            KeepSessionsRow(model: model)
             profileRow
             Divider()
             HStack(spacing: 8) {

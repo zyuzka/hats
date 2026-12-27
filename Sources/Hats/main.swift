@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Notifier.listen { [weak self] in self?.showSettings(on: .context) }
 
         GatewayProcess.port = settings.gatewayPort
+        GatewayProcess.keepsSessionsOnAccountChange = settings.keepsSessionsOnAccountChange
         listenToUsageHeaders()
         startOrStopTheGateway()
 

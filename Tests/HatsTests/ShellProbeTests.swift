@@ -20,7 +20,8 @@ final class ShellProbeTests: XCTestCase {
         var environment = ProcessInfo.processInfo.environment
         for stripped in [ShellEnvironment.baseURLName,
                          "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL",
-                         "CLAUDE_GATEWAY_ALLOW_LOOPBACK"] {
+                         "CLAUDE_GATEWAY_ALLOW_LOOPBACK",
+                         ShellEnvironment.accountDialogName] {
             environment.removeValue(forKey: stripped)
         }
         environment.merge(extras) { _, new in new }
@@ -43,12 +44,12 @@ final class ShellProbeTests: XCTestCase {
             (ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty,
             "these tests write into the state folder of Hats"
         )
-        XCTAssertNil(GatewayCheckFile.sync(isServing: true))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: false))
     }
 
     override func tearDown() {
         if !(ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty {
-            XCTAssertNil(GatewayCheckFile.sync(isServing: false))
+            XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false))
         }
         super.tearDown()
     }
@@ -80,7 +81,7 @@ final class ShellProbeTests: XCTestCase {
         let port = try XCTUnwrap(ours.boundPort)
         XCTAssertEqual(try exported(from: block(for: port)), "http://127.0.0.1:\(port)",
                        "the gateway knows the key of the script")
-        XCTAssertNil(GatewayCheckFile.sync(isServing: false))
+        XCTAssertNil(GatewayCheckFile.sync(isServing: false, keepsSessions: false))
         XCTAssertEqual(try exported(from: block(for: port)), Self.unset, "without the script nothing is trusted")
     }
 
@@ -124,6 +125,27 @@ final class ShellProbeTests: XCTestCase {
             try exported(from: block(for: port), adding: ["CURL_HOME": home.path]),
             "http://127.0.0.1:\(port)"
         )
+    }
+
+    func testTheAccountQuestionIsTurnedOffByTheSwitchOfThisMacNotByTheProfile() throws {
+        let ours = GatewayServer(port: 0, refusal: nil, usageSink: nil)
+        try ours.start()
+        defer { ours.stop() }
+        let port = try XCTUnwrap(ours.boundPort)
+        let shared = block(for: port)
+
+        for isOn in [false, true, false] {
+            XCTAssertNil(GatewayCheckFile.sync(isServing: true, keepsSessions: isOn))
+            for shell in ["/bin/zsh", "/bin/bash"] {
+                let value = try sourcing(
+                    shared,
+                    shell: shell,
+                    arguments: shell == "/bin/zsh" ? ["-f"] : [],
+                    reading: ShellEnvironment.accountDialogName
+                )
+                XCTAssertEqual(value, isOn ? "1" : Self.unset, "\(shell), switch \(isOn)")
+            }
+        }
     }
 
     func testEveryWayAStrangerCanAnswerIsRefused() throws {
