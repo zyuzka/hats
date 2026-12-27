@@ -905,6 +905,30 @@ final class TornSwitchTests: XCTestCase {
         XCTAssertEqual(slot(world.a, in: world), loginA)
     }
 
+    func testOfTwoHatsWithOneAccountIdTheAddressPicksTheOwner() throws {
+        let renewed = Self.login("renewed")
+        let world = try world(live: renewed, named: mailB)
+        for (hat, login) in [(world.a, loginA), (world.b, loginB)] {
+            world.store.noteStored(
+                hat.id,
+                payload: CredentialPayload(raw: login),
+                identity: CLIIdentity(
+                    oauthAccount: [
+                        "emailAddress": .string(hat.email),
+                        "accountUuid": .string("uuid-shared"),
+                    ],
+                    userID: hat.email
+                )
+            )
+        }
+        profile = { [unowned self] _ in self.identity(self.mailB, uuid: "uuid-shared") }
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.b, in: world), renewed)
+        XCTAssertEqual(slot(world.a, in: world), loginA)
+    }
+
     func testAnUnreadableSlotMakesTheIncomingLoginAQuestionToo() throws {
         let world = try world(live: loginA, named: mailA)
         world.keychain.contents[Slot.parked(world.c.id)] = loginB
