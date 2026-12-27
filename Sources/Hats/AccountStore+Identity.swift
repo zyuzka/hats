@@ -26,7 +26,7 @@ extension AccountStore {
         statedAs stated: String,
         at moment: String
     ) throws -> LiveLoginOwner {
-        let match = matchWithStoredLogins(live, statedAs: stated)
+        let match = getMatch(for: live, statedAs: stated)
         var line = [
             "at": moment,
             "stated": stated,
@@ -37,8 +37,11 @@ extension AccountStore {
         }
         var said: LiveLoginOwner?
         if let doubt = match.doubt {
-            let verdict = askTheProfile(whose: live, expecting: stated)
+            let verdict = getProfileVerdict(on: live, expecting: stated)
             try requireUnchanged(live, inSlot: liveSlot)
+            guard let now = liveEmail(), Account.sameAddress(now, stated) else {
+                throw SwitchError.liveChangedDuringTheCheck
+            }
             line["reason"] = doubt
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
@@ -51,7 +54,7 @@ extension AccountStore {
         return owner
     }
 
-    func askTheProfile(whose credential: Data, expecting expected: String) -> IdentityVerdict {
+    func getProfileVerdict(on credential: Data, expecting expected: String) -> IdentityVerdict {
         IdentityCheck.of(
             expected,
             credential: CredentialPayload(raw: credential),
@@ -60,11 +63,12 @@ extension AccountStore {
     }
 
     func getOwner(named said: TokenIdentity) -> LiveLoginOwner {
-        let hat = claudeHat(at: said.email) ?? claudeHats.first { hat in
+        let known = claudeHats.first { hat in
             guard case .string(let uuid)? = hat.identity?.oauthAccount["accountUuid"] else { return false }
 
             return uuid == said.accountUUID
         }
+        let hat = known ?? getClaudeHat(at: said.email)
 
         return hat.map { LiveLoginOwner($0, by: .profile) } ?? LiveLoginOwner(address: said.email, by: .profile)
     }
@@ -74,18 +78,24 @@ extension AccountStore {
     }
 
     func requireNotStoredUnderAnotherHat(_ live: Data, statedAs stated: String) throws {
-        let match = matchWithStoredLogins(live, statedAs: stated)
-        guard let holder = match.onlyHolder, holder != match.named,
-              let owner = claudeHats.first(where: { $0.id == holder }) else { return }
+        let match = getMatch(for: live, statedAs: stated)
+        guard !match.holders.contains(where: { $0 == match.named }),
+              let owner = claudeHats.first(where: { match.holders.contains($0.id) }) else { return }
 
         throw SwitchError.identityMismatch(expected: stated, actual: owner.email)
     }
 
-    func requireTheLiveLoginIsFree(for email: String) throws {
-        let configuration = try CLIState.configurationNow(world: system)
-        guard let live = try keychain.read(configuration.credentialService) else { return }
+    func canStoreTheLiveLogin(for email: String) -> Bool {
+        guard let configuration = try? CLIState.configurationNow(world: system),
+              case .holding(let live) = liveSlotNow(inSlot: configuration.credentialService) else { return false }
 
-        try requireNotStoredUnderAnotherHat(live, statedAs: email)
+        return isKnownToBeFree(live, for: email)
+    }
+
+    func isKnownToBeFree(_ live: Data, for email: String) -> Bool {
+        let match = getMatch(for: live, statedAs: email)
+
+        return match.unreadable.isEmpty && match.holders.allSatisfy { $0 == match.named }
     }
 
     func getStatedOwner(of live: Data?) throws -> String? {
@@ -95,14 +105,19 @@ extension AccountStore {
         return email
     }
 
-    func requireStillLive(_ expected: String?, stated: String?) throws {
+    func requireStillLive(
+        _ expected: String?,
+        stated: String?,
+        ownedBy owner: LiveLoginOwner?
+    ) throws {
         guard let expected else { return }
+        if let owner, owner.source == .profile, Account.sameAddress(owner.email, expected) { return }
         if let stated, Account.sameAddress(stated, expected) { return }
 
         throw SwitchError.liveMoved(stated ?? "nobody")
     }
 
-    private func claudeHat(at email: String) -> Account? {
+    private func getClaudeHat(at email: String) -> Account? {
         claudeHats.first { Account.sameAddress($0.email, email) }
     }
 
@@ -112,7 +127,7 @@ extension AccountStore {
         return holder.map { LiveLoginOwner($0, by: .slots) } ?? LiveLoginOwner(address: stated, by: .name)
     }
 
-    func matchWithStoredLogins(_ login: Data, statedAs stated: String) -> LiveLoginMatch {
+    func getMatch(for login: Data, statedAs stated: String) -> LiveLoginMatch {
         var stored: [StoredLogin] = []
         var unreadable: [String] = []
         for hat in claudeHats {
@@ -124,6 +139,11 @@ extension AccountStore {
             }
         }
 
-        return LiveLoginMatch.of(login, named: claudeHat(at: stated)?.id, among: stored, unreadable: unreadable)
+        return LiveLoginMatch.find(
+            login,
+            named: getClaudeHat(at: stated)?.id,
+            among: stored,
+            unreadable: unreadable
+        )
     }
 }

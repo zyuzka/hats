@@ -1,58 +1,92 @@
 import Foundation
 
+struct LoginsBeforeTheSwitch {
+    let liveSlot: String
+    let live: Data?
+    let target: Account
+    let incoming: Data
+}
+
 extension AccountStore {
-    func putTheNameRight(
-        for target: Account,
-        holding live: Data,
-        stored: Data,
-        inSlot liveSlot: String,
-        in stateFile: CLIStateReading
-    ) throws {
+    func requireUnchanged(_ seen: LoginsBeforeTheSwitch) throws {
+        try requireUnchanged(seen.live, inSlot: seen.liveSlot)
+        try requireUnchanged(seen.incoming, inSlot: Slot.parked(seen.target.id))
+    }
+
+    func getOwner(ofTheLiveLoginIn seen: LoginsBeforeTheSwitch, statedAs stated: String?) throws -> LiveLoginOwner? {
+        guard let live = seen.live, let stated else { return nil }
+
+        return try getOwner(
+            of: live,
+            inSlot: seen.liveSlot,
+            statedAs: stated,
+            at: "activate"
+        )
+    }
+
+    func putTheNameRight(_ seen: LoginsBeforeTheSwitch, in stateFile: CLIStateReading) throws {
+        let target = seen.target
+        guard let live = seen.live else { return }
         guard let identity = target.identity else {
             throw CLIStateError.noIdentityStored(target.display)
         }
         let stateFileURL = try stateFile.require()
-        try requireUnchanged(live, inSlot: liveSlot)
+        try requireUnchanged(seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
-        if live != stored {
-            try park(live, belongingTo: target.email, statedIn: stateFile)
+        var parkFailure: Error?
+        if live != seen.incoming {
+            do {
+                try park(
+                    live,
+                    belongingTo: target.email,
+                    statedIn: stateFile
+                )
+            } catch {
+                parkFailure = error
+            }
         }
-        try noteTheSwitchDone(target.id, target: target, liveAfter: live)
+        try noteTheSwitchDone(
+            target.id,
+            target: target,
+            liveAfter: live
+        )
+        if let parkFailure { throw WornButNotSaved(cause: parkFailure) }
     }
 
     func storeTheLoginAlreadyLive(
-        _ live: Data,
-        of target: Account,
+        _ seen: LoginsBeforeTheSwitch,
         provenBy source: LiveLoginOwner.Source,
         using configuration: CLIConfiguration
     ) throws {
-        Journal.log("activate.alreadyLive", ["target": target.email])
-        guard source == .profile else { return try capture(into: target.id) }
+        Journal.log("activate.alreadyLive", [
+            "target": seen.target.email,
+        ])
+        try requireUnchanged(seen)
+        guard source == .profile, let live = seen.live else { return try capture(into: seen.target.id) }
 
-        try storeLive(live, into: target, observing: target.email, using: configuration)
+        try storeLive(
+            live,
+            into: seen.target,
+            observing: seen.target.email,
+            using: configuration
+        )
     }
 
-    func requireOwnLogin(
-        _ incoming: Data,
-        of target: Account,
-        over live: Data?,
-        inSlot liveSlot: String,
-        ownedBy owner: LiveLoginOwner?
-    ) throws {
-        if let live, let owner, LiveLoginMatch.isSameLogin(incoming, live) {
+    func requireOwnLogin(_ seen: LoginsBeforeTheSwitch, ownedBy owner: LiveLoginOwner?) throws {
+        let (target, incoming) = (seen.target, seen.incoming)
+        if let live = seen.live, let owner, LiveLoginMatch.isSameLogin(incoming, live) {
             throw owner.source == .name
                 ? SwitchError.storedLoginIsTheLiveOne(target.display, statedAs: owner.display)
                 : SwitchError.storedLoginIsAnothers(target.display, owner: owner.display)
         }
-        let holders = matchWithStoredLogins(incoming, statedAs: target.email).holders
-        guard holders.contains(where: { $0 != target.id }) else { return }
-        let verdict = askTheProfile(whose: incoming, expecting: target.email)
-        try requireUnchanged(live, inSlot: liveSlot)
+        let match = getMatch(for: incoming, statedAs: target.email)
+        guard (match.holders + match.unreadable).contains(where: { $0 != target.id }) else { return }
+        let verdict = getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))
         journaling("incoming.owner", [
             "target": target.email,
             "incoming": Journal.fingerprint(incoming),
-            "reason": LiveLoginMatch.heldByMany,
+            "reason": match.doubt ?? "-",
             "profile": verdict.reading,
             "owner": said?.email ?? "-",
         ])

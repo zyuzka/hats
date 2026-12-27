@@ -22,7 +22,7 @@ struct CredentialPayload {
         self.raw = raw
         let object = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
 
-        if let block = object?["claudeAiOauth"],
+        if let block = object?["claudeAiOauth"] as? [String: Any],
            let blockData = try? JSONSerialization.data(withJSONObject: block) {
             self.oauth = try? JSONDecoder().decode(OAuthBlock.self, from: blockData)
         } else {

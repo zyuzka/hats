@@ -25,7 +25,7 @@ struct LiveLoginMatch: Equatable {
         return unreadable.isEmpty ? nil : Self.notAllRead
     }
 
-    static func of(
+    static func find(
         _ login: Data,
         named: String?,
         among stored: [StoredLogin],
@@ -39,6 +39,7 @@ struct LiveLoginMatch: Equatable {
     }
 
     static func isSameLogin(_ one: Data, _ other: Data) -> Bool {
+        if !one.isEmpty, one == other { return true }
         let (first, second) = (CredentialPayload(raw: one).oauth, CredentialPayload(raw: other).oauth)
 
         return isSameToken(first?.refreshToken, second?.refreshToken)

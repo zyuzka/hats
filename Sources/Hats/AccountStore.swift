@@ -101,7 +101,12 @@ final class AccountStore {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
         try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
-        try storeLive(live, into: account, observing: liveEmail, using: configuration)
+        try storeLive(
+            live,
+            into: account,
+            observing: liveEmail,
+            using: configuration
+        )
     }
 
     func storeLive(
@@ -248,7 +253,14 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
-            try requireNotStoredUnderAnotherHat(live, statedAs: email)
+            guard isKnownToBeFree(live, for: email) else {
+                journaling("reconcile.credentialNotClaimed", [
+                    "account": email,
+                    "known": "no, and its login may be another hat's",
+                    "live": Journal.fingerprint(live),
+                ])
+                return .credentialUnclaimed
+            }
             let account = try add(email: email, browser: nil)
             try capture(into: account.id, observing: email, credential: live, using: configuration)
             return .reconciled(account: email, changed: true)

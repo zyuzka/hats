@@ -41,41 +41,18 @@ extension AccountStore {
             targetMeters: targetMeters
         ))
 
-        let stated = try getStatedOwner(of: liveBefore)
-        let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
-        if !isNamedAsTarget { try requireStillLive(expected, stated: stated) }
-        let owner = try liveBefore.flatMap { live in
-            try stated.map { try getOwner(of: live, inSlot: liveSlot, statedAs: $0, at: "activate") }
-        }
-        let stateFile = configuration.stateFile()
-        if let live = liveBefore, let owner, Account.sameAddress(owner.email, target.email) {
-            guard isNamedAsTarget else {
-                try putTheNameRight(for: target, holding: live, stored: incoming, inSlot: liveSlot, in: stateFile)
-                return true
-            }
-            try storeTheLoginAlreadyLive(live, of: target, provenBy: owner.source, using: configuration)
-            return false
-        }
-        try requireStillLive(expected, stated: stated)
-        try requireOwnLogin(incoming, of: target, over: liveBefore, inSlot: liveSlot, ownedBy: owner)
-
-        let stateFileURL = try stateFile.require()
-
-        if let outgoing = liveBefore, let owner {
-            try park(outgoing, belongingTo: owner.email, statedIn: stateFile)
-        }
-
-        let liveAfter = try putLive(
-            incoming,
-            of: target,
-            over: liveBefore,
-            inSlot: liveSlot,
-            statedIn: stateFileURL
+        let seen = LoginsBeforeTheSwitch(
+            liveSlot: liveSlot,
+            live: liveBefore,
+            target: target,
+            incoming: incoming
         )
 
-        try noteTheSwitchDone(id, target: target, liveAfter: liveAfter)
-
-        return true
+        return try hasPutOn(
+            seen,
+            over: expected,
+            using: configuration
+        )
     }
 
     func beginningOfTheSwitch(

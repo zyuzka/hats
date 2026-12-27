@@ -14,7 +14,7 @@ class ClaudeCodexPairCase: XCTestCase {
 
     override func tearDownWithError() throws {
         CLIState.forgetTheCLIConfiguration()
-        try? FileManager.default.removeItem(at: home)
+        if home.path != "/" { try? FileManager.default.removeItem(at: home) }
     }
 
     struct Pair {

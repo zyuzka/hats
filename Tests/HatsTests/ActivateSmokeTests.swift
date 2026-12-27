@@ -7,8 +7,16 @@ final class ActivateSmokeTests: XCTestCase {
 
     private let outgoingEmail = "smoke-out-\(UUID().uuidString.prefix(8))@b.com"
     private let incomingEmail = "smoke-in-\(UUID().uuidString.prefix(8))@b.com"
-    private let outgoing = credential(access: "out-1", expiresAt: 1_700_000_000_000, refresh: "out-r")
-    private let incoming = credential(access: "in-1", expiresAt: 1_800_000_000_000, refresh: "in-r")
+    private let outgoing = credential(
+        access: "out-1",
+        expiresAt: 1_700_000_000_000,
+        refresh: "out-r"
+    )
+    private let incoming = credential(
+        access: "in-1",
+        expiresAt: 1_800_000_000_000,
+        refresh: "in-r"
+    )
 
     override func setUpWithError() throws {
         let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""
@@ -32,7 +40,7 @@ final class ActivateSmokeTests: XCTestCase {
 
     override func tearDownWithError() throws {
         CLIState.forgetTheCLIConfiguration()
-        try? FileManager.default.removeItem(at: home)
+        if home.path != "/" { try? FileManager.default.removeItem(at: home) }
     }
 
     private func identity(of email: String, userID: String) -> CLIIdentity {

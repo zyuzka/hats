@@ -17,8 +17,10 @@ what it shipped is folded into the single entry below, and public numbering star
   owner, and the switch puts the name right. Without an answer, for example without a network, Hats goes by the
   one hat that already holds this login, or else by the name as before. A hat is not put on when its stored login
   turns out to be another account's, or is the one already live under another name: Hats asks you to log in to it
-  again. When the live login changes during the check, nothing is changed and Hats asks you to try again. The same
-  check runs before a sign-in from Hats; adding a hat and storing the live login compare the stored logins only.
+  again. When a login or the account name changes during the check, nothing is changed and Hats asks you to try
+  again. The same check runs before a sign-in from Hats, which tries once more by itself. A hat you add takes the
+  live login only when no other hat can be its owner; otherwise Hats opens a sign-in. A stored login of a shape
+  Hats does not know no longer closes the app.
 - **No limit warning for a session that may spend another account.** A Claude session with
   `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
   a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if

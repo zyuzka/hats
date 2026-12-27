@@ -8,6 +8,14 @@ extension AccountStore {
             Journal.log("signIn.liveNotParked", ["reason": "sessions use another configuration"])
             return
         }
+        do {
+            try parkTheLiveLogin(before: target, using: configuration)
+        } catch SwitchError.liveChangedDuringTheCheck {
+            try parkTheLiveLogin(before: target, using: configuration)
+        }
+    }
+
+    private func parkTheLiveLogin(before target: Account, using configuration: CLIConfiguration) throws {
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:
@@ -46,6 +54,10 @@ extension AccountStore {
             return
         }
 
-        try park(live, belongingTo: email, statedIn: configuration.stateFile())
+        try park(
+            live,
+            belongingTo: email,
+            statedIn: configuration.stateFile()
+        )
     }
 }

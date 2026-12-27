@@ -42,7 +42,7 @@ enum SwitchError: LocalizedError {
             return "\(label)'s stored login is already live under the name \(stated), and Hats could not ask "
                 + "Anthropic whose it is. Nothing was changed. Try again online, or log in as \(label) again."
         case .liveChangedDuringTheCheck:
-            return "the live login changed while Hats checked whose it is. Nothing was changed. Try again."
+            return "a login or the account name changed while Hats checked them. Nothing was changed. Try again."
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."
