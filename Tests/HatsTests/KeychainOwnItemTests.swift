@@ -170,6 +170,22 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertEqual(store.items, [:])
     }
 
+    func testAFailedSaveNamesItsStatusAndUndoesNothing() {
+        for old in [nil, Data("old".utf8)] {
+            let store = KeychainItemStore()
+            store.items[parked] = old
+            store.addStatus = errSecDuplicateItem
+            store.updateStatus = errSecAuthFailed
+
+            XCTAssertThrowsError(try park(Data("new".utf8), store: store)) {
+                let status = old == nil ? errSecDuplicateItem : errSecAuthFailed
+                XCTAssertTrue($0.localizedDescription.contains("\(status)"), $0.localizedDescription)
+            }
+            XCTAssertFalse(store.order.contains("remove \(parked)"), "an item another write has added is not ours to remove")
+            XCTAssertEqual(store.items[parked], old)
+        }
+    }
+
     func testDyingBetweenAnyTwoStepsLeavesTheOldOrTheNewLogin() throws {
         let (old, new) = (Data("old".utf8), Data("new".utf8))
         for isRefused in [false, true] {
