@@ -86,8 +86,7 @@ enum InstalledCLIs {
         var seen: Set<String> = []
         var found: [String] = []
         for candidate in known + onPath where isExecutable(candidate) {
-            let real = URL(fileURLWithPath: candidate).resolvingSymlinksInPath().path
-            guard seen.insert(real).inserted else { continue }
+            guard seen.insert(candidate).inserted else { continue }
             found.append(candidate)
         }
 

@@ -125,14 +125,17 @@ enum SessionHandoffTargets {
 
     static func findNewest(_ candidates: [SessionHandoffCLI], in world: PluginWorld) -> SessionHandoffCLI? {
         var best: (cli: SessionHandoffCLI, version: [Int])?
-        for candidate in candidates {
+        var settled: [String] = []
+        for candidate in candidates where !settled.contains(where: { world.isSameFile($0, candidate.path) }) {
             let outcome = world.run(PluginCommandLine(
                 executable: candidate.path,
                 arguments: ["--version"],
                 environment: candidate.environment,
                 seconds: commandSeconds
             ))
+            if outcome.end == .timedOut { settled.append(candidate.path) }
             guard outcome.end == .exited(0), let version = getVersion(outcome.stdoutText ?? "") else { continue }
+            settled.append(candidate.path)
             if let held = best, !held.version.lexicographicallyPrecedes(version) { continue }
             best = (candidate, version)
         }

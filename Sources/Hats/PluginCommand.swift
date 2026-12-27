@@ -32,6 +32,8 @@ struct PluginCommandOutcome: Equatable {
     var stderr = Data()
     var isTruncated = false
 
+    var asksForAnotherCopy: Bool { end.asksForAnotherCopy || (end == .exited(0) && isTruncated) }
+
     var stdoutText: String? { String(data: stdout, encoding: .utf8) }
 
     var lastErrorLine: String? {

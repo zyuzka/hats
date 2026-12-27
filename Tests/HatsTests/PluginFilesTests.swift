@@ -37,6 +37,24 @@ final class PluginFilesTests: XCTestCase {
 
     private func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
 
+    func testEveryLinkToOneClaudeIsFoundAndAPathOnlyOnce() throws {
+        let real = path("real")
+        try Data().write(to: URL(fileURLWithPath: real))
+        let places = [".local/bin", "node/bin"].map(path)
+        for place in places {
+            try FileManager.default.createDirectory(atPath: place, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: place + "/claude", withDestinationPath: real)
+        }
+
+        let found = InstalledCLIs.find(
+            home: folder.path,
+            environment: ["PATH": (places + places).joined(separator: ":")],
+            isExecutable: { $0.hasPrefix(self.folder.path) && FileManager.default.fileExists(atPath: $0) }
+        )
+
+        XCTAssertEqual(found, places.map { $0 + "/claude" })
+    }
+
     func testAMissingFileIsMissing() {
         XCTAssertEqual(PluginFiles.getContents(of: path("settings.json")), .missing)
     }

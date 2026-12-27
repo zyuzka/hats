@@ -167,7 +167,47 @@ final class SessionHandoffTargetTests: XCTestCase {
         XCTAssertNil(SessionHandoffTargets.getVersion(""))
     }
 
-    func testInstalledCLIsAreFoundOncePerRealFile() {
+    func testALinkToAClaudeThatAnsweredIsNotStarted() {
+        let fake = FakePluginWorld()
+        let link = "/opt/homebrew/bin/claude"
+        fake.installed = [FakePluginWorld.cli, link]
+        fake.sameFiles = [FakePluginWorld.cli + "=" + link]
+
+        guard case .success(let target) = SessionHandoffTargets.find(in: fake.world()) else {
+            return XCTFail("the first link works")
+        }
+
+        XCTAssertEqual(target.cli, FakePluginWorld.cli)
+        XCTAssertEqual(fake.commands, [FakePluginWorld.claude(["--version"])])
+    }
+
+    func testALinkToAClaudeThatHungIsNotStarted() {
+        let fake = FakePluginWorld()
+        let link = "/opt/homebrew/bin/claude"
+        fake.installed = [FakePluginWorld.cli, link]
+        fake.sameFiles = [FakePluginWorld.cli + "=" + link]
+        fake.answers[FakePluginWorld.claude(["--version"])] = PluginCommandOutcome(end: .timedOut)
+
+        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.noCLI))
+        XCTAssertEqual(fake.commands, [FakePluginWorld.claude(["--version"])])
+    }
+
+    func testTheSecondLinkToAClaudeIsStartedWhenTheFirstDoesNotStart() {
+        let fake = FakePluginWorld()
+        let link = "/opt/homebrew/bin/claude"
+        fake.installed = [FakePluginWorld.cli, link]
+        fake.sameFiles = [FakePluginWorld.cli + "=" + link]
+        fake.answers[FakePluginWorld.claude(["--version"])] = FakePluginWorld.printed("", code: 127)
+        fake.answer(FakePluginWorld.key(link, ["--version"]), PluginCLISamples.version322)
+
+        guard case .success(let target) = SessionHandoffTargets.find(in: fake.world()) else {
+            return XCTFail("the second link works")
+        }
+
+        XCTAssertEqual(target.cli, link)
+    }
+
+    func testInstalledCLIsAreFoundOncePerPath() {
         let found = InstalledCLIs.find(
             home: "/Users/someone",
             environment: ["PATH": "relative:/opt/homebrew/bin:/usr/bin"],

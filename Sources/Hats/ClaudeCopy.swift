@@ -30,8 +30,11 @@ struct ClaudeCopy: Equatable {
 struct ClaudeCopySearch {
     var best: ClaudeCopy?
     var skipped: [SkippedCopy] = []
+    var answered: [String] = []
+    var hung: [SkippedCopy] = []
 
     mutating func add(_ copy: ClaudeCopy) {
+        answered.append(copy.path)
         if let best, !best.version.lexicographicallyPrecedes(copy.version) { return }
         best = copy
     }

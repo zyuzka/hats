@@ -26,6 +26,22 @@ final class ClaudeCopyFiles {
         return url.path
     }
 
+    @discardableResult
+    func addLink(_ place: String, to path: String) throws -> String {
+        let url = folder.appendingPathComponent(place).appendingPathComponent("claude")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: path)
+        paths.append(url.path)
+
+        return url.path
+    }
+
+    func addTool(_ name: String, in place: String) throws {
+        let url = folder.appendingPathComponent(place).appendingPathComponent(name)
+        try "#!/bin/sh\nexec /bin/sh \"$@\"\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+
     static let stub = "Error: claude native binary not installed.\n"
     static let withoutInterpreter = "#!/usr/bin/env hats-no-such-interpreter\n"
 

@@ -12,7 +12,7 @@ enum CLI {
     static func status() -> Status? { findStatus(from: .real) }
 
     static func findStatus(from copies: ClaudeCopies) -> Status? {
-        let outcome = copies.findOutcome(of: [
+        let outcome = try? copies.findOutcome(of: [
             "auth",
             "status",
         ])
