@@ -41,40 +41,38 @@ extension AccountStore {
             targetMeters: targetMeters
         ))
 
-        let login = try outgoingLogin(liveBefore, target: target)
-        if case .theTarget = login {
+        let stated = try getStatedOwner(of: liveBefore)
+        let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
+        if !isNamedAsTarget { try requireStillLive(expected, stated: stated) }
+        let owner = try liveBefore.flatMap { live in
+            try stated.map { try getOwner(of: live, inSlot: liveSlot, statedAs: $0, at: "activate") }
+        }
+        let stateFile = configuration.stateFile()
+        if let live = liveBefore, let owner, Account.sameAddress(owner.email, target.email) {
+            guard isNamedAsTarget else {
+                try putTheNameRight(for: target, holding: live, stored: incoming, in: stateFile)
+                return true
+            }
             Journal.log("activate.alreadyLive", ["target": target.email])
             try capture(into: id)
             return false
         }
-        try requireStillLive(expected, after: login)
+        try requireStillLive(expected, stated: stated)
+        try requireOwnLogin(incoming, of: target, over: liveBefore, ownedBy: owner)
 
-        let stateFile = configuration.stateFile()
         let stateFileURL = try stateFile.require()
 
-        if let outgoing = liveBefore, case .another(let outgoingEmail) = login {
-            try park(outgoing, belongingTo: outgoingEmail, statedIn: stateFile)
+        if let outgoing = liveBefore, let owner {
+            try park(outgoing, belongingTo: owner.email, statedIn: stateFile)
         }
 
-        guard let incomingIdentity = target.identity else {
-            throw CLIStateError.noIdentityStored(target.display)
-        }
-        let liveAfter = try rollingBackOnFailure(
-            incoming: incoming,
-            liveBefore: liveBefore,
-            target: target,
-            inSlot: liveSlot
-        ) {
-            try writeVerified(incoming, to: liveSlot, label: target.display)
-        }
-        try rollingBackOnFailure(
-            incoming: incoming,
-            liveBefore: liveBefore,
-            target: target,
-            inSlot: liveSlot
-        ) {
-            try CLIState.writeIdentity(incomingIdentity, to: stateFileURL)
-        }
+        let liveAfter = try putLive(
+            incoming,
+            of: target,
+            over: liveBefore,
+            inSlot: liveSlot,
+            statedIn: stateFileURL
+        )
 
         try noteTheSwitchDone(id, target: target, liveAfter: liveAfter)
 

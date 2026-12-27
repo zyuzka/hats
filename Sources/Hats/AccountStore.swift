@@ -100,6 +100,7 @@ final class AccountStore {
         guard Account.sameAddress(liveEmail, account.email) else {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
+        try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
 
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
@@ -238,6 +239,7 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
+            try requireNotStoredUnderAnotherHat(live, statedAs: email)
             let account = try add(email: email, browser: nil)
             try capture(into: account.id, observing: email, credential: live, using: configuration)
             return .reconciled(account: email, changed: true)

@@ -6,8 +6,8 @@ final class SignInParkTests: XCTestCase {
 
     private let wornEmail = "signin-worn-\(UUID().uuidString.prefix(8))@b.com"
     private let targetEmail = "signin-target-\(UUID().uuidString.prefix(8))@b.com"
-    private let liveLogin = credential(access: "live-new", expiresAt: 1_800_000_000_000)
-    private let staleCopy = credential(access: "parked-old", expiresAt: 1_700_000_000_000)
+    private let liveLogin = credential(access: "live-new", expiresAt: 1_800_000_000_000, refresh: "live-r")
+    private let staleCopy = credential(access: "parked-old", expiresAt: 1_700_000_000_000, refresh: "parked-r")
 
     override func setUpWithError() throws {
         let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""

@@ -10,6 +10,13 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A switch that was cut short no longer costs a hat its login.** When Hats stopped halfway through a switch,
+  the login of the new hat was live under the name of the old one, and the next switch stored it over the old
+  hat's own login. Now Hats checks whose login is live before it stores it: first against the stored logins of
+  all hats, and when that does not answer, by asking Anthropic whose it is. The login goes to its owner, and the
+  switch puts the name right. When the owner cannot be learned, for example without a network, the switch goes
+  by the name as before. A hat whose stored login is really another hat's is not put on: Hats asks you to log in
+  to it again. The same check runs before a sign-in from Hats; storing the live login checks the stored logins only.
 - **No limit warning for a session that may spend another account.** A Claude session with
   `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
   a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if

@@ -18,7 +18,7 @@ extension AccountStore {
         case .holding(let data):
             live = data
         }
-        let email: String
+        let stated: String
         switch liveIdentity() {
         case .loggedOut:
             return
@@ -29,8 +29,14 @@ extension AccountStore {
             ])
             return
         case .account(let owner):
-            email = owner
+            stated = owner
         }
+        let email = try getOwner(
+            of: live,
+            inSlot: configuration.credentialService,
+            statedAs: stated,
+            at: "signIn"
+        ).email
         guard !Account.sameAddress(email, target.email) else { return }
         guard claudeHats.contains(where: { Account.sameAddress($0.email, email) }) else {
             Journal.log("signIn.liveNotParked", [
