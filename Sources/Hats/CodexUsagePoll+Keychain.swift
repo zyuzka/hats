@@ -17,29 +17,28 @@ extension CodexUsagePoll {
     }
 
     func askTheSilentKeychainAgain(
-        _ tickets: [CodexTicket],
-        worn: String?,
+        _ hats: @escaping () -> (tickets: [CodexTicket], worn: String?),
         then: @escaping () -> Void
     ) {
-        guard isAnySlotSilent(tickets, worn: worn) else { return }
-        askForAPerson(
-            tickets,
-            worn: worn,
-            then: then
-        )
-    }
-
-    private func askForAPerson(_ tickets: [CodexTicket], worn: String?, then: @escaping () -> Void) {
+        guard isAnySlotSilent(hats().tickets, worn: hats().worn) else { return }
         let request = { [weak self] in
             guard let self else { return }
+            let now = hats()
             self.start(
-                tickets,
-                worn: worn,
+                now.tickets,
+                worn: now.worn,
                 personAskedAt: self.desk.world.now(),
                 then: then
             )
         }
         if isReading { personsRequest = request } else { request() }
+    }
+
+    static func askTheParkedSlot(ofTheWorn worn: String, desk: CodexDesk) {
+        let slot = Slot.codexParked(worn)
+        let (keychain, now) = (desk.world.keychain, desk.world.now())
+        guard keychain.mustWait(slot, at: now), (try? keychain.read(slot)) != nil else { return }
+        keychain.silence.notePersonsRead(of: slot, at: now)
     }
 
     static func createAsks(
@@ -71,7 +70,11 @@ extension CodexUsagePoll {
         let now = desk.world.now()
 
         return tickets.contains { ticket in
-            ticket.id != worn && wait.isSilent(Slot.codexParked(ticket.id), at: now)
+            let slot = Slot.codexParked(ticket.id)
+
+            return ticket.id == worn
+                ? desk.world.keychain.mustWait(slot, at: now)
+                : wait.isSilent(slot, at: now)
         }
     }
 }

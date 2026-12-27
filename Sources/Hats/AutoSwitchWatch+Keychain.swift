@@ -37,7 +37,12 @@ extension AutoSwitchWatch {
         knowing live: LiveRead?
     ) {
         let now = clock()
-        let isSilent = hats.contains { hat in
+        let waiting = wait.findWaiting(
+            hats.map(\.id),
+            slot: Slot.parked,
+            at: now
+        )
+        let isSilent = !waiting.isEmpty || hats.contains { hat in
             if troubles[hat.id] == .credentialUnanswered { return true }
             guard let slot = hat.isWearing ? lastLiveSlot : Slot.parked(hat.id) else { return false }
 
@@ -69,22 +74,36 @@ extension AutoSwitchWatch {
         guard personAskedAt != nil else { return }
         world.read = createPersonsRead(
             world.read,
-            knowing: live,
             silence: wait.silence,
             now: now
         )
+        world.knownLive = live
+        if let live { wait.silence.notePersonsRead(of: live.slot, at: now()) }
+    }
+
+    static func askTheParkedSlotOfTheWornHat(
+        in hats: Hats,
+        world: UsageWorld,
+        wait: SlotWait
+    ) {
+        guard let worn = hats.first(where: \.isWearing)?.id else { return }
+        let slot = Slot.parked(worn)
+        let isWaiting = wait.mustWait(
+            slot,
+            at: world.now(),
+            since: .distantPast
+        )
+        guard isWaiting, !world.mustWait(slot) else { return }
+        _ = try? world.read(slot)
     }
 
     private static func createPersonsRead(
         _ read: @escaping (String) throws -> Data?,
-        knowing live: LiveRead?,
         silence: KeychainSilence,
         now: @escaping () -> Date
     ) -> (String) throws -> Data? {
-        var known = live
-        return { slot in
-            let value = try known?.slot == slot ? known?.value : read(slot)
-            if known?.slot == slot { known = nil }
+        { slot in
+            let value = try read(slot)
             silence.notePersonsRead(of: slot, at: now())
 
             return value

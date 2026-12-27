@@ -170,6 +170,56 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertEqual(store.items, [:])
     }
 
+    func testAConfirmedWriteEndsTheWriteWait() throws {
+        for (old, isRefused) in [(Data("old".utf8), false), (Data("old".utf8), true), (nil, false)] {
+            let store = KeychainItemStore()
+            store.items[parked] = old
+            store.refused = isRefused ? [parked] : []
+            store.silence.noteSilence(
+                of: parked,
+                during: .write,
+                startedAt: Date()
+            )
+
+            try park(Data("new".utf8), store: store)
+
+            XCTAssertTrue(store.silence.getEpisodes(of: parked).isEmpty, "refused \(isRefused)")
+        }
+        let store = storeWithARefusedItem()
+        store.silentRemoveOf = parked
+        store.silentRemoveLands = false
+        XCTAssertThrowsError(try park(Data("new".utf8), store: store))
+        XCTAssertFalse(store.silence.getEpisodes(of: parked).isEmpty, "a write that failed ends nothing")
+    }
+
+    func testAHangingFindDoesNotDelayAnotherItem() throws {
+        let store = storeWithARefusedItem()
+        let other = Slot.parked("B-2")
+        store.items[other] = Data("other".utf8)
+        let isRead = expectation(description: "the other item was read during the find")
+
+        _ = try store.read(parked) { _ in
+            DispatchQueue.global().async {
+                let value = try? store.read(other) { _ in .createForATest(status: 44) }
+                if value == Data("other".utf8) { isRead.fulfill() }
+            }
+            self.wait(for: [isRead], timeout: 1.5)
+            return .createForATest(status: 0, stdout: "old")
+        }
+    }
+
+    func testAnItemReplacedDuringTheFindIsNotTakenForAMissingOne() throws {
+        let store = storeWithARefusedItem()
+
+        let value = try store.read(parked) { _ in
+            store.refused = []
+            store.items[self.parked] = Data("new".utf8)
+            return .createForATest(status: 44)
+        }
+
+        XCTAssertEqual(value, Data("new".utf8))
+    }
+
     func testAFailedSaveNamesItsStatusAndUndoesNothing() {
         for old in [nil, Data("old".utf8)] {
             let store = KeychainItemStore()

@@ -34,9 +34,10 @@ extension AppDelegate {
             knowing: store.lastLiveRead
         )
         store.lastLiveRead = nil
-        codex.usage.askTheSilentKeychainAgain(store.codexTickets, worn: store.codexActiveID) { [weak self] in
-            self?.codexUsageLanded()
-        }
+        codex.usage.askTheSilentKeychainAgain(
+            { [store] in (store.codexTickets, store.codexActiveID) },
+            then: { [weak self] in self?.codexUsageLanded() }
+        )
     }
 
     func noticeTheWornCodexHat() {

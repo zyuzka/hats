@@ -181,7 +181,7 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertTrue(body.contains("askTheSilentKeychainAgain(since: openedAt)"))
         let asking = try source("AppDelegate+Codex.swift")
         XCTAssertTrue(asking.contains("knowing: store.lastLiveRead"))
-        XCTAssertTrue(asking.contains("codex.usage.askTheSilentKeychainAgain(store.codexTickets, worn: store.codexActiveID)"))
+        XCTAssertTrue(asking.contains("{ [store] in (store.codexTickets, store.codexActiveID) }"))
     }
 
     func testASilentHatThatIsGoneStartsNoPoll() {
@@ -335,6 +335,55 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertNil(rig.snapshot().nextInLine)
         for _ in 1...2 { rig.poll() }
         XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testAPersonAlsoAsksTheParkedSlotOfTheWornHat() {
+        let rig = createRig()
+        rig.answers["token-a"] = rig.used(95)
+        rig.poll()
+        let own = Slot.parked("a")
+        rig.slots.silence.noteSilence(
+            of: own,
+            during: .write,
+            startedAt: rig.now
+        )
+        rig.now = rig.now.addingTimeInterval(5)
+        XCTAssertNil(rig.outcome().wearsHat)
+        let landed = expectation(description: "the poll landed")
+        rig.watch.onReadings = { _ in landed.fulfill() }
+
+        rig.watch.askTheSilentKeychainAgain(
+            rig.hats,
+            since: rig.now,
+            knowing: nil
+        )
+
+        wait(for: [landed], timeout: 1.5)
+        XCTAssertEqual(rig.slots.reads.filter { $0 == own }.count, 1)
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testTheRememberedLiveLoginDoesNotAnswerForARenewal() {
+        for worn in ["a", "nobody"] {
+            let rig = createRig()
+            rig.store("old", of: "b", expired: true)
+            rig.slots.answer = createRenewal(for: rig)
+            let remembered = LiveRead(slot: live, value: rig.slots.contents[live])
+            rig.slots.contents[live] = rig.slots.contents[parked]
+            rig.worn = worn
+            let landed = expectation(description: "the poll landed")
+            rig.watch.onReadings = { _ in landed.fulfill() }
+
+            rig.watch.poll(
+                rig.hats,
+                from: .person,
+                since: rig.now,
+                knowing: remembered
+            )
+
+            wait(for: [landed], timeout: 1.5)
+            XCTAssertTrue(rig.slots.renewals.isEmpty, "the hat was put on meanwhile — \(worn)")
+        }
     }
 
     func testTheWarningNamesTheKeychainWhenOnlyTheOtherHatsAreSilent() throws {

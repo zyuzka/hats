@@ -44,11 +44,12 @@ final class CodexUsagePoll {
             )
         }
         let asked = book
-        guard !isReading, !due.isEmpty else { return }
+        guard !isReading, !due.isEmpty || personAskedAt != nil else { return }
         isReading = true
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
+            if personAskedAt != nil, let worn { Self.askTheParkedSlot(ofTheWorn: worn, desk: desk) }
             let asks = Self.createAsks(
                 for: due,
                 worn: worn,
@@ -69,7 +70,7 @@ final class CodexUsagePoll {
                     let troubles = self.book.troubles
                     for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    if !reads.isEmpty || troubles != self.book.troubles { then() }
+                    if personAskedAt != nil || !reads.isEmpty || troubles != self.book.troubles { then() }
                     let next = self.personsRequest
                     self.personsRequest = nil
                     next?()

@@ -40,7 +40,8 @@ extension Keychain {
         service: String,
         account: String,
         data: Data,
-        calls: OwnItemCalls = OwnItemCalls()
+        calls: OwnItemCalls = OwnItemCalls(),
+        silence: KeychainSilence = .shared
     ) throws {
         ownItemLock.lock()
         defer { ownItemLock.unlock() }
@@ -90,6 +91,11 @@ extension Keychain {
                 calls: calls
             )
         }
+        silence.noteAnswer(
+            of: service,
+            to: .write,
+            at: Date()
+        )
     }
 
     static func recoverStagedItem(

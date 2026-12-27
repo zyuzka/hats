@@ -90,7 +90,8 @@ final class KeychainItemStore {
                 readBack: { name, _ in self.read(name) },
                 rename: { from, to, _ in self.rename(from, to) },
                 update: { name, _, data in self.update(name, data) }
-            )
+            ),
+            silence: silence
         )
     }
 

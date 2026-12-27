@@ -18,21 +18,33 @@ extension Keychain {
             )
         }
         guard route(for: service) == .hatsOwned else { return try findIt() }
-        ownItemLock.lock()
-        defer { ownItemLock.unlock() }
-        let own = readOwn(service, account)
-        if case .refused = own { return try findIt() }
+        func look() -> OwnRead {
+            ownItemLock.lock()
+            defer { ownItemLock.unlock() }
+            let own = readOwn(service, account)
+            guard own == .missing, let recovered = recoverStagedItem(
+                service: service,
+                account: account,
+                readOwn: readOwn,
+                rename: rename
+            ) else { return own }
+
+            return .found(recovered.data)
+        }
+        var own = look()
+        if case .refused = own {
+            if let value = try findIt() { return value }
+            own = look()
+        }
+        if case .refused = own { return nil }
         silence.noteAnswer(
             of: service,
             to: .read,
             at: Date()
         )
-        switch own {
-        case .found(let data): return data
-        case .missing:
-            return recoverStagedItem(service: service, account: account, readOwn: readOwn, rename: rename)?.data
-        case .refused: return nil
-        }
+        guard case .found(let data) = own else { return nil }
+
+        return data
     }
 
     private static func findValue(

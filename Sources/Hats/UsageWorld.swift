@@ -10,6 +10,7 @@ struct UsageWorld {
     var log: (String, [String: String]) -> Void
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
+    var knownLive: LiveRead?
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
@@ -22,6 +23,12 @@ struct UsageWorld {
             log: { Journal.log($0, $1) },
             mustWait: { keychain.mustWait($0, at: Date()) }
         )
+    }
+
+    func readForTheUsage(_ slot: String, isWearing: Bool) throws -> Data? {
+        if isWearing, let knownLive, knownLive.slot == slot { return knownLive.value }
+
+        return try readUnlessWaiting(slot)
     }
 
     func readUnlessWaiting(_ slot: String) throws -> Data? {

@@ -2,7 +2,7 @@ import Foundation
 
 extension AccountStore {
     func getOtherHolder(of live: Data, statedAs stated: String) -> Account? {
-        let match = getMatch(
+        let match = getMatchWithNoSlotSkipped(
             for: live,
             statedAs: stated,
             among: getStoredLogins()

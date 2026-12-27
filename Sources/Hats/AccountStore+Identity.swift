@@ -27,7 +27,7 @@ extension AccountStore {
         among logins: StoredLogins,
         at moment: String
     ) throws -> LiveLoginOwner {
-        let match = getMatch(
+        var match = getMatch(
             for: live,
             statedAs: stated,
             among: logins
@@ -37,12 +37,16 @@ extension AccountStore {
             "stated": stated,
             "live": Journal.fingerprint(live),
         ]
-        if !match.unreadable.isEmpty {
-            line["unreadableSlots"] = match.unreadable.map { String($0.prefix(8)) }.joined(separator: " ")
-        }
         var said: LiveLoginOwner?
         if let doubt = match.doubt {
             let verdict = getProfileVerdict(on: live, expecting: stated)
+            if verdict.identity == nil {
+                match = getMatchWithNoSlotSkipped(
+                    for: live,
+                    statedAs: stated,
+                    among: logins
+                )
+            }
             try requireUnchanged(live, inSlot: liveSlot)
             if let now = liveEmail(), !Account.sameAddress(now, stated) {
                 throw SwitchError.liveChangedDuringTheCheck
@@ -50,6 +54,9 @@ extension AccountStore {
             line["reason"] = doubt
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
+        }
+        if !match.unreadable.isEmpty {
+            line["unreadableSlots"] = match.unreadable.map { String($0.prefix(8)) }.joined(separator: " ")
         }
         let owner = said ?? getOwner(from: match, statedAs: stated)
         line["by"] = owner.source.rawValue
@@ -122,7 +129,7 @@ extension AccountStore {
             login,
             named: getClaudeHat(at: stated)?.id,
             among: logins.stored,
-            unreadable: logins.unreadable
+            unreadable: logins.unreadable + logins.skipped
         )
     }
 }

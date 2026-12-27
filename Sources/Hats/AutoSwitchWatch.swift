@@ -119,6 +119,13 @@ final class AutoSwitchWatch {
                 knowing: live
             )
             let batch = Self.fetched(hats, world: world)
+            if personAskedAt != nil {
+                Self.askTheParkedSlotOfTheWornHat(
+                    in: hats,
+                    world: world,
+                    wait: slotWait
+                )
+            }
             DispatchQueue.main.async { self?.landed(batch, polled: hats, from: source) }
         }
     }
