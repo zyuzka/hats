@@ -374,7 +374,7 @@ final class ClaudeCopyGapsTests: XCTestCase {
             try? FileManager.default.removeItem(at: files.folder)
             let links = try addTwoLinks(to: "#!/bin/sh\necho x >> '\(marker)'\n\(end)\n")
 
-            let named = getSignInRefusal(files.createCopies(ClaudeCopyLimits(version: 2)))
+            let named = getSignInRefusal(files.createCopies(ClaudeCopyLimits(version: 5)))
 
             XCTAssertEqual(named.map(\.text), ["\(links[0]): \(reason)"])
             XCTAssertEqual(getAsked(), ["x"])
@@ -528,7 +528,7 @@ final class ClaudeCopyGapsTests: XCTestCase {
     func testOneRequestWaitsForAHungVersionOnce() throws {
         let hung = try files.add("a", "#!/bin/sh\necho hung >> '\(marker)'\nexec sleep 60\n")
         try files.add("b", failing("2.1.8", "b"))
-        let copies = files.createCopies(ClaudeCopyLimits(version: 2))
+        let copies = files.createCopies(ClaudeCopyLimits(version: 5))
 
         let named = getNamed(copies)
 
