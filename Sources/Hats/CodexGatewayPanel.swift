@@ -44,6 +44,13 @@ struct CodexGatewayPanel: View {
             if let note = face.configNote {
                 Text(note).font(.system(size: 11)).foregroundStyle(Color.orange)
             }
+            if let account = face.staleServiceAccount {
+                Text(HatsCopy.getCodexServiceNote(account, isGatewayServing: face.status.isServing))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.orange)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if face.status.isServing {
                 Text(HatsCopy.codexThreadsLine(face.threads)).font(.system(size: 11)).foregroundStyle(.secondary)
             }

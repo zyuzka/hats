@@ -6,11 +6,17 @@ final class CodexRereadHarness {
         var answer: Result<CodexServiceAccount, Error> = .success(CodexRereadHarness.work)
         var duringTheCall: (() -> Void)?
         var asked = 0
+        var rechecked = 0
         var closed = 0
 
         func findAccountAfterRereadingLogin() throws -> CodexServiceAccount {
             asked += 1
             duringTheCall?()
+            return try answer.get()
+        }
+
+        func findHeldAccount() throws -> CodexServiceAccount {
+            rechecked += 1
             return try answer.get()
         }
 
@@ -22,6 +28,7 @@ final class CodexRereadHarness {
 
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hats-reread-\(UUID().uuidString)")
     let link = FakeLink()
+    let stale = CodexServiceStaleLogin()
     var connects: [String] = []
     var connectFails: CodexServiceError?
     var lines: [(String, [String: String])] = []
@@ -38,7 +45,8 @@ final class CodexRereadHarness {
                 return link
             },
             log: { [unowned self] name, details in lines.append((name, details)) },
-            run: { [unowned self] in queued.append($0) }
+            run: { [unowned self] in queued.append($0) },
+            stale: stale
         )
     }
 

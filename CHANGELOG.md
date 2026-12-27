@@ -44,6 +44,10 @@ what it shipped is folded into the single entry below, and public numbering star
   the hat you wear, never more than 10 minutes. A login that Claude refused to renew waits the same way.
   Before, Hats asked again every 5 minutes, and every minute for Codex after 401 and 403. A new login, or
   putting the hat on, ends the wait at the next check.
+- **Hats says when the Codex service kept the old account.** After a switch to a Codex hat of another
+  workspace, the background service of Codex does not take the new login, so `/status`, the limits in its
+  window and Pulse show the old account; requests go from the hat you wear while the Codex gateway runs. The
+  Codex gateway settings now say so, with the command that restarts the service once no Codex session is at work.
 - **A secret does not come back with the resume note.** The anchor skill and the Codex requests tell the model
   never to copy a credential, token, key or password into the note, only the name of the file it is in. When
   `save` finds a value shaped like one, it names the line and the kind and asks the model to replace it; the

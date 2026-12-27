@@ -45,6 +45,7 @@ struct CodexWorld {
         world.runUsage = { usageQueue.async(execute: $0) }
         let reread = CodexServiceLoginReread()
         world.rereadServiceLogin = { reread.reread(for: $0, login: $1) }
+        CodexServiceStaleLogin.shared.recheck = { reread.recheck() }
         world.quietDoor = CodexQuietDoor()
         return world
     }

@@ -104,6 +104,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         usage.start(hats: { [weak self] in self?.hatsForUsage() ?? [] })
         sessionWindows.onChange = { [weak self] in self?.showTheContextRows() }
+        CodexServiceStaleLogin.shared.onChange = { [weak self] in
+            DispatchQueue.main.async { self?.showTheCodexGateway() }
+        }
         sessionWindows.start()
         startTheContextChannel()
         startTheUpdater()

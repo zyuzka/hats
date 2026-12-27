@@ -6,8 +6,13 @@ extension AppDelegate {
             status: codex.gateway.status,
             hasCodexHats: !store.codexHats.isEmpty,
             configNote: codex.gateway.configNote,
-            threads: codex.gateway.isServing ? codex.gateway.state.threadIDs.count : 0
+            threads: codex.gateway.isServing ? codex.gateway.state.threadIDs.count : 0,
+            staleServiceAccount: CodexServiceStaleLogin.shared.account
         )
+    }
+
+    func showTheCodexGateway() {
+        popover.model.snapshot.codexGateway = codexGatewayFace
     }
 
     func setCodexGateway(enabled: Bool) {

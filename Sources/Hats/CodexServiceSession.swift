@@ -119,10 +119,18 @@ final class CodexServiceSession: CodexServiceLink {
 
 extension CodexServiceSession: CodexLoginLink {
     func findAccountAfterRereadingLogin() throws -> CodexServiceAccount {
+        try findAccount(refreshesToken: true)
+    }
+
+    func findHeldAccount() throws -> CodexServiceAccount {
+        try findAccount(refreshesToken: false)
+    }
+
+    private func findAccount(refreshesToken: Bool) throws -> CodexServiceAccount {
         let result = try client.call(
             "account/read",
             [
-                "refreshToken": true,
+                "refreshToken": refreshesToken,
             ],
             within: Self.callWait
         )
