@@ -106,6 +106,7 @@ final class CodexKeychainSilenceTests: XCTestCase {
         let poll = CodexUsagePoll(desk: CodexDesk(world: world))
         keychain.silentReads = [slot]
         poll.poll([personal], worn: nil) {}
+        clock = clock.addingTimeInterval(5)
         var hats = [personal]
         poll.askTheSilentKeychainAgain({ (hats, nil) }, then: {})
 
