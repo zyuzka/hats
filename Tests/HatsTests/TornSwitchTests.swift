@@ -340,6 +340,38 @@ final class TornSwitchTests: XCTestCase {
         )
     }
 
+    func testASilentSlotCountsAsUnreadableWithoutACallAndTheOthersAreReadOnce() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.silence.noteSilence(
+            of: Slot.parked(world.b.id),
+            during: .read,
+            startedAt: Date()
+        )
+        world.keychain.reads = []
+        var readsBeforeTheQuestion: [String] = []
+        profile = { [unowned self] token in
+            if token.hasPrefix("c-") { readsBeforeTheQuestion = world.keychain.reads }
+
+            return self.identity(token.hasPrefix("a-") ? self.mailA : self.mailC)
+        }
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(questionsOnMainDuringTheSwitch, [
+            "a-access",
+            "c-access",
+        ])
+        let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
+        XCTAssertEqual(count(world.b), 0)
+        XCTAssertEqual(count(world.a), 1, "one read for both questions")
+        XCTAssertEqual(count(world.c), 1, "the login to put on is not read again for them")
+        XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
+        XCTAssertEqual(
+            lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
+            String(world.b.id.prefix(8))
+        )
+    }
+
     func testAnExpiredLiveLoginGoesByTheNameWithoutAskingTheProfile() throws {
         let expired = credential(
             access: "x",

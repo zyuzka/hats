@@ -23,7 +23,7 @@ struct SwitchCovers: Equatable {
 
     static func create(from snapshot: HatsSnapshot) -> SwitchCovers {
         let policy = snapshot.settings.autoSwitch
-        let canSwitch = policy.isOn && snapshot.canGoToAnotherHat
+        let canSwitch = policy.isOn && snapshot.nextInLine != nil
 
         return SwitchCovers(
             fiveHour: canSwitch && policy.sessionThresholdPercent != nil,

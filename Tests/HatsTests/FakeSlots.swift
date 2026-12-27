@@ -9,8 +9,8 @@ final class FakeSlots {
     let silence = KeychainSilence()
     var silentReads: Set<String> = []
     var answersBeforeTheSilence: [String: Int] = [:]
-    var silentWrites: Set<String> = []
     var reads: [String] = []
+    var cleanUps: [String] = []
     var writeFailures: Set<String> = []
     var renewals: [(refreshToken: String, scopes: [String])] = []
     var writes: [(service: String, data: Data)] = []
@@ -56,14 +56,6 @@ final class FakeSlots {
                 }
                 guard !self.swallowsWrites else { return }
                 self.contents[service] = data
-                if self.silentWrites.contains(service) {
-                    self.silence.noteSilence(
-                        of: service,
-                        during: .write,
-                        startedAt: now
-                    )
-                    throw KeychainUnanswered(operation: "write \(service)", seconds: 60)
-                }
                 self.silence.noteAnswer(of: service, to: .write)
             },
             renew: { [unowned self] refreshToken, scopes in
@@ -85,7 +77,8 @@ final class FakeSlots {
                     at: now,
                     since: .distantPast
                 )
-            }
+            },
+            cleanUp: { [unowned self] in self.cleanUps.append($0) }
         )
     }
 }

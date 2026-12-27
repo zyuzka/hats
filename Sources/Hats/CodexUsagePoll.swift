@@ -14,6 +14,7 @@ final class CodexUsagePoll {
     private(set) var isReading = false
     private(set) var loggedUnknown: [String: Set<Int>] = [:]
     private var kept: Set<String> = []
+    var isAskedByAPerson = false
 
     init(desk: CodexDesk) { self.desk = desk }
 
@@ -31,25 +32,17 @@ final class CodexUsagePoll {
         let asked = book
         guard !isReading, !due.isEmpty else { return }
         isReading = true
+        let personAskedAt = isAskedByAPerson ? now : nil
+        isAskedByAPerson = false
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
-            let asks = due.map { ticket -> CodexUsageAsk in
-                let isWorn = ticket.id == worn
-                let askedAt = world.now()
-                let step = CodexUsageStep.of(
-                    ticket,
-                    isWorn: isWorn,
-                    desk: desk
-                )
-
-                return CodexUsageAsk(
-                    id: ticket.id,
-                    step: step,
-                    isWorn: isWorn,
-                    askedAt: askedAt
-                )
-            }
+            let asks = Self.createAsks(
+                for: due,
+                worn: worn,
+                desk: desk,
+                personAskedAt: personAskedAt
+            )
             runUsage {
                 let reads = asks.filter { asked.allowsAsking($0, at: now) }.map { ask in
                     Self.perform(

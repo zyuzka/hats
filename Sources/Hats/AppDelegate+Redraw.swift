@@ -20,6 +20,7 @@ extension AppDelegate {
         }
         snapshot.keychain = usage.getKeychainStanding(of: snapshot.rows.map(\.id))
         snapshot.codexRows = codexRows(chromeNames: chromeNames)
+        snapshot.codexKeychain = codex.usage.getKeychainStanding(of: snapshot.codexRows.map(\.id))
         let taken: [Session]?? = lookAtTheProcessTable ?? (somebodyLooks
             ? .some(SessionDiscovery.everySessionSeenRecently())
             : nil)

@@ -24,9 +24,14 @@ extension AccountStore {
         of live: Data,
         inSlot liveSlot: String,
         statedAs stated: String,
+        among logins: StoredLogins,
         at moment: String
     ) throws -> LiveLoginOwner {
-        let match = getMatch(for: live, statedAs: stated)
+        let match = getMatch(
+            for: live,
+            statedAs: stated,
+            among: logins
+        )
         var line = [
             "at": moment,
             "stated": stated,
@@ -108,23 +113,16 @@ extension AccountStore {
         return holder.map { LiveLoginOwner($0, by: .slots) } ?? LiveLoginOwner(address: stated, by: .name)
     }
 
-    func getMatch(for login: Data, statedAs stated: String) -> LiveLoginMatch {
-        var stored: [StoredLogin] = []
-        var unreadable: [String] = []
-        for hat in claudeHats {
-            do {
-                guard let credential = try keychain.read(Slot.parked(hat.id)) else { continue }
-                stored.append(StoredLogin(hatID: hat.id, credential: credential))
-            } catch {
-                unreadable.append(hat.id)
-            }
-        }
-
-        return LiveLoginMatch.find(
+    func getMatch(
+        for login: Data,
+        statedAs stated: String,
+        among logins: StoredLogins
+    ) -> LiveLoginMatch {
+        LiveLoginMatch.find(
             login,
             named: getClaudeHat(at: stated)?.id,
-            among: stored,
-            unreadable: unreadable
+            among: logins.stored,
+            unreadable: logins.unreadable
         )
     }
 }

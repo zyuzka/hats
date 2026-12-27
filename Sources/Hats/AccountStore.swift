@@ -315,7 +315,7 @@ final class AccountStore {
         }
         let known = Set(accounts.map(\.id))
         var removed = 0
-        for id in parked where !known.contains(id) {
+        for id in parked where !known.contains(id) && !keychain.mustWait(Slot.parked(id), at: Date()) {
             let payload = try? keychain.read(Slot.parked(id))
             if (try? keychain.deleteParked(id: id)) != nil {
                 Journal.log("prune.orphan", [

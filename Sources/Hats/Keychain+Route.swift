@@ -4,51 +4,27 @@ extension Keychain {
     static func read(
         service: String,
         account: String,
-        readOwn: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
+        items: OwnItems? = nil,
         find: ([String]) -> Result = { run($0) },
-        remove: (String, String) throws -> Void = { try deleteItem(service: $0, account: $1) },
-        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) },
         silence: KeychainSilence = .shared
     ) throws -> Data? {
-        func findIt() throws -> Data? {
-            try findValue(
-                service: service,
-                account: account,
-                find: find,
-                silence: silence
-            )
-        }
-        guard route(for: service) == .hatsOwned else { return try findIt() }
-        ownItemLock.lock()
-        defer { ownItemLock.unlock() }
-        if case .found(let staged) = readOwn(stagingName(for: service), account) {
-            let wait = SlotWait(silence: silence, interval: SlotWait.usualInterval)
-            if !wait.mustWait(
-                service,
-                at: Date(),
-                since: .distantPast
-            ) {
-                finishAfterARead(service) {
-                    try finishTheReplacement(
-                        service: service,
-                        account: account,
-                        readOwn: readOwn,
-                        remove: remove,
-                        rename: rename
-                    )
-                }
+        var asked = service
+        if route(for: service) == .hatsOwned {
+            let items = items ?? .real(account: account, silence: silence)
+            switch lookForOwnItem(service: service, items: items) {
+            case .value(let value):
+                for name in [service, stagingName(for: service)] { silence.noteAnswer(of: name, to: .read) }
+                return value
+            case .askSecurity(let name): asked = name
             }
-            return staged
         }
-        switch readOwn(service, account) {
-        case .found(let data):
-            silence.noteAnswer(of: service, to: .read)
-            return data
-        case .missing:
-            silence.noteAnswer(of: service, to: .read)
-            return nil
-        case .refused: return try findIt()
-        }
+
+        return try findValue(
+            service: asked,
+            account: account,
+            find: find,
+            silence: silence
+        )
     }
 
     private static func findValue(
@@ -85,7 +61,14 @@ extension Keychain {
         service: String,
         account: String,
         data: Data,
-        own: (String, String, Data) throws -> Void = { try writeOwnItem(service: $0, account: $1, data: $2) },
+        own: (String, String, Data) throws -> Void = { service, account, data in
+            try writeOwnItem(
+                service: service,
+                data: data,
+                items: .real(account: account, silence: .shared),
+                silence: .shared
+            )
+        },
         live: (String, String, Data) throws -> Void = { try writeLiveItem(service: $0, account: $1, data: $2) }
     ) throws {
         switch route(for: service) {

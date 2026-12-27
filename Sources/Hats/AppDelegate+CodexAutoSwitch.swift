@@ -20,12 +20,24 @@ extension AppDelegate {
         let rows = codexRows(chromeNames: [:])
         let policy = settings.codexAutoSwitch
         let now = Date()
-        let outcome = CodexAutoSwitch.outcome(policy: policy, rows: rows, at: now)
+        let keychain = codex.usage.getKeychainStanding(of: rows.map(\.id))
+        let outcome = CodexAutoSwitch.outcome(
+            policy: policy,
+            rows: rows,
+            keychain: keychain,
+            at: now
+        )
         noteTheCodexWarning(CodexAutoSwitch.warning(for: outcome, rows: rows), rows: rows, at: now)
         switch outcome.decision {
         case .hold:
             codexSwitch.lastNowhere.clear()
-            noteCodexHolding(CodexAutoSwitch.reasonForHolding(policy: policy, rows: rows, at: now), call: call)
+            let reason = CodexAutoSwitch.reasonForHolding(
+                policy: policy,
+                rows: rows,
+                keychain: keychain,
+                at: now
+            )
+            noteCodexHolding(reason, call: call)
         case .nowhereToGo(let deadEnd):
             codexSwitch.lastHold = nil
             noteCodexNowhereToGo(deadEnd, wearing: rows.first(where: \.isWearing)?.id)

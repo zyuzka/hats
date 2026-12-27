@@ -512,8 +512,8 @@ final class CodexOldReadingTests: XCTestCase {
     }
 
     private func getChoice(_ rows: [HatRowState]) -> String? {
-        let chosen = CodexAutoSwitch.outcome(policy: policy, rows: rows, at: now).wearsHat
-        XCTAssertEqual(CodexAutoSwitch.nextHat(policy: policy, rows: rows, at: now), chosen, "the menu agrees")
+        let chosen = CodexAutoSwitch.outcome(policy: policy, rows: rows, keychain: .answering, at: now).wearsHat
+        XCTAssertEqual(CodexAutoSwitch.nextHat(policy: policy, rows: rows, keychain: .answering, at: now), chosen, "the menu agrees")
 
         return chosen
     }
@@ -556,7 +556,7 @@ final class CodexOldReadingTests: XCTestCase {
 
             XCTAssertEqual(getChoice(rows(["a", "b", "c"])), "c", "\(trouble)")
             XCTAssertEqual(alone[1].blocker, "login refused — needs logging in again")
-            guard case .nowhereToGo(let deadEnd) = CodexAutoSwitch.outcome(policy: policy, rows: alone, at: now)
+            guard case .nowhereToGo(let deadEnd) = CodexAutoSwitch.outcome(policy: policy, rows: alone, keychain: .answering, at: now)
                 .decision else { return XCTFail("\(trouble)") }
             XCTAssertEqual(NowhereToGoLine.of(deadEnd).reason, "othersNeedSigningIn")
 

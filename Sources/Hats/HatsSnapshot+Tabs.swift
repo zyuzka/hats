@@ -17,7 +17,12 @@ extension HatsSnapshot {
     func wearing(on tool: Tool) -> HatRowState? { rows(of: tool).first(where: \.isWearing) }
 
     var codexNextInLine: String? {
-        CodexAutoSwitch.nextHat(policy: settings.codexAutoSwitch, rows: codexRows, at: Date())
+        CodexAutoSwitch.nextHat(
+            policy: settings.codexAutoSwitch,
+            rows: codexRows,
+            keychain: codexKeychain,
+            at: Date()
+        )
     }
 
     func getHandover(for row: HatRowState) -> String? {

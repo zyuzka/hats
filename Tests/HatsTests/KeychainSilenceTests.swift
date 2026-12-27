@@ -8,10 +8,13 @@ final class KeychainSilenceTests: XCTestCase {
     private let answered = Keychain.Result.createForATest(status: 0)
 
     private func read(_ slot: String, answering result: @autoclosure () -> Keychain.Result) {
+        let store = KeychainItemStore()
+        store.items[slot] = Data("x".utf8)
+        store.refused = [slot]
         _ = try? Keychain.read(
             service: slot,
             account: "me",
-            readOwn: { _, _ in .refused(errSecAuthFailed) },
+            items: store.createItems(),
             find: { _ in result() },
             silence: record
         )
@@ -31,6 +34,7 @@ final class KeychainSilenceTests: XCTestCase {
         try? Keychain.deleteItem(
             service: slot,
             account: "me",
+            during: .write,
             remove: { _ in result },
             silence: record
         )
@@ -83,12 +87,14 @@ final class KeychainSilenceTests: XCTestCase {
 
     func testTheSecurityAPIAnswersForAReadToo() throws {
         let parked = Slot.parked("b")
-        for answer in [Keychain.OwnRead.found(Data("x".utf8)), .missing] {
+        for answer in [Data("x".utf8), nil] {
             read(parked, answering: silent)
+            let store = KeychainItemStore()
+            store.items[parked] = answer
             _ = try Keychain.read(
                 service: parked,
                 account: "me",
-                readOwn: { name, _ in name == parked ? answer : .missing },
+                items: store.createItems(),
                 silence: record
             )
             XCTAssertTrue(record.getEpisodes(of: parked).isEmpty)
@@ -110,6 +116,20 @@ final class KeychainSilenceTests: XCTestCase {
         delete(Keychain.stagingName(for: Slot.parked("b")), answering: silent)
 
         XCTAssertTrue(mustWait(Slot.parked("b"), after: 0))
+    }
+
+    func testASilentCleanUpHoldsOnlyTheNextCleanUp() {
+        let parked = Slot.parked("b")
+        let wait = SlotWait(silence: record, interval: 300)
+        record.noteSilence(
+            of: parked,
+            during: .cleanUp,
+            startedAt: Date()
+        )
+
+        XCTAssertFalse(mustWait(parked, after: 0), "the login itself reads without security")
+        XCTAssertTrue(wait.mustWaitToCleanUp(parked, at: Date()))
+        XCTAssertFalse(wait.mustWaitToCleanUp(parked, at: Date().addingTimeInterval(601)))
     }
 
     func testCallsFromSeveralThreadsAreAllCounted() {

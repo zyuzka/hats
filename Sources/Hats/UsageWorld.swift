@@ -12,6 +12,7 @@ struct UsageWorld {
     var log: (String, [String: String]) -> Void
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
+    var cleanUp: (String) -> Void
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
@@ -22,13 +23,8 @@ struct UsageWorld {
             usage: { UsageFetcher.fetch(token: $0) },
             now: Date.init,
             log: { Journal.log($0, $1) },
-            mustWait: {
-                SlotWait(silence: .shared, interval: SlotWait.usualInterval).mustWait(
-                    $0,
-                    at: Date(),
-                    since: .distantPast
-                )
-            }
+            mustWait: { keychain.mustWait($0, at: Date()) },
+            cleanUp: keychain.cleanUp
         )
     }
 

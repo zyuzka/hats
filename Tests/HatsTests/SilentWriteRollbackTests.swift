@@ -74,4 +74,53 @@ final class SilentWriteRollbackTests: XCTestCase {
         XCTAssertEqual(keychain.contents[slot], stranger)
         XCTAssertEqual(liveWrites(keychain), [incoming])
     }
+
+    func testParkingWhoseCleanUpIsSilentStopsNoSwitchAndIsNotTriedAgain() throws {
+        let items = KeychainItemStore()
+        items.items[slot] = before
+        items.liveSlot = slot
+        let system = FakeSystem(home: home.path)
+        system.askStatus = { [home] in
+            CLIState.readIdentity(at: home.appendingPathComponent(".claude.json"))?.email.map { loggedIn(as: $0) }
+        }
+        let store = AccountStore(
+            osAccount: "silent-park",
+            keychain: items.createWorld(),
+            system: system.world(),
+            index: home.appendingPathComponent("accounts.json"),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        let old = credential(access: "older", expiresAt: 1_700_000_000_000, refresh: "older-refresh")
+        var hats: [Account] = []
+        for (name, login) in [("before", old), ("incoming", incoming)] {
+            let hat = try store.add(email: "\(name)@example.com", browser: nil)
+            items.items[Slot.parked(hat.id)] = login
+            store.noteStored(
+                hat.id,
+                payload: CredentialPayload(raw: login),
+                identity: CLIIdentity(
+                    oauthAccount: ["emailAddress": .string("\(name)@example.com")],
+                    userID: name
+                )
+            )
+            hats.append(hat)
+        }
+        let outgoing = Slot.parked(hats[0].id)
+        items.silentRemoveOf = outgoing
+        items.silentRemoveLands = false
+
+        for (from, to) in [(0, 1), (1, 0), (0, 1)] {
+            XCTAssertTrue(try store.hasSwitched(
+                to: hats[to].id,
+                insteadOf: hats[from].id,
+                meters: .unavailable,
+                targetMeters: .unavailable
+            ))
+            XCTAssertEqual(store.activeID, hats[to].id)
+            XCTAssertEqual(items.items[slot], to == 1 ? incoming : before, "the login parked under a silent clean-up")
+        }
+
+        XCTAssertEqual(items.removes.filter { $0 == outgoing }.count, 1, "one minute, not one at every switch")
+        XCTAssertEqual(items.items[Keychain.stagingName(for: outgoing)], before)
+    }
 }

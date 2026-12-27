@@ -3,6 +3,10 @@ import Foundation
 
 final class FakeKeychain {
     var contents: [String: Data]
+    let silence = KeychainSilence()
+    var clock: () -> Date = Date.init
+    var silentReads: Set<String> = []
+    var cleanUps: [String] = []
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
     var writeFailures: Set<String> = []
@@ -26,12 +30,23 @@ final class FakeKeychain {
             write: { [self] service, data in try self.writing(service, data) },
             delete: { [self] service in try self.deleting(service) },
             parkedAccountIDs: { [self] in try self.listing() },
-            codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) }
+            codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) },
+            cleanUp: { [self] in self.cleanUps.append($0) },
+            silence: silence
         )
     }
 
     private func reading(_ service: String) throws -> Data? {
         reads.append(service)
+        if silentReads.contains(service) {
+            silence.noteSilence(
+                of: service,
+                during: .read,
+                startedAt: clock()
+            )
+            throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
+        }
+        silence.noteAnswer(of: service, to: .read)
         if readFailures.contains(service) {
             throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
         }

@@ -62,8 +62,6 @@ extension AutoSwitchWatch {
                                 world: UsageWorld) -> RenewalStep {
         do {
             try world.write(service, merged)
-        } catch let silence as KeychainUnanswered {
-            world.log("renew.writeUnanswered", ["detail": silence.localizedDescription, "slot": service])
         } catch {
             world.log("renew.notStored", [
                 "detail": error.localizedDescription,

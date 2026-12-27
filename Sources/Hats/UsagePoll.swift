@@ -72,6 +72,7 @@ extension AutoSwitchWatch {
             }
             if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
+        for hat in hats { world.cleanUp(Slot.parked(hat.id)) }
 
         return batch
     }

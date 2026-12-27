@@ -2,7 +2,11 @@ import Foundation
 
 extension AccountStore {
     func getOtherHolder(of live: Data, statedAs stated: String) -> Account? {
-        let match = getMatch(for: live, statedAs: stated)
+        let match = getMatch(
+            for: live,
+            statedAs: stated,
+            among: getStoredLogins()
+        )
         guard !match.holders.contains(where: { $0 == match.named }) else { return nil }
 
         return claudeHats.first { match.holders.contains($0.id) }

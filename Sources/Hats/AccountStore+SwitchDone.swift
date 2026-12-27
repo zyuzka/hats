@@ -17,7 +17,12 @@ extension AccountStore {
             )
         }
         let stateFile = configuration.stateFile()
-        let owner = try getOwner(ofTheLiveLoginIn: seen, statedAs: stated)
+        let logins = getStoredLogins(knowing: [target.id: seen.incoming])
+        let owner = try getOwner(
+            ofTheLiveLoginIn: seen,
+            statedAs: stated,
+            among: logins
+        )
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }
         if let ownedByTarget, isNamedAsTarget {
             try storeTheLoginAlreadyLive(
@@ -36,11 +41,27 @@ extension AccountStore {
             try putTheNameRight(seen, in: stateFile)
             return true
         }
-        try requireOwnLogin(seen, ownedBy: owner)
+        try requireOwnLogin(
+            seen,
+            ownedBy: owner,
+            among: logins
+        )
+        try replaceTheLive(
+            seen,
+            ownedBy: owner,
+            statedIn: stateFile
+        )
 
+        return true
+    }
+
+    private func replaceTheLive(
+        _ seen: LoginsBeforeTheSwitch,
+        ownedBy owner: LiveLoginOwner?,
+        statedIn stateFile: CLIStateReading
+    ) throws {
         let stateFileURL = try stateFile.require()
         try requireUnchanged(seen)
-
         if let outgoing = seen.live, let owner {
             try park(
                 outgoing,
@@ -48,15 +69,12 @@ extension AccountStore {
                 statedIn: stateFile
             )
         }
-
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(
-            target.id,
-            target: target,
+            seen.target.id,
+            target: seen.target,
             liveAfter: seen.incoming
         )
-
-        return true
     }
 
     func putLive(_ seen: LoginsBeforeTheSwitch, statedIn stateFileURL: URL) throws {

@@ -1,26 +1,42 @@
 import Foundation
 
 extension AutoSwitchWatch {
+    private var wait: SlotWait { SlotWait(silence: silence, interval: interval) }
+
     func getKeychainStanding(of ids: [String]) -> KeychainStanding {
-        let wait = SlotWait(silence: silence, interval: interval)
         let now = clock()
-        let waiting = ids.filter {
-            wait.mustWait(
-                Slot.parked($0),
-                at: now,
-                since: .distantPast
-            )
-        }
 
         return KeychainStanding(
             isLiveSlotSilent: lastLiveSlot.map { wait.isSilent($0, at: now) } ?? false,
-            waitingHats: Set(waiting)
+            waitingHats: wait.findWaiting(
+                ids,
+                slot: Slot.parked,
+                at: now
+            )
         )
     }
 
     func askTheSilentKeychainAgain(_ hats: Hats) {
-        guard hats.contains(where: { troubles[$0.id] == .credentialUnanswered }) else { return }
-        poll(hats, from: .person)
+        let now = clock()
+        let isSilent = hats.contains { hat in
+            if troubles[hat.id] == .credentialUnanswered { return true }
+            guard let slot = hat.isWearing ? lastLiveSlot : Slot.parked(hat.id) else { return false }
+
+            return wait.isSilent(slot, at: now)
+        }
+        if isSilent { poll(hats, from: .person) }
+    }
+
+    static func createPersonsRead(
+        _ read: @escaping (String) throws -> Data?,
+        silence: KeychainSilence
+    ) -> (String) throws -> Data? {
+        { slot in
+            let value = try read(slot)
+            silence.notePersonsRead(of: slot)
+
+            return value
+        }
     }
 
     static func getLiveCredential(

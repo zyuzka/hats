@@ -150,7 +150,10 @@ final class KeychainSilencePollTests: XCTestCase {
 
         let opening = try source("main.swift").components(separatedBy: "popover.willShow = ").last ?? ""
         let body = opening.components(separatedBy: "login.liveLoginMoved").first ?? ""
-        XCTAssertTrue(body.contains("usage.askTheSilentKeychainAgain(hatsForUsage())"))
+        XCTAssertTrue(body.contains("askTheSilentKeychainAgain()"))
+        let asking = try source("AppDelegate+Codex.swift")
+        XCTAssertTrue(asking.contains("usage.askTheSilentKeychainAgain(hatsForUsage())"))
+        XCTAssertTrue(asking.contains("codex.usage.askTheSilentKeychainAgain(store.codexTickets, worn: store.codexActiveID)"))
     }
 
     func testASilentHatThatIsGoneStartsNoPoll() {
@@ -260,18 +263,6 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertNotNil(rig.watch.readings["b"])
     }
 
-    func testARenewedLoginWhoseWriteWasSilentIsReadBack() {
-        let rig = createRig()
-        rig.store("old", of: "b", expired: true)
-        rig.slots.silentWrites = [parked]
-        rig.slots.answer = createRenewal(for: rig)
-
-        rig.poll()
-
-        XCTAssertNil(rig.watch.troubles["b"])
-        XCTAssertNotNil(rig.watch.readings["b"], "the write landed, so the login is used")
-    }
-
     func testAutoSwitchWaitsForTheKeychainAndSaysSo() {
         let rig = createRig()
         rig.answers["token-a"] = rig.used(95)
@@ -292,6 +283,7 @@ final class KeychainSilencePollTests: XCTestCase {
         )
 
         XCTAssertEqual(rig.outcome().decision, .hold, "a switch would read the silent slot on the main thread")
+        XCTAssertNil(rig.snapshot().nextInLine, "the menu names no hat that the switch would not put on")
         XCTAssertEqual(holding, .keychainSilent)
         XCTAssertEqual(AutoSwitchWarning.of(
             decision: .hold,
@@ -305,23 +297,67 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertEqual(rig.outcome().wearsHat, "b")
     }
 
-    func testASilentWriteOfASwitchHoldsTheNextOneUntilItsWaitEnds() {
-        let rig = createRig()
-        rig.answers["token-a"] = rig.used(95)
-        rig.poll()
+    private func noteASilentWrite(of rig: PollRig) {
         rig.slots.silence.noteSilence(
             of: live,
             during: .write,
             startedAt: rig.now
         )
+    }
+
+    func testASilentWriteOfASwitchHoldsTheNextOneUntilItsWaitEnds() {
+        let rig = createRig()
+        rig.answers["token-a"] = rig.used(95)
+        rig.poll()
+        noteASilentWrite(of: rig)
+
+        rig.slots.silence.noteAnswer(of: live, to: .read)
+        XCTAssertNil(rig.outcome().wearsHat, "a read of the program does not clear a silent write")
+        rig.poll(after: 5, from: .outOfBand)
         XCTAssertNil(rig.outcome().wearsHat)
 
-        rig.poll(from: .person)
-        XCTAssertEqual(rig.watch.freshInTheLastPoll, ["a", "b"])
-        XCTAssertNil(rig.outcome().wearsHat, "an answered read does not clear a silent write")
+        for _ in 1...2 { rig.poll() }
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testAnAnswerToAPersonEndsTheWaitOfReadsAndWrites() {
+        let rig = createRig()
+        rig.answers["token-a"] = rig.used(95)
+        rig.poll()
+        noteASilentWrite(of: rig)
+
+        rig.poll(after: 5, from: .person)
+
+        XCTAssertTrue(rig.slots.silence.getEpisodes(of: live).isEmpty)
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testOpeningTheListAsksAboutASilenceThatOnlyASwitchNoticed() {
+        for slot in [live, parked] {
+            let rig = createRig()
+            rig.poll()
+            rig.slots.silence.noteSilence(
+                of: slot,
+                during: .read,
+                startedAt: rig.now
+            )
+            rig.now = rig.now.addingTimeInterval(5)
+            let landed = expectation(description: "the poll landed")
+            rig.watch.onReadings = { _ in landed.fulfill() }
+
+            rig.watch.askTheSilentKeychainAgain(rig.hats)
+
+            wait(for: [landed], timeout: 1.5)
+            XCTAssertEqual(rig.watch.freshInTheLastPoll, ["a", "b"], slot)
+        }
+    }
+
+    func testEveryPollCleansUpTheParkedSlots() {
+        let rig = createRig()
 
         rig.poll()
-        XCTAssertEqual(rig.outcome().wearsHat, "b")
+
+        XCTAssertEqual(rig.slots.cleanUps, [Slot.parked("a"), parked])
     }
 
     private func createThreeHats() -> PollRig {
@@ -387,7 +423,9 @@ final class KeychainSilencePollTests: XCTestCase {
         let start = try XCTUnwrap(switching.range(of: "private func performAutoSwitch(")).upperBound
         let end = try XCTUnwrap(switching.range(of: "private func noteTheLoginMoved(")).lowerBound
         XCTAssertTrue(switching[start..<end].contains("usage.poll(hatsForUsage(), from: .outOfBand)"))
-        XCTAssertTrue(try source("AppDelegate+Redraw.swift").contains("snapshot.keychain = usage.getKeychainStanding("))
+        let redraw = try source("AppDelegate+Redraw.swift")
+        XCTAssertTrue(redraw.contains("snapshot.keychain = usage.getKeychainStanding("))
+        XCTAssertTrue(redraw.contains("snapshot.codexKeychain = codex.usage.getKeychainStanding("))
     }
 
     private func source(_ name: String) throws -> String {

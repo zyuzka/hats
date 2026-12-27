@@ -50,34 +50,32 @@ enum Keychain {
         service: String,
         account: String,
         remove: ([String]) -> Result = { run($0) },
-        readOwn: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
+        readCopy: (String, String) -> StagedCopy = { readCopy(service: $0, account: $1) },
         silence: KeychainSilence = .shared
     ) throws {
-        func deleteOne(_ name: String) throws {
+        let staging = stagingName(for: service)
+        let hasACopy = route(for: service) == .hatsOwned && readCopy(staging, account) != .missing
+        for name in hasACopy ? [staging, service] : [service] {
             try deleteItem(
                 service: name,
                 account: account,
+                during: .write,
                 remove: remove,
                 silence: silence
             )
         }
-        guard route(for: service) == .hatsOwned else { return try deleteOne(service) }
-        ownItemLock.lock()
-        defer { ownItemLock.unlock() }
-        let staging = stagingName(for: service)
-        if readOwn(staging, account) != .missing { try deleteOne(staging) }
-        try deleteOne(service)
     }
 
     static func deleteItem(
         service: String,
         account: String,
+        during call: KeychainCall,
         remove: ([String]) -> Result = { run($0) },
-        silence: KeychainSilence = .shared
+        silence: KeychainSilence
     ) throws {
         let result = ask(
             service,
-            for: .write,
+            for: call,
             noting: silence
         ) {
             remove(["delete-generic-password", "-s", service, "-a", account])
@@ -107,8 +105,10 @@ enum Keychain {
         var ids: Set<String> = []
         for item in dump.components(separatedBy: "keychain: ") {
             guard quotedAttribute("acct", in: item) == account,
-                  let service = quotedAttribute("svce", in: item),
-                  let prefix = prefixes.first(where: { service.hasPrefix($0) }) else { continue }
+                  let name = quotedAttribute("svce", in: item) else { continue }
+            let staging = stagingName(for: "")
+            let service = name.hasPrefix(staging) ? String(name.dropFirst(staging.count)) : name
+            guard let prefix = prefixes.first(where: { service.hasPrefix($0) }) else { continue }
             let id = String(service.dropFirst(prefix.count))
             if !id.isEmpty { ids.insert(id) }
         }

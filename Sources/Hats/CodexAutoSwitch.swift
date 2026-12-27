@@ -1,7 +1,11 @@
 import Foundation
 
 enum CodexAutoSwitch {
-    static func world(of rows: [HatRowState], at now: Date) -> AutoSwitchWorld {
+    static func world(
+        of rows: [HatRowState],
+        keychain: KeychainStanding,
+        at now: Date
+    ) -> AutoSwitchWorld {
         AutoSwitchWorld(
             readings: readings(of: rows, at: now),
             wearing: rows.first(where: \.isWearing)?.id,
@@ -10,7 +14,7 @@ enum CodexAutoSwitch {
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
-            keychain: .answering
+            keychain: keychain
         )
     }
 
@@ -21,20 +25,59 @@ enum CodexAutoSwitch {
         )
     }
 
-    static func outcome(policy: AutoSwitchPolicy, rows: [HatRowState], at now: Date) -> AutoSwitchOutcome {
-        AutoSwitchEngine.outcome(policy: policy, world: world(of: rows, at: now), now: now)
+    static func outcome(
+        policy: AutoSwitchPolicy,
+        rows: [HatRowState],
+        keychain: KeychainStanding,
+        at now: Date
+    ) -> AutoSwitchOutcome {
+        let world = world(
+            of: rows,
+            keychain: keychain,
+            at: now
+        )
+
+        return AutoSwitchEngine.outcome(
+            policy: policy,
+            world: world,
+            now: now
+        )
     }
 
-    static func reasonForHolding(policy: AutoSwitchPolicy, rows: [HatRowState], at now: Date) -> AutoSwitchHold? {
-        AutoSwitchEngine.reasonForHolding(policy: policy, world: world(of: rows, at: now), at: now)
+    static func reasonForHolding(
+        policy: AutoSwitchPolicy,
+        rows: [HatRowState],
+        keychain: KeychainStanding,
+        at now: Date
+    ) -> AutoSwitchHold? {
+        let world = world(
+            of: rows,
+            keychain: keychain,
+            at: now
+        )
+
+        return AutoSwitchEngine.reasonForHolding(
+            policy: policy,
+            world: world,
+            at: now
+        )
     }
 
-    static func nextHat(policy: AutoSwitchPolicy, rows: [HatRowState], at now: Date) -> String? {
-        let world = world(of: rows, at: now)
+    static func nextHat(
+        policy: AutoSwitchPolicy,
+        rows: [HatRowState],
+        keychain: KeychainStanding,
+        at now: Date
+    ) -> String? {
+        let world = world(
+            of: rows,
+            keychain: keychain,
+            at: now
+        )
 
         return policy.nextHat(
             after: world.wearing,
-            among: world.eligible,
+            among: keychain.getReachable(world.eligible),
             readings: world.readings,
             roomSeenAt: world.roomSeenAt,
             at: now

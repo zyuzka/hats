@@ -10,8 +10,6 @@ extension Keychain {
 
     private static let interactionLock = NSLock()
 
-    static let ownItemLock = NSLock()
-
     static func readOwnItem(service: String, account: String) -> OwnRead {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
@@ -34,86 +32,54 @@ extension Keychain {
         }
     }
 
-    static func stagingName(for service: String) -> String { "Hats writing \(service)" }
+    static let checkedMark = "checked by Hats"
 
-    static func writeOwnItem(
-        service: String,
-        account: String,
-        data: Data,
-        remove: (String, String) throws -> Void = { try deleteItem(service: $0, account: $1) },
-        add: ([CFString: Any]) -> OSStatus = { item in withoutInteraction { SecItemAdd(item as CFDictionary, nil) } },
-        readBack: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
-        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) }
-    ) throws {
-        ownItemLock.lock()
-        defer { ownItemLock.unlock() }
-        let staging = stagingName(for: service)
-        if case .found = readBack(staging, account) {
-            try finishTheReplacement(
-                service: service,
-                account: account,
-                readOwn: readBack,
-                remove: remove,
-                rename: rename
-            )
-        }
-        try remove(staging, account)
-        let added = add([
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: staging,
-            kSecAttrAccount: account,
-            kSecAttrLabel: staging,
-            kSecValueData: data,
-        ])
-        guard added == errSecSuccess else {
-            throw KeychainError(operation: "write \(service)", detail: message(for: added))
-        }
-        guard readBack(staging, account) == .found(data) else {
-            try? remove(staging, account)
-            throw KeychainError(
-                operation: "write \(service)",
-                detail: "the value written under \(staging) did not read back the same; the old item is kept"
-            )
-        }
-        try removeTheOldItem(
-            service: service,
-            account: account,
-            remove: remove,
-            readBack: readBack
-        )
-        let renamed = rename(staging, service, account)
-        guard renamed == errSecSuccess else {
-            throw KeychainError(
-                operation: "write \(service)",
-                detail: "renaming \(staging) failed: \(message(for: renamed)); the value is kept under \(staging)"
-            )
-        }
-    }
-
-    private static func removeTheOldItem(
-        service: String,
-        account: String,
-        remove: (String, String) throws -> Void,
-        readBack: (String, String) -> OwnRead
-    ) throws {
-        do { try remove(service, account) } catch let silence as KeychainUnanswered {
-            guard readBack(service, account) == .missing else { throw silence }
-        } catch {
-            try? remove(stagingName(for: service), account)
-            throw error
-        }
-    }
-
-    static func renameOwnItem(from staging: String, to service: String, account: String) -> OSStatus {
+    static func readCopy(service: String, account: String) -> StagedCopy {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
-            kSecAttrService: staging,
+            kSecAttrService: service,
             kSecAttrAccount: account,
+            kSecMatchLimit: kSecMatchLimitOne,
+            kSecReturnAttributes: true,
             kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
         ]
-        let changes: [CFString: Any] = [
+        var found: CFTypeRef?
+        let status = withoutInteraction { SecItemCopyMatching(query as CFDictionary, &found) }
+        guard status != errSecItemNotFound else { return .missing }
+        let mark = (found as? [CFString: Any])?[kSecAttrComment] as? String
+        switch readOwnItem(service: service, account: account) {
+        case .found(let data): return .present(data, isChecked: mark == checkedMark)
+        case .missing: return .missing
+        case .refused: return .present(nil, isChecked: mark == checkedMark)
+        }
+    }
+
+    static func addOwnItem(
+        service: String,
+        account: String,
+        data: Data
+    ) -> OSStatus {
+        let item: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
+            kSecAttrAccount: account,
             kSecAttrLabel: service,
+            kSecValueData: data,
+        ]
+
+        return withoutInteraction { SecItemAdd(item as CFDictionary, nil) }
+    }
+
+    static func updateOwnItem(
+        service: String,
+        account: String,
+        changes: [CFString: Any]
+    ) -> OSStatus {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecAttrAccount: account,
+            kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
         ]
 
         return withoutInteraction { SecItemUpdate(query as CFDictionary, changes as CFDictionary) }
