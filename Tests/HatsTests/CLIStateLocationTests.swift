@@ -182,6 +182,24 @@ final class CLIStateLocationTests: XCTestCase {
         XCTAssertTrue(message.contains("/tmp/alt"), message)
     }
 
+    func testSessionsOfOneFolderWithTwoKeychainItemsAreToldApartByTheItem() {
+        let folder = "/tmp/alt"
+        let error = refusal(live: [
+            [
+                "CLAUDE_CONFIG_DIR": folder,
+            ],
+            [
+                "CLAUDE_CONFIG_DIR": folder,
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            ],
+        ])
+
+        let message = error?.errorDescription ?? ""
+        XCTAssertTrue(message.contains("different keychain items"), message)
+        XCTAssertFalse(message.contains("do not read the same account file"), message)
+        XCTAssertFalse(message.contains("/tmp/alt, /tmp/alt"), message)
+    }
+
     func testTheConfigurationOfAProcessKeepsOnlyTheTwoVariablesThatMoveTheFile() {
         let found = CLIState.configurations(of: [11, 12, 13], trusting: { _ in true }) { pid in
             switch pid {
@@ -604,7 +622,7 @@ final class CLIStateLocationTests: XCTestCase {
             [
                 "CLAUDE_CONFIG_DIR": "relative",
             ],
-            "a relative folder gives no hash either way"
+            "Hats gives a relative folder no hash either way"
         )
     }
 

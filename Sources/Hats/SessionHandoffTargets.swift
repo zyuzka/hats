@@ -56,7 +56,7 @@ enum SessionHandoffTargets {
         }
         guard folders.count == 1 else { return .sessionsDisagree(folders.sorted()) }
         let names = CLIState.configKeys.filter { key in
-            Set(configurations.map { $0[key] ?? "" }).count > 1
+            Set(configurations.map { $0[key] }).count > 1
         }
 
         return .sessionsDisagreeOnVariables(names.sorted())

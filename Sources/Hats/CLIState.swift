@@ -399,6 +399,11 @@ enum CLIStateError: LocalizedError {
                 + "If \(CLIState.configDirVariable) names the configuration home, it has to "
                 + "be set in "
                 + "the shell this app was started from."
+        case .liveCLIsDisagree(let homes) where Set(homes).count == 1:
+            return "the Claude Code sessions running now share the configuration home "
+                + "\(homes.first ?? "") but keep their logins in different keychain items, so no single "
+                + "item is the right one to write. Quit the sessions whose Claude Code variables differ "
+                + "from the ones you work with, then try again."
         case .liveCLIsDisagree(let homes):
             return "the Claude Code sessions running now do not read the same account file — their "
                 + "configuration homes are \(homes.joined(separator: ", ")) — so no single file is "
