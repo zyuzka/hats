@@ -95,6 +95,13 @@ what it shipped is folded into the single entry below, and public numbering star
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
   (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
   `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
+- **Hats reaches a working `claude` in the rare cases it missed.** When the two newest copies start but cannot
+  say who is logged in, the next request goes on to the third; before, Hats went back and forth between the
+  first two. An answer that was cut off now counts as a failure, so another copy is asked. When two links lead
+  to one `claude` and `node` is only beside the second, Hats starts it through the second. When the last copy
+  was deleted, the log names its path and the reason (`claudeCopy.commandFailed`). A `codex` that hung on its
+  version is not started again for the plugin list: the Codex plugin row says at once which file timed out,
+  where before it could wait for another minute.
 - **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
   link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
   link in one step, and it also refuses anything that is not a regular file.

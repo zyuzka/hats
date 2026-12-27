@@ -152,6 +152,61 @@ final class ClaudeCopyGapsTests: XCTestCase {
         XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
     }
 
+    func testALateFailureGoesOnToTheCopyNobodyAskedYet() throws {
+        let slow = files.folder.appendingPathComponent("slow").path
+        let go = files.folder.appendingPathComponent("go").path
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", status: """
+        if mkdir '\(slow)' 2>/dev/null; then while [ ! -e '\(go)' ]; do sleep 0.05; done; fi; exit 127
+        """))
+        try files.add("b", failing("2.1.8", "b"))
+        try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
+        let copies = files.createCopies()
+        let answered = expectation(description: "the slow call answered")
+        DispatchQueue.global().async {
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, "third@b.com")
+            answered.fulfill()
+        }
+        let started = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: slow) },
+            object: nil
+        )
+        wait(for: [started], timeout: 8)
+        XCTAssertNil(CLI.findStatus(from: copies))
+        XCTAssertTrue(FileManager.default.createFile(atPath: go, contents: nil))
+        wait(for: [answered], timeout: 10)
+
+        XCTAssertEqual(getAsked(), ["b"])
+    }
+
+    func testTwoThreadsThatSeeTheOnlyCopyFailShareOneNewSearch() throws {
+        try files.add("a", failing(
+            "2.1.9",
+            "a",
+            "while [ $(wc -l < '\(marker)') -lt 2 ]; do sleep 0.05; done; exit 127"
+        ))
+        let copies = files.createCopies()
+        _ = try copies.findForSignIn(after: [])
+        files.searches = 0
+
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in XCTAssertNil(CLI.findStatus(from: copies)) }
+
+        XCTAssertEqual(files.searches, 1)
+    }
+
+    func testCopiesThatComeBackAreChosenFromAfresh() throws {
+        let first = try files.add("a", failing("2.1.9", "a"))
+        let second = try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
+        XCTAssertNotNil(CLI.findStatus(from: copies))
+        for path in [first, second] { try FileManager.default.removeItem(atPath: path) }
+        XCTAssertNil(CLI.findStatus(from: copies))
+
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+        try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+    }
+
     func testASignInStartsTheSearchAfresh() throws {
         for isFinished in [false, true] {
             files.paths = []
@@ -170,6 +225,8 @@ final class ClaudeCopyGapsTests: XCTestCase {
             } else {
                 XCTAssertEqual(try copies.findForSignIn(after: []).path, first)
                 XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+                try files.add("a", failing("2.1.9", "a"))
+                XCTAssertEqual(CLI.findStatus(from: copies)?.email, "second@b.com", "no mark is left on it")
             }
         }
     }

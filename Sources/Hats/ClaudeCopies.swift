@@ -116,7 +116,7 @@ final class ClaudeCopies {
         if let refusal = failure.value(within: limits.failureKept) { throw refusal }
         if let chosen, chosen.choice != copy.choice, failures.find(chosen.path) == nil { return chosen }
         let failed = SkippedCopy(path: copy.path, reason: outcome.trouble ?? "no answer")
-        if chosen?.choice == copy.choice { failures.add(failed) }
+        failures.add(failed)
         do {
             return try findNewest(insteadOf: failed.path, because: "\(failed.path): \(failed.reason)")
         } catch {
