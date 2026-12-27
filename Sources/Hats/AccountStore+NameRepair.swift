@@ -17,7 +17,6 @@ extension AccountStore {
         if live != stored {
             try park(live, belongingTo: target.email, statedIn: stateFile)
         }
-        noteTheLiveLoginWasClaimed(target.id)
         try noteTheSwitchDone(target.id, target: target, liveAfter: live)
     }
 

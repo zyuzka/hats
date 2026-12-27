@@ -499,14 +499,17 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: mailA)
     }
 
-    func testPuttingTheNameRightClearsTheRefusedMark() throws {
+    func testPuttingTheNameRightKeepsTheRefusedMark() throws {
         let world = try world(live: loginB, named: mailA)
         world.store.noteAuthObservation(refused: [world.b.id], accepted: [], at: Date())
         XCTAssertNotNil(world.store.claudeHats.first { $0.id == world.b.id }?.authRefusedAt)
 
         XCTAssertTrue(try put(on: world.b, in: world))
 
-        XCTAssertNil(world.store.claudeHats.first { $0.id == world.b.id }?.authRefusedAt)
+        XCTAssertNotNil(
+            world.store.claudeHats.first { $0.id == world.b.id }?.authRefusedAt,
+            "only a login or a successful read spends a refusal, and this switch is neither"
+        )
     }
 
     func testALiveLoginProvenToBeTheNamedHatsIsStoredThoughAnotherSlotHoldsIt() throws {
