@@ -12,12 +12,15 @@ extension AppDelegate: HatsActions {
                 ) else { return }
                 if wanted.tool == .codex { return self.addCodexHat(wanted) }
                 do {
+                    let live = self.store.liveEmail()
+                    let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
+                    let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)
                     var hat = try self.store.add(email: wanted.email, browser: wanted.browser)
                     if let name = wanted.name {
                         hat.name = name
                         try self.store.update(hat)
                     }
-                    if let live = self.store.liveEmail(), Account.sameAddress(live, hat.email) {
+                    if canStoreIt {
                         try self.store.capture(into: hat.id)
                         self.syncWithWorld()
                         HatDialogs.inform("Already signed in", "\(hat.title) is the account in use right now, "

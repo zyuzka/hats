@@ -140,7 +140,9 @@ final class AuthRefusalTests: XCTestCase {
             .contains("authRefusedAt = nil"),
                       "a refusal is spent by a login or a successful read, and capture is where "
                           + "this app learns the live credential belongs to a hat")
-        XCTAssertTrue(try body(of: "func capture(\n", in: source)
+        XCTAssertTrue(try body(of: "func capture(\n", in: source).contains("storeLive("),
+                      "capture hands the login on to the one function that stores a live login")
+        XCTAssertTrue(try body(of: "func storeLive(\n", in: source)
             .contains("noteTheLiveLoginWasClaimed"),
                       "and every reconcile path reaches that one capture, so the clearing stays in "
                           + "exactly one place")

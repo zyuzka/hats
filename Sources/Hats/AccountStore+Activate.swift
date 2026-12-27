@@ -41,44 +41,18 @@ extension AccountStore {
             targetMeters: targetMeters
         ))
 
-        let login = try outgoingLogin(liveBefore, target: target)
-        if case .theTarget = login {
-            Journal.log("activate.alreadyLive", ["target": target.email])
-            try capture(into: id)
-            return false
-        }
-        try requireStillLive(expected, after: login)
-
-        let stateFile = configuration.stateFile()
-        let stateFileURL = try stateFile.require()
-
-        if let outgoing = liveBefore, case .another(let outgoingEmail) = login {
-            try park(outgoing, belongingTo: outgoingEmail, statedIn: stateFile)
-        }
-
-        guard let incomingIdentity = target.identity else {
-            throw CLIStateError.noIdentityStored(target.display)
-        }
-        let liveAfter = try rollingBackOnFailure(
-            incoming: incoming,
-            liveBefore: liveBefore,
+        let seen = LoginsBeforeTheSwitch(
+            liveSlot: liveSlot,
+            live: liveBefore,
             target: target,
-            inSlot: liveSlot
-        ) {
-            try writeVerified(incoming, to: liveSlot, label: target.display)
-        }
-        try rollingBackOnFailure(
-            incoming: incoming,
-            liveBefore: liveBefore,
-            target: target,
-            inSlot: liveSlot
-        ) {
-            try CLIState.writeIdentity(incomingIdentity, to: stateFileURL)
-        }
+            incoming: incoming
+        )
 
-        try noteTheSwitchDone(id, target: target, liveAfter: liveAfter)
-
-        return true
+        return try hasPutOn(
+            seen,
+            over: expected,
+            using: configuration
+        )
     }
 
     func beginningOfTheSwitch(

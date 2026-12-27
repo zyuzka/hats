@@ -100,7 +100,22 @@ final class AccountStore {
         guard Account.sameAddress(liveEmail, account.email) else {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
+        try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
+        try storeLive(
+            live,
+            into: account,
+            observing: liveEmail,
+            using: configuration
+        )
+    }
 
+    func storeLive(
+        _ live: Data,
+        into account: Account,
+        observing liveEmail: String,
+        using configuration: CLIConfiguration
+    ) throws {
+        let id = account.id
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
@@ -238,8 +253,14 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
+            guard !isRefusedAsAnotherHats(live, statedAs: email) else { return .credentialUnclaimed }
             let account = try add(email: email, browser: nil)
-            try capture(into: account.id, observing: email, credential: live, using: configuration)
+            try storeLive(
+                live,
+                into: account,
+                observing: email,
+                using: configuration
+            )
             return .reconciled(account: email, changed: true)
         }
 
@@ -277,6 +298,7 @@ final class AccountStore {
             ])
             return .credentialUnclaimed
         }
+        guard !isRefusedAsAnotherHats(live, statedAs: match.email) else { return .credentialUnclaimed }
         try capture(into: match.id, observing: email, credential: live, using: configuration)
         return .reconciled(account: email, changed: true)
     }
