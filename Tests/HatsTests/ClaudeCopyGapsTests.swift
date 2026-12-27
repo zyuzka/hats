@@ -601,4 +601,28 @@ final class ClaudeCopyGapsTests: XCTestCase {
         XCTAssertEqual(files.getLines("claudeCopy.skipped").map { $0["path"] }, [links[0]])
         XCTAssertEqual(try copies.findForSignIn(after: []).skipped.map(\.path), [links[0]])
     }
+
+    func testAFileRetriedFromItsFirstLinkHasNoUntriedLinkLeft() {
+        let cli = InstalledCLI(file: "/f", links: ["/1/claude", "/2/claude"])
+        let tries = cli.links.map { SkippedCopy(path: $0, reason: "exit code 127", couldNotStart: true) }
+
+        XCTAssertEqual(cli.findUntried(after: [tries[0]])?.links, ["/2/claude"])
+        XCTAssertNil(cli.findUntried(after: [tries[0].createEntry(following: tries[1])]))
+    }
+
+    func testTheRefusalKeepsTheCommandOfOneLinkAndTheVersionOfTheNext() throws {
+        let script = failingThrough("first").replacingOccurrences(
+            of: "#!/bin/sh\n",
+            with: "#!/bin/sh\ncase \"$0\" in */second/claude) exit 126 ;; esac\n"
+        )
+        let links = try addTwoLinks(to: script)
+        let other = try files.add("other", failing("2.1.8", "other"))
+        let copies = files.createCopies()
+        XCTAssertNil(CLI.findStatus(from: copies))
+
+        XCTAssertEqual(getNamed(copies), [
+            "\(links[1]): exit code 126; \(links[0]): exit code 127",
+            "\(other): exit code 127",
+        ])
+    }
 }
