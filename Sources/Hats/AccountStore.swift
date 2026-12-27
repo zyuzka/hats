@@ -43,6 +43,8 @@ final class AccountStore {
 
     private(set) var hasUnsavedChanges = false
 
+    var lastLiveRead: LiveRead?
+
     private var unclaimedMismatch = NoteOnChange()
 
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
@@ -236,7 +238,9 @@ final class AccountStore {
         }
 
         let live: Data
-        switch LiveSlotReading(liveSlotNow(inSlot: configuration.credentialService)) {
+        let now = liveSlotNow(inSlot: configuration.credentialService)
+        lastLiveRead = LiveRead(now, inSlot: configuration.credentialService)
+        switch LiveSlotReading(now) {
         case .unsettled(let outcome):
             return outcome
         case .credential(let data):

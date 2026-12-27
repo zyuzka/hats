@@ -27,8 +27,13 @@ extension AppDelegate {
         decideCodexAutoSwitch(from: .aPollLanded)
     }
 
-    func askTheSilentKeychainAgain() {
-        usage.askTheSilentKeychainAgain(hatsForUsage())
+    func askTheSilentKeychainAgain(since openedAt: Date) {
+        usage.askTheSilentKeychainAgain(
+            hatsForUsage(),
+            since: openedAt,
+            knowing: store.lastLiveRead
+        )
+        store.lastLiveRead = nil
         codex.usage.askTheSilentKeychainAgain(store.codexTickets, worn: store.codexActiveID) { [weak self] in
             self?.codexUsageLanded()
         }

@@ -1,7 +1,5 @@
 import Foundation
 
-struct SlotStillWaiting: Error {}
-
 struct UsageWorld {
     var liveSlot: () -> String?
     var read: (String) throws -> Data?
@@ -12,8 +10,6 @@ struct UsageWorld {
     var log: (String, [String: String]) -> Void
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
-    var cleanUp: (String) -> Void
-    var prepareToWrite: (String) throws -> Void
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
@@ -24,9 +20,7 @@ struct UsageWorld {
             usage: { UsageFetcher.fetch(token: $0) },
             now: Date.init,
             log: { Journal.log($0, $1) },
-            mustWait: { keychain.mustWait($0, at: Date()) },
-            cleanUp: keychain.cleanUp,
-            prepareToWrite: keychain.prepareToWrite
+            mustWait: { keychain.mustWait($0, at: Date()) }
         )
     }
 

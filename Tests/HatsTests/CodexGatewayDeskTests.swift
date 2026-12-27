@@ -67,6 +67,25 @@ final class CodexGatewayDeskTests: XCTestCase {
         XCTAssertEqual(limit(state.login, tried: [])?.hatID, third.id, "personal is on vacation")
     }
 
+    func testAHatWhoseItemMustWaitIsPassedOver() {
+        func silence(_ hat: CodexTicket) {
+            keychain.silence.noteSilence(
+                of: Slot.codexParked(hat.id),
+                during: .read,
+                startedAt: CodexFixture.now
+            )
+        }
+        silence(personal)
+
+        XCTAssertEqual(limit(state.login, tried: [])?.hatID, third.id)
+        XCTAssertFalse(keychain.reads.contains(Slot.codexParked(personal.id)))
+
+        silence(third)
+        silence(work)
+        XCTAssertNil(limit(state.login, tried: []), "the login that comes off could not be parked")
+        XCTAssertEqual(toldAllAtLimit, 0, "the others are not at their limit")
+    }
+
     func testALateLimitAfterAManualChangeRetriesOnTheHatWornNowWithoutAnotherChange() throws {
         let refused = try XCTUnwrap(state.login)
         state.wear(hatID: personal.id, auth: CodexFixture.login(CodexFixture.personal, refresh: "p-1"))

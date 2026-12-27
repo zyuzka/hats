@@ -10,8 +10,7 @@ final class FakeSlots {
     var silentReads: Set<String> = []
     var answersBeforeTheSilence: [String: Int] = [:]
     var reads: [String] = []
-    var cleanUps: [String] = []
-    var unwritable: [String: Error] = [:]
+    var whenSilent: () -> Void = {}
     var writeFailures: Set<String> = []
     var renewals: [(refreshToken: String, scopes: [String])] = []
     var writes: [(service: String, data: Data)] = []
@@ -35,6 +34,7 @@ final class FakeSlots {
                         during: .read,
                         startedAt: now
                     )
+                    self.whenSilent()
                     throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
                 }
                 self.answersBeforeTheSilence[service, default: 0] -= 1
@@ -86,9 +86,7 @@ final class FakeSlots {
                     at: now,
                     since: .distantPast
                 )
-            },
-            cleanUp: { [unowned self] in self.cleanUps.append($0) },
-            prepareToWrite: { [unowned self] in if let refusal = self.unwritable[$0] { throw refusal } }
+            }
         )
     }
 }

@@ -12,36 +12,11 @@ struct SlotWait {
         at now: Date,
         since start: Date
     ) -> Bool {
-        hasToWait(
-            slot,
-            after: [.read, .write],
-            at: now,
-            since: start
-        )
-    }
-
-    func mustWaitToCleanUp(_ slot: String, at now: Date) -> Bool {
-        hasToWait(
-            slot,
-            after: [.read, .write, .cleanUp],
-            at: now,
-            since: .distantPast
-        )
-    }
-
-    private func hasToWait(
-        _ slot: String,
-        after calls: [KeychainCall],
-        at now: Date,
-        since start: Date
-    ) -> Bool {
         let isLive = Keychain.route(for: slot) == .claudeCodeLive
-        let episodes = [slot, Keychain.stagingName(for: slot)].flatMap { name in
-            let episodes = silence.getEpisodes(of: name)
-            return calls.compactMap { episodes[$0] }
-        }
 
-        return episodes.contains { $0.startedAt >= start && now < getEnd(of: $0, isLive: isLive) }
+        return silence.getEpisodes(of: slot).values.contains {
+            $0.startedAt >= start && now < getEnd(of: $0, isLive: isLive)
+        }
     }
 
     func findWaiting(
@@ -59,8 +34,7 @@ struct SlotWait {
     }
 
     func isSilent(_ slot: String, at now: Date) -> Bool {
-        let names = [slot, Keychain.stagingName(for: slot)]
-        if names.contains(where: { silence.getEpisodes(of: $0)[.read] != nil }) { return true }
+        if silence.getEpisodes(of: slot)[.read] != nil { return true }
 
         return mustWait(
             slot,
@@ -86,8 +60,10 @@ struct KeychainStanding: Equatable {
     let isLiveSlotSilent: Bool
     let waitingHats: Set<String>
 
-    func getReachable(_ eligible: [String]) -> [String] {
-        isLiveSlotSilent ? [] : eligible.filter { !waitingHats.contains($0) }
+    func getReachable(_ eligible: [String], wearing: String?) -> [String] {
+        guard !isLiveSlotSilent, !(wearing.map(waitingHats.contains) ?? false) else { return [] }
+
+        return eligible.filter { !waitingHats.contains($0) }
     }
 
     static let answering = KeychainStanding(isLiveSlotSilent: false, waitingHats: [])

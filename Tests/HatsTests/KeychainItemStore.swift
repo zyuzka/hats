@@ -3,111 +3,78 @@ import Foundation
 
 final class KeychainItemStore {
     var items: [String: Data] = [:]
-    var checked: Set<String> = []
-    var refused: Set<String> = []
     var order: [String] = []
+    var added: Data?
     var addStatus: OSStatus = errSecSuccess
-    var updateStatus: OSStatus = errSecSuccess
-    var markStatus: OSStatus = errSecSuccess
-    var renameStatus: OSStatus = errSecSuccess
-    var damages: Data?
+    var readOverride: [String: Keychain.OwnRead] = [:]
     var failRemoveOf: String?
+    var renameStatus: OSStatus = errSecSuccess
+    var updateStatus: OSStatus = errSecSuccess
+    var refused: Set<String> = []
+    var damages: Data?
     var silentRemoveOf: String?
     var silentRemoveLands = true
-    var securityIsSilent = false
-    var liveSlot: String?
+    var changesLeft = Int.max
+    var whenChanged: () -> Void = {}
     let silence = KeychainSilence()
 
-    var removes: [String] {
-        order.filter { $0.hasPrefix("remove ") }.map { String($0.dropFirst("remove ".count)) }
-    }
-
-    func createItems() -> OwnItems {
-        OwnItems(
-            read: { self.read($0) },
-            readCopy: { name in
-                guard self.items[name] != nil else { return .missing }
-                let value = self.refused.contains(name) ? nil : self.items[name]
-
-                return .present(value, isChecked: self.checked.contains(name))
-            },
-            add: { name, data in
-                self.save(
-                    data,
-                    as: name,
-                    how: "add",
-                    status: self.items[name] == nil ? self.addStatus : errSecDuplicateItem
-                )
-            },
-            update: { name, data in
-                self.save(
-                    data,
-                    as: name,
-                    how: "update",
-                    status: self.updateStatus
-                )
-            },
-            markChecked: { name in
-                self.order.append("mark \(name)")
-                if self.markStatus == errSecSuccess { self.checked.insert(name) }
-
-                return self.markStatus
-            },
-            remove: { try self.remove($0) },
-            askSecurity: { name in
-                self.order.append("ask \(name)")
-                guard !self.securityIsSilent else { throw KeychainUnanswered(operation: "read \(name)", seconds: 60) }
-
-                return self.items[name]
-            },
-            rename: { self.rename($0, $1) }
-        )
-    }
-
-    private func read(_ name: String) -> Keychain.OwnRead {
+    func read(_ name: String) -> Keychain.OwnRead {
+        order.append("read \(name)")
         if refused.contains(name), items[name] != nil { return .refused(errSecAuthFailed) }
-
-        return items[name].map { .found($0) } ?? .missing
-    }
-
-    private func save(
-        _ data: Data,
-        as name: String,
-        how: String,
-        status: OSStatus
-    ) -> OSStatus {
-        order.append("\(how) \(name)")
-        if status == errSecSuccess {
-            items[name] = damages ?? data
-            damages = nil
-        }
-
-        return status
+        return readOverride[name] ?? items[name].map { .found($0) } ?? .missing
     }
 
     func remove(_ name: String) throws {
         order.append("remove \(name)")
+        guard canChange() else { throw KeychainError(operation: "delete \(name)", detail: "Hats died") }
         if name == silentRemoveOf {
             if silentRemoveLands { items[name] = nil }
             silence.noteSilence(
                 of: name,
-                during: .cleanUp,
+                during: .write,
                 startedAt: Date()
             )
             throw KeychainUnanswered(operation: "delete \(name)", seconds: 60)
         }
         if name == failRemoveOf { throw KeychainError(operation: "delete \(name)", detail: "refused") }
         items[name] = nil
-        checked.remove(name)
         refused.remove(name)
+        whenChanged()
     }
 
-    private func rename(_ from: String, _ to: String) -> OSStatus {
+    private func canChange() -> Bool {
+        changesLeft -= 1
+
+        return changesLeft >= 0
+    }
+
+    func update(_ name: String, _ data: Data) -> OSStatus {
+        order.append("update \(name)")
+        guard canChange(), updateStatus == errSecSuccess else { return errSecAuthFailed }
+        items[name] = damages ?? data
+        damages = nil
+        whenChanged()
+
+        return errSecSuccess
+    }
+
+    func add(_ item: [CFString: Any]) -> OSStatus {
+        let name = item[kSecAttrService] as? String ?? "?"
+        order.append("add \(name)")
+        added = item[kSecValueData] as? Data
+        guard canChange(), addStatus == errSecSuccess else { return addStatus == errSecSuccess ? errSecIO : addStatus }
+        items[name] = damages ?? added
+        damages = nil
+        whenChanged()
+
+        return errSecSuccess
+    }
+
+    func rename(_ from: String, _ to: String) -> OSStatus {
         order.append("rename \(from) -> \(to)")
-        guard renameStatus == errSecSuccess else { return renameStatus }
-        guard items[to] == nil else { return errSecDuplicateItem }
+        guard canChange(), renameStatus == errSecSuccess else { return errSecDuplicateItem }
         items[to] = items.removeValue(forKey: from)
-        checked.remove(from)
+        whenChanged()
 
         return errSecSuccess
     }
@@ -115,43 +82,42 @@ final class KeychainItemStore {
     func write(_ service: String, _ data: Data) throws {
         try Keychain.writeOwnItem(
             service: service,
+            account: "me",
             data: data,
-            items: createItems(),
-            silence: silence
+            calls: OwnItemCalls(
+                remove: { name, _ in try self.remove(name) },
+                add: { self.add($0) },
+                readBack: { name, _ in self.read(name) },
+                rename: { from, to, _ in self.rename(from, to) },
+                update: { name, _, data in self.update(name, data) }
+            )
         )
     }
 
-    func cleanUp(_ service: String) {
-        Keychain.cleanUp(
-            service: service,
-            items: createItems(),
-            silence: silence
-        )
-    }
-
-    func read(_ service: String, find: @escaping ([String]) -> Keychain.Result) throws -> Data? {
-        if service == liveSlot { return items[service] }
-
-        return try Keychain.read(
+    func read(_ service: String, find: ([String]) -> Keychain.Result) throws -> Data? {
+        try Keychain.read(
             service: service,
             account: "me",
-            items: createItems(),
+            readOwn: { name, _ in self.read(name) },
             find: find,
+            rename: { from, to, _ in self.rename(from, to) },
             silence: silence
         )
     }
 
-    func createWorld() -> KeychainWorld {
+    func createWorld(liveSlot: String) -> KeychainWorld {
         KeychainWorld(
-            read: { service in try self.read(service) { _ in .createForATest(status: 44) } },
+            read: { service in
+                if service == liveSlot { return self.items[service] }
+                return try self.read(service) { _ in
+                    .createForATest(status: 0, stdout: self.items[service].map { String(bytes: $0, encoding: .utf8) ?? "" } ?? "")
+                }
+            },
             write: { service, data in
-                if Keychain.route(for: service) == .hatsOwned { return try self.write(service, data) }
-                self.items[service] = data
+                if service == liveSlot { self.items[service] = data } else { try self.write(service, data) }
             },
             delete: { try self.remove($0) },
             parkedAccountIDs: { [] },
-            cleanUp: { self.cleanUp($0) },
-            prepareToWrite: { _ in },
             silence: silence
         )
     }

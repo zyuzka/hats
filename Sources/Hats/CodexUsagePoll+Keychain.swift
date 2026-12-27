@@ -22,12 +22,24 @@ extension CodexUsagePoll {
         then: @escaping () -> Void
     ) {
         guard isAnySlotSilent(tickets, worn: worn) else { return }
-        isAskedByAPerson = true
-        poll(
+        askForAPerson(
             tickets,
             worn: worn,
             then: then
         )
+    }
+
+    private func askForAPerson(_ tickets: [CodexTicket], worn: String?, then: @escaping () -> Void) {
+        let request = { [weak self] in
+            guard let self else { return }
+            self.start(
+                tickets,
+                worn: worn,
+                personAskedAt: self.desk.world.now(),
+                then: then
+            )
+        }
+        if isReading { personsRequest = request } else { request() }
     }
 
     static func createAsks(

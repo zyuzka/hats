@@ -51,17 +51,24 @@ final class KeychainWriteRouteTests: XCTestCase {
     }
 
     func testTheLiveItemIsReadBySecurityWithoutTheAPI() throws {
-        let service = CLIState.credentialService(environment: [:])
-        let store = KeychainItemStore()
-        store.items[service] = Data("api".utf8)
+        var askedAPI = false
         var finds = 0
 
-        let value = try store.read(service) { _ in
-            finds += 1
-            return .createForATest(status: 0, stdout: "live")
-        }
+        let value = try Keychain.read(
+            service: CLIState.credentialService(environment: [:]),
+            account: "me",
+            readOwn: { _, _ in
+                askedAPI = true
+                return .found(Data("api".utf8))
+            },
+            find: { _ in
+                finds += 1
+                return Keychain.Result(status: 0, stdout: "live", stderr: "")
+            }
+        )
 
-        XCTAssertEqual(value, Data("live".utf8), "the live Claude Code item must not be read through the Security API")
+        XCTAssertEqual(value, Data("live".utf8))
+        XCTAssertFalse(askedAPI, "the live Claude Code item must not be read through the Security API")
         XCTAssertEqual(finds, 1)
     }
 

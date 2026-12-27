@@ -66,6 +66,7 @@ extension HatsSnapshot {
              .unreadableAndStranded(.othersAreSpentOrOnVacation(_, let away)):
             return away
         case .willSwitchWhenItCan,
+             .hatsWaitForTheKeychain,
              .nowhereFreshToGo,
              .everyOtherHatIsSpent,
              .nowhereToGoAtALimit(_, .noOtherHat),

@@ -10,6 +10,8 @@ extension Keychain {
 
     private static let interactionLock = NSLock()
 
+    static let ownItemLock = NSLock()
+
     static func readOwnItem(service: String, account: String) -> OwnRead {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
@@ -32,54 +34,86 @@ extension Keychain {
         }
     }
 
-    static let checkedMark = "checked by Hats"
+    static func stagingName(for service: String) -> String { "Hats writing \(service)" }
 
-    static func readCopy(service: String, account: String) -> StagedCopy {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: account,
-            kSecMatchLimit: kSecMatchLimitOne,
-            kSecReturnAttributes: true,
-            kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
-        ]
-        var found: CFTypeRef?
-        let status = withoutInteraction { SecItemCopyMatching(query as CFDictionary, &found) }
-        guard status != errSecItemNotFound else { return .missing }
-        let mark = (found as? [CFString: Any])?[kSecAttrComment] as? String
-        switch readOwnItem(service: service, account: account) {
-        case .found(let data): return .present(data, isChecked: mark == checkedMark)
-        case .missing: return .missing
-        case .refused: return .present(nil, isChecked: mark == checkedMark)
+    static func writeOwnItem(
+        service: String,
+        account: String,
+        data: Data,
+        calls: OwnItemCalls = OwnItemCalls()
+    ) throws {
+        ownItemLock.lock()
+        defer { ownItemLock.unlock() }
+        let staging = stagingName(for: service)
+        var own = calls.readBack(service, account)
+        if own == .missing,
+           let recovered = recoverStagedItem(
+            service: service,
+            account: account,
+            readOwn: calls.readBack,
+            rename: calls.rename
+           ),
+           recovered.renamed != errSecSuccess {
+            throw KeychainError(
+                operation: "write \(service)",
+                detail: "renaming the leftover \(staging) back failed: \(message(for: recovered.renamed)); "
+                    + "the value is kept under \(staging)"
+            )
+        }
+        if own == .missing { own = calls.readBack(service, account) }
+        func save(_ status: OSStatus, orUndo undo: () -> Void) throws {
+            guard status == errSecSuccess else {
+                throw KeychainError(operation: "write \(service)", detail: message(for: status))
+            }
+            guard calls.readBack(service, account) != .found(data) else { return }
+            undo()
+            throw KeychainError(
+                operation: "write \(service)",
+                detail: "the value did not read back the same; the earlier state is put back"
+            )
+        }
+        switch own {
+        case .found(let earlier):
+            try save(calls.update(service, account, data)) { _ = calls.update(service, account, earlier) }
+        case .missing:
+            let status = calls.add(createItem(
+                named: service,
+                account: account,
+                data: data
+            ))
+            try save(status) { try? calls.remove(service, account) }
+        case .refused:
+            try replaceThroughTheStagingItem(
+                service: service,
+                account: account,
+                data: data,
+                calls: calls
+            )
         }
     }
 
-    static func addOwnItem(
+    static func recoverStagedItem(
         service: String,
         account: String,
-        data: Data
-    ) -> OSStatus {
-        let item: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: account,
-            kSecAttrLabel: service,
-            kSecValueData: data,
-        ]
+        readOwn: (String, String) -> OwnRead,
+        rename: (String, String, String) -> OSStatus
+    ) -> (data: Data, renamed: OSStatus)? {
+        let staging = stagingName(for: service)
+        guard case .found(let data) = readOwn(staging, account) else { return nil }
 
-        return withoutInteraction { SecItemAdd(item as CFDictionary, nil) }
+        return (data, rename(staging, service, account))
     }
 
-    static func updateOwnItem(
-        service: String,
-        account: String,
-        changes: [CFString: Any]
-    ) -> OSStatus {
+    static func renameOwnItem(from staging: String, to service: String, account: String) -> OSStatus {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
+            kSecAttrService: staging,
             kSecAttrAccount: account,
             kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+        ]
+        let changes: [CFString: Any] = [
+            kSecAttrService: service,
+            kSecAttrLabel: service,
         ]
 
         return withoutInteraction { SecItemUpdate(query as CFDictionary, changes as CFDictionary) }
@@ -90,7 +124,7 @@ extension Keychain {
         return "\(text) (\(status))"
     }
 
-    private static func withoutInteraction(_ body: () -> OSStatus) -> OSStatus {
+    static func withoutInteraction(_ body: () -> OSStatus) -> OSStatus {
         interactionLock.lock()
         defer { interactionLock.unlock() }
         var allowed: DarwinBoolean = true

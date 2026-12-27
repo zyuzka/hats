@@ -14,11 +14,26 @@ final class CodexUsagePoll {
     private(set) var isReading = false
     private(set) var loggedUnknown: [String: Set<Int>] = [:]
     private var kept: Set<String> = []
-    var isAskedByAPerson = false
+    var personsRequest: (() -> Void)?
+    private var toldStanding = KeychainStanding.answering
 
     init(desk: CodexDesk) { self.desk = desk }
 
     func poll(_ tickets: [CodexTicket], worn: String?, then: @escaping () -> Void) {
+        start(
+            tickets,
+            worn: worn,
+            personAskedAt: nil,
+            then: then
+        )
+    }
+
+    func start(
+        _ tickets: [CodexTicket],
+        worn: String?,
+        personAskedAt: Date?,
+        then: @escaping () -> Void
+    ) {
         let world = desk.world
         let now = world.now()
         keep(Set(tickets.map(\.id)))
@@ -32,8 +47,6 @@ final class CodexUsagePoll {
         let asked = book
         guard !isReading, !due.isEmpty else { return }
         isReading = true
-        let personAskedAt = isAskedByAPerson ? now : nil
-        isAskedByAPerson = false
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
@@ -54,9 +67,16 @@ final class CodexUsagePoll {
                 world.onMain {
                     guard let self else { return }
                     self.isReading = false
+                    let troubles = self.book.troubles
                     for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    if !reads.isEmpty { then() }
+                    let standing = self.getKeychainStanding(of: Array(self.kept))
+                    let hasNews = !reads.isEmpty || troubles != self.book.troubles || standing != self.toldStanding
+                    self.toldStanding = standing
+                    if hasNews { then() }
+                    let next = self.personsRequest
+                    self.personsRequest = nil
+                    next?()
                 }
             }
         }

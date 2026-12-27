@@ -175,17 +175,17 @@ final class CodexAutoSwitchTests: XCTestCase {
     func testAHatAtItsThresholdWithNowhereToGoGivesTheClaudeWarning() {
         let stuck = rows([hat("plus"), hat("business")],
                          ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 97)]])
-        let warning = CodexAutoSwitch.warning(for: outcome(stuck), rows: stuck)
+        let warning = CodexAutoSwitch.warning(for: outcome(stuck), rows: stuck, holding: nil)
 
         guard case .nowhereToGoAtALimit(.session, .othersAreSpent)? = warning else {
             return XCTFail("expected a dead end at the 5-hour limit, got \(String(describing: warning))")
         }
         let fine = rows([hat("plus"), hat("business")],
                         ["plus": [window(300, 50), window(10080, 10)], "business": [window(10080, 97)]])
-        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(fine), rows: fine))
+        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(fine), rows: fine, holding: nil))
         let free = rows([hat("plus"), hat("business")],
                         ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 20)]])
-        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(free), rows: free), "it switches instead")
+        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(free), rows: free, holding: nil), "it switches instead")
     }
 
     func testTheCodexDeadEndBannerNamesTheCodexHatOnTheCodexTabOnly() throws {
@@ -196,7 +196,7 @@ final class CodexAutoSwitchTests: XCTestCase {
         snapshot.codexRows = rows([hat("plus"), hat("business")],
                                   ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 97)]])
         snapshot.codexAutoSwitchWarning = CodexAutoSwitch.warning(for: outcome(snapshot.codexRows),
-                                                                  rows: snapshot.codexRows)
+                                                                  rows: snapshot.codexRows, holding: nil)
         XCTAssertNil(snapshot.deadEndBanner(on: .codex, now: now), "the Codex switch is off")
 
         snapshot.settings.codexAutoSwitch.isOn = true

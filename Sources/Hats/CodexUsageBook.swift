@@ -64,8 +64,7 @@ enum CodexUsageStep: Equatable {
         } catch CodexError.notStoredYet {
             data = nil
         } catch {
-            let isSilent = !isWorn && desk.mustWaitForTheSlot(of: ticket, since: personAskedAt ?? .distantPast)
-            return .trouble(isSilent ? .loginUnanswered : .loginUnreadable)
+            return .trouble(error.isASilentKeychain ? .loginUnanswered : .loginUnreadable)
         }
         if isWorn, let owner = data.flatMap(CodexAuth.init(data:))?.owner, owner != ticket.owner {
             return .trouble(.anotherAccountLive)

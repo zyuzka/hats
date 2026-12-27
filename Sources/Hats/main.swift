@@ -80,12 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         popover.model.actions = self
         popover.willShow = { [weak self] in
+            let openedAt = Date()
+            self?.store.lastLiveRead = nil
             self?.withOneLookAtTheProcessTable {
                 self?.releaseTheRetiredListenerIfNothingNeedsIt()
                 self?.syncWithWorld(reportingErrors: false)
                 self?.decideEverySwitch(from: .thePopoverOpened)
             }
-            if let self { askTheSilentKeychainAgain() }
+            self?.askTheSilentKeychainAgain(since: openedAt)
         }
         login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
         login.syncWithWorld = { [weak self] reporting, claim in

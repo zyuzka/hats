@@ -14,7 +14,7 @@ final class KeychainSilenceTests: XCTestCase {
         _ = try? Keychain.read(
             service: slot,
             account: "me",
-            items: store.createItems(),
+            readOwn: { name, _ in store.read(name) },
             find: { _ in result() },
             silence: record
         )
@@ -31,10 +31,9 @@ final class KeychainSilenceTests: XCTestCase {
     }
 
     private func delete(_ slot: String, answering result: Keychain.Result) {
-        try? Keychain.deleteItem(
+        try? Keychain.delete(
             service: slot,
             account: "me",
-            during: .write,
             remove: { _ in result },
             silence: record
         )
@@ -94,7 +93,7 @@ final class KeychainSilenceTests: XCTestCase {
             _ = try Keychain.read(
                 service: parked,
                 account: "me",
-                items: store.createItems(),
+                readOwn: { name, _ in store.read(name) },
                 silence: record
             )
             XCTAssertTrue(record.getEpisodes(of: parked).isEmpty)
@@ -112,43 +111,18 @@ final class KeychainSilenceTests: XCTestCase {
         XCTAssertTrue(wait.isSilent(live, at: later), "only an answer ends it")
     }
 
-    func testASilentCallOnTheStagedCopyMakesTheHatWait() {
-        delete(Keychain.stagingName(for: Slot.parked("b")), answering: silent)
-
+    func testBothNamesOfAnItemAreOneItem() {
+        let staging = Keychain.stagingName(for: Slot.parked("b"))
+        delete(staging, answering: silent)
         XCTAssertTrue(mustWait(Slot.parked("b"), after: 0))
-    }
 
-    func testAnAnswerAboutEitherNameEndsTheReadSilenceOfBoth() {
-        let names = [Slot.parked("b"), Keychain.stagingName(for: Slot.parked("b"))]
-        for (silentName, asked) in [(names[0], names[1]), (names[1], names[0])] {
-            for isAPersons in [false, true] {
-                let record = KeychainSilence()
-                for call in [KeychainCall.read, .write] {
-                    record.noteSilence(
-                        of: silentName,
-                        during: call,
-                        startedAt: Date()
-                    )
-                }
-
-                if isAPersons {
-                    record.notePersonsRead(of: asked, at: Date())
-                } else {
-                    record.noteAnswer(
-                        of: asked,
-                        to: .read,
-                        at: Date()
-                    )
-                }
-
-                XCTAssertEqual(Array(record.getEpisodes(of: silentName).keys), isAPersons ? [] : [.write])
-            }
-        }
+        record.notePersonsRead(of: Slot.parked("b"), at: Date())
+        XCTAssertFalse(mustWait(Slot.parked("b"), after: 0))
     }
 
     func testASilenceBookedLateDoesNotBeatANewerAnswer() {
         let started = Date()
-        for call in [KeychainCall.read, .write, .cleanUp] {
+        for call in [KeychainCall.read, .write] {
             record.noteAnswer(
                 of: live,
                 to: call,
@@ -168,20 +142,6 @@ final class KeychainSilenceTests: XCTestCase {
             )
             XCTAssertNotNil(record.getEpisodes(of: live)[call])
         }
-    }
-
-    func testASilentCleanUpHoldsOnlyTheNextCleanUp() {
-        let parked = Slot.parked("b")
-        let wait = SlotWait(silence: record, interval: 300)
-        record.noteSilence(
-            of: parked,
-            during: .cleanUp,
-            startedAt: Date()
-        )
-
-        XCTAssertFalse(mustWait(parked, after: 0), "the login itself reads without security")
-        XCTAssertTrue(wait.mustWaitToCleanUp(parked, at: Date()))
-        XCTAssertFalse(wait.mustWaitToCleanUp(parked, at: Date().addingTimeInterval(601)))
     }
 
     func testCallsFromSeveralThreadsAreAllCounted() {

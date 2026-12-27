@@ -6,8 +6,6 @@ struct KeychainWorld {
     var delete: (String) throws -> Void
     var parkedAccountIDs: () throws -> [String]
     var codexParkedAccountIDs: () throws -> [String] = { [] }
-    var cleanUp: (String) -> Void
-    var prepareToWrite: (String) throws -> Void
     let silence: KeychainSilence
 
     static func real(osAccount: String) -> KeychainWorld {
@@ -18,20 +16,6 @@ struct KeychainWorld {
             parkedAccountIDs: { try Keychain.parkedAccountIDs(account: osAccount) },
             codexParkedAccountIDs: {
                 try Keychain.parkedAccountIDs(account: osAccount, prefixes: [Slot.codexParked("")])
-            },
-            cleanUp: { service in
-                Keychain.cleanUp(
-                    service: service,
-                    items: .real(account: osAccount, silence: .shared),
-                    silence: .shared
-                )
-            },
-            prepareToWrite: { service in
-                try Keychain.removeTheLeftover(
-                    of: service,
-                    items: .real(account: osAccount, silence: .shared),
-                    silence: .shared
-                )
             },
             silence: .shared
         )

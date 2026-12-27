@@ -3,7 +3,6 @@ import Foundation
 enum KeychainCall: Equatable {
     case read
     case write
-    case cleanUp
 }
 
 final class KeychainSilence {
@@ -25,6 +24,7 @@ final class KeychainSilence {
     ) {
         lock.lock()
         defer { lock.unlock() }
+        let item = Self.getOwnName(of: item)
         if let answeredAt = answers[item]?[call], startedAt < answeredAt { return }
         let earlier = episodes[item]?[call]
         episodes[item, default: [:]][call] = Episode(
@@ -40,22 +40,25 @@ final class KeychainSilence {
     ) {
         lock.lock()
         defer { lock.unlock() }
-        for name in call == .read ? Keychain.getBothNames(of: item) : [item] {
-            episodes[name]?[call] = nil
-            answers[name, default: [:]][call] = max(moment, answers[name]?[call] ?? moment)
-        }
+        let item = Self.getOwnName(of: item)
+        episodes[item]?[call] = nil
+        answers[item, default: [:]][call] = max(moment, answers[item]?[call] ?? moment)
     }
 
     func notePersonsRead(of item: String, at moment: Date) {
-        for name in Keychain.getBothNames(of: item) {
-            for call in [KeychainCall.read, .write] {
-                noteAnswer(
-                    of: name,
-                    to: call,
-                    at: moment
-                )
-            }
+        for call in [KeychainCall.read, .write] {
+            noteAnswer(
+                of: item,
+                to: call,
+                at: moment
+            )
         }
+    }
+
+    private static func getOwnName(of item: String) -> String {
+        let prefix = Keychain.stagingName(for: "")
+
+        return item.hasPrefix(prefix) ? String(item.dropFirst(prefix.count)) : item
     }
 
     func getEpisodes(of item: String) -> [KeychainCall: Episode] {

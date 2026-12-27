@@ -75,17 +75,16 @@ final class SilentWriteRollbackTests: XCTestCase {
         XCTAssertEqual(liveWrites(keychain), [incoming])
     }
 
-    func testParkingWhoseCleanUpIsSilentStopsNoSwitchAndIsNotTriedAgain() throws {
+    func testASilentParkingOfTheOutgoingLoginStopsTheSwitchAndIsBookedOnItsItem() throws {
         let items = KeychainItemStore()
         items.items[slot] = before
-        items.liveSlot = slot
         let system = FakeSystem(home: home.path)
         system.askStatus = { [home] in
             CLIState.readIdentity(at: home.appendingPathComponent(".claude.json"))?.email.map { loggedIn(as: $0) }
         }
         let store = AccountStore(
             osAccount: "silent-park",
-            keychain: items.createWorld(),
+            keychain: items.createWorld(liveSlot: slot),
             system: system.world(),
             index: home.appendingPathComponent("accounts.json"),
             fetchingTokenIdentity: OfflineProfile.fetch
@@ -108,19 +107,16 @@ final class SilentWriteRollbackTests: XCTestCase {
         let outgoing = Slot.parked(hats[0].id)
         items.silentRemoveOf = outgoing
         items.silentRemoveLands = false
+        items.refused = [outgoing]
 
-        for (from, to) in [(0, 1), (1, 0), (0, 1)] {
-            XCTAssertTrue(try store.hasSwitched(
-                to: hats[to].id,
-                insteadOf: hats[from].id,
-                meters: .unavailable,
-                targetMeters: .unavailable
-            ))
-            XCTAssertEqual(store.activeID, hats[to].id)
-            XCTAssertEqual(items.items[slot], to == 1 ? incoming : before, "the login parked under a silent clean-up")
-        }
+        XCTAssertThrowsError(try store.hasSwitched(
+            to: hats[1].id,
+            insteadOf: hats[0].id,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        )) { XCTAssertTrue($0 is KeychainUnanswered, "\($0)") }
 
-        XCTAssertEqual(items.removes.filter { $0 == outgoing }.count, 1, "one minute, not one at every switch")
-        XCTAssertEqual(items.items[Keychain.stagingName(for: outgoing)], before)
+        XCTAssertEqual(items.items[slot], before, "the live login is not touched")
+        XCTAssertEqual(Array(items.silence.getEpisodes(of: outgoing).keys), [.write], "the next try waits for it")
     }
 }

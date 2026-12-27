@@ -27,7 +27,8 @@ what it shipped is folded into the single entry below, and public numbering star
   and keeps its earlier number, and the other hats are still read. Hats asks again after 10 minutes or more, and at
   once when you open the list. Until then auto-switch passes over that hat; when there is no other one, or the worn
   hat's login does not answer, it waits, and the plugin warns and anchors at your limit thresholds as when there is
-  no other hat. A new login counts as saved before the old copy is removed. Codex hats follow the same rules.
+  no other hat. A login that Hats stores again is changed in place, so it is never absent from the keychain. Codex
+  hats follow the same rules, also in the Codex gateway.
 - **No limit warning for a session that may spend another account.** A Claude session with
   `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
   a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if

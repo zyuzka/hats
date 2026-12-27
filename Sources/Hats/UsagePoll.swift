@@ -33,7 +33,7 @@ extension AutoSwitchWatch {
             do {
                 stored = try world.readUnlessWaiting(service)
             } catch {
-                batch.troubles[hat.id] = world.mustWait(service) ? .credentialUnanswered : .credentialUnreadable
+                batch.troubles[hat.id] = error.isASilentKeychain ? .credentialUnanswered : .credentialUnreadable
                 continue
             }
             guard let raw = stored else {
@@ -72,7 +72,6 @@ extension AutoSwitchWatch {
             }
             if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
-        for hat in hats { world.cleanUp(Slot.parked(hat.id)) }
 
         return batch
     }

@@ -2,6 +2,7 @@ import Foundation
 
 enum AutoSwitchWarning: Equatable {
     case willSwitchWhenItCan
+    case hatsWaitForTheKeychain
     case nowhereFreshToGo
     case everyOtherHatIsSpent
     case everyOtherHatIsSpentOrOnVacation([HatOnVacation])
@@ -28,6 +29,8 @@ enum AutoSwitchWarning: Equatable {
         switch holding {
         case .blindAndNear, .keychainSilent:
             return .willSwitchWhenItCan
+        case .hatsWaitForTheKeychain:
+            return .hatsWaitForTheKeychain
         case .blindTargetSpent:
             return onVacation.isEmpty ? .everyOtherHatIsSpent : .everyOtherHatIsSpentOrOnVacation(onVacation)
         case .blindAndOthersAreOnVacation:
@@ -72,6 +75,8 @@ enum AutoSwitchWarning: Equatable {
              .unreadableAndOthersAreOnVacation,
              .unreadableAndStranded:
             return HatsCopy.theWornUsageCannotBeReadAloud
+        case .hatsWaitForTheKeychain:
+            return HatsCopy.theKeychainIsSilentAloud
         case .nowhereToGoAtALimit(let limit, _):
             return HatsCopy.nowhereToGoAloud(limit: limit)
         }
@@ -80,6 +85,7 @@ enum AutoSwitchWarning: Equatable {
     func text(hat: String, now: Date, timeZone: TimeZone = .current) -> (String, String) {
         switch self {
         case .willSwitchWhenItCan: return HatsCopy.cannotReadTheUsage(of: hat)
+        case .hatsWaitForTheKeychain: return HatsCopy.cannotSwitchBecauseOfTheKeychain(from: hat)
         case .nowhereFreshToGo: return HatsCopy.cannotReadTheUsageAndHasNowhereToGo(of: hat)
         case .everyOtherHatIsSpent: return HatsCopy.cannotReadTheUsageAndTheOthersAreSpent(of: hat)
         case .everyOtherHatIsSpentOrOnVacation(let away):

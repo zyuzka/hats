@@ -4,34 +4,38 @@ extension Keychain {
     static func read(
         service: String,
         account: String,
-        items: OwnItems? = nil,
+        readOwn: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
         find: ([String]) -> Result = { run($0) },
+        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) },
         silence: KeychainSilence = .shared
     ) throws -> Data? {
-        var asked = service
-        if route(for: service) == .hatsOwned {
-            let items = items ?? .real(account: account, silence: silence)
-            switch lookForOwnItem(service: service, items: items) {
-            case .value(let value):
-                silence.noteAnswer(
-                    of: service,
-                    to: .read,
-                    at: Date()
-                )
-                return value
-            case .askSecurity(let name): asked = name
-            }
+        func findIt() throws -> Data? {
+            try findValue(
+                service: service,
+                account: account,
+                find: find,
+                silence: silence
+            )
         }
-
-        return try findValue(
-            service: asked,
-            account: account,
-            find: find,
-            silence: silence
+        guard route(for: service) == .hatsOwned else { return try findIt() }
+        ownItemLock.lock()
+        defer { ownItemLock.unlock() }
+        let own = readOwn(service, account)
+        if case .refused = own { return try findIt() }
+        silence.noteAnswer(
+            of: service,
+            to: .read,
+            at: Date()
         )
+        switch own {
+        case .found(let data): return data
+        case .missing:
+            return recoverStagedItem(service: service, account: account, readOwn: readOwn, rename: rename)?.data
+        case .refused: return nil
+        }
     }
 
-    static func findValue(
+    private static func findValue(
         service: String,
         account: String,
         find: ([String]) -> Result,
@@ -65,14 +69,7 @@ extension Keychain {
         service: String,
         account: String,
         data: Data,
-        own: (String, String, Data) throws -> Void = { service, account, data in
-            try writeOwnItem(
-                service: service,
-                data: data,
-                items: .real(account: account, silence: .shared),
-                silence: .shared
-            )
-        },
+        own: (String, String, Data) throws -> Void = { try writeOwnItem(service: $0, account: $1, data: $2) },
         live: (String, String, Data) throws -> Void = { try writeLiveItem(service: $0, account: $1, data: $2) }
     ) throws {
         switch route(for: service) {

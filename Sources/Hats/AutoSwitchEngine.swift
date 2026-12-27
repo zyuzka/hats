@@ -28,7 +28,7 @@ struct AutoSwitchWorld: Equatable {
 
     var withReachableHatsOnly: AutoSwitchWorld {
         var world = self
-        world.eligible = keychain.getReachable(eligible)
+        world.eligible = keychain.getReachable(eligible, wearing: wearing)
 
         return world
     }
@@ -91,7 +91,9 @@ enum AutoSwitchEngine {
             world: world,
             at: now
         ).isASwitch
-        guard !isWanted || isPossible else { return .keychainSilent }
+        guard !isWanted || isPossible else {
+            return world.keychain.isLiveSlotSilent ? .keychainSilent : .hatsWaitForTheKeychain
+        }
 
         return findReasonOfThePolicy(
             policy,

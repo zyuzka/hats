@@ -77,7 +77,7 @@ enum CodexAutoSwitch {
 
         return policy.nextHat(
             after: world.wearing,
-            among: keychain.getReachable(world.eligible),
+            among: keychain.getReachable(world.eligible, wearing: world.wearing),
             readings: world.readings,
             roomSeenAt: world.roomSeenAt,
             at: now
@@ -103,10 +103,14 @@ enum CodexAutoSwitch {
 }
 
 extension CodexAutoSwitch {
-    static func warning(for outcome: AutoSwitchOutcome, rows: [HatRowState]) -> AutoSwitchWarning? {
+    static func warning(
+        for outcome: AutoSwitchOutcome,
+        rows: [HatRowState],
+        holding: AutoSwitchHold?
+    ) -> AutoSwitchWarning? {
         AutoSwitchWarning.of(
             decision: outcome.decision,
-            holding: nil,
+            holding: holding,
             blindness: UsageBlindness(landedAPoll: true),
             onVacation: AutoSwitchEngine.findOnVacation(in: rows)
         )

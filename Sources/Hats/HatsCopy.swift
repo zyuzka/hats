@@ -190,6 +190,13 @@ enum HatsCopy {
 
     static let theWornUsageCannotBeReadAloud = "usage can't be read"
 
+    static let theKeychainIsSilentAloud = "the keychain does not answer"
+
+    static func cannotSwitchBecauseOfTheKeychain(from hat: String) -> (String, String) {
+        ("Can't switch hats",
+         "The keychain did not answer, so Hats can't switch from \(hat) yet. It will as soon as the keychain answers.")
+    }
+
     static func signingIn(_ only: ShutOutHat, alsoShutOut others: [ShutOutHat]) -> String {
         guard others.isEmpty else { return "the other hats have room but none of them can be worn" }
 

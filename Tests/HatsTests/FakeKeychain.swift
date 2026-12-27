@@ -6,8 +6,6 @@ final class FakeKeychain {
     let silence = KeychainSilence()
     var clock: () -> Date = Date.init
     var silentReads: Set<String> = []
-    var cleanUps: [String] = []
-    var unwritable: [String: Error] = [:]
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
     var writeFailures: Set<String> = []
@@ -32,8 +30,6 @@ final class FakeKeychain {
             delete: { [self] service in try self.deleting(service) },
             parkedAccountIDs: { [self] in try self.listing() },
             codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) },
-            cleanUp: { [self] in self.cleanUps.append($0) },
-            prepareToWrite: { [self] in if let refusal = self.unwritable[$0] { throw refusal } },
             silence: silence
         )
     }

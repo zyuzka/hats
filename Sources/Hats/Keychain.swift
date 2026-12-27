@@ -50,32 +50,11 @@ enum Keychain {
         service: String,
         account: String,
         remove: ([String]) -> Result = { run($0) },
-        readCopy: (String, String) -> StagedCopy = { readCopy(service: $0, account: $1) },
         silence: KeychainSilence = .shared
-    ) throws {
-        let staging = stagingName(for: service)
-        let hasACopy = route(for: service) == .hatsOwned && readCopy(staging, account) != .missing
-        for name in hasACopy ? [staging, service] : [service] {
-            try deleteItem(
-                service: name,
-                account: account,
-                during: .write,
-                remove: remove,
-                silence: silence
-            )
-        }
-    }
-
-    static func deleteItem(
-        service: String,
-        account: String,
-        during call: KeychainCall,
-        remove: ([String]) -> Result = { run($0) },
-        silence: KeychainSilence
     ) throws {
         let result = ask(
             service,
-            for: call,
+            for: .write,
             noting: silence
         ) {
             remove(["delete-generic-password", "-s", service, "-a", account])
@@ -105,10 +84,8 @@ enum Keychain {
         var ids: Set<String> = []
         for item in dump.components(separatedBy: "keychain: ") {
             guard quotedAttribute("acct", in: item) == account,
-                  let name = quotedAttribute("svce", in: item) else { continue }
-            let staging = stagingName(for: "")
-            let service = name.hasPrefix(staging) ? String(name.dropFirst(staging.count)) : name
-            guard let prefix = prefixes.first(where: { service.hasPrefix($0) }) else { continue }
+                  let service = quotedAttribute("svce", in: item),
+                  let prefix = prefixes.first(where: { service.hasPrefix($0) }) else { continue }
             let id = String(service.dropFirst(prefix.count))
             if !id.isEmpty { ids.insert(id) }
         }

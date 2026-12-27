@@ -78,24 +78,47 @@ final class CodexKeychainSilenceTests: XCTestCase {
         XCTAssertEqual(server.sent.count, 3)
     }
 
-    func testACodexLoginThatCouldNotBeStoredIsNotRenewed() {
-        let poll = createPoll()
-        keychain.unwritable = [slot: KeychainError(operation: "write", detail: "a leftover is in the way")]
+    func testAPersonsRequestDuringACodexPollRunsAfterIt() {
+        server.answers = Array(repeating: (429, nil), count: 5)
+        var held: [() -> Void] = []
+        var world = server.world(home: home, keychain: keychain)
+        world.now = { [unowned self] in self.clock }
+        world.runUsage = { held.append($0) }
+        let poll = CodexUsagePoll(desk: CodexDesk(world: world))
+        keychain.silentReads = [slot]
+        poll.poll([personal], worn: nil) {}
+        keychain.silentReads = []
+        clock = clock.addingTimeInterval(5)
 
-        poll.desk.renew([personal], forcing: [personal.id]) { _ in }
-        XCTAssertTrue(server.sent.isEmpty, "the refresh token is not spent")
+        poll.askTheSilentKeychainAgain([personal], worn: nil) {}
+        XCTAssertEqual(keychain.reads.count, 1, "the running poll goes first")
+        held.removeFirst()()
 
-        keychain.unwritable = [:]
-        poll.desk.renew([personal], forcing: [personal.id]) { _ in }
-        XCTAssertEqual(server.sent.count, 1)
+        XCTAssertEqual(keychain.reads.count, 2)
+        XCTAssertTrue(keychain.silence.getEpisodes(of: slot).isEmpty)
     }
 
-    func testTheRenewalTickCleansUpTheCodexSlots() {
+    func testTheCodexMenuIsRefreshedWhenOnlyTheStateOfTheItemChanged() {
+        server.answers = Array(repeating: (429, nil), count: 3)
         let poll = createPoll()
+        tick(poll, times: 4)
+        var told = 0
+        poll.poll([personal], worn: nil) { told += 1 }
+        XCTAssertEqual(told, 0, "nothing was asked and nothing changed")
+        keychain.silence.noteSilence(
+            of: slot,
+            during: .write,
+            startedAt: clock
+        )
+        clock = clock.addingTimeInterval(1)
+        poll.poll([personal], worn: nil) { told += 1 }
+        XCTAssertEqual(told, 1)
+        clock = clock.addingTimeInterval(1)
 
-        poll.desk.renew([personal]) { _ in }
+        poll.askTheSilentKeychainAgain([personal], worn: nil) { told += 1 }
 
-        XCTAssertEqual(keychain.cleanUps, [slot])
+        XCTAssertEqual(server.sent.count, 3, "the server is not asked")
+        XCTAssertEqual(told, 2, "the hat can be chosen again")
     }
 
     func testASilentCodexHatIsPassedOverByTheSwitchAndTheMenu() {
@@ -141,7 +164,20 @@ final class CodexKeychainSilenceTests: XCTestCase {
 
             XCTAssertEqual(outcome.wearsHat, chosen)
             XCTAssertEqual(shown.codexNextInLine, chosen, "the menu agrees")
-            if chosen == nil { XCTAssertEqual(outcome.decision, .hold) }
+            guard chosen == nil else { continue }
+            XCTAssertEqual(outcome.decision, .hold)
+            let holding = CodexAutoSwitch.reasonForHolding(
+                policy: shown.settings.codexAutoSwitch,
+                rows: shown.codexRows,
+                keychain: shown.codexKeychain,
+                at: now
+            )
+            let warning = CodexAutoSwitch.warning(
+                for: outcome,
+                rows: shown.codexRows,
+                holding: holding
+            )
+            XCTAssertEqual(warning, .hatsWaitForTheKeychain)
         }
     }
 }

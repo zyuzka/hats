@@ -11,7 +11,7 @@ final class AutoSwitchWatch {
     private var pending: (hats: Hats, source: PollSource)?
     private var pollStartedAt: Date?
     private var mustAskTheWornHat = false
-    private var mustReadEverySlot = false
+    private var personAskedAt: Date?
     private var provider: (() -> Hats)?
     private let wakes: NotificationCenter
     private var wakeObserver: NSObjectProtocol?
@@ -85,9 +85,14 @@ final class AutoSwitchWatch {
         wakePoll = nil
     }
 
-    func poll(_ hats: Hats, from source: PollSource) {
+    func poll(
+        _ hats: Hats,
+        from source: PollSource,
+        since openedAt: Date? = nil,
+        knowing live: LiveRead? = nil
+    ) {
         if source == .usageHeaders { mustAskTheWornHat = true }
-        if source == .person { mustReadEverySlot = true }
+        if source == .person { personAskedAt = openedAt ?? clock() }
         guard !inFlight else {
             pending = (hats, source)
             return
@@ -102,26 +107,17 @@ final class AutoSwitchWatch {
         mustAskTheWornHat = false
         let logins = logins
         let slotWait = SlotWait(silence: silence, interval: interval)
-        let silentSince = mustReadEverySlot ? started : .distantPast
-        mustReadEverySlot = false
+        let personAskedAt = personAskedAt
+        self.personAskedAt = nil
         queue.async { [weak self, allowed] in
             var world = makeWorld(osAccount)
             world.mayAsk = { allowed.contains($0) || logins.isNew($1, for: $0) }
-            let now = world.now
-            world.mustWait = {
-                slotWait.mustWait(
-                    $0,
-                    at: now(),
-                    since: silentSince
-                )
-            }
-            if source == .person {
-                world.read = Self.createPersonsRead(
-                    world.read,
-                    silence: slotWait.silence,
-                    now: now
-                )
-            }
+            Self.setTheWait(
+                slotWait,
+                of: &world,
+                personAskedAt: personAskedAt,
+                knowing: live
+            )
             let batch = Self.fetched(hats, world: world)
             DispatchQueue.main.async { self?.landed(batch, polled: hats, from: source) }
         }

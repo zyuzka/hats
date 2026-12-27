@@ -64,14 +64,8 @@ extension AutoSwitchWatch {
             world.log("renew.notAttempted", ["reason": "the keychain is silent about the worn login", "slot": service])
             return .credentialUnanswered
         case .doesNotCarryIt:
-            break
+            return nil
         }
-        do { try world.prepareToWrite(service) } catch {
-            world.log("renew.notAttempted", ["reason": error.localizedDescription, "slot": service])
-            return .renewalFailed("an old copy of the login could not be removed")
-        }
-
-        return nil
     }
 
     static func standingOfTheLiveSlot(_ refreshToken: String, world: UsageWorld) -> LiveSlotStanding {
@@ -80,7 +74,7 @@ extension AutoSwitchWatch {
         do {
             live = try world.readUnlessWaiting(liveSlot)
         } catch {
-            return world.mustWait(liveSlot) ? .silent : .cannotBeRead
+            return error.isASilentKeychain ? .silent : .cannotBeRead
         }
         guard let live else { return .doesNotCarryIt }
 

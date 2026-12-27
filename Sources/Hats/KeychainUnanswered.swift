@@ -1,5 +1,11 @@
 import Foundation
 
+struct SlotStillWaiting: Error {}
+
+extension Error {
+    var isASilentKeychain: Bool { self is KeychainUnanswered || self is SlotStillWaiting }
+}
+
 struct KeychainUnanswered: LocalizedError, Equatable {
     let operation: String
     let seconds: TimeInterval

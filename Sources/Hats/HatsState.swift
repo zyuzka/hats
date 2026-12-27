@@ -157,7 +157,7 @@ struct HatsSnapshot: Equatable {
     func findNextInLine(at now: Date) -> String? {
         settings.autoSwitch.nextHat(
             after: wearing?.id,
-            among: keychain.getReachable(AutoSwitchEngine.eligible(in: rows)),
+            among: keychain.getReachable(AutoSwitchEngine.eligible(in: rows), wearing: wearing?.id),
             readings: readingByHat,
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
             at: now
