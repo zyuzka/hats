@@ -1,6 +1,10 @@
 import Foundation
 
 extension HatsCopy {
+    static func getGatewayCheckTrouble(_ reason: String) -> String {
+        "Hats could not keep gateway-check.sh in its folder (\(reason)), so new shells do not go through the gateway."
+    }
+
     static let codexGatewayPortLabel = "Codex gateway port"
     static let settleLabel = "Settle"
 

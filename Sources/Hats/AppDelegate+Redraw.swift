@@ -43,6 +43,7 @@ extension AppDelegate {
         snapshot.changing = changing
         snapshot.startAtLogin = LoginItem.currentFace
         snapshot.retiredPort = GatewayProcess.retiredPort
+        snapshot.gatewayCheckTrouble = GatewayProcess.checkFileTrouble
         snapshot.portRefusal = GatewayProcess.lastPortRefusal
         snapshot.reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         snapshot.sessionHandoff = handoff.row
@@ -116,6 +117,7 @@ extension AppDelegate {
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()
+            GatewayProcess.syncTheCheckFile()
             decideAutoSwitch(from: .aPollLanded)
         }
     }

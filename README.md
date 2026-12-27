@@ -401,8 +401,9 @@ was started through the app's gateway.
 
 The gateway listens on `127.0.0.1:8787` by default, changeable in the gateway panel. The app writes
 a block into the login shell's profile, between the markers `# >>> hats gateway >>>` and
-`# <<< hats gateway <<<`, which asks the gateway whether it is there and exports three
-variables only if it answers. A session started from a shell opened after that goes through the
+`# <<< hats gateway <<<`, which runs `gateway-check.sh` from the Hats folder and exports three
+variables only if the script finds Hats itself on the port. The script is there only while the
+gateway runs; without it a shell gets no variables. A session started from a shell opened after that goes through the
 gateway and moves to the new account at its first request after a 35-second settle — about 45
 seconds after the switch in practice. The settle is adjustable in the gateway panel.
 

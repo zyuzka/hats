@@ -8,6 +8,8 @@ enum GatewayPaths {
 
     static let marker = "hats-gateway"
 
+    static let probe = "/__gateway__/probe/"
+
     static let inference: Set<String> = ["/v1/messages", "/v1/complete"]
 
     static let sessionHeader = "x-claude-code-session-id"

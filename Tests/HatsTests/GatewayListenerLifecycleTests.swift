@@ -4,8 +4,11 @@ import XCTest
 final class GatewayListenerLifecycleTests: XCTestCase {
     private var portBeforeTheTest = 8787
 
-    override func setUp() {
-        super.setUp()
+    override func setUpWithError() throws {
+        try XCTSkipIf(
+            (ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? "").isEmpty,
+            "these tests write into the state folder of Hats"
+        )
         portBeforeTheTest = GatewayProcess.port
     }
 
@@ -249,5 +252,36 @@ final class GatewayListenerLifecycleTests: XCTestCase {
         XCTAssertNil(GatewayProcess.retiredPort,
                      "the Try <port+1> button is clicked repeatedly by design, and a failed bind "
                          + "creates no listener, so only successful changes retire anything")
+    }
+
+    func testTheCheckScriptIsThereOnlyWhileAListenerIsHeld() throws {
+        GatewayProcess.port = 0
+        XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))
+
+        GatewayProcess.stop()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: GatewayCheckFile.url.path))
+    }
+
+    func testTheGateIsShutWhileTheScriptCannotBeBroughtUpToDate() throws {
+        GatewayProcess.port = 0
+        XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
+        let place = GatewayCheckFile.url.deletingLastPathComponent().path
+        try Data("old".utf8).write(to: GatewayCheckFile.url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: place)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: place)
+            GatewayProcess.syncTheCheckFile()
+        }
+
+        GatewayProcess.syncTheCheckFile()
+        XCTAssertFalse(GatewayCheckGate.shared.isOpen)
+        XCTAssertNotNil(GatewayProcess.checkFileTrouble)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: place)
+        GatewayProcess.syncTheCheckFile()
+        XCTAssertTrue(GatewayCheckGate.shared.isOpen)
+        XCTAssertNil(GatewayProcess.checkFileTrouble)
     }
 }

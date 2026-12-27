@@ -15,7 +15,10 @@ enum GatewayProcess {
     }
 
     private static var listeners = Listeners() {
-        didSet { GatewayHeldPorts.shared.replace(with: heldPorts) }
+        didSet {
+            GatewayHeldPorts.shared.replace(with: heldPorts)
+            syncTheCheckFile()
+        }
     }
 
     private static var server: GatewayServer? {
@@ -38,6 +41,19 @@ enum GatewayProcess {
     static var hasARetiredListener: Bool { retired != nil }
 
     static var heldPorts: [Int] { [servingPort, retiredPort].compactMap { $0 } }
+
+    private(set) static var checkFileTrouble: String?
+
+    static func syncTheCheckFile() {
+        let trouble = GatewayCheckFile.sync(isServing: !heldPorts.isEmpty)
+        if let trouble, trouble != checkFileTrouble {
+            Journal.log("gateway.checkFileFailed", [
+                "reason": trouble,
+            ])
+        }
+        checkFileTrouble = trouble
+        GatewayCheckGate.shared.setOpen(trouble == nil)
+    }
 
     private static func listeningPort(of listener: GatewayServer?) -> Int? {
         guard let listener, listener.isServing else { return nil }

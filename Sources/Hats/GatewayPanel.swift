@@ -99,6 +99,10 @@ struct GatewayPanel: View {
     @ViewBuilder private var profileRow: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Add the variables to my shell profile").font(.system(size: 13))
+            if let trouble = snapshot.gatewayCheckTrouble {
+                Text(HatsCopy.getGatewayCheckTrouble(trouble)).font(.system(size: 11)).foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let report = snapshot.environment {
                 Text(profileDetail(report)).font(.system(size: 11))
                     .foregroundStyle(isAWarning(report) ? Color.orange : .secondary)
