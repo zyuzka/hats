@@ -203,8 +203,9 @@ final class ClaudeCopyGapsTests: XCTestCase {
 
         try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
         try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+        try files.add("c", ClaudeCopyFiles.working("2.1.7"))
 
-        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com", "an old mark does not put it behind c")
     }
 
     func testASignInStartsTheSearchAfresh() throws {
