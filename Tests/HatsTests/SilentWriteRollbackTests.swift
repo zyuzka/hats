@@ -3,8 +3,8 @@ import XCTest
 
 final class SilentWriteRollbackTests: XCTestCase {
     private let slot = CLIState.credentialService(environment: [:])
-    private let before = credential(access: "before", expiresAt: 1_700_000_000_000)
-    private let incoming = credential(access: "incoming", expiresAt: 1_800_000_000_000)
+    private let before = credential(access: "before", expiresAt: 1_700_000_000_000, refresh: "before-refresh")
+    private let incoming = credential(access: "incoming", expiresAt: 1_800_000_000_000, refresh: "incoming-refresh")
     private var home = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -67,7 +67,7 @@ final class SilentWriteRollbackTests: XCTestCase {
     }
 
     func testASwitchThatFindsAnotherLoginAfterASilentWriteLeavesIt() throws {
-        let stranger = credential(access: "stranger", expiresAt: 1_800_000_000_000)
+        let stranger = credential(access: "stranger", expiresAt: 1_800_000_000_000, refresh: "stranger-refresh")
         let (keychain, error) = try switchHat(leaving: stranger)
 
         guard case SwitchError.liveSlotMovedDuringRollback = error else { return XCTFail("got \(error)") }
