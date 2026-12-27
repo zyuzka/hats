@@ -13,22 +13,25 @@ struct ClaudeCopyFailures {
     func find(_ file: String) -> SkippedCopy? { marks[file]?.copy }
 
     func getGroups(of installed: [InstalledCLI], justFailed: String?) -> [[InstalledCLI]] {
-        let others = installed.filter { $0.file != justFailed }
-        let unmarked = others.filter { marks[$0.file] == nil }
-        let old = others.filter { marks[$0.file] != nil && !isFresh($0.file) }
-        let fresh = others.filter { isFresh($0.file) }
-        guard justFailed != nil else { return [others.filter { !isFresh($0.file) }, fresh] }
+        let others = installed.filter { $0.file != justFailed }.map(getRest)
+        let recent = others.filter { isFresh($0.file) }
+        guard justFailed != nil else {
+            return [
+                others.filter { !isFresh($0.file) },
+                recent,
+            ]
+        }
 
         return [
-            unmarked,
-            old,
-            fresh,
-            installed.filter { $0.file == justFailed },
+            others.filter { marks[$0.file] == nil },
+            others.filter { marks[$0.file] != nil && !isFresh($0.file) },
+            recent,
+            installed.filter { $0.file == justFailed }.map(getRest),
         ]
     }
 
     mutating func add(_ copy: SkippedCopy, file: String) {
-        marks[file] = Mark(copy: copy, madeAt: .now)
+        marks[file] = Mark(copy: copy.createEntry(following: find(file)), madeAt: .now)
     }
 
     mutating func remove(_ file: String) { marks.removeValue(forKey: file) }
@@ -39,9 +42,16 @@ struct ClaudeCopyFailures {
     }
 
     mutating func dropOutdated(installed: [InstalledCLI], except justFailed: String?) {
-        marks = marks.filter { file, _ in
-            installed.contains { $0.file == file } && (isRoundOpen || isFresh(file) || file == justFailed)
-        }
+        let files = installed.map(\.file)
+        marks = marks.filter { file, _ in files.contains(file) && isStillCounted(file, justFailed: justFailed) }
+    }
+
+    private func getRest(of cli: InstalledCLI) -> InstalledCLI {
+        find(cli.file).flatMap { cli.findUntried(after: [$0]) } ?? cli
+    }
+
+    private func isStillCounted(_ file: String, justFailed: String?) -> Bool {
+        isRoundOpen || isFresh(file) || file == justFailed
     }
 
     private func isFresh(_ file: String) -> Bool {

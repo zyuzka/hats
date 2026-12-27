@@ -57,13 +57,15 @@ final class ClaudeCopies {
         let installed = world.installedCLIs()
         var hung: [String: SkippedCopy] = [:]
         var search = probe.findSearch(
-            in: [installed.compactMap { $0.findUntried(after: tried) }],
+            in: [
+                installed.compactMap { $0.findUntried(after: tried) },
+            ],
             choice: choices,
             hung: &hung
         )
         search.installed = installed
         if search.best == nil, !tried.isEmpty {
-            throw SwitchError.cliDoesNotStart(installed.getLastOfEachFile(tried + search.skipped))
+            throw SwitchError.cliDoesNotStart((tried + search.skipped).getOnePerFile(world.isSameFile))
         }
         guard let copy = choose(from: search, because: "a sign-in looks for a copy again") else {
             throw search.skipped.isEmpty ? SwitchError.cliNotFound : .cliDoesNotStart(search.skipped)
@@ -112,6 +114,7 @@ final class ClaudeCopies {
             reason: outcome.trouble ?? "no answer",
             couldNotStart: outcome.end.couldNotStart
         )
+        .createEntry(following: copy.passedOver)
     }
 
     private func noteAnAnswer(of copy: ClaudeCopy) {
@@ -169,11 +172,18 @@ final class ClaudeCopies {
         failures.add(failed, file: copy.file)
         isChoiceSpent = true
         notes.write(failed, of: arguments)
-        let refused = latest.installed.compactMap { latest.findSkipped($0) ?? failures.find($0.file) }
+        let refused = latest.installed.compactMap(findRefusal)
         failures.isRoundOpen = refused.count < latest.installed.count
         guard !failures.isRoundOpen else { return }
         refusal.keep(())
         notes.write(everyFailure: refused, of: arguments)
+    }
+
+    private func findRefusal(of cli: InstalledCLI) -> SkippedCopy? {
+        let mark = failures.find(cli.file)
+        guard let refused = latest.findSkipped(cli)?.createEntry(following: mark) ?? mark else { return nil }
+
+        return cli.findUntried(after: [refused]) == nil ? refused : nil
     }
 
     private func findNewest(

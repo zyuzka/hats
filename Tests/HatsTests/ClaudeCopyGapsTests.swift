@@ -362,7 +362,9 @@ final class ClaudeCopyGapsTests: XCTestCase {
         let named = getSignInRefusal(copies)
 
         XCTAssertEqual(named.map(\.path), [links[1]])
-        XCTAssertTrue(named[0].reason.hasPrefix("exit code 127"), "\(named)")
+        XCTAssertTrue(named[0].text.hasPrefix("\(links[1]): exit code 127"), "\(named)")
+        XCTAssertTrue(named[0].text.contains("; \(links[0]): exit code 127"), "\(named)")
+        XCTAssertEqual(files.getLines("claudeCopy.skipped"), [["path": links[1], "reason": named[0].everyReason]])
         let first = SkippedCopy(path: links[0], reason: "exit code 127", couldNotStart: true)
         XCTAssertEqual(getSignInRefusal(copies, after: [first]).map(\.path), [links[1]])
     }
@@ -548,5 +550,55 @@ final class ClaudeCopyGapsTests: XCTestCase {
             XCTAssertEqual(copies.current?.path, first)
             XCTAssertEqual(getAsked(), [])
         }
+    }
+
+    private func failingThrough(_ links: String...) -> String {
+        let cases = links.map { "*/\($0)/claude) exit 127 ;;" }.joined(separator: " ")
+        return ClaudeCopyFiles.working("2.1.9", email: "linked@b.com", status: """
+        echo "$0" >> '\(marker)'; case "$0" in \(cases) esac
+        echo '{"loggedIn": true, "email": "linked@b.com"}'
+        """)
+    }
+
+    func testTheNextLinkGetsItsTurnWhenTheFirstCannotStartTheCommand() throws {
+        let links = try addTwoLinks(to: failingThrough("first"))
+        let copies = files.createCopies()
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "linked@b.com")
+        XCTAssertEqual(getAsked(), links)
+    }
+
+    func testTheNextLinkGetsItsTurnAtTheNextRequestWhenAnotherCopyFailedToo() throws {
+        let links = try addTwoLinks(to: failingThrough("first"))
+        try files.add("other", failing("2.1.8", "other"))
+        let copies = files.createCopies()
+
+        XCTAssertNil(CLI.findStatus(from: copies))
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "linked@b.com")
+
+        XCTAssertEqual(getAsked(), [links[0], "other", links[1]])
+    }
+
+    func testWhenEveryLinkFailsTheCommandTheRefusalKeepsEachReasonAndNothingStartsAgain() throws {
+        let links = try addTwoLinks(to: failingThrough("first", "second"))
+        let copies = files.createCopies()
+
+        XCTAssertEqual(getNamed(copies), ["\(links[1]): exit code 127; \(links[0]): exit code 127"])
+        XCTAssertNil(CLI.findStatus(from: copies))
+        XCTAssertEqual(getAsked(), links)
+    }
+
+    func testTheReasonOfALinkThatWasPassedOverIsKept() throws {
+        let script = failingThrough("second").replacingOccurrences(of: "#!/bin/sh", with: "#!/usr/bin/env hats-node")
+        let links = try addTwoLinks(to: script)
+        try files.addTool("hats-node", in: "second")
+        let copies = files.createCopies()
+
+        let named = getNamed(copies)
+
+        XCTAssertEqual(named.count, 1)
+        XCTAssertTrue(named.first?.hasPrefix("\(links[1]): exit code 127; \(links[0]): exit code 127") == true, "\(named)")
+        XCTAssertEqual(files.getLines("claudeCopy.skipped").map { $0["path"] }, [links[0]])
+        XCTAssertEqual(try copies.findForSignIn(after: []).skipped.map(\.path), [links[0]])
     }
 }

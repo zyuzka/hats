@@ -6,17 +6,40 @@ struct SkippedCopy: Equatable {
     let path: String
     let reason: String
     let couldNotStart: Bool
+    private(set) var earlier: [SkippedCopy] = []
 
-    var text: String { "\(path): \(reason)" }
+    var text: String { "\(path): \(everyReason)" }
+    var everyReason: String { ([reason] + earlier.map(\.text)).joined(separator: "; ") }
+    var triedPaths: [String] { earlier.map(\.path) + [path] }
 
     init(
         path: String,
         reason: String,
-        couldNotStart: Bool = false
+        couldNotStart: Bool
     ) {
         self.path = path
         self.reason = String(reason.prefix(Self.longestReason))
         self.couldNotStart = couldNotStart
+    }
+
+    func createEntry(following previous: SkippedCopy?) -> SkippedCopy {
+        guard let previous else { return self }
+        var last = previous
+        last.earlier = []
+        var entry = self
+        entry.earlier = (previous.earlier + [last]).filter { !triedPaths.contains($0.path) } + earlier
+
+        return entry
+    }
+}
+
+extension [SkippedCopy] {
+    func getOnePerFile(_ isSameFile: PathPairTest) -> [SkippedCopy] {
+        reduce(into: []) { found, copy in
+            let index = found.firstIndex { $0.path == copy.path || isSameFile($0.path, copy.path) }
+            let previous = index.map { found.remove(at: $0) }
+            found.append(copy.createEntry(following: previous))
+        }
     }
 }
 
@@ -39,11 +62,11 @@ final class SkippedCopyNotes {
     func write(_ copy: SkippedCopy) {
         lock.lock()
         defer { lock.unlock() }
-        guard written[copy.path] != copy.reason else { return }
-        written[copy.path] = copy.reason
+        guard written[copy.path] != copy.everyReason else { return }
+        written[copy.path] = copy.everyReason
         journal(operation, [
             "path": copy.path,
-            "reason": copy.reason,
+            "reason": copy.everyReason,
         ])
     }
 

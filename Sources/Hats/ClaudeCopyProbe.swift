@@ -19,20 +19,9 @@ struct ClaudeCopyProbe {
         }
         var search = ClaudeCopySearch()
         for turn in turns where search.best == nil {
-            for cli in turn {
-                if let copy = hung[cli.file] {
-                    search.skipped.append(copy)
-                    continue
-                }
-                ask(
-                    cli,
-                    choice: choice,
-                    hung: &hung,
-                    into: &search
-                )
-            }
+            for cli in turn { ask(cli, choice: choice, hung: &hung, into: &search) }
         }
-        search.best?.skipped = search.skipped
+        search.best?.skipped = search.skipped + search.passedOver
 
         return search
     }
@@ -43,40 +32,34 @@ struct ClaudeCopyProbe {
         hung: inout [String: SkippedCopy],
         into search: inout ClaudeCopySearch
     ) {
+        if let copy = hung[cli.file] { return search.skipped.append(copy) }
         var failed: SkippedCopy?
         for link in cli.links {
-            let trouble = world.findOwnerTrouble(link)
-            let outcome = trouble.map { PluginCommandOutcome(end: .notStarted($0)) } ?? getVersionOutcome(of: link)
-            guard outcome.end != .exited(0) else {
-                cli.links.forEach(skippedNotes.forget)
-                search.add(ClaudeCopy(
+            let line = createLine(
+                ClaudeCopy.versionArguments,
+                path: link,
+                seconds: limits.version
+            )
+            switch world.getVersionAnswer(to: line) {
+            case .said(let text):
+                cli.links.filter { $0 != failed?.path }.forEach(skippedNotes.forget)
+                failed.map(skippedNotes.write)
+                return search.add(ClaudeCopy(
                     path: link,
                     file: cli.file,
-                    version: ClaudeCopy.findVersion(in: outcome.stdoutText ?? "") ?? [],
-                    choice: choice
+                    version: ClaudeCopy.findVersion(in: text) ?? [],
+                    choice: choice,
+                    passedOver: failed
                 ))
-                return
+            case .refused(let copy, let cause):
+                failed = copy.createEntry(following: failed)
+                if cause == .timedOut { hung[cli.file] = failed }
             }
-            let copy = SkippedCopy(
-                path: link,
-                reason: trouble ?? outcome.trouble ?? "no answer",
-                couldNotStart: outcome.end.couldNotStart
-            )
-            failed = copy
-            if outcome.end == .timedOut { hung[cli.file] = copy }
-            guard copy.couldNotStart else { break }
+            if failed?.couldNotStart == false { break }
         }
         guard let failed else { return }
         search.skipped.append(failed)
         skippedNotes.write(failed)
-    }
-
-    private func getVersionOutcome(of link: String) -> PluginCommandOutcome {
-        world.run(createLine(
-            ClaudeCopy.versionArguments,
-            path: link,
-            seconds: limits.version
-        ))
     }
 
     func getOutcome(of arguments: [String], from copy: ClaudeCopy) -> PluginCommandOutcome {

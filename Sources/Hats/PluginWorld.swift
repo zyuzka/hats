@@ -35,7 +35,8 @@ struct PluginWorld {
             InstalledCLIs.find(
                 home: NSHomeDirectory(),
                 environment: ProcessInfo.processInfo.environment,
-                isExecutable: PluginFiles.isExecutableFile
+                isExecutable: PluginFiles.isExecutableFile,
+                isSameFile: PluginFiles.isSameFile
             )
         },
         readFile: { PluginFiles.getContents(of: $0) },

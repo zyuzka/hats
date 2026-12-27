@@ -159,7 +159,7 @@ final class ClaudeCopiesTests: XCTestCase {
     }
 
     func testAReasonIsCutTo300Characters() {
-        let refusal = SwitchError.cliDoesNotStart([SkippedCopy(path: "/a", reason: String(repeating: "x", count: 9_000))])
+        let refusal = SwitchError.cliDoesNotStart([SkippedCopy(path: "/a", reason: String(repeating: "x", count: 9_000), couldNotStart: false)])
 
         XCTAssertEqual(refusal.errorDescription?.filter { $0 == "x" }.count, 300)
     }
@@ -185,8 +185,8 @@ final class ClaudeCopiesTests: XCTestCase {
 
     func testASignInNeverGetsACopyItHasTriedAndTheStatusKeepsWorking() throws {
         let stub = try files.add("usr", ClaudeCopyFiles.stub)
-        let first = SkippedCopy(path: try files.add("homebrew", ClaudeCopyFiles.working("2.1.355")), reason: "one")
-        let second = SkippedCopy(path: try files.add("local", ClaudeCopyFiles.working("2.1.354")), reason: "two")
+        let first = SkippedCopy(path: try files.add("homebrew", ClaudeCopyFiles.working("2.1.355")), reason: "one", couldNotStart: false)
+        let second = SkippedCopy(path: try files.add("local", ClaudeCopyFiles.working("2.1.354")), reason: "two", couldNotStart: false)
         let copies = files.createCopies()
 
         XCTAssertEqual(try copies.findForSignIn(after: [first]).path, second.path)

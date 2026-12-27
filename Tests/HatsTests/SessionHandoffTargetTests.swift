@@ -200,8 +200,15 @@ final class SessionHandoffTargetTests: XCTestCase {
         let fake = createFakeWithTwoLinks(FakePluginWorld.printed("", code: 127))
         fake.ownerTroubles[Self.homebrewCLI] = "every user can change it"
 
-        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.noCLI))
+        guard case .failure(let refusal) = SessionHandoffTargets.find(in: fake.world()) else {
+            return XCTFail("no link can be used")
+        }
         XCTAssertEqual(fake.commands, [FakePluginWorld.claude(["--version"])])
+        let text = SessionHandoffCopy.getText(refusal)
+        XCTAssertTrue(
+            text.contains("\n\(Self.homebrewCLI): every user can change it; \(FakePluginWorld.cli): exit code 127\n"),
+            text
+        )
     }
 
     func testAFileThatHungForASessionIsNotStartedAgainAsAnInstalledOne() {
@@ -211,15 +218,43 @@ final class SessionHandoffTargetTests: XCTestCase {
         fake.sameFiles = [running + "=" + FakePluginWorld.cli]
         fake.answers[FakePluginWorld.key(running, ["--version"])] = PluginCommandOutcome(end: .timedOut)
 
-        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.noCLI))
+        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.cliRefused([
+            SkippedCopy(path: running, reason: "timed out", couldNotStart: false),
+        ])))
         XCTAssertEqual(fake.commands, [running + " --version"])
+    }
+
+    func testAFileThatFailedForASessionIsStillAskedAsAnInstalledOne() {
+        for end in [PluginCommandEnd.signalled(9), .exited(1)] {
+            let fake = FakePluginWorld()
+            let running = "/Users/someone/.local/share/claude/versions/2.1.322"
+            fake.sessions = [LiveCLISession(pid: 4242, executable: running, environment: [:])]
+            fake.sameFiles = [running + "=" + FakePluginWorld.cli]
+            fake.answers[FakePluginWorld.key(running, ["--version"])] = PluginCommandOutcome(end: end)
+
+            XCTAssertEqual(try? SessionHandoffTargets.find(in: fake.world()).get().cli, FakePluginWorld.cli)
+        }
+    }
+
+    func testAnAnswerWithoutAVersionIsNamedAsTheReason() {
+        let fake = FakePluginWorld()
+        fake.answers[FakePluginWorld.claude(["--version"])] = FakePluginWorld.printed("hello")
+
+        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.cliRefused([
+            SkippedCopy(
+                path: FakePluginWorld.cli,
+                reason: "its answer to --version holds no version",
+                couldNotStart: false
+            ),
+        ])))
     }
 
     func testInstalledCLIsAreFoundOncePerRealFile() {
         let found = InstalledCLIs.find(
             home: "/Users/someone",
             environment: ["PATH": "relative:/opt/homebrew/bin:/usr/bin"],
-            isExecutable: { $0 == "/opt/homebrew/bin/claude" || $0 == "/Users/someone/.local/bin/claude" }
+            isExecutable: { $0 == "/opt/homebrew/bin/claude" || $0 == "/Users/someone/.local/bin/claude" },
+            isSameFile: ==
         )
 
         XCTAssertEqual(found.map(\.links), [

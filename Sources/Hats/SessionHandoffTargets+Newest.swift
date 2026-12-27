@@ -1,28 +1,55 @@
 import Foundation
 
+struct SessionHandoffLook {
+    var hung: [String] = []
+    var skipped: [SkippedCopy] = []
+}
+
 extension SessionHandoffTargets {
     static func findNewest(
         _ candidates: [SessionHandoffCLI],
         in world: PluginWorld,
-        settled: inout [String]
+        look: inout SessionHandoffLook
     ) -> SessionHandoffCLI? {
         var best: (cli: SessionHandoffCLI, version: [Int])?
+        var settled: [String] = []
         for candidate in candidates {
-            let isSettled = settled.contains { world.isSameFile($0, candidate.path) }
-            guard !isSettled, world.findOwnerTrouble(candidate.path) == nil else { continue }
-            let outcome = world.run(PluginCommandLine(
+            guard !(look.hung + settled).contains(where: { world.isSameFile($0, candidate.path) }) else { continue }
+            let answer = world.getVersionAnswer(to: PluginCommandLine(
                 executable: candidate.path,
-                arguments: ["--version"],
+                arguments: ClaudeCopy.versionArguments,
                 environment: candidate.environment,
                 seconds: commandSeconds
             ))
-            if !outcome.end.couldNotStart { settled.append(candidate.path) }
-            guard outcome.end == .exited(0), let version = getVersion(outcome.stdoutText ?? "") else { continue }
+            guard case .said(let text) = answer else {
+                note(answer, look: &look, settled: &settled)
+                continue
+            }
+            settled.append(candidate.path)
+            guard let version = getVersion(text) else {
+                look.skipped.append(SkippedCopy(
+                    path: candidate.path,
+                    reason: "its answer to --version holds no version",
+                    couldNotStart: false
+                ))
+                continue
+            }
             if let held = best, !held.version.lexicographicallyPrecedes(version) { continue }
             best = (candidate, version)
         }
 
         return best?.cli
+    }
+
+    private static func note(
+        _ answer: VersionAnswer,
+        look: inout SessionHandoffLook,
+        settled: inout [String]
+    ) {
+        guard case .refused(let copy, let cause) = answer else { return }
+        look.skipped.append(copy)
+        if cause == .timedOut { look.hung.append(copy.path) }
+        if !copy.couldNotStart { settled.append(copy.path) }
     }
 
     static func getVersion(_ text: String) -> [Int]? {

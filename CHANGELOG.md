@@ -94,8 +94,8 @@ what it shipped is folded into the single entry below, and public numbering star
   but cannot say who is logged in, or whose answer is cut off, gives way to the next one; each request tries two
   copies at most, and the next request goes on from there. Several links to one `claude` count as one copy: the
   next link is tried only when the one before could not start, for example because `node` is beside the other
-  link only. When no copy starts, the sign-in names each
-  file with its reason and asks you to reinstall Claude Code, and no empty Sign in window stays open. A
+  link only. When no copy starts, the sign-in and the Claude plugin row name each
+  file with its reason, for every link tried, and ask you to reinstall Claude Code, and no empty Sign in window stays open. A
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
   (`claudeCopy.chosen`), which was left out and why (`claudeCopy.skipped`), which one started but failed, or was
   deleted (`claudeCopy.commandFailed`), and that all of them failed (`claudeCopy.allFailed`). The Codex plugin

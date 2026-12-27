@@ -62,6 +62,7 @@ enum PluginFiles {
 }
 
 typealias PathTest = (String) -> Bool
+typealias PathPairTest = (String, String) -> Bool
 
 enum InstalledCLIs {
     static func getKnownPaths(home: String) -> [String] {
@@ -76,7 +77,8 @@ enum InstalledCLIs {
     static func find(
         home: String,
         environment: [String: String],
-        isExecutable: PathTest
+        isExecutable: PathTest,
+        isSameFile: PathPairTest
     ) -> [InstalledCLI] {
         let known = getKnownPaths(home: home)
         let onPath = (environment["PATH"] ?? "")
@@ -84,7 +86,7 @@ enum InstalledCLIs {
             .filter { $0.hasPrefix("/") }
             .map { getTidyPath(String($0) + "/claude") }
 
-        return InstalledCLI.group((known + onPath).filter(isExecutable))
+        return InstalledCLI.createList(of: (known + onPath).filter(isExecutable), isSameFile: isSameFile)
     }
 
     static func getTidyPath(_ path: String) -> String {

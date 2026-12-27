@@ -7,6 +7,7 @@ enum SessionHandoffRefusal: Error, Equatable {
     case relativeConfigFolder(String)
     case noConfigFolder(String)
     case noCLI
+    case cliRefused([SkippedCopy])
     case pythonMissing(String)
     case pythonPlaceholder(String)
     case pythonUnchecked(String)

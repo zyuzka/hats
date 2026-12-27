@@ -51,13 +51,25 @@ final class PluginFilesTests: XCTestCase {
         let found = InstalledCLIs.find(
             home: folder.path,
             environment: ["PATH": spellings.joined(separator: ":")],
-            isExecutable: { $0.contains(self.folder.lastPathComponent) && FileManager.default.fileExists(atPath: $0) }
+            isExecutable: { $0.contains(self.folder.lastPathComponent) && FileManager.default.fileExists(atPath: $0) },
+            isSameFile: PluginFiles.isSameFile
         )
 
         XCTAssertEqual(found.map(\.links), [
             [links[0].folder + "/claude", links[2].folder + "/claude"],
             [links[1].folder + "/claude"],
         ])
+    }
+
+    func testTwoNamesOfOneInodeAreOneClaude() throws {
+        for name in ["a", "b"] {
+            try FileManager.default.createDirectory(atPath: path(name), withIntermediateDirectories: true)
+        }
+        try Data().write(to: URL(fileURLWithPath: path("a/claude")))
+        try FileManager.default.linkItem(atPath: path("a/claude"), toPath: path("b/claude"))
+        let links = [path("a/claude"), path("b/claude")]
+
+        XCTAssertEqual(InstalledCLI.createList(of: links, isSameFile: PluginFiles.isSameFile).map(\.links), [links])
     }
 
     func testAMissingFileIsMissing() {

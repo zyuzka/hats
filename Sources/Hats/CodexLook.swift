@@ -8,22 +8,16 @@ struct CodexLook {
 
     mutating func findAnswering(_ targets: [CodexPluginTarget], in world: PluginWorld) -> CodexPluginTarget? {
         for target in targets where !timedOut.contains(target.cli) && !refused.contains(target.cli) {
-            if let trouble = world.findOwnerTrouble(target.cli) {
-                refused.insert(target.cli)
-                unanswered.append(SkippedCopy(path: target.cli, reason: trouble))
-                continue
-            }
-            let outcome = world.run(target.createLine(
-                ClaudeCopy.versionArguments,
-                seconds: CodexPluginTargets.versionSeconds
-            ))
+            let line = target.createLine(ClaudeCopy.versionArguments, seconds: CodexPluginTargets.versionSeconds)
+            let answer = world.getVersionAnswer(to: line)
             unanswered.removeAll { $0.path == target.cli }
-            guard outcome.end != .exited(0) else {
+            guard case .refused(let copy, let cause) = answer else {
                 answered = target.cli
                 return target
             }
-            if outcome.end == .timedOut { timedOut.insert(target.cli) }
-            unanswered.append(SkippedCopy(path: target.cli, reason: outcome.trouble ?? "no answer"))
+            if cause == .owner { refused.insert(target.cli) }
+            if cause == .timedOut { timedOut.insert(target.cli) }
+            unanswered.append(copy)
         }
 
         return nil

@@ -27,13 +27,16 @@ enum SessionHandoffTargets {
         case .success(let found): folder = found
         }
         guard world.isDirectory(folder) else { return .failure(.noConfigFolder(folder)) }
+        var look = SessionHandoffLook()
         guard let chosen = findCLI(
             sessions: sessions,
             world: world,
             own: own,
-            variables: inForce.configuration
+            variables: inForce.configuration,
+            look: &look
         ) else {
-            return .failure(.noCLI)
+            let refused = look.skipped.getOnePerFile(world.isSameFile)
+            return .failure(refused.isEmpty ? .noCLI : .cliRefused(refused))
         }
 
         return .success(SessionHandoffTarget(
@@ -92,7 +95,8 @@ enum SessionHandoffTargets {
         sessions: [LiveCLISession],
         world: PluginWorld,
         own: [String: String],
-        variables: [String: String]
+        variables: [String: String],
+        look: inout SessionHandoffLook
     ) -> SessionHandoffCLI? {
         var fromSessions: [SessionHandoffCLI] = []
         for session in sessions {
@@ -120,9 +124,6 @@ enum SessionHandoffTargets {
             )
         }
 
-        var settled: [String] = []
-
-        return findNewest(fromSessions, in: world, settled: &settled)
-            ?? findNewest(installed, in: world, settled: &settled)
+        return findNewest(fromSessions, in: world, look: &look) ?? findNewest(installed, in: world, look: &look)
     }
 }
