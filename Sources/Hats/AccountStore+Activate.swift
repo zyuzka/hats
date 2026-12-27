@@ -50,15 +50,14 @@ extension AccountStore {
         let stateFile = configuration.stateFile()
         if let live = liveBefore, let owner, Account.sameAddress(owner.email, target.email) {
             guard isNamedAsTarget else {
-                try putTheNameRight(for: target, holding: live, stored: incoming, in: stateFile)
+                try putTheNameRight(for: target, holding: live, stored: incoming, inSlot: liveSlot, in: stateFile)
                 return true
             }
-            Journal.log("activate.alreadyLive", ["target": target.email])
-            try capture(into: id)
+            try storeTheLoginAlreadyLive(live, of: target, provenBy: owner.source, using: configuration)
             return false
         }
         try requireStillLive(expected, stated: stated)
-        try requireOwnLogin(incoming, of: target, over: liveBefore, ownedBy: owner)
+        try requireOwnLogin(incoming, of: target, over: liveBefore, inSlot: liveSlot, ownedBy: owner)
 
         let stateFileURL = try stateFile.require()
 

@@ -101,7 +101,16 @@ final class AccountStore {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
         try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
+        try storeLive(live, into: account, observing: liveEmail, using: configuration)
+    }
 
+    func storeLive(
+        _ live: Data,
+        into account: Account,
+        observing liveEmail: String,
+        using configuration: CLIConfiguration
+    ) throws {
+        let id = account.id
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }

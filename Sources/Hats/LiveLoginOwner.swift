@@ -5,20 +5,37 @@ struct StoredLogin {
     let credential: Data
 }
 
-enum LiveLoginMatch: Equatable {
-    case named
-    case hat(String)
-    case unclear(String)
-
+struct LiveLoginMatch: Equatable {
     static let heldByNobody = "no stored login matches"
     static let heldByMany = "several hats hold this login"
+    static let heldByAnother = "another hat holds this login"
+    static let notAllRead = "a stored login could not be read"
 
-    static func of(_ live: Data, named: String?, among stored: [StoredLogin]) -> LiveLoginMatch {
-        let holders = stored.filter { isSameLogin($0.credential, live) }.map(\.hatID)
-        guard let holder = holders.first else { return .unclear(heldByNobody) }
-        guard holders.count == 1 else { return .unclear(heldByMany) }
+    let named: String?
+    let holders: [String]
+    let unreadable: [String]
 
-        return holder == named ? .named : .hat(holder)
+    var onlyHolder: String? { holders.count == 1 ? holders.first : nil }
+
+    var doubt: String? {
+        guard !holders.isEmpty else { return Self.heldByNobody }
+        guard let onlyHolder else { return Self.heldByMany }
+        guard onlyHolder == named else { return Self.heldByAnother }
+
+        return unreadable.isEmpty ? nil : Self.notAllRead
+    }
+
+    static func of(
+        _ login: Data,
+        named: String?,
+        among stored: [StoredLogin],
+        unreadable: [String]
+    ) -> LiveLoginMatch {
+        LiveLoginMatch(
+            named: named,
+            holders: stored.filter { isSameLogin($0.credential, login) }.map(\.hatID),
+            unreadable: unreadable
+        )
     }
 
     static func isSameLogin(_ one: Data, _ other: Data) -> Bool {
@@ -35,16 +52,22 @@ enum LiveLoginMatch: Equatable {
     }
 }
 
-enum LiveLoginOwner {
-    case hat(Account)
-    case stranger(String)
-    case unproven(statedAs: String)
+struct LiveLoginOwner {
+    enum Source: String {
+        case slots
+        case profile
+        case name
+    }
 
-    var email: String {
-        switch self {
-        case .hat(let hat): return hat.email
-        case .stranger(let email): return email
-        case .unproven(let stated): return stated
-        }
+    let email: String
+    let display: String
+    let source: Source
+
+    init(_ hat: Account, by source: Source) {
+        (email, display, self.source) = (hat.email, hat.display, source)
+    }
+
+    init(address: String, by source: Source) {
+        (email, display, self.source) = (address, address, source)
     }
 }

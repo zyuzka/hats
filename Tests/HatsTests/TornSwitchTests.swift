@@ -94,9 +94,22 @@ final class TornSwitchTests: XCTestCase {
         CLIState.readIdentity(at: home.appendingPathComponent(".claude.json"))?.email
     }
 
+    private func identity(_ email: String, uuid: String = "u") -> ProfileFetch {
+        .identity(TokenIdentity(email: email, accountUUID: uuid, organizationUUID: nil, organizationName: nil))
+    }
+
     private func profileSays(_ email: String) {
-        profile = { _ in
-            .identity(TokenIdentity(email: email, accountUUID: "u", organizationUUID: nil, organizationName: nil))
+        profile = { [unowned self] _ in self.identity(email) }
+    }
+
+    private func assertRefused(
+        _ hat: Account,
+        in world: World,
+        line: UInt = #line,
+        where matches: (SwitchError) -> Bool
+    ) {
+        XCTAssertThrowsError(try put(on: hat, in: world), line: line) {
+            guard let error = $0 as? SwitchError, matches(error) else { return XCTFail("\($0)", line: line) }
         }
     }
 
@@ -127,7 +140,7 @@ final class TornSwitchTests: XCTestCase {
         XCTAssertFalse(world.keychain.writes.contains { $0.service == liveSlot }, "the live login is left alone")
         XCTAssertEqual(nameOnDisk(), mailB)
         XCTAssertEqual(world.store.activeID, world.b.id)
-        XCTAssertEqual(profilesAsked, [])
+        XCTAssertEqual(profilesAsked, ["b-access"], "a slot against the name is a question for the profile")
     }
 
     func testTornThenTheTargetWithoutAnIdentityIsRefused() throws {
@@ -244,7 +257,7 @@ final class TornSwitchTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try put(on: world.c, in: world)) {
-            guard case SwitchError.liveMoved = $0 else { return XCTFail("\($0)") }
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
         }
         XCTAssertEqual(live(in: world), newer)
         assertNothingWritten(world, named: mailA)
@@ -340,7 +353,218 @@ final class TornSwitchTests: XCTestCase {
         let text = SwitchError.liveSlotMovedDuringRollback("B", cause: "x").localizedDescription
 
         XCTAssertFalse(text.contains("nothing needs undoing"), text)
-        XCTAssertTrue(text.contains("Put on the hat you want"), text)
+        XCTAssertTrue(text.contains("Put on the hat you want while Anthropic can be reached"), text)
+    }
+
+    func testASlotAgainstTheNameIsSettledByTheProfile() throws {
+        let newB = Self.login("b-new")
+        let world = try world(live: newB, named: mailB)
+        world.keychain.contents[Slot.parked(world.a.id)] = newB
+        profileSays(mailB)
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.b, in: world), newB, "the damaged slot of A does not make A the owner")
+        XCTAssertEqual(world.keychain.writes.map(\.service), [Slot.parked(world.b.id), liveSlot])
+    }
+
+    func testASlotAgainstTheNameWithoutAProfileGoesByTheSlot() throws {
+        let newB = Self.login("b-new")
+        let world = try world(live: newB, named: mailB)
+        world.keychain.contents[Slot.parked(world.a.id)] = newB
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.a, in: world), newB)
+        XCTAssertEqual(slot(world.b, in: world), loginB, "written only where it already lay")
+        let line = lines.last { $0.operation == "live.owner" }?.details
+        XCTAssertEqual(line?["by"], "slots")
+        XCTAssertEqual(line?["reason"], LiveLoginMatch.heldByAnother)
+    }
+
+    func testAnUnreadableSlotOfTheRealOwnerIsSettledByTheProfile() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.readFailures = [Slot.parked(world.b.id)]
+        profileSays(mailB)
+
+        XCTAssertThrowsError(try put(on: world.c, in: world), "B's slot cannot be read back, so parking stops")
+
+        XCTAssertEqual(profilesAsked, ["a-access"])
+        XCTAssertEqual(world.keychain.writes.map(\.service), [Slot.parked(world.b.id)], "not A's, not the live one")
+        XCTAssertEqual(live(in: world), loginA)
+        XCTAssertEqual(lines.last { $0.operation == "live.owner" }?.details["reason"], LiveLoginMatch.notAllRead)
+    }
+
+    func testAHatWhoseAddressChangedIsKnownByItsAccount() throws {
+        let renewed = Self.login("a-renewed")
+        let world = try world(live: renewed, named: mailA)
+        world.store.noteStored(
+            world.a.id,
+            payload: CredentialPayload(raw: loginA),
+            identity: CLIIdentity(
+                oauthAccount: ["emailAddress": .string(mailA), "accountUuid": .string("uuid-a")],
+                userID: mailA
+            )
+        )
+        profile = { [unowned self] _ in self.identity("new-address@example.com", uuid: "uuid-a") }
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.a, in: world), renewed)
+    }
+
+    func testTheTargetHoldingTheLiveLoginIsRefusedWithoutAProfile() throws {
+        let world = try world(live: loginB, named: mailA)
+        world.keychain.contents[Slot.parked(world.a.id)] = loginB
+
+        assertRefused(world.b, in: world) {
+            guard case .storedLoginIsTheLiveOne = $0 else { return false }
+            return true
+        }
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testTheTargetHoldingTheLiveLoginOfAStrangerIsRefused() throws {
+        let world = try world(live: loginB, named: mailA)
+        profileSays(stranger)
+
+        assertRefused(world.b, in: world) {
+            guard case .storedLoginIsAnothers(_, let owner) = $0 else { return false }
+            return owner == self.stranger
+        }
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testTheTargetHoldingAThirdHatsLoginIsRefused() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.contents[Slot.parked(world.c.id)] = loginB
+        profileSays(mailB)
+
+        assertRefused(world.c, in: world) {
+            guard case .storedLoginIsAnothers = $0 else { return false }
+            return true
+        }
+        XCTAssertEqual(profilesAsked, ["b-access"], "the login asked about is the incoming one")
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testTheTargetSharingALoginGoesOnWhenItIsItsOwnOrNobodyAnswers() throws {
+        for answer in [identity(mailC), .unreachable] {
+            let world = try world(live: loginA, named: mailA)
+            world.keychain.contents[Slot.parked(world.b.id)] = loginC
+            profile = { _ in answer }
+
+            XCTAssertTrue(try put(on: world.c, in: world))
+
+            XCTAssertEqual(live(in: world), loginC)
+            XCTAssertNotNil(lines.last { $0.operation == "incoming.owner" })
+            lines = []
+        }
+    }
+
+    func testALiveLoginThatMovedWhileTheIncomingOneWasAskedAboutIsNotOverwritten() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.contents[Slot.parked(world.b.id)] = loginC
+        let newer = Self.login("newer")
+        profile = { [unowned self] _ in
+            world.keychain.contents[self.liveSlot] = newer
+
+            return .unreachable
+        }
+
+        assertRefused(world.c, in: world) {
+            guard case .liveChangedDuringTheCheck = $0 else { return false }
+            return true
+        }
+        XCTAssertEqual(live(in: world), newer)
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testTheNameIsNotWrittenOverALoginThatHasJustMoved() throws {
+        let world = try world(live: loginB, named: mailA)
+        let stateFile = CLIStateReading(
+            file: .resolved(home.appendingPathComponent(".claude.json")),
+            source: .ourOwn
+        )
+
+        XCTAssertThrowsError(try world.store.putTheNameRight(
+            for: XCTUnwrap(world.store.claudeHats.first { $0.id == world.b.id }),
+            holding: Self.login("b-seen-earlier"),
+            stored: loginB,
+            inSlot: liveSlot,
+            in: stateFile
+        )) {
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
+        }
+        assertNothingWritten(world, named: mailA)
+    }
+
+    func testPuttingTheNameRightClearsTheRefusedMark() throws {
+        let world = try world(live: loginB, named: mailA)
+        world.store.noteAuthObservation(refused: [world.b.id], accepted: [], at: Date())
+        XCTAssertNotNil(world.store.claudeHats.first { $0.id == world.b.id }?.authRefusedAt)
+
+        XCTAssertTrue(try put(on: world.b, in: world))
+
+        XCTAssertNil(world.store.claudeHats.first { $0.id == world.b.id }?.authRefusedAt)
+    }
+
+    func testALiveLoginProvenToBeTheNamedHatsIsStoredThoughAnotherSlotHoldsIt() throws {
+        let newA = Self.login("a-new")
+        let world = try world(live: newA, named: mailA)
+        world.keychain.contents[Slot.parked(world.b.id)] = newA
+        profileSays(mailA)
+
+        XCTAssertFalse(try put(on: world.a, in: world), "already live")
+
+        XCTAssertEqual(slot(world.a, in: world), newA)
+    }
+
+    func testAHatIsNotAddedOverALoginAnotherHatHolds() throws {
+        let world = try world(live: loginB, named: stranger)
+
+        XCTAssertThrowsError(try world.store.requireTheLiveLoginIsFree(for: stranger)) {
+            guard case SwitchError.identityMismatch = $0 else { return XCTFail("\($0)") }
+        }
+        world.keychain.contents[liveSlot] = Self.login("fresh")
+        XCTAssertNoThrow(try world.store.requireTheLiveLoginIsFree(for: stranger))
+
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/Hats/AppDelegate+Actions.swift"),
+            encoding: .utf8
+        )
+        let check = try XCTUnwrap(source.range(of: "self.store.requireTheLiveLoginIsFree(")).lowerBound
+        let add = try XCTUnwrap(source.range(of: "self.store.add(")).lowerBound
+        XCTAssertLessThan(check, add, "a refusal after the add would leave an empty hat")
+    }
+
+    func testANameThatCannotBeWrittenPutsTheLiveLoginBack() throws {
+        let world = try world(live: loginA, named: mailA)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: home.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path) }
+
+        XCTAssertThrowsError(try put(on: world.b, in: world))
+
+        XCTAssertTrue(world.keychain.writes.contains { $0.service == liveSlot && $0.data == loginB }, "it got that far")
+        XCTAssertEqual(live(in: world), loginA)
+        XCTAssertEqual(nameOnDisk(), mailA)
+    }
+
+    func testALoginThatMovedDuringTheQuestionAtSignInStopsItInNeutralWords() throws {
+        let world = try world(live: Self.login("renewed"), named: mailA)
+        profile = { [unowned self] _ in
+            world.keychain.contents[self.liveSlot] = Self.login("newer")
+
+            return .unreachable
+        }
+
+        XCTAssertThrowsError(try world.store.parkTheLiveLoginBeforeSigningIn(world.c)) {
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
+            XCTAssertFalse($0.localizedDescription.contains("switch"), $0.localizedDescription)
+        }
+        assertNothingWritten(world, named: mailA)
     }
 
     func testLoginsAreComparedByEitherTokenAndNeverByAnEmptyOne() {
