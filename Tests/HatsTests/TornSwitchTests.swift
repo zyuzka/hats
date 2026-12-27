@@ -69,6 +69,7 @@ final class TornSwitchTests: XCTestCase {
         }
         system.copyForSignIn = { _ in ClaudeCopy(
             path: "/nonexistent/claude",
+            file: "/nonexistent/claude",
             version: [
                 2,
                 1,
