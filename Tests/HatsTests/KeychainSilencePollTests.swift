@@ -235,6 +235,16 @@ final class KeychainSilencePollTests: XCTestCase {
         }
     }
 
+    func testAPersonsPollAsksASilentSlotOnce() {
+        let rig = createRig()
+        rig.store("old", of: "b", expired: true)
+        rig.slots.silentReads = [live]
+
+        rig.poll(from: .person)
+
+        XCTAssertEqual(rig.slots.reads.filter { $0 == live }.count, 1, "the renewal of the other hat needs it too")
+    }
+
     func testALoginAlreadyRenewedIsKeptWhenTheLiveSlotFallsSilent() throws {
         let rig = createRig()
         rig.store("old", of: "b", expired: true)
