@@ -37,22 +37,27 @@ final class PluginFilesTests: XCTestCase {
 
     private func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
 
-    func testEveryLinkToOneClaudeIsFoundAndAPathOnlyOnce() throws {
-        let real = path("real")
-        try Data().write(to: URL(fileURLWithPath: real))
-        let places = [".local/bin", "node/bin"].map(path)
-        for place in places {
-            try FileManager.default.createDirectory(atPath: place, withIntermediateDirectories: true)
-            try FileManager.default.createSymbolicLink(atPath: place + "/claude", withDestinationPath: real)
+    func testOneClaudeIsFoundOnceWithEachOfItsLinks() throws {
+        for name in ["real", "other"] { try Data().write(to: URL(fileURLWithPath: path(name))) }
+        let links = [(".local/bin", "real"), ("second/bin", "other"), ("node/bin", "real")].map { place, name in
+            (folder: path(place), file: path(name))
         }
+        for link in links {
+            try FileManager.default.createDirectory(atPath: link.folder, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: link.folder + "/claude", withDestinationPath: link.file)
+        }
+        let spellings = links.flatMap { [$0.folder, $0.folder + "/", "/" + $0.folder, $0.folder + "/."] }
 
         let found = InstalledCLIs.find(
             home: folder.path,
-            environment: ["PATH": (places + places).joined(separator: ":")],
-            isExecutable: { $0.hasPrefix(self.folder.path) && FileManager.default.fileExists(atPath: $0) }
+            environment: ["PATH": spellings.joined(separator: ":")],
+            isExecutable: { $0.contains(self.folder.lastPathComponent) && FileManager.default.fileExists(atPath: $0) }
         )
 
-        XCTAssertEqual(found, places.map { $0 + "/claude" })
+        XCTAssertEqual(found.map(\.links), [
+            [links[0].folder + "/claude", links[2].folder + "/claude"],
+            [links[1].folder + "/claude"],
+        ])
     }
 
     func testAMissingFileIsMissing() {

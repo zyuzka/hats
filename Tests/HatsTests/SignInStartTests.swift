@@ -214,7 +214,7 @@ final class SignInStartTests: XCTestCase {
         system.copyForSignIn = { tried in
             asked += 1
             guard asked < 5 else { throw SwitchError.cliNotFound }
-            return ClaudeCopy(path: "/nonexistent/claude", version: [2, 1], choice: 1)
+            return ClaudeCopy(path: "/nonexistent/claude", file: "/nonexistent/claude", version: [2, 1], choice: 1)
         }
 
         XCTAssertThrowsError(
@@ -410,9 +410,9 @@ final class SignInStartTests: XCTestCase {
         system.copyForSignIn = { _ in
             asked += 1
             guard asked == 1 else { throw SwitchError.cliNotFound }
-            return ClaudeCopy(path: broken, version: [2, 1], choice: 1)
+            return ClaudeCopy(path: broken, file: broken, version: [2, 1], choice: 1)
         }
-        system.currentCopy = { ClaudeCopy(path: broken, version: [2, 1], choice: 1) }
+        system.currentCopy = { ClaudeCopy(path: broken, file: broken, version: [2, 1], choice: 1) }
         let flow = createFlow(system)
         var said = 0
         flow.sayItDidNotStart = { _ in said += 1 }
@@ -473,7 +473,7 @@ final class SignInStartTests: XCTestCase {
         let system = FakeSystem(home: home.path)
         system.copyForSignIn = { tried in
             guard tried.count < 2 else { throw SwitchError.cliDoesNotStart(tried) }
-            return ClaudeCopy(path: "/nonexistent/\(tried.count)/claude", version: [2, 1], choice: 1)
+            return ClaudeCopy(path: "/nonexistent/\(tried.count)/claude", file: "/nonexistent/\(tried.count)/claude", version: [2, 1], choice: 1)
         }
         let flow = createFlow(system)
         let hat = try flow.store.add(email: "a@b.com", browser: .safari)

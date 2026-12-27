@@ -108,7 +108,7 @@ final class CodexPluginTargetTests: XCTestCase {
         _ = CodexPluginSteps.findFace(in: fake.world())
 
         XCTAssertEqual(target?.cli, "/usr/local/bin/codex")
-        XCTAssertNil(target?.trouble)
+        XCTAssertNil(target?.hung)
         XCTAssertTrue(fake.commands.contains(
             FakePluginWorld.key("/usr/local/bin/codex", CodexPluginSteps.listArguments)
         ), "an exit with an error may be about --version alone, so the list is still asked")

@@ -90,18 +90,17 @@ what it shipped is folded into the single entry below, and public numbering star
   auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
   newest one that answers, and chooses again when that copy stops starting, without a restart. Hats also looks
   in `~/.claude/local`, and takes a copy from `PATH` only when none in the known folders answers. A copy that
-  another user of the Mac owns or can change is never started. When no copy starts, the sign-in names each
+  another user of the Mac owns or can change is never started, for the plugin commands too. A copy that starts
+  but cannot say who is logged in, or whose answer is cut off, gives way to the next one; each request tries two
+  copies at most, and the next request goes on from there. Several links to one `claude` count as one copy: the
+  next link is tried only when the one before could not start, for example because `node` is beside the other
+  link only. When no copy starts, the sign-in names each
   file with its reason and asks you to reinstall Claude Code, and no empty Sign in window stays open. A
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
-  (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
-  `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
-- **Hats reaches a working `claude` in the rare cases it missed.** When the two newest copies start but cannot
-  say who is logged in, the next request goes on to the third; before, Hats went back and forth between the
-  first two. An answer that was cut off now counts as a failure, so another copy is asked. When two links lead
-  to one `claude` and `node` is only beside the second, Hats starts it through the second. When the last copy
-  was deleted, the log names its path and the reason (`claudeCopy.commandFailed`). A `codex` that hung on its
-  version is not started again for the plugin list: the Codex plugin row says at once which file timed out,
-  where before it could wait for another minute.
+  (`claudeCopy.chosen`), which was left out and why (`claudeCopy.skipped`), which one started but failed, or was
+  deleted (`claudeCopy.commandFailed`), and that all of them failed (`claudeCopy.allFailed`). The Codex plugin
+  row skips a `codex` that does not answer, or that another user can change, in the same way
+  (`codexCopy.skipped`); when the only `codex` hangs, the row says so without a second wait.
 - **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
   link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
   link in one step, and it also refuses anything that is not a regular file.

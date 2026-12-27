@@ -68,7 +68,7 @@ final class ClaudeCopyFiles {
         world.home = { [folder] in folder.path }
         world.installedCLIs = { [self] in
             searches += 1
-            return paths.filter(PluginFiles.isExecutableFile)
+            return InstalledCLI.group(paths.filter(PluginFiles.isExecutableFile))
         }
 
         return ClaudeCopies(world: world, limits: limits) { [self] in journal.append(($0, $1)) }

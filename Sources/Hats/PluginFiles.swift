@@ -77,19 +77,17 @@ enum InstalledCLIs {
         home: String,
         environment: [String: String],
         isExecutable: PathTest
-    ) -> [String] {
+    ) -> [InstalledCLI] {
         let known = getKnownPaths(home: home)
         let onPath = (environment["PATH"] ?? "")
             .split(separator: ":")
             .filter { $0.hasPrefix("/") }
-            .map { String($0) + "/claude" }
-        var seen: Set<String> = []
-        var found: [String] = []
-        for candidate in known + onPath where isExecutable(candidate) {
-            guard seen.insert(candidate).inserted else { continue }
-            found.append(candidate)
-        }
+            .map { getTidyPath(String($0) + "/claude") }
 
-        return found
+        return InstalledCLI.group((known + onPath).filter(isExecutable))
+    }
+
+    static func getTidyPath(_ path: String) -> String {
+        "/" + path.split(separator: "/").filter { $0 != "." }.joined(separator: "/")
     }
 }

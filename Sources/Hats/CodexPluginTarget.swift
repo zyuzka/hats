@@ -4,7 +4,7 @@ struct CodexPluginTarget: Equatable {
     let cli: String
     let codexHome: String
     let environment: [String: String]
-    var trouble: String?
+    var hung: SkippedCopy?
 
     func createLine(_ arguments: [String], seconds: TimeInterval) -> PluginCommandLine {
         PluginCommandLine(

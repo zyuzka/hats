@@ -12,13 +12,18 @@ enum CLI {
     static func status() -> Status? { findStatus(from: .real) }
 
     static func findStatus(from copies: ClaudeCopies) -> Status? {
-        let outcome = try? copies.findOutcome(of: [
+        let arguments = [
             "auth",
             "status",
-        ])
+        ]
+        let outcome = copies.findOutcome(of: arguments) { readStatus($0) != nil }
         guard let outcome, outcome.end == .exited(0) else { return nil }
 
-        return try? JSONDecoder().decode(Status.self, from: outcome.stdout)
+        return readStatus(outcome.stdout)
+    }
+
+    private static func readStatus(_ stdout: Data) -> Status? {
+        try? JSONDecoder().decode(Status.self, from: stdout)
     }
 
     static func shellQuote(_ value: String) -> String {

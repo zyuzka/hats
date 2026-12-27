@@ -18,22 +18,19 @@ final class ClaudeCopyGapsTests: XCTestCase {
         ClaudeCopyFiles.working(version, status: "echo \(name) >> '\(marker)'; \(end)")
     }
 
-    private func getRefusal(_ copies: ClaudeCopies) -> SwitchError? {
-        do {
-            _ = try copies.findOutcome(of: ["auth", "status"])
-            XCTFail("a copy answered")
-            return nil
-        } catch {
-            return error as? SwitchError
-        }
+    private func getNamed(_ copies: ClaudeCopies) -> [String] {
+        XCTAssertNil(CLI.findStatus(from: copies))
+        let line = files.getLines("claudeCopy.allFailed").last
+        return line?["reasons"]?.components(separatedBy: "\n") ?? []
     }
 
-    private func getNamed(_ copies: ClaudeCopies) -> [SkippedCopy] {
-        guard let refusal = getRefusal(copies), case .cliDoesNotStart(let named) = refusal else {
-            XCTFail("not a refusal that names copies")
-            return []
-        }
-        return named
+    private func getSignInRefusal(_ copies: ClaudeCopies, after tried: [SkippedCopy] = []) -> [SkippedCopy] {
+        do {
+            XCTFail("chose \(try copies.findForSignIn(after: tried).path)")
+        } catch SwitchError.cliDoesNotStart(let named) {
+            return named
+        } catch { XCTFail("\(error)") }
+        return []
     }
 
     func testTheThirdCopyAnswersTheSecondRequest() throws {
@@ -70,9 +67,9 @@ final class ClaudeCopyGapsTests: XCTestCase {
         let searches = files.searches
 
         XCTAssertEqual(named, [
-            SkippedCopy(path: paths[0], reason: "exit code 127"),
-            SkippedCopy(path: paths[1], reason: "exit code 126"),
-            SkippedCopy(path: paths[2], reason: "it was stopped by signal 9"),
+            "\(paths[0]): exit code 127",
+            "\(paths[1]): exit code 126",
+            "\(paths[2]): it was stopped by signal 9",
         ])
         XCTAssertEqual(Set(asked), ["a", "b", "c"])
         XCTAssertLessThanOrEqual(asked.count, 4)
@@ -243,7 +240,7 @@ final class ClaudeCopyGapsTests: XCTestCase {
         let named = getNamed(copies)
 
         XCTAssertEqual(getAsked().filter { $0 == "a" }.count, 1)
-        XCTAssertTrue(named.first?.reason.hasPrefix("every user can change") == true, "\(named)")
+        XCTAssertTrue(named.first?.hasPrefix("\(first): every user can change") == true, "\(named)")
         XCTAssertEqual(named.count, 3)
     }
 
@@ -264,7 +261,7 @@ final class ClaudeCopyGapsTests: XCTestCase {
         let cut = try files.add("a", ClaudeCopyFiles.working("2.1.9", status: Self.cutOff))
 
         XCTAssertEqual(getNamed(files.createCopies()), [
-            SkippedCopy(path: cut, reason: "its answer was longer than Hats reads, so it was cut off"),
+            "\(cut): its answer was longer than Hats reads, so it was cut off",
         ])
     }
 
@@ -299,26 +296,60 @@ final class ClaudeCopyGapsTests: XCTestCase {
         XCTAssertEqual(getAsked(), [first, first], "its version and its status")
     }
 
-    func testARefusalNamesBothLinks() throws {
-        let script = try files.add("lib", createScript("2.1.354"))
+    private func addTwoLinks(to script: String) throws -> [String] {
+        let file = try files.add("lib", script)
         files.paths = []
-        let links = [try files.addLink("first", to: script), try files.addLink("second", to: script)]
 
-        let named = getNamed(files.createCopies())
-
-        XCTAssertEqual(named.map(\.path), links)
-        XCTAssertTrue(named.allSatisfy { $0.reason.hasPrefix("exit code 127") }, "\(named)")
+        return [try files.addLink("first", to: file), try files.addLink("second", to: file)]
     }
 
-    func testAFileThatHungIsNotStartedThroughItsOtherLink() throws {
-        let script = try files.add("lib", "#!/bin/sh\necho x >> '\(marker)'\nexec sleep 60\n")
-        files.paths = []
-        let links = [try files.addLink("first", to: script), try files.addLink("second", to: script)]
+    func testARefusalNamesAFileOnceWithTheLinkTriedLast() throws {
+        let links = try addTwoLinks(to: createScript("2.1.354"))
+        let copies = files.createCopies()
 
-        let named = getNamed(files.createCopies(ClaudeCopyLimits(version: 2)))
+        let named = getSignInRefusal(copies)
 
-        XCTAssertEqual(named, links.map { SkippedCopy(path: $0, reason: "timed out") })
-        XCTAssertEqual(getAsked(), ["x"])
+        XCTAssertEqual(named.map(\.path), [links[1]])
+        XCTAssertTrue(named[0].reason.hasPrefix("exit code 127"), "\(named)")
+        let first = SkippedCopy(path: links[0], reason: "exit code 127", couldNotStart: true)
+        XCTAssertEqual(getSignInRefusal(copies, after: [first]).map(\.path), [links[1]])
+    }
+
+    func testAFileThatHungOrWasStoppedIsNotStartedThroughItsOtherLink() throws {
+        for (end, reason) in [("exec sleep 60", "timed out"), ("kill -9 $$", "it was stopped by signal 9")] {
+            try? FileManager.default.removeItem(at: files.folder)
+            let links = try addTwoLinks(to: "#!/bin/sh\necho x >> '\(marker)'\n\(end)\n")
+
+            let named = getSignInRefusal(files.createCopies(ClaudeCopyLimits(version: 2)))
+
+            XCTAssertEqual(named.map(\.text), ["\(links[0]): \(reason)"])
+            XCTAssertEqual(getAsked(), ["x"])
+        }
+    }
+
+    func testASignInGoesToTheNextLinkOnlyWhenTheFirstCouldNotStart() throws {
+        let links = try addTwoLinks(to: ClaudeCopyFiles.working("2.1.9"))
+        let other = try files.add("other", ClaudeCopyFiles.working("2.1.8"))
+        let copies = files.createCopies()
+        func choose(_ couldNotStart: Bool) throws -> String {
+            let failed = SkippedCopy(path: links[0], reason: "it failed", couldNotStart: couldNotStart)
+            return try copies.findForSignIn(after: [failed]).path
+        }
+
+        XCTAssertEqual(try choose(true), links[1])
+        XCTAssertEqual(try choose(false), other)
+    }
+
+    func testALinkThatWasPassedOverIsNotTriedAgainByTheSignIn() throws {
+        let links = try addTwoLinks(to: createScript("2.1.9"))
+        try files.addTool("hats-node", in: "second")
+        let copies = files.createCopies()
+        XCTAssertEqual(try copies.findForSignIn(after: []).path, links[1])
+        try files.addTool("hats-node", in: "first")
+
+        let failed = SkippedCopy(path: links[1], reason: "it could not start", couldNotStart: true)
+
+        XCTAssertEqual(getSignInRefusal(copies, after: [failed]), [failed])
     }
 
     func testAnotherCopyIsAskedBeforeTheOtherLinkToTheOneThatFailed() throws {
@@ -338,13 +369,130 @@ final class ClaudeCopyGapsTests: XCTestCase {
         XCTAssertNotNil(CLI.findStatus(from: copies))
         try FileManager.default.removeItem(atPath: path)
 
-        guard case .cliNotFound = getRefusal(copies) else { return XCTFail("no copy is left") }
-        XCTAssertNil(CLI.findStatus(from: copies))
+        for _ in 1...2 { XCTAssertNil(CLI.findStatus(from: copies)) }
 
         XCTAssertEqual(files.getLines("claudeCopy.commandFailed"), [[
             "command": "auth status",
             "path": path,
             "reason": "it could not start: No such file or directory",
         ]])
+    }
+
+    private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
+
+    func testANewerCopyThatRecoveredIsTakenAgainAfterThePause() throws {
+        try files.add("a", failing("2.1.9", "a"))
+        try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+        try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .milliseconds(500)))
+        XCTAssertNotNil(CLI.findStatus(from: copies))
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+        try files.add("b", failing("2.1.8", "b"))
+        pause(0.6)
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+    }
+
+    func testTheThirdCopyIsReachedThoughTheRequestsAreFarApart() throws {
+        for (isRecovered, expected) in [(false, "third@b.com"), (true, "first@b.com")] {
+            files.paths = []
+            try files.add("a", failing("2.1.9", "a"))
+            try files.add("b", failing("2.1.8", "b"))
+            try files.add("c", ClaudeCopyFiles.working("2.1.7", email: "third@b.com"))
+            let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
+            XCTAssertNil(CLI.findStatus(from: copies))
+            if isRecovered { try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com")) }
+
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, expected)
+        }
+    }
+
+    func testAfterARefusalOfAllTheNewestIsAskedFirst() throws {
+        try files.add("a", failing("2.1.9", "a"))
+        try files.add("b", failing("2.1.8", "b"))
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .zero))
+        XCTAssertNil(CLI.findStatus(from: copies))
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+        try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+    }
+
+    func testACopyThatDisappearedLosesItsMarkAndTheOthersKeepTheirs() throws {
+        for (isBack, expected) in [(true, "first@b.com"), (false, "fourth@b.com")] {
+            files.paths = []
+            let first = try files.add("a", failing("2.1.9", "a"))
+            try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+            try files.add("c", ClaudeCopyFiles.working("2.1.7"))
+            try files.add("d", ClaudeCopyFiles.working("2.1.6", email: "fourth@b.com"))
+            let copies = files.createCopies()
+            XCTAssertNotNil(CLI.findStatus(from: copies))
+            try FileManager.default.removeItem(atPath: first)
+            try files.add("b", failing("2.1.8", "b"))
+            XCTAssertNotNil(CLI.findStatus(from: copies))
+            if isBack { try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com")) }
+            try files.add("b", ClaudeCopyFiles.working("2.1.8", email: "second@b.com"))
+            try files.add("c", failing("2.1.7", "c"))
+
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, expected)
+        }
+    }
+
+    func testASecondThreadNeitherChangesNorProlongsTheCommonRefusal() throws {
+        let wait = "while [ $(wc -l < '\(marker)') -lt 2 ]; do sleep 0.05; done; exit 127"
+        let late = files.folder.appendingPathComponent("late").path
+        let first = try files.add("a", failing("2.1.9", "a", wait))
+        let second = try files.add("b", ClaudeCopyFiles.working("2.1.8", status: """
+        if mkdir '\(late)' 2>/dev/null; then while [ ! -e '\(late)/2' ]; do sleep 0.05; done; exit 127; fi
+        touch '\(late)/2'; sleep 2; exit 126
+        """))
+        let copies = files.createCopies(ClaudeCopyLimits(failureKept: .seconds(3)))
+        _ = try copies.findForSignIn(after: [])
+        let lock = NSLock()
+        var ends: [Date] = []
+        DispatchQueue.concurrentPerform(iterations: 2) { _ in
+            XCTAssertNil(CLI.findStatus(from: copies))
+            lock.lock()
+            ends.append(Date())
+            lock.unlock()
+        }
+        XCTAssertEqual(files.getLines("claudeCopy.allFailed").map { $0["reasons"] }, [
+            "\(first): exit code 127\n\(second): exit code 127",
+        ])
+        let refused = try XCTUnwrap(ends.min())
+        XCTAssertGreaterThan(try XCTUnwrap(ends.max()).timeIntervalSince(refused), 1, "the second thread ended later")
+        try files.add("a", ClaudeCopyFiles.working("2.1.9", email: "first@b.com"))
+        try files.add("b", ClaudeCopyFiles.working("2.1.8"))
+        XCTAssertNil(CLI.findStatus(from: copies), "the refusal is still kept")
+        pause(max(0, refused.addingTimeInterval(3.3).timeIntervalSinceNow))
+
+        XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com")
+    }
+
+    func testOneRequestWaitsForAHungVersionOnce() throws {
+        let hung = try files.add("a", "#!/bin/sh\necho hung >> '\(marker)'\nexec sleep 60\n")
+        try files.add("b", failing("2.1.8", "b"))
+        let copies = files.createCopies(ClaudeCopyLimits(version: 2))
+
+        let named = getNamed(copies)
+
+        XCTAssertEqual(files.searches, 2)
+        XCTAssertEqual(getAsked(), ["hung", "b", "b"])
+        XCTAssertEqual(named.first, "\(hung): timed out")
+    }
+
+    func testAWholeAnswerIsTakenThoughTheOutputWasCutOff() throws {
+        let answer = "echo '{\"loggedIn\": true, \"email\": \"first@b.com\"}'"
+        for more in ["head -c 2000000 /dev/zero >&2", "sleep 60 &"] {
+            files.paths = []
+            let first = try files.add("a", ClaudeCopyFiles.working("2.1.9", status: "\(answer); \(more)"))
+            try files.add("b", failing("2.1.8", "b", "exit 0"))
+            let copies = files.createCopies(ClaudeCopyLimits(command: 2))
+
+            XCTAssertEqual(CLI.findStatus(from: copies)?.email, "first@b.com", more)
+
+            XCTAssertEqual(copies.current?.path, first)
+            XCTAssertEqual(getAsked(), [])
+        }
     }
 }

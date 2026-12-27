@@ -49,7 +49,7 @@ enum SwitchError: LocalizedError {
                 + "in with. Install it, then try again."
         case .cliDoesNotStart(let copies):
             return "Claude Code is on this Mac, but it does not start, so there is nothing to sign in "
-                + "with.\n" + copies.map { "\($0.path): \($0.reason)" }.joined(separator: "\n")
+                + "with.\n" + copies.map(\.text).joined(separator: "\n")
                 + "\nReinstall Claude Code, then try again."
         case .notCaptured(let label):
             return "\(label) has no stored credentials yet — log in as that account, then capture it"

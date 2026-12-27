@@ -108,7 +108,7 @@ enum SessionHandoffTargets {
             ))
         }
         let ownPath = own[LiveCLISessions.pathVariable].map { ":" + $0 } ?? ""
-        let installed = world.installedCLIs().map { path in
+        let installed = world.installedCLIs().flatMap(\.links).map { path in
             SessionHandoffCLI(
                 path: path,
                 session: nil,
@@ -120,34 +120,9 @@ enum SessionHandoffTargets {
             )
         }
 
-        return findNewest(fromSessions, in: world) ?? findNewest(installed, in: world)
-    }
-
-    static func findNewest(_ candidates: [SessionHandoffCLI], in world: PluginWorld) -> SessionHandoffCLI? {
-        var best: (cli: SessionHandoffCLI, version: [Int])?
         var settled: [String] = []
-        for candidate in candidates where !settled.contains(where: { world.isSameFile($0, candidate.path) }) {
-            let outcome = world.run(PluginCommandLine(
-                executable: candidate.path,
-                arguments: ["--version"],
-                environment: candidate.environment,
-                seconds: commandSeconds
-            ))
-            if outcome.end == .timedOut { settled.append(candidate.path) }
-            guard outcome.end == .exited(0), let version = getVersion(outcome.stdoutText ?? "") else { continue }
-            settled.append(candidate.path)
-            if let held = best, !held.version.lexicographicallyPrecedes(version) { continue }
-            best = (candidate, version)
-        }
 
-        return best?.cli
-    }
-
-    static func getVersion(_ text: String) -> [Int]? {
-        guard let token = text.split(whereSeparator: \.isWhitespace).first else { return nil }
-        let parts = token.split(separator: ".").map { Int($0) }
-        guard parts.count >= 2, !parts.contains(nil) else { return nil }
-
-        return parts.compactMap { $0 }
+        return findNewest(fromSessions, in: world, settled: &settled)
+            ?? findNewest(installed, in: world, settled: &settled)
     }
 }

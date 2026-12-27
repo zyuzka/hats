@@ -6,6 +6,7 @@ struct ClaudeCopy: Equatable {
     ]
 
     let path: String
+    let file: String
     let version: [Int]
     var choice: Int
     var skipped: [SkippedCopy] = []
@@ -28,13 +29,15 @@ struct ClaudeCopy: Equatable {
 }
 
 struct ClaudeCopySearch {
+    var installed: [InstalledCLI] = []
     var best: ClaudeCopy?
     var skipped: [SkippedCopy] = []
-    var answered: [String] = []
-    var hung: [SkippedCopy] = []
+
+    func findSkipped(_ cli: InstalledCLI) -> SkippedCopy? {
+        skipped.first { cli.links.contains($0.path) }
+    }
 
     mutating func add(_ copy: ClaudeCopy) {
-        answered.append(copy.path)
         if let best, !best.version.lexicographicallyPrecedes(copy.version) { return }
         best = copy
     }

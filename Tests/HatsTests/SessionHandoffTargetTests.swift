@@ -167,56 +167,64 @@ final class SessionHandoffTargetTests: XCTestCase {
         XCTAssertNil(SessionHandoffTargets.getVersion(""))
     }
 
-    func testALinkToAClaudeThatAnsweredIsNotStarted() {
+    private func createFakeWithTwoLinks(_ first: PluginCommandOutcome?) -> FakePluginWorld {
         let fake = FakePluginWorld()
-        let link = "/opt/homebrew/bin/claude"
-        fake.installed = [FakePluginWorld.cli, link]
+        let link = Self.homebrewCLI
+        fake.otherLinks = [FakePluginWorld.cli: [link]]
         fake.sameFiles = [FakePluginWorld.cli + "=" + link]
+        if let first { fake.answers[FakePluginWorld.claude(["--version"])] = first }
+        fake.answer(FakePluginWorld.key(link, ["--version"]), PluginCLISamples.version322)
 
-        guard case .success(let target) = SessionHandoffTargets.find(in: fake.world()) else {
-            return XCTFail("the first link works")
-        }
-
-        XCTAssertEqual(target.cli, FakePluginWorld.cli)
-        XCTAssertEqual(fake.commands, [FakePluginWorld.claude(["--version"])])
+        return fake
     }
 
-    func testALinkToAClaudeThatHungIsNotStarted() {
-        let fake = FakePluginWorld()
-        let link = "/opt/homebrew/bin/claude"
-        fake.installed = [FakePluginWorld.cli, link]
-        fake.sameFiles = [FakePluginWorld.cli + "=" + link]
-        fake.answers[FakePluginWorld.claude(["--version"])] = PluginCommandOutcome(end: .timedOut)
+    func testTheNextLinkIsStartedOnlyWhenTheFirstCouldNotStart() {
+        for (first, chosen) in [
+            (nil, FakePluginWorld.cli),
+            (PluginCommandOutcome(end: .timedOut), nil),
+            (PluginCommandOutcome(end: .signalled(9)), nil),
+            (FakePluginWorld.printed("no version"), nil),
+            (FakePluginWorld.printed("", code: 127), Self.homebrewCLI),
+            (PluginCommandOutcome(end: .notStarted("Exec format error")), Self.homebrewCLI),
+        ] {
+            let fake = createFakeWithTwoLinks(first)
+
+            let target = try? SessionHandoffTargets.find(in: fake.world()).get()
+
+            XCTAssertEqual(target?.cli, chosen, "\(String(describing: first?.end))")
+            XCTAssertEqual(fake.commands.count, chosen == Self.homebrewCLI ? 2 : 1)
+        }
+    }
+
+    func testALinkAnotherUserCanChangeIsNotStarted() {
+        let fake = createFakeWithTwoLinks(FakePluginWorld.printed("", code: 127))
+        fake.ownerTroubles[Self.homebrewCLI] = "every user can change it"
 
         XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.noCLI))
         XCTAssertEqual(fake.commands, [FakePluginWorld.claude(["--version"])])
     }
 
-    func testTheSecondLinkToAClaudeIsStartedWhenTheFirstDoesNotStart() {
+    func testAFileThatHungForASessionIsNotStartedAgainAsAnInstalledOne() {
         let fake = FakePluginWorld()
-        let link = "/opt/homebrew/bin/claude"
-        fake.installed = [FakePluginWorld.cli, link]
-        fake.sameFiles = [FakePluginWorld.cli + "=" + link]
-        fake.answers[FakePluginWorld.claude(["--version"])] = FakePluginWorld.printed("", code: 127)
-        fake.answer(FakePluginWorld.key(link, ["--version"]), PluginCLISamples.version322)
+        let running = "/Users/someone/.local/share/claude/versions/2.1.322"
+        fake.sessions = [LiveCLISession(pid: 4242, executable: running, environment: [:])]
+        fake.sameFiles = [running + "=" + FakePluginWorld.cli]
+        fake.answers[FakePluginWorld.key(running, ["--version"])] = PluginCommandOutcome(end: .timedOut)
 
-        guard case .success(let target) = SessionHandoffTargets.find(in: fake.world()) else {
-            return XCTFail("the second link works")
-        }
-
-        XCTAssertEqual(target.cli, link)
+        XCTAssertEqual(SessionHandoffTargets.find(in: fake.world()), .failure(.noCLI))
+        XCTAssertEqual(fake.commands, [running + " --version"])
     }
 
-    func testInstalledCLIsAreFoundOncePerPath() {
+    func testInstalledCLIsAreFoundOncePerRealFile() {
         let found = InstalledCLIs.find(
             home: "/Users/someone",
             environment: ["PATH": "relative:/opt/homebrew/bin:/usr/bin"],
             isExecutable: { $0 == "/opt/homebrew/bin/claude" || $0 == "/Users/someone/.local/bin/claude" }
         )
 
-        XCTAssertEqual(found, [
-            "/opt/homebrew/bin/claude",
-            "/Users/someone/.local/bin/claude",
+        XCTAssertEqual(found.map(\.links), [
+            ["/opt/homebrew/bin/claude"],
+            ["/Users/someone/.local/bin/claude"],
         ])
     }
 

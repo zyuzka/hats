@@ -5,10 +5,18 @@ struct SkippedCopy: Equatable {
 
     let path: String
     let reason: String
+    let couldNotStart: Bool
 
-    init(path: String, reason: String) {
+    var text: String { "\(path): \(reason)" }
+
+    init(
+        path: String,
+        reason: String,
+        couldNotStart: Bool = false
+    ) {
         self.path = path
         self.reason = String(reason.prefix(Self.longestReason))
+        self.couldNotStart = couldNotStart
     }
 }
 

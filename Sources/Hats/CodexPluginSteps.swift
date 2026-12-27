@@ -70,8 +70,8 @@ enum CodexPluginSteps {
     }
 
     static func findReading(of target: CodexPluginTarget, in world: PluginWorld) -> CodexPluginReading {
-        if let trouble = target.trouble {
-            let unread = CodexPluginText.getListTrouble(.failure(.unreadable(trouble)))
+        if let hung = target.hung {
+            let unread = CodexPluginText.getListTrouble(.failure(.unreadable(hung.text)))
             return CodexPluginReading(face: .unknown(unread), source: nil)
         }
         let listed = world.run(target.createLine(listArguments, seconds: pluginListSeconds))

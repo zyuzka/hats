@@ -1,26 +1,50 @@
 struct ClaudeCopyFailures {
-    private var reasons: [String: SkippedCopy] = [:]
-    private var installed: [String] = []
-    private var skipped: [SkippedCopy] = []
-
-    var paths: Set<String> { Set(reasons.keys) }
-
-    var everyRefusal: [SkippedCopy] {
-        installed.compactMap { path in skipped.first { $0.path == path } ?? reasons[path] }
+    private struct Mark {
+        let copy: SkippedCopy
+        let madeAt: ContinuousClock.Instant
     }
 
-    var hasEveryCopy: Bool { everyRefusal.count == installed.count }
+    let kept: Duration
+    var isRoundOpen = false
+    private var marks: [String: Mark] = [:]
 
-    func find(_ path: String) -> SkippedCopy? { reasons[path] }
+    init(kept: Duration) { self.kept = kept }
 
-    mutating func add(_ copy: SkippedCopy) { reasons[copy.path] = copy }
+    func find(_ file: String) -> SkippedCopy? { marks[file]?.copy }
 
-    mutating func remove(_ path: String) { reasons.removeValue(forKey: path) }
+    func getGroups(of installed: [InstalledCLI], justFailed: String?) -> [[InstalledCLI]] {
+        let others = installed.filter { $0.file != justFailed }
+        let unmarked = others.filter { marks[$0.file] == nil }
+        let old = others.filter { marks[$0.file] != nil && !isFresh($0.file) }
+        let fresh = others.filter { isFresh($0.file) }
+        guard justFailed != nil else { return [others.filter { !isFresh($0.file) }, fresh] }
 
-    mutating func removeAll() { reasons.removeAll() }
+        return [
+            unmarked,
+            old,
+            fresh,
+            installed.filter { $0.file == justFailed },
+        ]
+    }
 
-    mutating func noteSearch(of paths: [String], skipping: [SkippedCopy]) {
-        installed = paths
-        skipped = skipping
+    mutating func add(_ copy: SkippedCopy, file: String) {
+        marks[file] = Mark(copy: copy, madeAt: .now)
+    }
+
+    mutating func remove(_ file: String) { marks.removeValue(forKey: file) }
+
+    mutating func removeAll() {
+        marks.removeAll()
+        isRoundOpen = false
+    }
+
+    mutating func dropOutdated(installed: [InstalledCLI]) {
+        marks = marks.filter { file, _ in
+            installed.contains { $0.file == file } && (isRoundOpen || isFresh(file))
+        }
+    }
+
+    private func isFresh(_ file: String) -> Bool {
+        marks[file].map { $0.madeAt.duration(to: .now) < kept } ?? false
     }
 }

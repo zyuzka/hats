@@ -32,11 +32,10 @@ struct CodexLook {
     func findFallback(among targets: [CodexPluginTarget]) -> CodexPluginTarget? {
         let startable = targets.filter { !refused.contains($0.cli) }
         if let target = startable.first(where: { !timedOut.contains($0.cli) }) { return target }
-        guard var hung = startable.first else { return nil }
-        let reason = unanswered.first { $0.path == hung.cli }?.reason ?? "no answer"
-        hung.trouble = "\(hung.cli): \(reason)"
+        guard var target = startable.first else { return nil }
+        target.hung = unanswered.first { $0.path == target.cli }
 
-        return hung
+        return target
     }
 
     func write(to notes: SkippedCopyNotes) {
