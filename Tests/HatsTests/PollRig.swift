@@ -4,7 +4,8 @@ import XCTest
 final class PollRig {
     static let interval: TimeInterval = 300
 
-    let watch = AutoSwitchWatch(wakes: NotificationCenter())
+    let wakes = NotificationCenter()
+    let watch: AutoSwitchWatch
     let slots = FakeSlots([:])
     var now = Date(timeIntervalSince1970: 1_800_000_000)
     var accounts: [Account] = []
@@ -15,6 +16,7 @@ final class PollRig {
     var policy = AutoSwitchPolicy(isOn: true)
 
     init(_ ids: [String]) {
+        watch = AutoSwitchWatch(wakes: wakes)
         accounts = ids.map { id in
             var hat = Account(id: id, email: "\(id)@example.com", browser: nil)
             hat.hasStoredCredentials = true

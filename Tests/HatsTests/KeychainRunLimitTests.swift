@@ -30,13 +30,22 @@ final class KeychainRunLimitTests: XCTestCase {
         stoppingWithin pause: TimeInterval = 0.4
     ) -> (result: Keychain.Result, seconds: TimeInterval) {
         let started = DispatchTime.now().uptimeNanoseconds
-        let result = Keychain.run(
-            ["-c", script, note],
-            input: input,
-            executable: "/bin/sh",
-            within: limit,
-            stoppingWithin: pause
-        )
+        let arguments = ["-c", script, note]
+        let returned = DispatchSemaphore(value: 0)
+        let answer = Locked<Keychain.Result?>(nil)
+        DispatchQueue.global().async {
+            let result = Keychain.run(
+                arguments,
+                input: input,
+                executable: "/bin/sh",
+                within: limit,
+                stoppingWithin: pause
+            )
+            answer.value = result
+            returned.signal()
+        }
+        XCTAssertEqual(returned.wait(timeout: .now() + limit + pause + 3), .success, "the call never returned")
+        let result = answer.value ?? Keychain.Result(status: -99, stdout: "", stderr: "")
 
         return (result, TimeInterval(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000)
     }
@@ -89,6 +98,28 @@ final class KeychainRunLimitTests: XCTestCase {
             XCTAssertEqual(result.stderr, "why\n")
             XCTAssertLessThan(seconds, 1)
         }
+    }
+
+    func testWhatWasWrittenJustBeforeTheExitIsReadWhileADescendantHoldsThePipes() throws {
+        let streams = [Pipe(), Pipe()]
+        let unused = Pipe()
+        let written = Data(repeating: UInt8(ascii: "x"), count: 4096)
+        for stream in streams { try stream.fileHandleForWriting.write(contentsOf: written) }
+        let exited = DispatchSemaphore(value: 0)
+        exited.signal()
+        var talk = CommandTalk(
+            output: streams[0].fileHandleForReading,
+            errors: streams[1].fileHandleForReading,
+            input: nil,
+            writer: unused.fileHandleForWriting
+        )
+
+        XCTAssertTrue(talk.hasSeenTheExit(exited, by: .now() + 1))
+
+        XCTAssertEqual(talk.output, written)
+        XCTAssertEqual(talk.errors, written)
+        talk.close()
+        withExtendedLifetime(streams) {}
     }
 
     func testTwoMegabytesInEachStreamAreReadWhole() {

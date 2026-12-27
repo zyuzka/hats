@@ -83,6 +83,21 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertEqual(rig.slots.reads.filter { $0 == live }.count, 2)
     }
 
+    func testTheWakeOfTheMacDoesNotAskASilentSlot() {
+        let rig = createRig()
+        rig.slots.silentReads = [live]
+        rig.poll()
+        rig.watch.wakeDelay = 0
+        let landed = expectation(description: "the poll after the wake landed")
+        rig.watch.onReadings = { _ in landed.fulfill() }
+
+        rig.wakes.post(name: NSWorkspace.didWakeNotification, object: nil)
+        wait(for: [landed], timeout: 1.5)
+
+        XCTAssertEqual(rig.slots.reads.filter { $0 == live }.count, 1)
+        XCTAssertEqual(rig.slots.reads.filter { $0 == parked }.count, 2, "the wake did poll")
+    }
+
     func testAPersonsPollQueuedBehindARunningOneIsNotLostToTheTimer() {
         let rig = createRig()
         rig.slots.silentReads = [live]
