@@ -77,12 +77,11 @@ extension AppDelegate {
             )
             if let notice { Notifier.post(title: notice.0, body: notice.1) }
             syncWithWorld(reportingErrors: false)
-            usage.poll(hatsForUsage())
+            usage.poll(hatsForUsage(), from: .outOfBand)
         } catch SwitchError.liveMoved {
             noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
-            if error is KeychainUnanswered { usage.noteTheKeychainDidNotAnswer() }
             redrawAfterTheLiveSlotMayHaveMoved()
         }
     }
@@ -128,7 +127,7 @@ extension AppDelegate {
         if switchedOn { forgetWhatTheSwitchHasSeen() }
         decideAutoSwitch(from: .theToggleChanged)
         redraw()
-        if switchedOn { usage.poll(hatsForUsage()) }
+        if switchedOn { usage.poll(hatsForUsage(), from: .person) }
     }
 
     func forgetWhatTheSwitchHasSeen() {

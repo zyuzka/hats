@@ -16,6 +16,12 @@ extension AutoSwitchWatch {
         case .cannotBeRead:
             world.log("renew.discarded", ["reason": "the worn login could not be read", "slot": service])
             return .renewalFailed("the worn login could not be checked")
+        case .silent:
+            world.log("renew.storedUnchecked", [
+                "reason": "the keychain is silent about the worn login",
+                "slot": service,
+            ])
+            return nil
         case .doesNotCarryIt:
             return nil
         }

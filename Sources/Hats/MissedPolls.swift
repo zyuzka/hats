@@ -3,7 +3,7 @@ import Foundation
 enum PollSource: Equatable {
     case timer
     case outOfBand
-    case wake
+    case person
     case usageHeaders
 }
 

@@ -7,6 +7,7 @@ final class KeychainItemStore {
     var added: Data?
     var addStatus: OSStatus = errSecSuccess
     var readOverride: [String: Keychain.OwnRead] = [:]
+    var readAfterTheAdd: [String: Keychain.OwnRead] = [:]
     var failRemoveOf: String?
     var silentRemoveOf: String?
     var silentRemoveLands = true
@@ -14,6 +15,7 @@ final class KeychainItemStore {
 
     func read(_ name: String) -> Keychain.OwnRead {
         order.append("read \(name)")
+        if added != nil, let changed = readAfterTheAdd[name] { return changed }
         return readOverride[name] ?? items[name].map { .found($0) } ?? .missing
     }
 

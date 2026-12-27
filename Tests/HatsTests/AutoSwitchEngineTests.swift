@@ -35,7 +35,8 @@ final class AutoSwitchEngineTests: XCTestCase {
         AutoSwitchEngine.outcome(
             policy: policy,
             world: AutoSwitchWorld(readings: readings, wearing: wearing,
-                                   eligible: eligible, onVacation: [], blindness: blindness),
+                                   eligible: eligible, onVacation: [], blindness: blindness,
+                                   keychain: .answering),
             now: when ?? now
         )
     }
@@ -151,7 +152,8 @@ final class AutoSwitchEngineTests: XCTestCase {
             AutoSwitchEngine.reasonForHolding(
                 policy: armed,
                 world: AutoSwitchWorld(readings: ["work": reading(89), "personal": reading(0)], wearing: "work",
-                                       eligible: ["work", "personal"], onVacation: [], blindness: weekRead),
+                                       eligible: ["work", "personal"], onVacation: [], blindness: weekRead,
+                                       keychain: .answering),
                 at: now
             ),
             .blindTargetSpent,
@@ -272,7 +274,8 @@ final class AutoSwitchEngineTests: XCTestCase {
                                    wearing: "work",
                                    eligible: ["work", "personal", "team"],
                                    onVacation: [],
-                                   blindness: blind(2, fresh: ["personal"]))
+                                   blindness: blind(2, fresh: ["personal"]),
+                                   keychain: .answering)
         )
         XCTAssertNil(holding, "nothing is being held; the hat is moving")
         XCTAssertNil(AutoSwitchWarning.of(decision: fired.decision, holding: holding,
@@ -340,7 +343,8 @@ final class AutoSwitchEngineTests: XCTestCase {
                                  loginAction: "Log in…")],
             onVacation: [HatOnVacation(id: "spare", title: "Spare")],
             blindness: UsageBlindness(missedPolls: 2, hasReadTheWornHatSinceItWentOn: true,
-                                      fresh: ["personal"], landedAPoll: true, weeklyEverRead: ["team"])
+                                      fresh: ["personal"], landedAPoll: true, weeklyEverRead: ["team"]),
+            keychain: .answering
         ),
                        "the WHOLE world is compared, field by field, because this adapter is the "
                            + "only door everything takes into the decision and it has now dropped "

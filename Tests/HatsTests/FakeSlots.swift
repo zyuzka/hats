@@ -6,7 +6,9 @@ final class FakeSlots {
     var contents: [String: Data]
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
+    let silence = KeychainSilence()
     var silentReads: Set<String> = []
+    var answersBeforeTheSilence: [String: Int] = [:]
     var silentWrites: Set<String> = []
     var reads: [String] = []
     var writeFailures: Set<String> = []
@@ -26,9 +28,16 @@ final class FakeSlots {
             liveSlot: { liveSlot },
             read: { [unowned self] service in
                 self.reads.append(service)
-                if self.silentReads.contains(service) {
+                if self.silentReads.contains(service), self.answersBeforeTheSilence[service, default: 0] <= 0 {
+                    self.silence.noteSilence(
+                        of: service,
+                        during: .read,
+                        startedAt: now
+                    )
                     throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
                 }
+                self.answersBeforeTheSilence[service, default: 0] -= 1
+                self.silence.noteAnswer(of: service, to: .read)
                 if self.readFailures.contains(service) {
                     throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
                 }
@@ -48,8 +57,14 @@ final class FakeSlots {
                 guard !self.swallowsWrites else { return }
                 self.contents[service] = data
                 if self.silentWrites.contains(service) {
+                    self.silence.noteSilence(
+                        of: service,
+                        during: .write,
+                        startedAt: now
+                    )
                     throw KeychainUnanswered(operation: "write \(service)", seconds: 60)
                 }
+                self.silence.noteAnswer(of: service, to: .write)
             },
             renew: { [unowned self] refreshToken, scopes in
                 self.renewals.append((refreshToken, scopes))
@@ -63,7 +78,14 @@ final class FakeSlots {
                                              weekly: nil))
             },
             now: { now },
-            log: { [unowned self] operation, details in self.logged.append((operation, details)) }
+            log: { [unowned self] operation, details in self.logged.append((operation, details)) },
+            mustWait: { [silence] in
+                SlotWait(silence: silence, interval: SlotWait.usualInterval).mustWait(
+                    $0,
+                    at: now,
+                    since: .distantPast
+                )
+            }
         )
     }
 }

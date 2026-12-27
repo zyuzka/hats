@@ -49,9 +49,39 @@ enum Keychain {
     static func delete(
         service: String,
         account: String,
-        remove: ([String]) -> Result = { run($0) }
+        remove: ([String]) -> Result = { run($0) },
+        readOwn: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
+        silence: KeychainSilence = .shared
     ) throws {
-        let result = remove(["delete-generic-password", "-s", service, "-a", account])
+        func deleteOne(_ name: String) throws {
+            try deleteItem(
+                service: name,
+                account: account,
+                remove: remove,
+                silence: silence
+            )
+        }
+        guard route(for: service) == .hatsOwned else { return try deleteOne(service) }
+        ownItemLock.lock()
+        defer { ownItemLock.unlock() }
+        let staging = stagingName(for: service)
+        if readOwn(staging, account) != .missing { try deleteOne(staging) }
+        try deleteOne(service)
+    }
+
+    static func deleteItem(
+        service: String,
+        account: String,
+        remove: ([String]) -> Result = { run($0) },
+        silence: KeychainSilence = .shared
+    ) throws {
+        let result = ask(
+            service,
+            for: .write,
+            noting: silence
+        ) {
+            remove(["delete-generic-password", "-s", service, "-a", account])
+        }
         guard result.status == 0 || result.status == 44 else {
             throw result.createError(in: "delete \(service)")
         }

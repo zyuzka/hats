@@ -9,7 +9,8 @@ enum CodexAutoSwitch {
             blocked: AutoSwitchEngine.blocked(in: rows),
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
-            roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows)
+            roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
+            keychain: .answering
         )
     }
 

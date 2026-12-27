@@ -21,8 +21,8 @@ final class AutoSwitchWatch {
     private(set) var parked = ParkedRises()
     private(set) var readAt: [String: Date] = [:]
     private(set) var troubles: [String: UsageTrouble] = [:]
+    private var troublesOfTheHats: [String: UsageTrouble] = [:]
     private(set) var backoff = RenewalBackoff()
-    private(set) var slotWait = SlotWait()
     private(set) var logins = SeenLogins()
     private(set) var refusedWhileParked: Set<String> = []
     private(set) var deadWhileParked: Set<String> = []
@@ -31,6 +31,7 @@ final class AutoSwitchWatch {
     private(set) var weeklyEverRead: Set<String> = []
     private(set) var liveCredential: LiveCredential?
     private(set) var lastPoll: LastPoll?
+    private(set) var lastLiveSlot: String?
     private(set) var aliveAt: Date?
 
     var interval: TimeInterval = 300
@@ -38,6 +39,7 @@ final class AutoSwitchWatch {
 
     var wakeDelay: TimeInterval = AutoSwitchWatch.afterAWake
     var clock: () -> Date = Date.init
+    var silence = KeychainSilence.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var onReadings: ([String: UsageReading]) -> Void = { _ in Journal.log("usage.readingsIgnored") }
     var onAuthObservation: (Set<String>, Set<String>) -> Void = { _, _ in Journal.log("usage.authIgnored") }
@@ -69,7 +71,7 @@ final class AutoSwitchWatch {
 
     private func pollAfterTheWake(_ hats: @escaping () -> Hats) {
         wakePoll?.cancel()
-        let poll = DispatchWorkItem { [weak self] in self?.poll(hats(), from: .wake) }
+        let poll = DispatchWorkItem { [weak self] in self?.poll(hats(), from: .outOfBand) }
         wakePoll = poll
         DispatchQueue.main.asyncAfter(deadline: .now() + wakeDelay, execute: poll)
     }
@@ -83,9 +85,9 @@ final class AutoSwitchWatch {
         wakePoll = nil
     }
 
-    func poll(_ hats: Hats, from source: PollSource = .outOfBand) {
+    func poll(_ hats: Hats, from source: PollSource) {
         if source == .usageHeaders { mustAskTheWornHat = true }
-        if source == .outOfBand { mustReadEverySlot = true }
+        if source == .person { mustReadEverySlot = true }
         guard !inFlight else {
             pending = (hats, source)
             return
@@ -99,30 +101,26 @@ final class AutoSwitchWatch {
         if mustAskTheWornHat { allowed.formUnion(hats.filter(\.isWearing).map(\.id)) }
         mustAskTheWornHat = false
         let logins = logins
-        let slotWait = mustReadEverySlot ? SlotWait() : slotWait
+        let slotWait = SlotWait(silence: silence, interval: interval)
+        let silentSince = mustReadEverySlot ? started : .distantPast
         mustReadEverySlot = false
         queue.async { [weak self, allowed] in
             var world = makeWorld(osAccount)
             world.mayAsk = { allowed.contains($0) || logins.isNew($1, for: $0) }
-            world.mustWait = { slotWait.mustWait($0, at: started) }
+            let now = world.now
+            world.mustWait = {
+                slotWait.mustWait(
+                    $0,
+                    at: now(),
+                    since: silentSince
+                )
+            }
             let batch = Self.fetched(hats, world: world)
             DispatchQueue.main.async { self?.landed(batch, polled: hats, from: source) }
         }
     }
 
     func forgetTheMissedPolls() { missed.forget() }
-
-    var isLiveSlotSilent: Bool { slotWait.isSilent(lastPoll?.liveSlot) }
-
-    func askTheSilentKeychainAgain(_ hats: Hats) {
-        guard slotWait.isAnySlotSilent else { return }
-        poll(hats)
-    }
-
-    func noteTheKeychainDidNotAnswer() {
-        guard let slot = lastPoll?.liveSlot else { return }
-        slotWait.noteSilence(of: slot, isLive: true, every: interval, at: clock())
-    }
 
     static func readingsAfterAPoll(
         _ existing: [String: UsageReading],
@@ -132,17 +130,6 @@ final class AutoSwitchWatch {
         existing.kept(for: ids)
             .filter { batch.troubles[$0.key]?.keepsAnEarlierReading ?? true }
             .merging(batch.readings) { _, new in new }
-    }
-
-    static func getLiveCredential(
-        after batch: Batch,
-        keeping earlier: LiveCredential?,
-        polled: Hats
-    ) -> LiveCredential? {
-        if let read = batch.liveCredential { return read }
-        guard let earlier, let worn = polled.first(where: \.isWearing)?.id else { return nil }
-
-        return earlier.hat == worn && batch.unread.contains(worn) ? earlier : nil
     }
 
     static func getWeeklyEverRead(
@@ -162,7 +149,6 @@ final class AutoSwitchWatch {
             pending = nil
             return
         }
-        slotWait.note(batch, every: interval, at: pollStartedAt ?? clock())
         if let now = provider?(), Self.shape(now) != Self.shape(polled) {
             Journal.log("usage.pollDiscarded", ["reason": "the hats moved while it ran"])
             pending = nil
@@ -179,10 +165,15 @@ final class AutoSwitchWatch {
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
-        liveCredential = Self.getLiveCredential(after: batch, keeping: liveCredential, polled: polled)
+        liveCredential = Self.getLiveCredential(
+            after: batch,
+            keeping: liveCredential,
+            polled: polled
+        )
         let fresh = Set(batch.readings.keys)
         let stamp = clock()
         lastPoll = LastPoll(at: stamp, liveSlot: batch.liveSlot)
+        lastLiveSlot = batch.liveSlot ?? lastLiveSlot
         let answeredAt = Self.stamps(for: fresh, at: stamp).merging(batch.readAt) { _, answered in answered }
         readAt = readAt.kept(for: ids).merging(answeredAt) { _, new in new }
         if let worn = polled.first(where: \.isWearing)?.id, let answered = answeredAt[worn] { aliveAt = answered }
@@ -198,14 +189,13 @@ final class AutoSwitchWatch {
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
         backoff.keep(ids)
         logins.keep(ids)
-        slotWait.keep(ids, liveSlot: batch.liveSlot)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
             .union(batch.refusedWhileParked)
         let troublesBefore = troubles
-        troubles = troubles.kept(for: ids.subtracting(fresh))
-            .filter { $0.value != .credentialUnanswered || batch.logins[$0.key] == nil }
-            .merging(batch.troubles) { _, new in new }
+        troublesOfTheHats = troublesOfTheHats.kept(for: ids.subtracting(fresh))
+            .merging(batch.troubles.filter { $0.value != .credentialUnanswered }) { _, new in new }
+        troubles = troublesOfTheHats.merging(batch.troubles) { _, new in new }
         for change in UsageObservation.changes(from: troublesBefore, to: troubles, polled: ids) {
             Journal.log(change.journalEvent, change.details)
         }

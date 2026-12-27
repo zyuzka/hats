@@ -24,7 +24,14 @@ struct AutoSwitchWorld: Equatable {
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
-    var isKeychainSilent = false
+    let keychain: KeychainStanding
+
+    var withoutTheWaitingHats: AutoSwitchWorld {
+        var world = self
+        world.eligible = eligible.filter { !keychain.waitingHats.contains($0) }
+
+        return world
+    }
 }
 
 enum AutoSwitchEngine {
@@ -33,22 +40,19 @@ enum AutoSwitchEngine {
         world: AutoSwitchWorld,
         now: Date
     ) -> AutoSwitchOutcome {
+        guard !isHeldByTheKeychain(
+            policy,
+            world: world,
+            at: now
+        ) else { return .hold }
         let wearing = world.wearing
-        let decision = policy.decide(
-            reading: wearing.flatMap { world.readings[$0] },
-            wearing: wearing,
-            eligible: world.eligible,
-            readings: world.readings,
-            blocked: world.blocked,
-            onVacation: world.onVacation,
-            blindness: world.blindness,
-            roomSeenAt: world.roomSeenAt,
+        let decision = decide(
+            policy,
+            world: world.withoutTheWaitingHats,
             at: now
         )
         switch decision {
         case .hold:
-            return .hold
-        case .fire where world.isKeychainSilent, .fireBlind where world.isKeychainSilent:
             return .hold
         case .nowhereToGo:
             return AutoSwitchOutcome(decision: decision, record: nil, notifies: false)
@@ -82,12 +86,59 @@ enum AutoSwitchEngine {
         world: AutoSwitchWorld,
         at now: Date = Date()
     ) -> AutoSwitchHold? {
-        let reason = reasonOfThePolicy(policy, world: world, at: now)
+        guard !isHeldByTheKeychain(
+            policy,
+            world: world,
+            at: now
+        ) else { return .keychainSilent }
 
-        return reason ?? (world.isKeychainSilent ? .keychainSilent : nil)
+        return findReasonOfThePolicy(
+            policy,
+            world: world.withoutTheWaitingHats,
+            at: now
+        )
     }
 
-    private static func reasonOfThePolicy(
+    private static func decide(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
+    ) -> AutoSwitchDecision {
+        policy.decide(
+            reading: world.wearing.flatMap { world.readings[$0] },
+            wearing: world.wearing,
+            eligible: world.eligible,
+            readings: world.readings,
+            blocked: world.blocked,
+            onVacation: world.onVacation,
+            blindness: world.blindness,
+            roomSeenAt: world.roomSeenAt,
+            at: now
+        )
+    }
+
+    private static func isHeldByTheKeychain(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
+    ) -> Bool {
+        guard world.keychain != .answering else { return false }
+        let wanted = decide(
+            policy,
+            world: world,
+            at: now
+        )
+        guard wanted.isASwitch else { return false }
+        let possible = decide(
+            policy,
+            world: world.withoutTheWaitingHats,
+            at: now
+        )
+
+        return world.keychain.isLiveSlotSilent || !possible.isASwitch
+    }
+
+    private static func findReasonOfThePolicy(
         _ policy: AutoSwitchPolicy,
         world: AutoSwitchWorld,
         at now: Date

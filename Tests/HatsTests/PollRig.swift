@@ -26,6 +26,7 @@ final class PollRig {
         }
         for id in ids { store("token-\(id)", of: id) }
         policy.order = ids
+        watch.silence = slots.silence
         watch.clock = { [unowned self] in self.now }
         watch.makeWorld = { [unowned self] _ in
             var world = self.slots.world(now: self.now)
@@ -87,6 +88,7 @@ final class PollRig {
     func snapshot() -> HatsSnapshot {
         var snapshot = HatsSnapshot()
         snapshot.settings.autoSwitch = policy
+        snapshot.keychain = watch.getKeychainStanding(of: accounts.map(\.id))
         snapshot.rows = accounts.map { hat in
             HatRowState(
                 hat: hat,

@@ -27,7 +27,7 @@ struct HatUsageRecord: Equatable {
             fiveHour: reading?.session.map(HatUsageWindow.init),
             weekly: reading?.weekly.map(HatUsageWindow.init),
             measuredAt: reading == nil ? nil : worn.flatMap { readAt[$0.id] },
-            hasAHatToSwitchTo: snapshot.nextInLine != nil,
+            hasAHatToSwitchTo: snapshot.canGoToAnotherHat,
             autoSwitchOn: snapshot.settings.autoSwitch.isOn,
             credentialService: worn == nil ? nil : liveSlot,
             switchCovers: SwitchCovers.create(from: snapshot),

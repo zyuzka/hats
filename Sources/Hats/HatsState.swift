@@ -112,6 +112,7 @@ struct HatsSnapshot: Equatable {
     var codexWindowOverrides: [CodexCompactOverride] = []
     var thresholdsNotWritten: String?
     var settingsNotSaved: String?
+    var keychain = KeychainStanding.answering
 
     var wearing: HatRowState? { rows.first(where: \.isWearing) }
 
@@ -152,10 +153,12 @@ struct HatsSnapshot: Equatable {
 
     var nextInLine: String? { findNextInLine(at: Date()) }
 
+    var canGoToAnotherHat: Bool { nextInLine != nil && !keychain.isLiveSlotSilent }
+
     func findNextInLine(at now: Date) -> String? {
         settings.autoSwitch.nextHat(
             after: wearing?.id,
-            among: AutoSwitchEngine.eligible(in: rows),
+            among: AutoSwitchEngine.eligible(in: rows).filter { !keychain.waitingHats.contains($0) },
             readings: readingByHat,
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
             at: now

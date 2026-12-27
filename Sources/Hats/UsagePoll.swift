@@ -22,9 +22,6 @@ extension AutoSwitchWatch {
 
     static func fetched(_ hats: Hats, world: UsageWorld) -> Batch {
         var batch = Batch()
-        let reads = SlotReads(world: world)
-        var world = world
-        world.read = reads.getValue
         for hat in hats.filter(\.isWearing) + hats.filter({ !$0.isWearing }) {
             let slot = hat.isWearing ? world.liveSlot() : Slot.parked(hat.id)
             if hat.isWearing { batch.liveSlot = slot }
@@ -34,9 +31,9 @@ extension AutoSwitchWatch {
             }
             let stored: Data?
             do {
-                stored = try world.read(service)
+                stored = try world.readUnlessWaiting(service)
             } catch {
-                batch.recordUnread(hat.id, because: error)
+                batch.troubles[hat.id] = world.mustWait(service) ? .credentialUnanswered : .credentialUnreadable
                 continue
             }
             guard let raw = stored else {
@@ -75,8 +72,6 @@ extension AutoSwitchWatch {
             }
             if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
-        batch.answeredSlots = reads.answered
-        batch.unansweredSlots = reads.unanswered
 
         return batch
     }

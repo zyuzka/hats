@@ -33,7 +33,7 @@ final class KeychainOwnItemTests: XCTestCase {
 
         XCTAssertEqual(store.added, data)
         XCTAssertEqual(store.order, [
-            "read \(parked)",
+            "read \(staging)",
             "remove \(staging)",
             "add \(staging)",
             "read \(staging)",
@@ -43,14 +43,30 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertEqual(store.items, [parked: data])
     }
 
-    func testALeftoverStagingItemBesideTheRealOneIsRemoved() throws {
+    func testAStagingItemBesideTheOldOneTakesItsPlaceBeforeTheNextWrite() throws {
         let store = storeWithOldItem()
-        store.items[staging] = Data("leftover".utf8)
+        store.items[staging] = Data("newer".utf8)
 
-        try park(Data("new".utf8), store: store)
+        try park(Data("newest".utf8), store: store)
 
-        XCTAssertEqual(Array(store.order.prefix(3)), ["read \(parked)", "remove \(staging)", "add \(staging)"])
-        XCTAssertEqual(store.items, [parked: Data("new".utf8)])
+        XCTAssertEqual(Array(store.order.prefix(5)), [
+            "read \(staging)",
+            "read \(parked)",
+            "remove \(parked)",
+            "rename \(staging) -> \(parked)",
+            "remove \(staging)",
+        ])
+        XCTAssertEqual(store.items, [parked: Data("newest".utf8)])
+    }
+
+    func testAWriteThatCannotFinishTheEarlierReplacementKeepsTheNewerLogin() {
+        let store = storeWithOldItem()
+        store.items[staging] = Data("newer".utf8)
+        store.silentRemoveOf = parked
+        store.silentRemoveLands = false
+
+        XCTAssertThrowsError(try park(Data("newest".utf8), store: store)) { XCTAssertTrue($0 is KeychainUnanswered) }
+        XCTAssertEqual(store.items, [parked: Data("old".utf8), staging: Data("newer".utf8)])
     }
 
     func testAStagingItemLeftAloneIsRenamedBackBeforeTheWrite() throws {
@@ -60,8 +76,8 @@ final class KeychainOwnItemTests: XCTestCase {
         try park(Data("new".utf8), store: store)
 
         XCTAssertEqual(store.order, [
-            "read \(parked)",
             "read \(staging)",
+            "read \(parked)",
             "rename \(staging) -> \(parked)",
             "remove \(staging)",
             "add \(staging)",
@@ -93,7 +109,7 @@ final class KeychainOwnItemTests: XCTestCase {
         }
         XCTAssertEqual(
             store.order,
-            ["read \(parked)", "remove \(staging)", "add \(staging)"],
+            ["read \(staging)", "remove \(staging)", "add \(staging)"],
             "the old item must not be removed"
         )
         XCTAssertEqual(store.items, [parked: Data("old".utf8)])
@@ -101,13 +117,13 @@ final class KeychainOwnItemTests: XCTestCase {
 
     func testAValueThatReadsBackDifferentRemovesTheStagingItemAndKeepsTheOldOne() {
         let store = storeWithOldItem()
-        store.readOverride[staging] = .found(Data("other".utf8))
+        store.readAfterTheAdd[staging] = .found(Data("other".utf8))
 
         XCTAssertThrowsError(try park(Data("new".utf8), store: store))
         XCTAssertEqual(
             store.order,
             [
-                "read \(parked)",
+                "read \(staging)",
                 "remove \(staging)",
                 "add \(staging)",
                 "read \(staging)",
@@ -172,7 +188,11 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertEqual(store.items, [service: data])
     }
 
-    private func readParked(from store: KeychainItemStore, finds: inout Int) throws -> Data? {
+    private func readParked(
+        from store: KeychainItemStore,
+        silence: KeychainSilence = KeychainSilence(),
+        finds: inout Int
+    ) throws -> Data? {
         var count = 0
         defer { finds = count }
         return try Keychain.read(
@@ -183,8 +203,61 @@ final class KeychainOwnItemTests: XCTestCase {
                 count += 1
                 return Keychain.Result(status: 0, stdout: "found", stderr: "")
             },
-            rename: { from, to, _ in store.rename(from, to) }
+            remove: { name, _ in try store.remove(name) },
+            rename: { from, to, _ in store.rename(from, to) },
+            silence: silence
         )
+    }
+
+    func testAReadOfAHatWithBothItemsFinishesTheReplacement() throws {
+        let store = storeWithOldItem()
+        store.items[staging] = Data("newer".utf8)
+        var finds = 0
+
+        XCTAssertEqual(try readParked(from: store, finds: &finds), Data("newer".utf8))
+
+        XCTAssertEqual(store.items, [parked: Data("newer".utf8)])
+        XCTAssertEqual(finds, 0)
+    }
+
+    func testAReadReturnsTheNewerLoginWhileTheReplacementCannotBeFinished() throws {
+        let store = storeWithOldItem()
+        store.items[staging] = Data("newer".utf8)
+        store.silentRemoveOf = parked
+        store.silentRemoveLands = false
+        var finds = 0
+
+        XCTAssertEqual(try readParked(from: store, finds: &finds), Data("newer".utf8))
+        XCTAssertEqual(store.items, [parked: Data("old".utf8), staging: Data("newer".utf8)])
+
+        let silence = KeychainSilence()
+        silence.noteSilence(
+            of: parked,
+            during: .write,
+            startedAt: Date()
+        )
+        store.order = []
+        XCTAssertEqual(try readParked(from: store, silence: silence, finds: &finds), Data("newer".utf8))
+        XCTAssertEqual(store.order, ["read \(staging)"], "a silent remove is not tried again at every read")
+    }
+
+    func testDeletingAHatDeletesItsStagedCopyFirst() throws {
+        for service in [Slot.parked("A-1"), Slot.legacyParked("A-1"), Slot.codexParked("C-1")] {
+            for (hasACopy, expected) in [(true, [Keychain.stagingName(for: service), service]), (false, [service])] {
+                var deleted: [String] = []
+                try Keychain.delete(
+                    service: service,
+                    account: "me",
+                    remove: { arguments in
+                        deleted.append(arguments[2])
+                        return .createForATest(status: 0)
+                    },
+                    readOwn: { _, _ in hasACopy ? .found(Data("newer".utf8)) : .missing },
+                    silence: KeychainSilence()
+                )
+                XCTAssertEqual(deleted, expected)
+            }
+        }
     }
 
     func testReadingAHatLeftOnlyUnderItsStagingNameRenamesItBack() throws {
@@ -218,7 +291,7 @@ final class KeychainOwnItemTests: XCTestCase {
         let value = try readParked(from: store, finds: &finds)
 
         XCTAssertNil(value)
-        XCTAssertEqual(store.order, ["read \(parked)", "read \(staging)"])
+        XCTAssertEqual(store.order, ["read \(staging)", "read \(parked)"])
         XCTAssertEqual(finds, 0, "security find must not run")
     }
 

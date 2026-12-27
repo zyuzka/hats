@@ -53,7 +53,7 @@ final class RenewalBackoffTests: XCTestCase {
         defer { watch.stop() }
         let started = Date()
 
-        watch.poll(hats)
+        watch.poll(hats, from: .outOfBand)
         let slow = expectation(description: "the answer takes half a second")
         slow.isInverted = true
         wait(for: [slow], timeout: 0.5)

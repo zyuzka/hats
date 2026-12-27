@@ -62,7 +62,8 @@ extension AutoSwitchWorld {
                 weeklyEverRead: weeklyEverRead,
                 from: call
             ),
-            roomSeenAt: roomSeenAt
+            roomSeenAt: roomSeenAt,
+            keychain: snapshot.keychain
         )
     }
 }

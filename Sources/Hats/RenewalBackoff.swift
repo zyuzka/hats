@@ -26,10 +26,6 @@ struct RenewalBackoff: Equatable {
         return min(polls, max(1, Int(longestWaitOfTheWornHat / interval)))
     }
 
-    var hasFailures: Bool { !consecutiveFailures.isEmpty }
-
-    func hasFailed(_ id: String) -> Bool { consecutiveFailures[id] != nil }
-
     func allows(_ id: String, at now: Date) -> Bool {
         guard let until = notBefore[id] else { return true }
 
@@ -44,16 +40,15 @@ struct RenewalBackoff: Equatable {
         _ id: String,
         at now: Date,
         pollingEvery interval: TimeInterval,
-        isWorn: Bool = false,
-        waitingAtLeast fewest: Int = 1
+        isWorn: Bool = false
     ) {
         let failures = (consecutiveFailures[id] ?? 0) + 1
         consecutiveFailures[id] = failures
-        let polls = max(fewest, Self.pollsToWait(
+        let polls = Self.pollsToWait(
             after: failures,
             pollingEvery: interval,
             isWorn: isWorn
-        ))
+        )
         notBefore[id] = now.addingTimeInterval(interval * (TimeInterval(polls) - Self.earlyByAPartOfAPoll))
     }
 

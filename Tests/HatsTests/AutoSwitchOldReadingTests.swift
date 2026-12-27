@@ -130,7 +130,13 @@ final class AutoSwitchOldReadingTests: XCTestCase {
 
     func testALimitThatStillRunsCountsBesideOneThatReset() {
         let worn = UsageReading(session: reading(97, resets: -1).session, weekly: reading(99).session)
-        let world = AutoSwitchWorld(readings: ["a": worn], wearing: "a", eligible: ["a", "b"], onVacation: [])
+        let world = AutoSwitchWorld(
+            readings: ["a": worn],
+            wearing: "a",
+            eligible: ["a", "b"],
+            onVacation: [],
+            keychain: .answering
+        )
 
         XCTAssertEqual(
             AutoSwitchEngine.outcome(policy: AutoSwitchPolicy(isOn: true), world: world, now: now).decision,
@@ -211,7 +217,8 @@ final class AutoSwitchOldReadingTests: XCTestCase {
                 fresh: ["b", "c"],
                 landedAPoll: true
             ),
-            roomSeenAt: ["b": now.addingTimeInterval(-20 * 60), "c": now]
+            roomSeenAt: ["b": now.addingTimeInterval(-20 * 60), "c": now],
+            keychain: .answering
         )
 
         XCTAssertEqual(AutoSwitchEngine.outcome(policy: policy, world: world, now: now).decision, .hold)
@@ -270,7 +277,8 @@ final class AutoSwitchOldReadingTests: XCTestCase {
                 eligible: ["a"],
                 blocked: [shutOut],
                 onVacation: [],
-                blindness: blindness
+                blindness: blindness,
+                keychain: .answering
             )
         }
         let blind = UsageBlindness(missedPolls: 2, hasReadTheWornHatSinceItWentOn: true, landedAPoll: true)

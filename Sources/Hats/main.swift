@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.signInSettled = { [weak self] in
             guard let self else { return }
             Journal.log("usage.pollAfterASignIn")
-            usage.poll(hatsForUsage())
+            usage.poll(hatsForUsage(), from: .person)
         }
 
         usage.onAuthObservation = { [weak self] refused, accepted in

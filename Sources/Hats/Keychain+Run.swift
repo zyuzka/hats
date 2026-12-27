@@ -22,17 +22,29 @@ extension Keychain {
         let stderr: String
         private(set) var unansweredAfter: TimeInterval?
 
-        init(status: Int32, stdout: String, stderr: String) {
+        init(
+            status: Int32,
+            stdout: String,
+            stderr: String
+        ) {
             self.status = status
             self.stdout = stdout
             self.stderr = stderr
         }
 
         static func createUnanswered(after seconds: TimeInterval) -> Result {
-            var result = Result(status: -1, stdout: "", stderr: KeychainUnanswered.getDetail(after: seconds))
+            var result = createFailure(KeychainUnanswered.getDetail(after: seconds))
             result.unansweredAfter = seconds
 
             return result
+        }
+
+        static func createFailure(_ detail: String) -> Result {
+            Result(
+                status: -1,
+                stdout: "",
+                stderr: detail
+            )
         }
 
         func createError(in operation: String) -> Error {
@@ -47,7 +59,8 @@ extension Keychain {
         input: Data? = nil,
         executable: String = "/usr/bin/security",
         within limit: TimeInterval = answerLimit,
-        stoppingWithin pause: TimeInterval = stopPause
+        stoppingWithin pause: TimeInterval = stopPause,
+        polling poll: @escaping CommandTalk.Poll = { Darwin.poll($0, $1, $2) }
     ) -> Result {
         let deadline = DispatchTime.now() + limit
         let process = Process()
@@ -63,21 +76,32 @@ extension Keychain {
         process.terminationHandler = { _ in exited.signal() }
 
         do { try process.run() } catch {
-            return Result(status: -1, stdout: "", stderr: error.localizedDescription)
+            return .createFailure(error.localizedDescription)
         }
         var talk = CommandTalk(
             output: out.fileHandleForReading,
             errors: err.fileHandleForReading,
             input: input,
-            writer: stdin.fileHandleForWriting
+            writer: stdin.fileHandleForWriting,
+            poll: poll
         )
         defer { talk.close() }
-        guard talk.hasSeenTheExit(exited, by: deadline) else {
-            stop(process, exited: exited, within: pause)
-            return .createUnanswered(after: limit)
+        let end = talk.getEnd(exited, by: deadline)
+        if end != .exited {
+            stop(
+                process,
+                exited: exited,
+                within: pause
+            )
+        }
+        switch end {
+        case .exited: break
+        case .silent: return .createUnanswered(after: limit)
+        case .broken(let code):
+            return .createFailure("talking to the command failed: \(String(cString: strerror(code)))")
         }
         guard talk.isDelivered || process.terminationStatus != 0 else {
-            return Result(status: -1, stdout: "", stderr: "the command did not take its input")
+            return .createFailure("the command did not take its input")
         }
 
         return Result(
@@ -88,7 +112,31 @@ extension Keychain {
         )
     }
 
-    private static func stop(_ process: Process, exited: DispatchSemaphore, within pause: TimeInterval) {
+    static func ask(
+        _ item: String,
+        for call: KeychainCall,
+        noting silence: KeychainSilence,
+        _ command: () -> Result
+    ) -> Result {
+        let started = Date()
+        let result = command()
+        if result.unansweredAfter != nil {
+            silence.noteSilence(
+                of: item,
+                during: call,
+                startedAt: started
+            )
+        }
+        if result.status >= 0 { silence.noteAnswer(of: item, to: call) }
+
+        return result
+    }
+
+    private static func stop(
+        _ process: Process,
+        exited: DispatchSemaphore,
+        within pause: TimeInterval
+    ) {
         let end = DispatchTime.now() + pause
         process.terminate()
         guard exited.wait(timeout: .now() + pause / 2) == .timedOut else { return }

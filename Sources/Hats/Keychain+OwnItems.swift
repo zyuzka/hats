@@ -40,7 +40,7 @@ extension Keychain {
         service: String,
         account: String,
         data: Data,
-        remove: (String, String) throws -> Void = { try Keychain.delete(service: $0, account: $1) },
+        remove: (String, String) throws -> Void = { try deleteItem(service: $0, account: $1) },
         add: ([CFString: Any]) -> OSStatus = { item in withoutInteraction { SecItemAdd(item as CFDictionary, nil) } },
         readBack: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
         rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) }
@@ -48,13 +48,13 @@ extension Keychain {
         ownItemLock.lock()
         defer { ownItemLock.unlock() }
         let staging = stagingName(for: service)
-        if readBack(service, account) == .missing,
-           let recovered = recoverStagedItem(service: service, account: account, readOwn: readBack, rename: rename),
-           recovered.renamed != errSecSuccess {
-            throw KeychainError(
-                operation: "write \(service)",
-                detail: "renaming the leftover \(staging) back failed: \(message(for: recovered.renamed)); "
-                    + "the value is kept under \(staging)"
+        if case .found = readBack(staging, account) {
+            try finishTheReplacement(
+                service: service,
+                account: account,
+                readOwn: readBack,
+                remove: remove,
+                rename: rename
             )
         }
         try remove(staging, account)
@@ -75,7 +75,12 @@ extension Keychain {
                 detail: "the value written under \(staging) did not read back the same; the old item is kept"
             )
         }
-        try removeTheOldItem(service: service, account: account, remove: remove, readBack: readBack)
+        try removeTheOldItem(
+            service: service,
+            account: account,
+            remove: remove,
+            readBack: readBack
+        )
         let renamed = rename(staging, service, account)
         guard renamed == errSecSuccess else {
             throw KeychainError(
@@ -97,18 +102,6 @@ extension Keychain {
             try? remove(stagingName(for: service), account)
             throw error
         }
-    }
-
-    static func recoverStagedItem(
-        service: String,
-        account: String,
-        readOwn: (String, String) -> OwnRead,
-        rename: (String, String, String) -> OSStatus
-    ) -> (data: Data, renamed: OSStatus)? {
-        let staging = stagingName(for: service)
-        guard case .found(let data) = readOwn(staging, account) else { return nil }
-
-        return (data, rename(staging, service, account))
     }
 
     static func renameOwnItem(from staging: String, to service: String, account: String) -> OSStatus {

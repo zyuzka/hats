@@ -8,12 +8,19 @@ extension Keychain {
         account: String,
         data: Data,
         runInteractive: (Data) -> Result = { run(["-i"], input: $0) },
-        runArguments: ([String]) -> Result = { run($0) }
+        runArguments: ([String]) -> Result = { run($0) },
+        silence: KeychainSilence = .shared
     ) throws {
         let command = try createInteractiveAddCommand(service: service, account: account, data: data)
-        let result = command.utf8.count <= interactiveCommandLimit
-            ? runInteractive(Data(command.utf8))
-            : runArguments(["add-generic-password", "-U", "-a", account, "-s", service, "-X", hexString(data)])
+        let result = ask(
+            service,
+            for: .write,
+            noting: silence
+        ) {
+            command.utf8.count <= interactiveCommandLimit
+                ? runInteractive(Data(command.utf8))
+                : runArguments(["add-generic-password", "-U", "-a", account, "-s", service, "-X", hexString(data)])
+        }
         guard result.status == 0 else {
             throw result.createError(in: "write \(service)")
         }
