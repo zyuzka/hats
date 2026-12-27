@@ -82,6 +82,7 @@ extension AppDelegate {
             noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
+            if error is KeychainUnanswered { usage.noteTheKeychainDidNotAnswer() }
             redrawAfterTheLiveSlotMayHaveMoved()
         }
     }

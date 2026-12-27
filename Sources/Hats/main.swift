@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.syncWithWorld(reportingErrors: false)
                 self?.decideEverySwitch(from: .thePopoverOpened)
             }
+            if let self { usage.askTheSilentKeychainAgain(hatsForUsage()) }
         }
         login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
         login.syncWithWorld = { [weak self] reporting, claim in

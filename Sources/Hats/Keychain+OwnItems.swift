@@ -75,16 +75,27 @@ extension Keychain {
                 detail: "the value written under \(staging) did not read back the same; the old item is kept"
             )
         }
-        do { try remove(service, account) } catch {
-            try? remove(staging, account)
-            throw error
-        }
+        try removeTheOldItem(service: service, account: account, remove: remove, readBack: readBack)
         let renamed = rename(staging, service, account)
         guard renamed == errSecSuccess else {
             throw KeychainError(
                 operation: "write \(service)",
                 detail: "renaming \(staging) failed: \(message(for: renamed)); the value is kept under \(staging)"
             )
+        }
+    }
+
+    private static func removeTheOldItem(
+        service: String,
+        account: String,
+        remove: (String, String) throws -> Void,
+        readBack: (String, String) -> OwnRead
+    ) throws {
+        do { try remove(service, account) } catch let silence as KeychainUnanswered {
+            guard readBack(service, account) == .missing else { throw silence }
+        } catch {
+            try? remove(stagingName(for: service), account)
+            throw error
         }
     }
 

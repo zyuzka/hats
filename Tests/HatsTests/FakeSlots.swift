@@ -6,6 +6,9 @@ final class FakeSlots {
     var contents: [String: Data]
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
+    var silentReads: Set<String> = []
+    var silentWrites: Set<String> = []
+    var reads: [String] = []
     var writeFailures: Set<String> = []
     var renewals: [(refreshToken: String, scopes: [String])] = []
     var writes: [(service: String, data: Data)] = []
@@ -22,6 +25,10 @@ final class FakeSlots {
         UsageWorld(
             liveSlot: { liveSlot },
             read: { [unowned self] service in
+                self.reads.append(service)
+                if self.silentReads.contains(service) {
+                    throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
+                }
                 if self.readFailures.contains(service) {
                     throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
                 }
@@ -40,6 +47,9 @@ final class FakeSlots {
                 }
                 guard !self.swallowsWrites else { return }
                 self.contents[service] = data
+                if self.silentWrites.contains(service) {
+                    throw KeychainUnanswered(operation: "write \(service)", seconds: 60)
+                }
             },
             renew: { [unowned self] refreshToken, scopes in
                 self.renewals.append((refreshToken, scopes))

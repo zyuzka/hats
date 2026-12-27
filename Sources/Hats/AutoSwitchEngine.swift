@@ -24,6 +24,7 @@ struct AutoSwitchWorld: Equatable {
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
+    var isKeychainSilent = false
 }
 
 enum AutoSwitchEngine {
@@ -46,6 +47,8 @@ enum AutoSwitchEngine {
         )
         switch decision {
         case .hold:
+            return .hold
+        case .fire where world.isKeychainSilent, .fireBlind where world.isKeychainSilent:
             return .hold
         case .nowhereToGo:
             return AutoSwitchOutcome(decision: decision, record: nil, notifies: false)
@@ -78,6 +81,16 @@ enum AutoSwitchEngine {
         policy: AutoSwitchPolicy,
         world: AutoSwitchWorld,
         at now: Date = Date()
+    ) -> AutoSwitchHold? {
+        let reason = reasonOfThePolicy(policy, world: world, at: now)
+
+        return reason ?? (world.isKeychainSilent ? .keychainSilent : nil)
+    }
+
+    private static func reasonOfThePolicy(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
     ) -> AutoSwitchHold? {
         guard policy.isOn else { return .off }
         guard let wearing = world.wearing else { return .noHatOn }

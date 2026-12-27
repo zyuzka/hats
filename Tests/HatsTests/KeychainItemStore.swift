@@ -8,6 +8,8 @@ final class KeychainItemStore {
     var addStatus: OSStatus = errSecSuccess
     var readOverride: [String: Keychain.OwnRead] = [:]
     var failRemoveOf: String?
+    var silentRemoveOf: String?
+    var silentRemoveLands = true
     var renameStatus: OSStatus = errSecSuccess
 
     func read(_ name: String) -> Keychain.OwnRead {
@@ -17,6 +19,10 @@ final class KeychainItemStore {
 
     func remove(_ name: String) throws {
         order.append("remove \(name)")
+        if name == silentRemoveOf {
+            if silentRemoveLands { items[name] = nil }
+            throw KeychainUnanswered(operation: "delete \(name)", seconds: 60)
+        }
         if name == failRemoveOf { throw KeychainError(operation: "delete \(name)", detail: "refused") }
         items[name] = nil
     }

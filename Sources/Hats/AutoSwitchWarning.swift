@@ -26,7 +26,7 @@ enum AutoSwitchWarning: Equatable {
             break
         }
         switch holding {
-        case .blindAndNear:
+        case .blindAndNear, .keychainSilent:
             return .willSwitchWhenItCan
         case .blindTargetSpent:
             return onVacation.isEmpty ? .everyOtherHatIsSpent : .everyOtherHatIsSpentOrOnVacation(onVacation)

@@ -21,6 +21,9 @@ struct UsagePollBatch {
     var liveCredential: LiveCredential?
     var liveSlot: String?
     var logins: [String: SeenLogin] = [:]
+    var unread: Set<String> = []
+    var answeredSlots: Set<String> = []
+    var unansweredSlots: Set<String> = []
 
     mutating func record(_ outcome: UsageFetch, for id: String, isWearing: Bool) {
         if let reading = outcome.reading { readings[id] = reading }
@@ -29,6 +32,13 @@ struct UsagePollBatch {
             if isWearing { refused.insert(id) } else { refusedWhileParked.insert(id) }
         }
         if outcome.needsAWait { waiting.insert(id) }
+    }
+
+    mutating func recordUnread(_ id: String, because error: Error) {
+        if !(error is SlotStillWaiting) {
+            troubles[id] = error is KeychainUnanswered ? .credentialUnanswered : .credentialUnreadable
+        }
+        if error is SlotStillWaiting || error is KeychainUnanswered { unread.insert(id) }
     }
 
     mutating func setLiveCredential(

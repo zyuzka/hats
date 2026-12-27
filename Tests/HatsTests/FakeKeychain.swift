@@ -6,6 +6,7 @@ final class FakeKeychain {
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
     var writeFailures: Set<String> = []
+    var silentWriteLeaves: [String: Data] = [:]
     var deleteFailures: Set<String> = []
     var swallowsWrites = false
     var swallowsDeletes = false
@@ -46,6 +47,10 @@ final class FakeKeychain {
         writes.append((service, data))
         if writeFailures.contains(service) {
             throw KeychainError(operation: "write \(service)", detail: "the keychain is locked")
+        }
+        if let left = silentWriteLeaves.removeValue(forKey: service) {
+            contents[service] = left
+            throw KeychainUnanswered(operation: "write \(service)", seconds: 60)
         }
         guard !swallowsWrites else { return }
         contents[service] = data

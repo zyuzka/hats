@@ -15,7 +15,7 @@ extension Keychain {
             ? runInteractive(Data(command.utf8))
             : runArguments(["add-generic-password", "-U", "-a", account, "-s", service, "-X", hexString(data)])
         guard result.status == 0 else {
-            throw KeychainError(operation: "write \(service)", detail: result.stderr)
+            throw result.createError(in: "write \(service)")
         }
     }
 

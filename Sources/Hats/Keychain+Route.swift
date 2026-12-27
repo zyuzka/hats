@@ -26,7 +26,7 @@ extension Keychain {
         if result.status == 44 { return nil }
         guard result.status == 0 else {
             if result.stderr.contains("could not be found") { return nil }
-            throw KeychainError(operation: "read \(service)", detail: result.stderr)
+            throw result.createError(in: "read \(service)")
         }
         return storedValue(printed: result.stdout)
     }

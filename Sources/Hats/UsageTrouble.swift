@@ -3,6 +3,7 @@ import Foundation
 enum UsageTrouble: Equatable {
     case nothingStored
     case credentialUnreadable
+    case credentialUnanswered
     case noTokenStored
     case tokenExpired
     case parkedNeedsLogin
@@ -15,7 +16,7 @@ enum UsageTrouble: Equatable {
         switch self {
         case .codex(let trouble, _):
             return trouble.keepsAnEarlierReading
-        case .fetchFailed, .renewalFailed:
+        case .fetchFailed, .renewalFailed, .credentialUnanswered:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
              .parkedNeedsLogin, .liveSlotUnknown:
@@ -27,7 +28,8 @@ enum UsageTrouble: Equatable {
         switch self {
         case .parkedNeedsLogin, .noTokenStored, .nothingStored:
             return true
-        case .credentialUnreadable, .tokenExpired, .renewalFailed, .fetchFailed, .liveSlotUnknown, .codex:
+        case .credentialUnreadable, .credentialUnanswered, .tokenExpired, .renewalFailed, .fetchFailed,
+             .liveSlotUnknown, .codex:
             return false
         }
     }
@@ -36,6 +38,7 @@ enum UsageTrouble: Equatable {
         switch self {
         case .nothingStored: return "no credential"
         case .credentialUnreadable: return "credential unreadable"
+        case .credentialUnanswered: return "the keychain did not answer"
         case .noTokenStored: return "no token in the credential"
         case .tokenExpired: return "no usable token"
         case .parkedNeedsLogin: return "parked login cannot be renewed"
@@ -61,6 +64,9 @@ enum UsageTrouble: Equatable {
             return "limits unknown — nothing is stored for this hat yet"
         case .credentialUnreadable:
             return "limits unknown — the credential is stored but could not be read; the keychain may be locked"
+        case .credentialUnanswered:
+            return "limits unknown — the keychain did not answer, so the credential was not read; "
+                + "Hats will ask again later, or at once when you open this list"
         case .noTokenStored:
             return "limits unknown — the stored credential carries no token, so this hat needs logging in again"
         case .tokenExpired:

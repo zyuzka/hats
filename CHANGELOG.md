@@ -21,6 +21,14 @@ what it shipped is folded into the single entry below, and public numbering star
   again. The same check runs before a sign-in from Hats to another hat; a sign-in to the hat the name says asks
   Anthropic nothing. A hat you add takes the live login unless another hat holds it: then Hats opens a sign-in.
   A stored login of a shape Hats does not know no longer closes the app.
+- **A keychain that does not answer no longer stops Hats.** Hats reads and writes some keychain items with the
+  system tool `security` and waited for it without a limit: one call without an answer stopped the usage checks
+  and auto-switch until Hats was restarted, and nothing said so. Now a call ends after 60 seconds, time enough
+  to type a password when macOS asks. The hat says that the keychain did not answer and keeps its earlier
+  number, and the other hats are still read. Hats asks for that item again after 10 minutes, for a hat you do
+  not wear later each time, up to an hour; opening the list, or a click that puts a hat on, asks at once.
+  Auto-switch waits while the item of the worn hat does not answer. When a write does not answer in a switch,
+  Hats reads the item again before it decides whether to put the earlier login back.
 - **No limit warning for a session that may spend another account.** A Claude session with
   `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
   a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if

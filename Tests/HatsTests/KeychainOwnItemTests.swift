@@ -127,6 +127,28 @@ final class KeychainOwnItemTests: XCTestCase {
         XCTAssertFalse(store.order.contains { $0.hasPrefix("rename") }, "nothing is renamed over an old item")
     }
 
+    func testAnUnansweredRemoveThatLandedStillEndsWithTheNewValue() throws {
+        let store = storeWithOldItem()
+        store.silentRemoveOf = parked
+
+        try park(Data("new".utf8), store: store)
+
+        XCTAssertEqual(store.items, [parked: Data("new".utf8)], "the old item is gone, so the new one must not go too")
+    }
+
+    func testAnUnansweredRemoveThatDidNotLandKeepsBothItems() {
+        let store = storeWithOldItem()
+        store.silentRemoveOf = parked
+        store.silentRemoveLands = false
+
+        XCTAssertThrowsError(try park(Data("new".utf8), store: store)) { XCTAssertTrue($0 is KeychainUnanswered) }
+        XCTAssertEqual(
+            store.items,
+            [parked: Data("old".utf8), staging: Data("new".utf8)],
+            "the remove may still land, and then the staging item is the only copy"
+        )
+    }
+
     func testAFailedRenameThrowsNamingTheStatusAndWhereTheValueIs() {
         let store = storeWithOldItem()
         store.renameStatus = errSecDuplicateItem
