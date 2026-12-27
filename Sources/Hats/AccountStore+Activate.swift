@@ -1,8 +1,20 @@
 import Foundation
 
 extension AccountStore {
-    func activate(_ id: String, meters: MeterReading, targetMeters: MeterReading) throws {
-        _ = try hasSwitched(to: id, over: nil, meters: meters, targetMeters: targetMeters)
+    func hasSwitched(
+        to id: String,
+        insteadOf worn: String,
+        meters: MeterReading,
+        targetMeters: MeterReading
+    ) throws -> Bool {
+        guard let hat = claudeHats.first(where: { $0.id == worn }) else { throw SwitchError.unknownAccount(worn) }
+
+        return try hasSwitched(
+            to: id,
+            over: hat.email,
+            meters: meters,
+            targetMeters: targetMeters
+        )
     }
 
     func hasSwitched(
