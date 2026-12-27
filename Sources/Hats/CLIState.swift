@@ -236,15 +236,21 @@ enum CLIState {
         )
     }
 
+    private static func getDisagreement(_ configurations: [[String: String]], home: String) -> CLIStateError {
+        let homes = configurations.map { configDir(environment: $0, home: home).path }.sorted()
+        let items = Set(configurations.map { credentialService(environment: $0) })
+        guard let shared = homes.first, Set(homes).count == 1, items.count > 1 else { return .liveCLIsDisagree(homes) }
+
+        return .liveCLIsKeepLoginsApart(shared)
+    }
+
     static func configuration(liveConfigurations: [[String: String]]?,
                               own: [String: String],
                               home: String) throws -> CLIConfiguration {
         guard let liveConfigurations else { throw CLIStateError.liveSessionsUnreadable }
         guard let inForce = configurationInForce(liveConfigurations: liveConfigurations, own: own)
         else {
-            throw CLIStateError.liveCLIsDisagree(
-                liveConfigurations.map { configDir(environment: $0, home: home).path }.sorted()
-            )
+            throw getDisagreement(liveConfigurations, home: home)
         }
         return CLIConfiguration(variables: inForce.configuration,
                                 source: inForce.source,
@@ -386,6 +392,7 @@ enum CLIStateError: LocalizedError {
     case unreadable(String)
     case stateFileNotFound([String])
     case liveCLIsDisagree([String])
+    case liveCLIsKeepLoginsApart(String)
     case liveSessionsUnreadable
     case noIdentityStored(String)
 
@@ -399,9 +406,9 @@ enum CLIStateError: LocalizedError {
                 + "If \(CLIState.configDirVariable) names the configuration home, it has to "
                 + "be set in "
                 + "the shell this app was started from."
-        case .liveCLIsDisagree(let homes) where Set(homes).count == 1:
+        case .liveCLIsKeepLoginsApart(let shared):
             return "the Claude Code sessions running now share the configuration home "
-                + "\(homes.first ?? "") but keep their logins in different keychain items, so no single "
+                + "\(shared) but keep their logins in different keychain items, so no single "
                 + "item is the right one to write. Quit the sessions whose Claude Code variables differ "
                 + "from the ones you work with, then try again."
         case .liveCLIsDisagree(let homes):

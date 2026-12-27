@@ -200,6 +200,20 @@ final class CLIStateLocationTests: XCTestCase {
         XCTAssertFalse(message.contains("/tmp/alt, /tmp/alt"), message)
     }
 
+    func testSessionsOfOneItemWithTwoAccountFilesAreNotToldApartByTheItem() {
+        let error = refusal(live: [
+            [:],
+            [
+                "CLAUDE_CONFIG_DIR": "/Users/probe/.claude",
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            ],
+        ])
+
+        let message = error?.errorDescription ?? ""
+        XCTAssertTrue(message.contains("do not read the same account file"), message)
+        XCTAssertFalse(message.contains("different keychain items"), message)
+    }
+
     func testTheConfigurationOfAProcessKeepsOnlyTheTwoVariablesThatMoveTheFile() {
         let found = CLIState.configurations(of: [11, 12, 13], trusting: { _ in true }) { pid in
             switch pid {
