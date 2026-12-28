@@ -8,8 +8,8 @@
 # Хук гоняется из копии вне плагина: на своём месте он видит hooks/hooks.json плагина и
 # включён в любой папке. Плагин собирается во временной папке только в случаях подключения.
 # handoff.py — точка входа, его части лежат рядом (handoff_*.py, hats_common.py): каждая копия
-# хука кладётся вместе с ними (put_hook), а подмена функции в запуске через exec идёт через swap —
-# она меняет имя в каждом модуле handoff_*, который его держит.
+# хука кладётся вместе с ними (put_hook), а запуск с подменой идёт через load_hook (load.py): swap
+# меняет имя в каждом модуле handoff_*, который его держит.
 #
 # Сверка с образцом. Каждый вызов через помощники start и nobody и вызов команды из hooks.json
 # через sh -c проверяются одинаково: stdout — один объект JSON байтами UTF-8 с переводом строки
@@ -70,7 +70,16 @@ copy_parts "$(dirname "$HOOK_SOURCE")" "$work/loose"
 put_hook() {  # put_hook <папка> — копия хука с его модулями в папку
   cp "$HOOK" "$1/handoff.py"; copy_parts "$work/loose" "$1"
 }
-swap_py='def swap(name, value):
+mkdir -p "$work/before"; OLD_HOOK="$plugin_root/tests/fixtures/handoff-reference.py"
+# load.py <hook> <code before the load> <code before main> <arguments of main>: the only place that loads
+# the hook through exec. Both pieces of code share one namespace with os, swap and scope (the globals of the
+# hook file). A module or a clock is replaced before the load, a function of the hook before main.
+cat >"$work/before/load.py" <<'EOF'
+import os
+import sys
+
+
+def swap(name, value):
     hits = [module for module in list(sys.modules.values())
             if getattr(module, "__name__", "").startswith("handoff_") and name in vars(module)]
     if not hits:
@@ -78,20 +87,36 @@ swap_py='def swap(name, value):
     old = getattr(hits[0], name)
     for module in hits:
         setattr(module, name, value)
-    return old'
-mkdir -p "$work/before"; OLD_HOOK="$plugin_root/tests/fixtures/handoff-reference.py"
-cat >"$work/before/run.py" <<'EOF'
-import sys
-path = sys.argv[1]
+    return old
+
+
+path, before, patch = sys.argv[1:4]
 scope = {
-    "__name__": "handoff_reference",
+    "__name__": "hook",
     "__file__": path,
 }
+names = {
+    "os": os,
+    "swap": swap,
+    "scope": scope,
+}
+exec(before, names)
 exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-scope["record_handed"] = lambda *args: None
-scope["write_trace"] = lambda *args: None
-sys.exit(scope["main"](["start"]))
+exec(patch, names)
+sys.exit(scope["main"](sys.argv[4:]))
 EOF
+# The reference runs with its writes off, so the new hook meets the same state.
+quiet_reference='scope["record_handed"] = lambda *args: None
+scope["write_trace"] = lambda *args: None'
+# Code for "before the load": clocks of the test. Every limit of the hook, that of a command it runs included
+# (subprocess reads time.monotonic too), is counted by them, so a busy machine cannot use a limit up. A hook
+# that hangs is ended by the 60 s of load_hook and turns the check red by its exit code.
+still_clock='import time
+time.monotonic = lambda: 1000.0'
+# Stands still until the file $ASKED appears, then is 1.5 s later: past the 1 s of one git call, within the
+# 3.5 s of the hook.
+asked_clock='import time
+time.monotonic = lambda: 1001.5 if os.path.exists(os.environ["ASKED"]) else 1000.0'
 cat >"$work/frame.py" <<'EOF'
 import re
 import sys
@@ -316,18 +341,29 @@ run_reference() {  # run_reference <папка вызова> <env...> — обр
   local call="$1"; shift
   if [ "${CMP:-1}" != 1 ] || [ ! -s "$OLD_HOOK" ]; then return 1; fi
   printf 'begun\n' >>"$work/compares.log"
-  env "$@" python3 -I "$work/before/run.py" "$OLD_HOOK" <"$call/in" >"$call/old" 2>/dev/null
+  load_reference "$@" <"$call/in" >"$call/old" 2>/dev/null
   return 0
+}
+load_reference() {  # load_reference <env...> — the reference on stdin; CLOCK — code of a test clock
+  timeout 60 env "$@" python3 -I "$work/before/load.py" "$OLD_HOOK" "${CLOCK:-}" "$quiet_reference" start
+}
+load_hook() {  # load_hook <code before the load> <code before main> [env...] -- <arguments> — the hook through load.py
+  local before="$1" patch="$2" vars; shift 2
+  vars=(HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own")
+  while [ "$1" != -- ]; do vars+=("$1"); shift; done
+  shift
+  timeout 60 env "${vars[@]}" python3 -I "$work/before/load.py" "$HOOK" "$before" "$patch" "$@"
 }
 judge() {  # judge <папка вызова> <подпись> <сверка 0|1> <код хука> [событие] — форма и сверка; печатает текст модели
   python3 -I "$work/shape.py" "$1" "$2" "$3" "$4" "$work" "${5:-SessionStart}" ||
     printf 'bad\t%s\t%s\tпроверка формы вышла с кодом %s\n' "$3" "$2" "$?" >>"$work/checks.log"
 }
-start() {  # start <source> [cwd] [env...] — печатает текст модели; строка пользователю — told, весь stdout — heard; CMP=0 — без сверки
+start() {  # start <source> [cwd] [env...] — печатает текст модели; строка пользователю — told, весь stdout — heard; CMP=0 — без сверки; CLOCK — код часов теста
   local src="$1" cwd="${2:-$proj}" call rc compare=0; shift; shift || true
   call=$(open_call "$(printf '{"session_id":"%s","cwd":"%s","source":"%s"%s}' "$sid" "$cwd" "$src" "${START_EXTRA:-}")")
   run_reference "$call" HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" "$@" && compare=1
-  env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" "$@" python3 -I "$HOOK" start <"$call/in" >"$call/out" 2>"$call/err"; rc=$?
+  if [ -n "${CLOCK:-}" ]; then load_hook "$CLOCK" "" "$@" -- start <"$call/in" >"$call/out" 2>"$call/err"; rc=$?
+  else env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" "$@" python3 -I "$HOOK" start <"$call/in" >"$call/out" 2>"$call/err"; rc=$?; fi
   judge "$call" "start $src, строка ${BASH_LINENO[0]} ${BASH_LINENO[1]:-}" "$compare" "$rc"
   rm -rf "$call"
   return $rc
@@ -699,6 +735,7 @@ git -C "$work/repo" config remote.origin.url "$work/nowhere"
 git -C "$work/repo" config remote.origin.uploadpack "touch $work/PWNED; git-upload-pack"
 git -C "$work/repo" config core.fsmonitor "touch $work/PWNED; true"
 printf '## СЕЙЧАС\n\n- git %s %s = %s\n' "$work/repo" "$branch" "$second" >"$note"; mine
+CLOCK="$still_clock"  # to the end of the section: how long git takes decides nothing here
 has "состояние совпало" "= $second: matches" "$(start clear)"
 printf '## СЕЙЧАС\n\n- git `%s` `%s` = `%s`\n' "$work/repo" "$branch" "$first" >"$note"
 has "состояние сдвинулось" "was $first, now $second" "$(start clear)"
@@ -718,9 +755,10 @@ git -C "$work/repo" branch -q feature/x "$second"
 printf '## СЕЙЧАС\n\n- git %s feature/x = %s\n' "$work/repo" "$second" >"$note"
 out=$(start clear); has "локальная ветка с косой чертой сверяется" "feature/x = $second: matches" "$out"; lacks "локальная ветка с косой чертой — без пометки fetch" "no fetch" "$out"
 real_git=$(command -v git); mkdir -p "$work/slowkind"
-printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = --symbolic-full-name ] && exec sleep 5; done\nexec "%s" "$@"\n' "$real_git" >"$work/slowkind/git"; chmod +x "$work/slowkind/git"
+printf '#!/bin/bash\nfor a in "$@"; do [ "$a" = --symbolic-full-name ] && : >"$ASKED" && exec sleep 50; done\nexec "%s" "$@"\n' "$real_git" >"$work/slowkind/git"; chmod +x "$work/slowkind/git"
 printf '## СЕЙЧАС\n\n- git %s feature/x = %s\n' "$work/repo" "$second" >"$note"
-out=$(CMP=0 start clear "$proj" PATH="$work/slowkind:$PATH")
+rm -f "$work/asked"; out=$(CMP=0; CLOCK="$asked_clock"; start clear "$proj" PATH="$work/slowkind:$PATH" ASKED="$work/asked")
+if [ -e "$work/asked" ]; then ok; else bad "вид ссылки не узнан за срок — git о виде спрошен" "нет $work/asked"; fi
 has "вид ссылки не узнан за срок — пометка fetch остаётся" "feature/x = $second: matches (local ref, no fetch)" "$out"
 printf '## СЕЙЧАС\n\n- git %s -x = %s\n' "$work/repo" "$second" >"$note"
 lacks "ссылка с минусом не разбирается как факт" "matches" "$(start clear)"
@@ -730,6 +768,7 @@ has "срок вышел — факт состояния «не успел пр�
 has "фактов не больше четырёх" "more than four" "$(start clear)"
 printf '## СЕЙЧАС\n\nпроцент 50%%\n' >"$note"
 has "непроверенная строка приходит с пометкой" "Not verified" "$(start clear)"
+CLOCK=""
 
 # --- record 99: with no problems the note after /clear and the list say which verdict holds
 nothing_line='quotes and numbers: none outside code and the header — nothing checked'
@@ -910,9 +949,38 @@ lacks "длинные строки цифр разбираются быстро"
 has "длинные строки цифр — ответ проверки, а не падение" "quotes and numbers: none outside code and the header — nothing checked" "$out"
 python3 -I -c 'print("1" * 1500000)' >"$proj/big.txt"
 python3 -I -c 'import sys; print(" ".join("(цит. %s:1 «1»)" % sys.argv[1] for _ in range(30)))' "$proj/big.txt" >"$proj/n.md"
-out=$(timeout 3 env HOME="$work" python3 -I "$HOOK" check --cwd "$proj" "$proj/n.md" 2>&1; echo "rc=$?")
-lacks "тридцать цитат в большой файл — быстро" "rc=124" "$out"
+out=$(timeout 60 env HOME="$work" python3 -I "$HOOK" check --cwd "$proj" "$proj/n.md" 2>&1; echo "rc=$?")
+lacks "тридцать цитат в большой файл — проверка не висит" "rc=124" "$out"
 has "тридцать цитат в большой файл — ответ проверки, а не падение" "big.txt:1: \"1\"" "$out"
+# How the work grows, not how long it takes: a line eight times longer asks a linear search for about 8 times
+# the processor time and a quadratic one for about 64. The least of seven runs, long and short in turn.
+growth=$(timeout 60 python3 -I -B - "$work/loose" "$proj" <<'EOF' 2>&1
+import os
+import sys
+import time
+
+sys.path.insert(0, sys.argv[1])
+import handoff_check
+
+folder = sys.argv[2]
+least = {}
+for _ in range(7):
+    for size in (1000, 8000):
+        path = os.path.join(folder, "digits-%d.txt" % size)
+        with open(path, "w") as f:
+            f.write("1" * size)
+        note = " ".join("(цит. %s:1 «1»)" % path for _ in range(30))
+        began = time.process_time()
+        problems, claims = handoff_check.check_text(note, folder, None)
+        spent = time.process_time() - began
+        if claims != 30 or len(problems) != 30:
+            sys.exit("claims=%d problems=%d" % (claims, len(problems)))
+        least[size] = min(spent, least.get(size, spent))
+times = least[8000] / least[1000]
+print("linear" if times < 24 else "a line 8 times longer took %.0f times the work" % times)
+EOF
+)
+same "тридцать цитат в большой файл — работа растёт не быстрее строки" "linear" "${growth:-no answer within 60 s}"
 
 # --- медленные ps и git, уборка процессов
 reset; mkdir -p "$work/fakebin" "$work/repo"
@@ -1230,8 +1298,17 @@ out=$(env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" HANDOFF_TEST_PROC="
 real_other=$(python3 -I -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$other")
 if [ "$(markerfield "$markers" cwd)" = "$real_other" ]; then ok; else bad "/proc: папка процесса берётся оттуда, без lsof" "ждали $real_other, получили $(markerfield "$markers" cwd) | ${out:0:150}"; fi
 
+# lsof is a stand-in, so the path macOS takes runs on Linux as well; the real lsof answers in the search above on a Mac.
+reset; mkdir -p "$work/lsofbin"
+printf '{"hooks":{"SessionStart":[{"matcher":"startup|clear","hooks":[{"type":"command","command":"python3 handoff.py start"}]}]}}' >"$other/.claude/settings.local.json"
+printf '#!/bin/bash\n[ "$*" = "-a -p 4242 -d cwd -Fn" ] || exit 1\nprintf "p4242\\nfcwd\\nn%%s\\n" "$LSOF_CWD"\n' >"$work/lsofbin/lsof"; chmod +x "$work/lsofbin/lsof"
+out=$(env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" HANDOFF_TEST_PROC="$work/no-proc" LSOF_CWD="$other" PATH="$work/lsofbin:$PATH" python3 -I "$HOOK" save --note "$note" --topic lsof 2>&1)
+if [ "$(markerfield "$markers" cwd)" = "$real_other" ]; then ok; else bad "нет /proc: папка процесса — из ответа lsof" "ждали $real_other, получили $(markerfield "$markers" cwd) | ${out:0:150}"; fi
+
+no_fcntl='import sys
+sys.modules["fcntl"] = None'
 reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "без fcntl"
-out=$(printf '{"session_id":"nofcntl","cwd":"%s","source":"startup"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import sys; sys.modules["fcntl"] = None; path = sys.argv[1]; sys.argv = [path, "start"]; exec(compile(open(path).read(), path, "exec"), {"__name__": "__main__", "__file__": path})' "$HOOK" 2>&1)
+out=$(printf '{"session_id":"nofcntl","cwd":"%s","source":"startup"}' "$proj" | load_hook "$no_fcntl" "" -- start 2>&1)
 has "нет fcntl (Windows): хук грузится и даёт список" "\"без fcntl\"" "$(printf '%s' "$out" | model_of)"
 has "нет fcntl: строка журнала записана" "outcome=listed session=nofcntl" "$(tl outcome session)"
 
@@ -1748,16 +1825,7 @@ reset; ln -s "$proj" "$work/projlink"; marker a "$dead_pid" "$dead_started" "$pr
 CMP=0 start startup "$proj" HANDOFF_TEST_BUDGET=0 >/dev/null; rm -f "$work/projlink"
 same "строка: после срока папка сравнивается как написана, ссылка не раскрывается" "Hats handoff: could not check 1 note in time, none listed" "$(told)"
 reset; mine a "$proj" "$note" x
-out=$(printf '{"session_id":"s","cwd":"%s","source":"clear"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-swap("render_own", lambda *args: "x\udc80")
-sys.exit(scope["main"](["start"]))' "$HOOK" 2>/dev/null)
+out=$(printf '{"session_id":"s","cwd":"%s","source":"clear"}' "$proj" | load_hook "" 'swap("render_own", lambda *args: "x\udc80")' -- start 2>/dev/null)
 empty "строка: текст модели не записать в UTF-8 — модели ничего" "$(printf '%s' "$out" | model_of)"
 same "строка: текст модели не записать — пользователю, что упало" "Hats handoff: failed (UnicodeEncodeError), see $markers/runs.log" \
   "$(printf '%s' "$out" | python3 -I -c 'import json,sys; print(json.loads(sys.stdin.read()).get("systemMessage", ""), end="")' 2>&1)"
@@ -1768,20 +1836,7 @@ reset; mine; out=$(CMP=0 start clear "$proj" LC_ALL=en_US.ISO8859-1)
 has "строка: stdout в Latin-1 — записка модели всё равно отдаётся" "continues the note \"задача А\"" "$out"
 same "строка: stdout в Latin-1 — и строка пользователю" "Hats handoff: continuing anchor \"задача А\" — $real_note" "$(told)"
 harness() {  # harness <сессия> <код на Python, правит scope до запуска> — хук через exec, stdout и stderr вместе
-  printf '{"session_id":"%s","cwd":"%s","source":"clear"}' "$1" "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import os,sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-exec(sys.argv[2], {
-    "scope": scope,
-    "os": os,
-    "swap": swap,
-})
-sys.exit(scope["main"](["start"]))' "$HOOK" "$2" 2>&1
+  printf '{"session_id":"%s","cwd":"%s","source":"clear"}' "$1" "$proj" | load_hook "" "$2" -- start 2>&1
 }
 reset; mine; out=$(harness e1 'def broken(*args):
     raise RuntimeError("after the print")
@@ -2019,10 +2074,11 @@ took_in() {  # took_in <сессия> <путь> [ещё поля] — вход 
   printf '{"cwd":"%s","duration_ms":4,"effort":"high","hook_event_name":"PostToolUse","permission_mode":"default","prompt_id":"p-1","scratchpad_dir":"%s","session_id":"%s","tool_input":{"file_path":"%s"},"tool_name":"Read","tool_response":{"file":{"filePath":"%s","content":"x","numLines":1,"startLine":1,"totalLines":1},"type":"text"},"tool_use_id":"toolu_1","transcript_path":"%s"%s}' \
     "$proj" "$work/pad" "$1" "$2" "$2" "$work/t.jsonl" "${3:-}"
 }
-run_took() {  # run_took <ввод> <pid:started> <папка вызова> [env...] — хук took; stdout, stderr и код — в папку вызова
+run_took() {  # run_took <ввод> <pid:started> <папка вызова> [env...] — хук took; stdout, stderr и код — в папку вызова; CLOCK — код часов теста
   local input="$1" p="$2" call="$3"; shift 3
   mkdir -p "$call"; printf '%s' "$input" >"$call/in"
-  timeout 10 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$p" "$@" python3 -I "$HOOK" took <"$call/in" >"$call/out" 2>"$call/err"; echo $? >"$call/rc"
+  if [ -n "${CLOCK:-}" ]; then load_hook "$CLOCK" "" HANDOFF_PROCESS="$p" "$@" -- took <"$call/in" >"$call/out" 2>"$call/err"; echo $? >"$call/rc"
+  else timeout 10 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$p" "$@" python3 -I "$HOOK" took <"$call/in" >"$call/out" 2>"$call/err"; echo $? >"$call/rc"; fi
 }
 judged() {  # judged <папка вызова> <подпись> — форма вывода took (PostToolUse); печатает текст модели, строка пользователю — told
   rm -f "$work/told" "$work/heard"; judge "$1" "$2" 0 "$(cat "$1/rc")" PostToolUse
@@ -2079,7 +2135,7 @@ keys_of() { python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.ar
 item_of() { printf 'session %s (pid %s, since %s)' "$2" "$(pid_of "$1")" "${3:-2026-11-13T09:41:00Z}"; }
 tmp_left() { ls -A "$taken" 2>/dev/null | grep -c '^\.tmp-'; }
 mkps() { mkdir -p "$work/psbin"; printf '#!/bin/bash\n%s\n' "$1" >"$work/psbin/ps"; chmod +x "$work/psbin/ps"; }
-wait_for() { local i; for i in $(seq 1 250); do eval "$1" && return 0; sleep 0.02; done; return 1; }
+wait_for() { local i; for i in $(seq 1 "${2:-250}"); do eval "$1" && return 0; sleep 0.02; done; return 1; }
 hold_lock() {  # hold_lock <файл> <секунды> — держит flock в фоне; печатает pid держателя, когда блокировка взята
   rm -f "$work/locked"
   python3 -I -c 'import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDWR|os.O_CREAT); fcntl.flock(fd,fcntl.LOCK_EX); open(sys.argv[2],"w").close(); time.sleep(float(sys.argv[3]))' "$1" "$work/locked" "$2" >/dev/null 2>&1 &
@@ -2097,7 +2153,7 @@ try:
 except BlockingIOError:
     pass
 open(sys.argv[1] + ".ready", "w").close()
-time.sleep(30)' "$fifo" >/dev/null 2>&1 &
+time.sleep(300)' "$fifo" >/dev/null 2>&1 &
   local f=$!; echo "$f" >>"$work/sleepers"; wait_for '[ -e "$fifo.ready" ]'; printf '%s' "$f"
 }
 tls() {  # tls <сессия> <поля...> — последняя строка журнала с этой сессией
@@ -2109,24 +2165,11 @@ print(" ".join(f"{k}={d.get(k)}" for k in sys.argv[3:]))' "$trace" "$@" 2>&1
 }
 harness_took() {  # harness_took <pid:started> <сессия> <путь> <код на Python> — took через exec, scope правится до запуска
   local call; call=$(mktemp -d "$work/call.XXXXXX"); took_in "$2" "$3" >"$call/in"
-  env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$1" python3 -I -c 'import os,sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-exec(sys.argv[2], {
-    "scope": scope,
-    "os": os,
-    "swap": swap,
-})
-sys.exit(scope["main"](["took"]))' "$HOOK" "$4" <"$call/in" >"$call/out" 2>"$call/err"; echo $? >"$call/rc"
+  load_hook "" "$4" HANDOFF_PROCESS="$1" -- took <"$call/in" >"$call/out" 2>"$call/err"; echo $? >"$call/rc"
   judged "$call" "took с подменой, строка ${BASH_LINENO[0]}"; rm -rf "$call"
 }
 nofcntl() {  # nofcntl <ввод> <pid:started> <команда> — хук без модуля fcntl, как на Windows; печатает stdout
-  printf '%s' "$1" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$2" python3 -I -c 'import sys; sys.modules["fcntl"] = None; path = sys.argv[1]; sys.argv = [path, sys.argv[2]]; exec(compile(open(path).read(), path, "exec"), {"__name__": "__main__", "__file__": path})' "$HOOK" "$3" 2>&1
+  printf '%s' "$1" | load_hook "$no_fcntl" "" HANDOFF_PROCESS="$2" -- "$3" 2>&1
 }
 user_of() { python3 -I -c 'import json,sys
 try:
@@ -2265,24 +2308,42 @@ has "took: занятая runs.lock — строка журнала дописа
 # --- took: stdout не принимает — печать сдаётся за 0,3 с, took другой записки записан
 # Ordered by events, not by time: A starts first and holds the lock (HANDOFF_TEST_TAKEN_HOLD); B starts only
 # once A holds it, and waits for the lock. Only when the test sees B waiting does it release A, and A tries to
-# print. No ps call waits for another process, so the 2 s bound of one ps call in took cannot cut it. B's
-# budget is longer than the 5 s the test polls for its wait. A's budget (18 s, under its outer timeout of 20 s)
-# leaves more than 5 s after both 5 s polls, so a print that waited out the budget instead of its 0.3 s limit
-# still breaks the 5 s print check. File times then prove what the test did not arrange itself: B took the
-# lock only after A was released.
+# print. The clocks of both stand still, so neither gives the lock up on a busy machine. A's clock moves only
+# by what its print waited in select for a stdout that takes nothing. When the print is over, A writes how it
+# ended and how far its clock moved: the 0.3 s of the print limit; a print that waits out the budget moves it by
+# more than 1 s, one that does not wait by nothing. File times then prove what the test did not arrange
+# itself: B took the lock only after A was released.
+print_clock='import time
+now = [1000.0]
+time.monotonic = lambda: now[0]'
+print_watch='class Select:
+    @staticmethod
+    def select(readers, writers, errors, left):
+        ready = wait(readers, writers, errors, left)
+        if not any(ready):
+            now[0] += left
+        return ready
+def watched(*args):
+    began = now[0]
+    printed = say(*args)
+    with open(os.environ["PRINT_END"], "w") as f:
+        f.write("printed=%s waited=%.2f" % (printed, now[0] - began))
+    return printed
+wait = swap("select", Select).select
+say = swap("say_within", watched)'
 reset; closed_note; printf '## NOW\n\nвторая\n' >"$mem/n2.md"; closed_note b "$mem/n2.md" "вторая"
 A=$(live); B=$(live); R=$(live); mark_file "$real_note" "[$(reader_json "$me" sMe)]"; mark_file "$real_mem/n2.md" "[$(reader_json "$R" sR)]"
 sig="$work/sig"; rm -rf "$sig" "$work/rb"; mkdir -p "$sig/a" "$sig/b"
 filler=$(fill_fifo "$work/full")
-( took_in sA "$note" | timeout 20 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" HANDOFF_TEST_BUDGET=18 HANDOFF_TEST_TAKEN_HOLD="$sig/release" HANDOFF_TEST_TAKEN_SIGNAL="$sig/a" python3 -I "$HOOK" took >"$work/full" 2>"$work/full.err"; echo $? >"$work/full.rc" ) & fa=$!
-wait_for 'ls "$sig/a/"*.locked >/dev/null 2>&1' || bad "full stdout: A holds the lock before B starts" "no $sig/a/*.locked within 5 s"
-run_took "$(took_in sB "$mem/n2.md")" "$B" "$work/rb" HANDOFF_TEST_BUDGET=8 HANDOFF_TEST_TAKEN_SIGNAL="$sig/b" & fb=$!
-wait_for 'ls "$sig/b/"*.waiting >/dev/null 2>&1' || bad "full stdout: B reached the wait for the lock" "no $sig/b/*.waiting within 5 s"
+( took_in sA "$note" | load_hook "$print_clock" "$print_watch" HANDOFF_PROCESS="$A" HANDOFF_TEST_TAKEN_HOLD="$sig/release" HANDOFF_TEST_TAKEN_SIGNAL="$sig/a" PRINT_END="$sig/print" -- took >"$work/full" 2>"$work/full.err"; echo $? >"$work/full.rc" ) & fa=$!
+wait_for 'ls "$sig/a/"*.locked >/dev/null 2>&1' 1500 || bad "full stdout: A holds the lock before B starts" "no $sig/a/*.locked within 30 s"
+CLOCK="$still_clock" run_took "$(took_in sB "$mem/n2.md")" "$B" "$work/rb" HANDOFF_TEST_TAKEN_SIGNAL="$sig/b" & fb=$!
+wait_for 'ls "$sig/b/"*.waiting >/dev/null 2>&1' 1500 || bad "full stdout: B reached the wait for the lock" "no $sig/b/*.waiting within 30 s"
 : >"$sig/release"
 wait "$fa"; wait "$fb"; kill "$filler" 2>/dev/null; wait "$filler" 2>/dev/null
 has "заполненный stdout: печать не удалась — not-printed" "command=took outcome=not-printed warned=False" "$(tls sA command outcome warned)"
-print_ms=$(python3 -I -c 'import os,sys; print((os.stat(sys.argv[2]).st_mtime_ns - os.stat(sys.argv[1]).st_mtime_ns) // 1000000)' "$sig/release" "$work/full.rc")
-if [ "$print_ms" -ge 250 ] && [ "$print_ms" -le 5000 ]; then ok; else bad "full stdout: A ended 0.25-5 s after its release, so the print gave up rather than waiting out its budget" "${print_ms} ms"; fi
+print_end=$(cat "$sig/print" 2>/dev/null)
+same "full stdout: the print of A gave up at its own 0.3 s limit rather than waiting out the budget" "printed=False waited=0.30" "${print_end:-no end of the print, A ended with code $(cat "$work/full.rc") (124: not within 60 s)}"
 same "заполненный stdout: читатель не записан" "$me_pid/sMe" "$(readers_of "$real_note")"
 if [ "$(cat "$work/full.rc")" = 0 ] && [ ! -s "$work/full.err" ]; then ok; else bad "заполненный stdout: код 0, stderr пуст" "rc=$(cat "$work/full.rc") $(head -c 200 "$work/full.err")"; fi
 same "заполненный stdout: временных файлов не осталось" "0" "$(tmp_left)"
@@ -2564,7 +2625,7 @@ same "список: живая сессия читает — пользоват�
 has "список: модели — пометка после строки записки" "1. \"закрытая\" — saved $(markerfield "$markers" saved_at): $real_note
    1 live session(s) reading it: $(item_of "$me" sMe). $ask_list" "$out"
 has "список: пометка — в журнале" "outcome=listed marks=1 marks_dropped=0" "$(tl outcome marks marks_dropped)"
-old=$(printf '{"session_id":"s","cwd":"%s","source":"startup"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I "$work/before/run.py" "$OLD_HOOK")
+old=$(printf '{"session_id":"s","cwd":"%s","source":"startup"}' "$proj" | load_reference HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own")
 same "список: без строки пометки — прежний текст символ в символ" "$old" "$(printf '%s\n' "$out" | grep -v '^   1 live session(s) reading it: ' | python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from frame import LIST_BEFORE, LIST_DATA; sys.stdout.write(sys.stdin.read().replace(LIST_DATA, LIST_BEFORE, 1))' "$work")"
 if cmp -s "$(mark_of "$real_note")" "$work/mark.before"; then ok; else bad "список с пометкой — файл не тронут" "-"; fi
 mkps 'exit 1'; out=$(CMP=0 start startup "$proj" PATH="$work/psbin:$PATH")
@@ -2585,9 +2646,12 @@ print("units=%s more=%s" % (len(mark.encode("utf-16-le")) // 2 <= 600, bool(re.s
 same "список: читатели одной записки — до 600 знаков, дальше «and K more»" "units=True more=True" "$fit"
 has "список: модели — все читатели" "reader-with-a-long-name-19" "$out"
 reset; long=$(printf 'n%.0s' $(seq 1 240)); ttt=$(printf 't%.0s' $(seq 1 130))
+# The folder makes a line longer than 500 signs whatever TMPDIR is: at most three of the five fit under 2000,
+# so a marked and an unmarked note are always among the dropped ones.
+deep="-proj-$(printf 'd%.0s' $(seq 1 200))/memory"; mkdir -p "$work/.claude/projects/$deep"
 for i in 1 2 3 4 5; do
-  printf 'x\n' >"$mem/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$mem/$i$long.md" "$ttt" "$(ago $((48 - i)))"
-  case $i in 1|3|5) mark_file "$real_mem/$i$long.md" "[$(reader_json "$me" sMe)]" ;; esac
+  printf 'x\n' >"$work/.claude/projects/$deep/$i$long.md"; marker "m$i" $((99980 + i)) "$dead_started" "$proj" "$work/.claude/projects/$deep/$i$long.md" "$ttt" "$(ago $((48 - i)))"
+  case $i in 1|3|5) mark_file "${real_mem%/-proj/memory}/$deep/$i$long.md" "[$(reader_json "$me" sMe)]" ;; esac
 done
 out=$(CMP=0 start startup)
 tail_line=$(told | python3 -I -c 'import re,sys
@@ -2598,14 +2662,9 @@ dropped = {"1", "2", "3", "4", "5"} - shown
 read = dropped & {"1", "3", "5"}
 want = "and %d more, %d of them being read by another session" % (len(dropped), len(read))
 print("units=%s tail=%s mixed=%s" % (len(text.encode("utf-16-le")) // 2 <= 2000, lines[-1] == want, 0 < len(read) < len(dropped)))')
-if [ "$tail_line" = "units=True tail=True mixed=False" ]; then
-  skipped=$((skipped+1)); skips="$skips
-  пропущено 1: путь временной папки короткий — под пределом 2000 отброшена одна записка, смешанный хвост не сложился (предел и хвост верны)"
-else
-  same "список: записки отброшены по пределу 2000 — хвост считает только помеченные среди отброшенных" "units=True tail=True mixed=True" "$tail_line"
-fi
+same "список: записки отброшены по пределу 2000 — хвост считает только помеченные среди отброшенных" "units=True tail=True mixed=True" "$tail_line"
 reset; marker a "$dead_pid" "$dead_started" "$proj" "$note" "x"
-base=$(printf '{"session_id":"s","cwd":"%s","source":"startup"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I "$work/before/run.py" "$OLD_HOOK" | python3 -I -c 'import sys; print(len(sys.stdin.read().encode("utf-16-le")) // 2)')
+base=$(printf '{"session_id":"s","cwd":"%s","source":"startup"}' "$proj" | load_reference HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" | python3 -I -c 'import sys; print(len(sys.stdin.read().encode("utf-16-le")) // 2)')
 topic=$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[2]); from frame import LIST_BEFORE, LIST_DATA; print("x" * (9440 - int(sys.argv[1]) - len(LIST_DATA) + len(LIST_BEFORE)))' "$base" "$work")
 marker a "$dead_pid" "$dead_started" "$proj" "$note" "$topic"; mark_file "$real_note" "[$(reader_json "$me" sMe)]"
 out=$(start startup)
@@ -2613,18 +2672,9 @@ lacks "список: пометка не влезает в 9500 — модели
 has "список: пометка не влезает — пользователю есть" "   1 live session(s) reading it: $(item_of "$me" sMe)" "$(told)"
 has "список: пометка не влезает — marks_dropped" "outcome=listed marks=1 marks_dropped=1" "$(tl outcome marks marks_dropped)"
 reset; closed_note; mark_file "$real_note" "[$(reader_json "$me" sMe)]"
-out=$(printf '{"session_id":"mx","cwd":"%s","source":"startup"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import os,sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-def broken(*args):
+out=$(printf '{"session_id":"mx","cwd":"%s","source":"startup"}' "$proj" | load_hook "" 'def broken(*args):
     raise RuntimeError("marks")
-swap("find_marks", broken)
-sys.exit(scope["main"](["start"]))' "$HOOK" 2>&1)
+swap("find_marks", broken)' -- start 2>&1)
 has "исключение в пометках — список всё равно отдан" "\"закрытая\"" "$(printf '%s' "$out" | model_of)"
 lacks "исключение в пометках — модели пометки нет" "reading it" "$(printf '%s' "$out" | model_of)"
 lacks "исключение в пометках — пользователю пометки нет" "reading it" "$(printf '%s' "$out" | user_of)"
@@ -2676,7 +2726,7 @@ if cmp -s "$(mark_of "$real_note")" "$work/mark.before"; then ok; else bad "/cle
 reset; A=$(live); B=$(live); marker own "$(pid_of "$A")" "${A#*:}" "$proj" "$note" "своя"; mark_file "$real_note" "[$(reader_json "$B" sB)]"
 sid=g1; out=$(CMP=0 start clear "$proj" HANDOFF_PROCESS="$A"); facts="1 live session(s) reading it: $(item_of "$B" sB)"
 same "/clear: первая строка модели — пометка" "[handoff] $facts. $ask_took" "$(printf '%s\n' "$out" | sed -n 1p)"
-old=$(printf '{"session_id":"g1","cwd":"%s","source":"clear"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" python3 -I "$work/before/run.py" "$OLD_HOOK")
+old=$(printf '{"session_id":"g1","cwd":"%s","source":"clear"}' "$proj" | load_reference HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A")
 same "/clear: за пометкой — прежний текст символ в символ (без рамки и префикса)" "$old" "$(printf '%s\n' "$out" | sed 1d | unframed)"
 same "/clear: пользователю — пометка под строкой 8b" "Hats handoff: continuing anchor \"своя\" — $real_note
    $facts" "$(told)"
@@ -2754,19 +2804,10 @@ for kind in big fifo; do
   if { [ "$kind" = fifo ] && [ -p "$f" ]; } || { [ "$kind" = big ] && cmp -s "$f" "$work/mark.before"; }; then ok; else bad "/clear, нечитаем ($kind): файл пометки не тронут" "$(ls -lA "$taken")"; fi
 done
 reset; A=$(live); B=$(live); marker own "$(pid_of "$A")" "${A#*:}" "$proj" "$note" "своя"; mark_file "$real_note" "[$(reader_json "$B" sB)]"
-out=$(printf '{"session_id":"x1","cwd":"%s","source":"clear"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" python3 -I -c 'import os,sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-def broken(*args):
+out=$(printf '{"session_id":"x1","cwd":"%s","source":"clear"}' "$proj" | load_hook "" 'def broken(*args):
     raise RuntimeError("snapshot")
-swap("find_snapshot", broken)
-sys.exit(scope["main"](["start"]))' "$HOOK" 2>&1)
-old=$(printf '{"session_id":"x1","cwd":"%s","source":"clear"}' "$proj" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" python3 -I "$work/before/run.py" "$OLD_HOOK")
+swap("find_snapshot", broken)' HANDOFF_PROCESS="$A" -- start 2>&1)
+old=$(printf '{"session_id":"x1","cwd":"%s","source":"clear"}' "$proj" | load_reference HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A")
 same "/clear, исключение в снимке читателей — модели текст 8b символ в символ (без рамки и префикса)" "$old" "$(printf '%s' "$out" | model_of | unframed)"
 same "/clear, исключение в снимке — пользователю строка 8b без пометки" "Hats handoff: continuing anchor \"своя\" — $real_note" "$(printf '%s' "$out" | user_of)"
 has "/clear, исключение в снимке — reader=error" "outcome=gave-note reader=error marks_error=RuntimeError" "$(tl outcome reader marks_error)"
@@ -3085,20 +3126,7 @@ if [ $rc -eq 2 ] && [[ "$out" != *Traceback* ]] && [[ "$out" == *"absolute"* ]];
 # --- list: an exception (ledger entry 106) — exit 1, one line on stderr, nothing on stdout
 list_harness() {  # list_harness <Python code that patches modules before the run> — list through exec, stdout and stderr apart
   local call; call=$(mktemp -d "$work/list.XXXXXX") || return 1
-  env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import os,sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-exec(sys.argv[2], {
-    "scope": scope,
-    "os": os,
-    "swap": swap,
-})
-sys.exit(scope["main"](["list", "--cwd", sys.argv[3]]))' "$HOOK" "$1" "$proj" >"$call/out" 2>"$call/err"
+  load_hook "" "$1" -- list --cwd "$proj" >"$call/out" 2>"$call/err"
   local rc=$? got_out got_err
   got_out=$(cat "$call/out"; printf x); got_err=$(cat "$call/err"; printf x); rm -rf "$call"
   printf 'rc=%s\nout=<%s>\nerr=<%s>' "$rc" "${got_out%x}" "${got_err%x}"
@@ -3399,18 +3427,9 @@ EOF
 )
 same "реплики, время вышло: блока нет" "None late" "$late"
 again
-swap_out=$(printf '{"session_id":"%s","cwd":"%s","source":"clear"%s}' "$new_sid" "$proj" "$with_journal" | env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I -c 'import sys
-'"$swap_py"'
-path = sys.argv[1]
-scope = {
-    "__name__": "hook",
-    "__file__": path,
-}
-exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
-def broken(line):
+swap_out=$(printf '{"session_id":"%s","cwd":"%s","source":"clear"%s}' "$new_sid" "$proj" "$with_journal" | load_hook "" 'def broken(line):
     raise KeyError("x")
-swap("get_entry", broken)
-sys.exit(scope["main"](["start"]))' "$HOOK" 2>&1)
+swap("get_entry", broken)' -- start 2>&1)
 same "реплики, ошибка разбора: вывод как без функции" "$same_plain" "$(printf '%s' "$swap_out" | model_of)"
 has "реплики, ошибка: runs.log" '"requests": "error"' "$(tail -1 "$markers/runs.log")"
 
