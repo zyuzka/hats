@@ -182,6 +182,38 @@ final class CLIStateLocationTests: XCTestCase {
         XCTAssertTrue(message.contains("/tmp/alt"), message)
     }
 
+    func testSessionsOfOneFolderWithTwoKeychainItemsAreToldApartByTheItem() {
+        let folder = "/tmp/alt"
+        let error = refusal(live: [
+            [
+                "CLAUDE_CONFIG_DIR": folder,
+            ],
+            [
+                "CLAUDE_CONFIG_DIR": folder,
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            ],
+        ])
+
+        let message = error?.errorDescription ?? ""
+        XCTAssertTrue(message.contains("different keychain items"), message)
+        XCTAssertFalse(message.contains("do not read the same account file"), message)
+        XCTAssertFalse(message.contains("/tmp/alt, /tmp/alt"), message)
+    }
+
+    func testSessionsOfOneItemWithTwoAccountFilesAreNotToldApartByTheItem() {
+        let error = refusal(live: [
+            [:],
+            [
+                "CLAUDE_CONFIG_DIR": "/Users/probe/.claude",
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            ],
+        ])
+
+        let message = error?.errorDescription ?? ""
+        XCTAssertTrue(message.contains("do not read the same account file"), message)
+        XCTAssertFalse(message.contains("different keychain items"), message)
+    }
+
     func testTheConfigurationOfAProcessKeepsOnlyTheTwoVariablesThatMoveTheFile() {
         let found = CLIState.configurations(of: [11, 12, 13], trusting: { _ in true }) { pid in
             switch pid {
@@ -572,6 +604,40 @@ final class CLIStateLocationTests: XCTestCase {
         XCTAssertEqual(CLIState.credentialService(environment: kept),
                        CLIState.credentialService(environment: ["CLAUDE_SECURESTORAGE_CONFIG_DIR": "/tmp/secure"]),
                        "and once it survives, it outranks the other variable as the CLI has it")
+    }
+
+    func testAnEmptySecureStorageVariableReachesTheCredentialNameThroughTheFilter() {
+        let kept = CLIState.configuration(from: [
+            "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+            "CLAUDE_CONFIG_DIR": "/tmp/alt",
+        ])
+
+        XCTAssertEqual(CLIState.credentialService(environment: kept), "Claude Code-credentials",
+                       "measured on Claude Code 2.1.331: with the variable set and empty the login is "
+                           + "in the item without a hash, whatever CLAUDE_CONFIG_DIR says")
+    }
+
+    func testAnEmptySecureStorageVariableAloneIsTheSameConfigurationAsNone() {
+        for alone in ["", "  "] {
+            XCTAssertEqual(
+                CLIState.configuration(from: [
+                    "CLAUDE_SECURESTORAGE_CONFIG_DIR": alone,
+                ]),
+                [:],
+                "it names the same item, so two such sessions must not look like two configurations "
+                    + "and make Hats refuse a switch"
+            )
+        }
+        XCTAssertEqual(
+            CLIState.configuration(from: [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+                "CLAUDE_CONFIG_DIR": "relative",
+            ]),
+            [
+                "CLAUDE_CONFIG_DIR": "relative",
+            ],
+            "Hats gives a relative folder no hash either way"
+        )
     }
 
     func testAWriterSweepsFreshAndOnlyAReaderMayUseTheMemory() throws {

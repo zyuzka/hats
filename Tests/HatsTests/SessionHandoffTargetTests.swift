@@ -127,6 +127,38 @@ final class SessionHandoffTargetTests: XCTestCase {
                        "the folder is one, but its spelling decides claude's keychain entry")
     }
 
+    func testAnEmptyVariableIsNamedAsTheDifference() {
+        let fake = FakePluginWorld()
+        let folder = "/Users/someone/.cw"
+        fake.sessions = [
+            LiveCLISession(
+                pid: 1,
+                executable: FakePluginWorld.cli,
+                environment: [
+                    "CLAUDE_CONFIG_DIR": folder,
+                ]
+            ),
+            LiveCLISession(
+                pid: 2,
+                executable: FakePluginWorld.cli,
+                environment: [
+                    "CLAUDE_CONFIG_DIR": folder,
+                    "CLAUDE_SECURESTORAGE_CONFIG_DIR": "",
+                ]
+            ),
+        ]
+
+        let found = SessionHandoffTargets.find(in: fake.world())
+
+        XCTAssertEqual(
+            found,
+            .failure(.sessionsDisagreeOnVariables([
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+            ])),
+            "set and empty is another keychain item than not set, so the refusal has to name it"
+        )
+    }
+
     func testOneFolderWithAnotherVariableNamesThatVariable() {
         let fake = FakePluginWorld()
         fake.sessions = [

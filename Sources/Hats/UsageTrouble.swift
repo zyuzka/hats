@@ -41,7 +41,7 @@ enum UsageTrouble: Equatable {
         case .parkedNeedsLogin: return "parked login cannot be renewed"
         case .renewalFailed(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
-        case .liveSlotUnknown: return "which account file the CLI reads cannot be told"
+        case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
         case .codex(let trouble, _): return trouble.journalLine
         }
     }
@@ -73,7 +73,7 @@ enum UsageTrouble: Equatable {
         case .fetchFailed(let reason):
             return "limits unknown — \(reason)"
         case .liveSlotUnknown:
-            return "limits unknown — which account file Claude Code reads cannot be told, so "
+            return "limits unknown — which account file or keychain item Claude Code uses cannot be told, so "
                 + "there is no telling which credential to measure"
         case .codex(let trouble, _):
             return trouble.onTheRow
