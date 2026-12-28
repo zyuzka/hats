@@ -3,6 +3,7 @@ import Foundation
 extension AutoSwitchWatch {
     enum RenewalStep: Equatable {
         case minted(RenewedLogin)
+        case notStored(RenewedLogin, UsageTrouble)
         case trouble(UsageTrouble)
     }
 
@@ -22,9 +23,23 @@ extension AutoSwitchWatch {
     ) {
         switch Self.renewed(renewal.refreshToken, scopes: renewal.scopes, in: service, world: world) {
         case .minted(let login):
+            let seen = SeenLogin(token: login.accessToken, isWorn: false)
+            batch.logins[id] = seen
+            if let owner = Self.findAnotherOwner(
+                of: seen,
+                askingWith: login.accessToken,
+                for: (id, false),
+                in: &batch,
+                world: world
+            ) {
+                batch.refuse(id, asTheLoginOf: owner)
+                return
+            }
             batch.renewals[id] = login
-            batch.logins[id] = SeenLogin(token: login.accessToken, isWorn: false)
             Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
+        case .notStored(let login, let trouble):
+            batch.held.hold(login, sentWith: renewal.refreshToken, in: service)
+            batch.troubles[id] = trouble
         case .trouble(let trouble):
             batch.troubles[id] = trouble
             if trouble == .parkedNeedsLogin { batch.waiting.insert(id) }

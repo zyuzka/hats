@@ -7,6 +7,7 @@ enum UsageTrouble: Equatable {
     case noTokenStored
     case tokenExpired
     case parkedNeedsLogin
+    case anothersLogin(String)
     case renewalFailed(String)
     case fetchFailed(String)
     case liveSlotUnknown
@@ -19,19 +20,25 @@ enum UsageTrouble: Equatable {
         case .fetchFailed, .renewalFailed, .credentialUnanswered:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
-             .parkedNeedsLogin, .liveSlotUnknown:
+             .parkedNeedsLogin, .anothersLogin, .liveSlotUnknown:
             return false
         }
     }
 
     var provesADeadLogin: Bool {
         switch self {
-        case .parkedNeedsLogin, .noTokenStored, .nothingStored:
+        case .parkedNeedsLogin, .anothersLogin, .noTokenStored, .nothingStored:
             return true
         case .credentialUnreadable, .credentialUnanswered, .tokenExpired, .renewalFailed, .fetchFailed,
              .liveSlotUnknown, .codex:
             return false
         }
+    }
+
+    var isAboutAnothersLogin: Bool {
+        guard case .anothersLogin = self else { return false }
+
+        return true
     }
 
     var journalLine: String {
@@ -42,6 +49,7 @@ enum UsageTrouble: Equatable {
         case .noTokenStored: return "no token in the credential"
         case .tokenExpired: return "no usable token"
         case .parkedNeedsLogin: return "parked login cannot be renewed"
+        case .anothersLogin(let owner): return "the stored login is \(owner)'s"
         case .renewalFailed(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
         case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
@@ -73,6 +81,9 @@ enum UsageTrouble: Equatable {
             return "limits unknown — the stored token has expired, and Claude Code renews it on its next request"
         case .parkedNeedsLogin:
             return "limits unknown — the login stored for this hat can no longer be renewed, so this "
+                + "hat needs signing in again"
+        case .anothersLogin(let owner):
+            return "limits unknown — the login stored for this hat is really \(owner)'s, so this "
                 + "hat needs signing in again"
         case .renewalFailed(let reason):
             return "limits unknown — the parked login could not be renewed: \(reason)"

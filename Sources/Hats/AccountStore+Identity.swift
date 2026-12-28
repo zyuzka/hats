@@ -75,14 +75,7 @@ extension AccountStore {
     }
 
     func getOwner(named said: TokenIdentity) -> LiveLoginOwner {
-        let known = claudeHats.filter { hat in
-            guard case .string(let uuid)? = hat.identity?.oauthAccount["accountUuid"] else { return false }
-
-            return uuid == said.accountUUID
-        }
-        let hat = known.first { Account.sameAddress($0.email, said.email) }
-            ?? known.first
-            ?? getClaudeHat(at: said.email)
+        let hat = LoginOwners.findHat(named: said, among: claudeHats)
 
         return hat.map { LiveLoginOwner($0, by: .profile) } ?? LiveLoginOwner(address: said.email, by: .profile)
     }

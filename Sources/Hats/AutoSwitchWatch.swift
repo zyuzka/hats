@@ -24,6 +24,8 @@ final class AutoSwitchWatch {
     private var troublesOfTheHats: [String: UsageTrouble] = [:]
     private(set) var backoff = RenewalBackoff()
     private(set) var logins = SeenLogins()
+    private(set) var memory = LoginMemory()
+    private var ownerships: [String: LoginOwnership] = [:]
     private(set) var refusedWhileParked: Set<String> = []
     private(set) var deadWhileParked: Set<String> = []
     private(set) var missed = MissedPolls()
@@ -41,6 +43,13 @@ final class AutoSwitchWatch {
     var clock: () -> Date = Date.init
     var silence = KeychainSilence.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
+    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
+    var knownHats: () -> [Account] = {
+        Journal.log("usage.ownersUnchecked")
+
+        return []
+    }
+    var onAnothersLiveLogin: () -> Void = { Journal.log("usage.anothersLiveLoginIgnored") }
     var onReadings: ([String: UsageReading]) -> Void = { _ in Journal.log("usage.readingsIgnored") }
     var onAuthObservation: (Set<String>, Set<String>) -> Void = { _, _ in Journal.log("usage.authIgnored") }
     var onRenewals: ([String: RenewedLogin]) -> Set<String> = { _ in
@@ -106,11 +115,14 @@ final class AutoSwitchWatch {
         if mustAskTheWornHat { allowed.formUnion(hats.filter(\.isWearing).map(\.id)) }
         mustAskTheWornHat = false
         let logins = logins
+        memory.hats = knownHats()
+        let memory = memory
         let slotWait = SlotWait(silence: silence, interval: interval)
         let personAskedAt = personAskedAt
         self.personAskedAt = nil
         queue.async { [weak self, allowed] in
             var world = makeWorld(osAccount)
+            world.memory = memory
             world.mayAsk = { allowed.contains($0) || logins.isNew($1, for: $0) }
             Self.setTheWait(
                 slotWait,
@@ -151,10 +163,12 @@ final class AutoSwitchWatch {
     }
 
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
-        inFlight = false
         let taken = batch.renewals.isEmpty ? [] : onRenewals(batch.renewals)
         let renewed = taken.subtracting(batch.refusedWhileParked)
         if !renewed.isEmpty { onAuthObservation([], renewed) }
+        remember(batch)
+        rereadTheNameIfTheLiveLoginIsAnothers(batch, polled: polled)
+        inFlight = false
         guard timer != nil else {
             pending = nil
             return
@@ -199,6 +213,8 @@ final class AutoSwitchWatch {
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
         backoff.keep(ids)
         logins.keep(ids)
+        memory.keepOnly(logins, among: ids)
+        noteTheOwnerships(of: batch, among: ids)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
             .union(batch.refusedWhileParked)
@@ -275,5 +291,52 @@ final class AutoSwitchWatch {
 
     static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
         Dictionary(uniqueKeysWithValues: ids.map { ($0, date) })
+    }
+}
+
+extension AutoSwitchWatch {
+    func hasMarked(_ id: String, refusedWith error: Error) -> Bool {
+        guard case SwitchError.storedLoginIsAnothers(_, let owner) = error,
+              let fingerprint = logins.fingerprints[id], fingerprint != GatewayCredential.none
+        else { return false }
+        let refusal = RefusedLogin(fingerprint: fingerprint, owner: owner)
+        guard memory.refused[id] != refusal else { return false }
+        memory.refused[id] = refusal
+        let before = troubles
+        troublesOfTheHats[id] = .anothersLogin(owner)
+        troubles[id] = .anothersLogin(owner)
+        readings.removeValue(forKey: id)
+        for change in UsageObservation.changes(from: before, to: troubles, polled: [id]) {
+            journaling(change.journalEvent, change.details)
+        }
+        deadWhileParked.insert(id)
+        onAuthObservation([id], [])
+
+        return true
+    }
+
+    private func remember(_ batch: Batch) {
+        memory.owners = batch.owners
+        memory.held = batch.held
+        for id in batch.provenOwn { memory.refused.removeValue(forKey: id) }
+    }
+
+    private func rereadTheNameIfTheLiveLoginIsAnothers(_ batch: Batch, polled: Hats) {
+        guard batch.isTheWornLoginAnothers, timer != nil,
+              let now = provider?(), Self.shape(now) == Self.shape(polled)
+        else { return }
+        onAnothersLiveLogin()
+    }
+
+    private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {
+        ownerships = ownerships.kept(for: ids)
+        for (id, ownership) in batch.ownerships where ownerships[id] != ownership {
+            ownerships[id] = ownership
+            guard var details = ownership.journalDetails else { continue }
+            details["hat"] = String(id.prefix(8))
+            details["login"] = batch.logins[id]?.fingerprint
+            details["worn"] = String(batch.logins[id]?.isWorn ?? false)
+            journaling("usage.loginOwner", details)
+        }
     }
 }

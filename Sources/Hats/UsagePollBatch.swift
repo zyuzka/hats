@@ -21,6 +21,18 @@ struct UsagePollBatch {
     var liveCredential: LiveCredential?
     var liveSlot: String?
     var logins: [String: SeenLogin] = [:]
+    var owners = LoginOwners()
+    var ownerships: [String: LoginOwnership] = [:]
+    var unanswered: [String: String] = [:]
+    var namedInThisPoll: Set<String> = []
+    var provenOwn: Set<String> = []
+    var isTheWornLoginAnothers = false
+    var held = HeldRenewals()
+
+    mutating func refuse(_ id: String, asTheLoginOf owner: String) {
+        renewals.removeValue(forKey: id)
+        troubles[id] = .anothersLogin(owner)
+    }
 
     mutating func record(_ outcome: UsageFetch, for id: String, isWearing: Bool) {
         if let reading = outcome.reading { readings[id] = reading }

@@ -108,6 +108,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.rememberTheWeek()
             self?.redrawAndDecide()
         }
+        usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }
+        usage.onAnothersLiveLogin = { [weak self] in self?.syncWithWorld(reportingErrors: false) }
         usage.start(hats: { [weak self] in self?.hatsForUsage() ?? [] })
         sessionWindows.onChange = { [weak self] in self?.showTheContextRows() }
         CodexServiceStaleLogin.shared.onChange = { [weak self] in

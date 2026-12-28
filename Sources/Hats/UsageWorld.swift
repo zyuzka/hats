@@ -6,11 +6,13 @@ struct UsageWorld {
     var write: (String, Data) throws -> Void
     var renew: (String, [String]) -> Renewal
     var usage: (String) -> UsageFetch
+    var profile: (String) -> ProfileFetch
     var now: () -> Date
     var log: (String, [String: String]) -> Void
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
     var knownLive: LiveRead?
+    var memory = LoginMemory()
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
@@ -19,6 +21,7 @@ struct UsageWorld {
             write: keychain.write,
             renew: { TokenRenewal.renew(refreshToken: $0, scopes: $1) },
             usage: { UsageFetcher.fetch(token: $0) },
+            profile: { ProfileFetcher.fetch(token: $0) },
             now: Date.init,
             log: { Journal.log($0, $1) },
             mustWait: { keychain.mustWait($0, at: Date()) }

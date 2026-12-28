@@ -13,6 +13,8 @@ final class PollRig {
     var answers: [String: UsageFetch] = [:]
     var asked: [String] = []
     var whenAsked: (String) -> Void = { _ in }
+    var lines: [(operation: String, details: [String: String])] = []
+    var whenTheNameIsReread: () -> Void = {}
     var policy = AutoSwitchPolicy(isOn: true)
 
     init(_ ids: [String]) {
@@ -55,6 +57,9 @@ final class PollRig {
                 renewals[hat.id].map { hat.allowsARenewalFor($0.account) } ?? false
             }.map(\.id))
         }
+        watch.knownHats = { [unowned self] in self.accounts }
+        watch.onAnothersLiveLogin = { [unowned self] in self.whenTheNameIsReread() }
+        watch.journaling = { [unowned self] in self.lines.append(($0, $1)) }
         watch.start(hats: { [unowned self] in self.hats })
     }
 
