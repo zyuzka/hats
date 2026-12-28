@@ -355,6 +355,8 @@ silent and write a line to `codex-hooks.log` in the Hats folder.
 When the Claude plugin of [Session handoff](#session-handoff-beta) is installed and switched on, a new Codex
 session also shows the anchors that closed Claude Code sessions left in its folder, the same list Claude
 Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, and the model is told about them.
+A Claude plugin from before possible secrets were withheld gives no list: the line then asks you to update it,
+and the model is told nothing.
 
 ### Continuing a Codex session after compaction
 
