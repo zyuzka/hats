@@ -800,10 +800,10 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(record.noteAPoll([:], fresh: [], liveIDs: ["b", "c"]), .written)
 
         XCTAssertEqual(Array(WeeklyRecord(url: url).memory.hats.keys), ["c"], "also after a restart")
-        rig.store("new-b", of: "b")
-        rig.slots.profiles["new-b"] = nil
+        rig.store("new-b", of: "b", expired: true)
+        rig.slots.answer = .failed("http 500")
         rig.poll()
-        XCTAssertEqual(rig.watch.hatsWithAnothersLogin, [])
+        XCTAssertEqual(rig.watch.hatsWithAnothersLogin, [], "nobody can be asked about it, and it is another login")
     }
 
     func testARenewedLoginLostAtTheQuitIsWritten() {
