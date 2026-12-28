@@ -9,25 +9,7 @@ enum CLI {
         let authMethod: String?
     }
 
-    static func status(using known: CLIConfiguration?) -> Status? {
-        getStatus(from: .real, using: known, world: .real)
-    }
-
-    static func getStatus(
-        from copies: ClaudeCopies,
-        using known: CLIConfiguration?,
-        world: SystemWorld
-    ) -> Status? {
-        do {
-            return findStatus(from: copies, using: try known ?? CLIState.configurationRemembered(world: world))
-        } catch CLIStateError.liveSessionsUnreadable {
-            return nil
-        } catch {
-            return findStatus(from: copies, using: nil)
-        }
-    }
-
-    static func findStatus(from copies: ClaudeCopies, using configuration: CLIConfiguration?) -> Status? {
+    static func findStatus(from copies: ClaudeCopies, using configuration: CLIConfiguration) -> Status? {
         let arguments = [
             "auth",
             "status",

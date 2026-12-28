@@ -65,11 +65,10 @@ extension AccountStore {
 
         return try getOwner(
             of: live,
-            inSlot: configuration.credentialService,
+            using: configuration,
             statedAs: stated,
             among: getStoredLogins(),
-            at: "signIn",
-            using: configuration
+            at: "signIn"
         ).email
     }
 }

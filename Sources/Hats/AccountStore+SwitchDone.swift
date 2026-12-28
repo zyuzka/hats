@@ -1,13 +1,9 @@
 import Foundation
 
 extension AccountStore {
-    func hasPutOn(
-        _ seen: LoginsBeforeTheSwitch,
-        over expected: String?,
-        using configuration: CLIConfiguration
-    ) throws -> Bool {
+    func hasPutOn(_ seen: LoginsBeforeTheSwitch, over expected: String?) throws -> Bool {
         let target = seen.target
-        let stated = try getStatedOwner(of: seen.live)
+        let stated = try getStatedOwner(of: seen.live, using: seen.configuration)
         let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
         if !isNamedAsTarget {
             try requireStillLive(
@@ -16,7 +12,7 @@ extension AccountStore {
                 ownedBy: nil
             )
         }
-        let stateFile = configuration.stateFile()
+        let stateFile = seen.configuration.stateFile()
         let logins = getStoredLogins(knowing: [target.id: seen.incoming])
         let owner = try getOwner(
             ofTheLiveLoginIn: seen,
@@ -25,11 +21,7 @@ extension AccountStore {
         )
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }
         if let ownedByTarget, isNamedAsTarget {
-            try storeTheLoginAlreadyLive(
-                seen,
-                provenBy: ownedByTarget.source,
-                using: configuration
-            )
+            try storeTheLoginAlreadyLive(seen, provenBy: ownedByTarget.source)
             return false
         }
         try requireStillLive(
@@ -73,7 +65,8 @@ extension AccountStore {
         try noteTheSwitchDone(
             seen.target.id,
             target: seen.target,
-            liveAfter: seen.incoming
+            liveAfter: seen.incoming,
+            using: seen.configuration
         )
     }
 
@@ -97,11 +90,16 @@ extension AccountStore {
         }
     }
 
-    func noteTheSwitchDone(_ id: String, target: Account, liveAfter: Data) throws {
+    func noteTheSwitchDone(
+        _ id: String,
+        target: Account,
+        liveAfter: Data,
+        using configuration: CLIConfiguration
+    ) throws {
         Journal.log("activate.done", [
             "target": target.email,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": liveEmail() ?? "-",
+            "stampSays": getLiveIdentity(using: configuration).email ?? "-",
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,

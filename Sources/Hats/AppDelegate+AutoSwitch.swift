@@ -76,7 +76,7 @@ extension AppDelegate {
                 title: titles
             )
             if let notice { Notifier.post(title: notice.0, body: notice.1) }
-            syncWithWorld(reportingErrors: false)
+            syncWithTheCurrentConfiguration(reportingErrors: false)
             usage.poll(hatsForUsage(), from: .outOfBand)
         } catch SwitchError.liveMoved {
             noteTheLoginMoved(record)
@@ -93,7 +93,7 @@ extension AppDelegate {
         ])
         settings.autoSwitchRecord = nil
         saveSettings()
-        syncWithWorld(reportingErrors: false)
+        syncWithTheCurrentConfiguration(reportingErrors: false)
     }
 
     func noteNowhereToGo(_ deadEnd: AutoSwitchDeadEnd, wearing: String?) {

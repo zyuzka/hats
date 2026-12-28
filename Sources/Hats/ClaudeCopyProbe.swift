@@ -66,16 +66,14 @@ struct ClaudeCopyProbe {
     func getOutcome(
         of arguments: [String],
         from copy: ClaudeCopy,
-        using configuration: CLIConfiguration?
+        using configuration: CLIConfiguration
     ) -> PluginCommandOutcome {
         if let trouble = world.findOwnerTrouble(copy.path) { return PluginCommandOutcome(end: .notStarted(trouble)) }
-
-        let own = world.ownEnvironment()
 
         return world.run(createLine(
             arguments,
             path: copy.path,
-            environment: configuration?.getEnvironment(replacingIn: own) ?? own,
+            environment: configuration.getEnvironment(replacingIn: world.ownEnvironment()),
             seconds: limits.command
         ))
     }

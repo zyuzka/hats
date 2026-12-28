@@ -26,8 +26,13 @@ extension LoginFlow {
         run.liveLoginMoved = { [weak self] identity in self?.liveLoginMoved(identity) }
         run.syncWithWorld = { [weak self] reporting, claim, configuration in
             guard let self else { return nil }
-            return syncWithWorld(reporting, claim, configuration)
+            return syncWithWorld(
+                reporting,
+                claim,
+                configuration
+            )
         }
+        run.configurationLeft = { [weak self] configuration in self?.configurationLeft(configuration) }
         run.lastTrouble = { [weak self] in
             guard let self else { return nil }
             return lastTrouble()

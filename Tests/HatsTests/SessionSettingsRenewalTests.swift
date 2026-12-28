@@ -25,13 +25,13 @@ final class SessionSettingsRenewalTests: XCTestCase {
         return slots
     }
 
-    private func fetch(_ slots: FakeSlots) -> AutoSwitchWatch.Batch {
+    private func getBatch(_ slots: FakeSlots) -> AutoSwitchWatch.Batch {
         AutoSwitchWatch.fetched(hats, world: slots.world(now: now, liveSlot: nil))
     }
 
     func testALoginAnySessionUsesIsNotRenewed() {
         for slots in [createSlots(first: "r-1"), createSlots(second: "r-1")] {
-            let batch = fetch(slots)
+            let batch = getBatch(slots)
 
             XCTAssertTrue(slots.renewals.isEmpty, "the token is not spent")
             XCTAssertTrue(slots.writes.isEmpty)
@@ -46,7 +46,7 @@ final class SessionSettingsRenewalTests: XCTestCase {
     func testALoginNoSessionUsesIsRenewedWhenTheyDisagree() {
         let slots = createSlots()
 
-        XCTAssertNotNil(fetch(slots).readings["personal"])
+        XCTAssertNotNil(getBatch(slots).readings["personal"])
         XCTAssertEqual(slots.renewals.map(\.refreshToken), ["r-1"])
         XCTAssertEqual(slots.logged.map(\.operation), ["renew.done"])
     }
@@ -57,8 +57,8 @@ final class SessionSettingsRenewalTests: XCTestCase {
         let silent = createSlots()
         silent.silentReads = ["second"]
 
-        XCTAssertEqual(fetch(locked).troubles["personal"], .renewalFailed("the worn login could not be checked"))
-        XCTAssertEqual(fetch(silent).troubles["personal"], .credentialUnanswered)
+        XCTAssertEqual(getBatch(locked).troubles["personal"], .renewalFailed("the worn login could not be checked"))
+        XCTAssertEqual(getBatch(silent).troubles["personal"], .credentialUnanswered)
         XCTAssertTrue(locked.renewals.isEmpty)
         XCTAssertTrue(silent.renewals.isEmpty)
     }
@@ -95,7 +95,7 @@ final class SessionSettingsRenewalTests: XCTestCase {
         let slots = createSlots()
         slots.sessionSlots = { nil }
 
-        let batch = fetch(slots)
+        let batch = getBatch(slots)
 
         XCTAssertTrue(slots.renewals.isEmpty)
         XCTAssertEqual(slots.logged.map(\.operation), ["renew.notAttempted"])
@@ -114,14 +114,14 @@ final class SessionSettingsRenewalTests: XCTestCase {
         XCTAssertTrue(backoff.allows("personal", at: now), "nothing was asked of the server, so no poll is skipped")
 
         slots.sessionSlots = { ["first", "second"] }
-        XCTAssertNotNil(fetch(slots).readings["personal"])
+        XCTAssertNotNil(getBatch(slots).readings["personal"])
     }
 
     func testAListLostAfterTheTokenWasSpentDoesNotLoseTheNewLogin() throws {
         let slots = createSlots()
         slots.sessionSlots = { [unowned slots] in slots.renewals.isEmpty ? ["first", "second"] : nil }
 
-        XCTAssertNotNil(fetch(slots).readings["personal"])
+        XCTAssertNotNil(getBatch(slots).readings["personal"])
 
         XCTAssertEqual(CredentialPayload(raw: try XCTUnwrap(slots.contents[slot])).accessToken, "a-2")
         XCTAssertEqual(slots.logged.map(\.operation), ["renew.storedUnchecked", "renew.done"])
@@ -131,7 +131,7 @@ final class SessionSettingsRenewalTests: XCTestCase {
         let slots = createSlots()
         slots.movesTo["second"] = credential(expiresAt: nil, refresh: "r-1")
 
-        let batch = fetch(slots)
+        let batch = getBatch(slots)
 
         XCTAssertEqual(slots.renewals.count, 1)
         XCTAssertTrue(slots.writes.isEmpty)

@@ -75,16 +75,15 @@ final class AccountStore {
         if let reason = indexUnusable { throw reason }
     }
 
-    func capture(into id: String) throws {
+    func capture(into id: String, using configuration: CLIConfiguration) throws {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
         guard claudeHats.contains(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
         guard let live = try keychain.read(configuration.credentialService) else {
             throw SwitchError.nothingToCapture
         }
-        guard let liveEmail = liveEmail() else {
+        guard let liveEmail = getLiveIdentity(using: configuration).email else {
             throw SwitchError.identityUnknown
         }
         try capture(into: id, observing: liveEmail, credential: live, using: configuration)
@@ -224,10 +223,9 @@ final class AccountStore {
     func reconcileWithLiveLogin(
         observing identity: LiveIdentity,
         claiming claim: CredentialClaim,
-        using known: CLIConfiguration?
+        using configuration: CLIConfiguration
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
-        let configuration = try known ?? CLIState.configurationNow(world: system)
         let email: String
         switch identity {
         case .unreadable:

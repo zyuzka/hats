@@ -76,7 +76,11 @@ extension AutoSwitchWatch {
         guard let slots = world.sessionSlots() else { return .sessionsUnread }
         var standings: [LiveSlotStanding] = []
         for slot in slots {
-            let standing = Self.getStanding(of: refreshToken, in: slot, world: world)
+            let standing = Self.getStanding(
+                of: refreshToken,
+                in: slot,
+                world: world
+            )
             guard standing != .carriesIt else { return .carriesIt }
             standings.append(standing)
         }

@@ -84,19 +84,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.store.lastLiveRead = nil
             self?.withOneLookAtTheProcessTable {
                 self?.releaseTheRetiredListenerIfNothingNeedsIt()
-                self?.syncWithWorld(reportingErrors: false)
+                self?.syncWithTheCurrentConfiguration(reportingErrors: false)
                 self?.decideEverySwitch(from: .thePopoverOpened)
             }
             self?.askTheSilentKeychainAgain(since: openedAt)
         }
         login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
         login.syncWithWorld = { [weak self] reporting, claim, configuration in
-            self?.syncWithWorld(reportingErrors: reporting, claiming: claim, using: configuration)
+            self?.syncWithWorld(
+                using: .success(configuration),
+                reportingErrors: reporting,
+                claiming: claim
+            )
         }
+        login.configurationLeft = { [weak self] in self?.syncIfTheConfigurationChanged(since: $0) }
         login.lastTrouble = { [weak self] in self?.lastSyncFailure }
         login.signInSettled = { [weak self] in
             guard let self else { return }
-            syncWithWorld(reportingErrors: false)
             Journal.log("usage.pollAfterASignIn")
             usage.poll(hatsForUsage(), from: .person)
         }
@@ -121,7 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DockPresence.watch()
 
         redraw()
-        DispatchQueue.main.async { [weak self] in self?.syncWithWorld() }
+        DispatchQueue.main.async { [weak self] in self?.syncWithTheCurrentConfiguration() }
         offerThePluginUpdateOnce()
     }
 
@@ -145,11 +149,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func redraw(ifTheLiveLoginMoved identity: LiveIdentity) {
         guard !popover.isShown, identity.isASettledChange(from: liveIdentity) else { return }
         liveIdentity = identity
-        redraw()
-    }
-
-    func redrawAfterTheLiveSlotMayHaveMoved() {
-        liveIdentity = store.liveIdentity()
         redraw()
     }
 }

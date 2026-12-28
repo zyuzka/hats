@@ -674,20 +674,21 @@ final class CLIStateLocationTests: XCTestCase {
             .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         let writersSweepingForThemselves = try NSRegularExpression(
-            pattern: #"(hasSwitched|capture|reconcileWithLiveLogin)[\s\S]{0,400}?"#
+            pattern: #"hasSwitched[\s\S]{0,400}?"#
                 + #"CLIState\.configurationNow\(world: system\)"#
         )
         XCTAssertEqual(
             writersSweepingForThemselves.numberOfMatches(
                 in: storeText, range: NSRange(storeText.startIndex..., in: storeText)
             ),
-            3,
-            "all three public entries of the store WRITE - each resolves which keychain slot and "
-                + "which account file to write from the configuration it takes - so each takes its "
-                + "own sweep. reconcileWithLiveLogin was moved to the remembered sweep while it goes "
-                + "on writing through capture, which is a writer served an answer up to thirty "
-                + "seconds older than itself"
+            1,
+            "a switch takes its own fresh sweep, once, and passes that configuration on. capture and "
+                + "reconcileWithLiveLogin write too, but they are given the configuration the name was "
+                + "asked with: a sweep of their own would let the name and the slot come from two folders"
         )
+
+        XCTAssertFalse(storeText.contains("configurationRemembered"),
+                       "the store writes, so nothing in it may take an answer up to thirty seconds old")
 
         let freshSweep = try NSRegularExpression(
             pattern: #"sweptNow\([^)]*\)[^{]*\{\s*swept\(\s*"#

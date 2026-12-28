@@ -182,6 +182,14 @@ enum CLIState {
         return (configuration(from: own), .ourOwn)
     }
 
+    static func getOwnConfiguration(world: SystemWorld) -> CLIConfiguration {
+        CLIConfiguration(
+            variables: configuration(from: world.ownEnvironment()),
+            source: .ourOwn,
+            home: world.home()
+        )
+    }
+
     static var configurationTTL: TimeInterval = 30
 
     private static let remembered = RememberedCLIConfigurations()
@@ -236,7 +244,7 @@ enum CLIState {
         )
     }
 
-    static func credentialServicesNow(world: SystemWorld) -> [String]? {
+    static func findCredentialServices(world: SystemWorld) -> [String]? {
         guard let live = sweptNow(world: world) else { return nil }
         let inUse = live + [configuration(from: world.ownEnvironment())]
 

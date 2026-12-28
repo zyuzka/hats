@@ -22,11 +22,10 @@ extension AccountStore {
 
     func getOwner(
         of live: Data,
-        inSlot liveSlot: String,
+        using configuration: CLIConfiguration,
         statedAs stated: String,
         among logins: StoredLogins,
-        at moment: String,
-        using configuration: CLIConfiguration?
+        at moment: String
     ) throws -> LiveLoginOwner {
         var match = getMatch(
             for: live,
@@ -48,7 +47,7 @@ extension AccountStore {
                     among: logins
                 )
             }
-            try requireUnchanged(live, inSlot: liveSlot)
+            try requireUnchanged(live, inSlot: configuration.credentialService)
             if let now = getLiveIdentity(using: configuration).email, !Account.sameAddress(now, stated) {
                 throw SwitchError.liveChangedDuringTheCheck
             }
@@ -92,9 +91,9 @@ extension AccountStore {
         guard try keychain.read(liveSlot) == live else { throw SwitchError.liveChangedDuringTheCheck }
     }
 
-    func getStatedOwner(of live: Data?) throws -> String? {
+    func getStatedOwner(of live: Data?, using configuration: CLIConfiguration) throws -> String? {
         guard live != nil else { return nil }
-        guard let email = liveEmail() else { throw SwitchError.identityUnknown }
+        guard let email = getLiveIdentity(using: configuration).email else { throw SwitchError.identityUnknown }
 
         return email
     }

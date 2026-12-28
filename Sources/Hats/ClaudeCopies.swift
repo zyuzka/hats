@@ -76,7 +76,7 @@ final class ClaudeCopies {
 
     func findOutcome(
         of arguments: [String],
-        using configuration: CLIConfiguration?,
+        using configuration: CLIConfiguration,
         isReadable: AnswerTest
     ) -> PluginCommandOutcome? {
         var hung: [String: SkippedCopy] = [:]

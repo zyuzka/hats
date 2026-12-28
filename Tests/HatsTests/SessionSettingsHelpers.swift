@@ -2,7 +2,9 @@ import Foundation
 @testable import Hats
 
 extension CLI {
-    static func findStatus(from copies: ClaudeCopies) -> Status? { findStatus(from: copies, using: nil) }
+    static func findStatus(from copies: ClaudeCopies) -> Status? {
+        findStatus(from: copies, using: CLIState.getOwnConfiguration(world: .real))
+    }
 }
 
 extension AccountStore {
@@ -11,14 +13,26 @@ extension AccountStore {
         observing identity: LiveIdentity,
         claiming claim: CredentialClaim
     ) throws -> ReconcileOutcome {
-        try reconcileWithLiveLogin(observing: identity, claiming: claim, using: nil)
+        try reconcileWithLiveLogin(
+            observing: identity,
+            claiming: claim,
+            using: findConfiguration().get()
+        )
+    }
+
+    func capture(into id: String) throws {
+        try capture(into: id, using: findConfiguration().get())
+    }
+
+    func canStoreTheLiveLogin(for email: String) throws -> Bool {
+        try canStoreTheLiveLogin(for: email, using: findConfiguration().get())
     }
 
     func beginLogin(_ id: String) throws -> SignInCommand {
-        try beginLogin(id, using: CLIState.configurationNow(world: system))
+        try beginLogin(id, using: findConfiguration().get())
     }
 
     func parkTheLiveLoginBeforeSigningIn(_ target: Account) throws {
-        try parkTheLiveLoginBeforeSigningIn(target, using: CLIState.configurationNow(world: system))
+        try parkTheLiveLoginBeforeSigningIn(target, using: findConfiguration().get())
     }
 }

@@ -1,5 +1,11 @@
 import Foundation
 
+typealias SignInSync = (
+    _ reportingErrors: Bool,
+    _ claim: CredentialClaim?,
+    _ configuration: CLIConfiguration
+) -> String?
+
 struct WatchDutyControl {
     let isOnDuty: (Int) -> Bool
     let isTheCurrent: (Int) -> Bool
@@ -16,7 +22,7 @@ final class LoginWatchRun {
     let duty: WatchDutyControl
     private let watch: LoginWatch
     private let deadline: Date
-    private let configuration: CLIConfiguration
+    let configuration: CLIConfiguration
     private let credentialBefore: LiveSlotNow
 
     var observedTheLogin = false
@@ -24,7 +30,8 @@ final class LoginWatchRun {
     private var sawTheSignInRunning = false
 
     var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
-    var syncWithWorld: (Bool, CredentialClaim?, CLIConfiguration?) -> String? = { _, _, _ in nil }
+    var syncWithWorld: SignInSync = { _, _, _ in nil }
+    var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
     var lastTrouble: () -> String? = { nil }
     var closeTheLoginWindow: () -> Void = { Journal.log("login.closeIgnored") }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
@@ -85,9 +92,14 @@ final class LoginWatchRun {
                 completed: completed,
                 credentialMoved: credentialMoved
             )
-            let reconciled = syncWithWorld(false, claim, configuration)
+            let reconciled = syncWithWorld(
+                false,
+                claim,
+                configuration
+            )
             if completed, let reconciled, watch.hasSettled(onReconciled: reconciled) {
                 observedTheLogin = true
+                configurationLeft(configuration)
                 signInSettled()
             }
         }

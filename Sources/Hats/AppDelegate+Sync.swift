@@ -3,20 +3,19 @@ import AppKit
 extension AppDelegate {
     @discardableResult
     func syncWithWorld(
+        using found: FoundConfiguration,
         reportingErrors: Bool = true,
-        claiming claim: CredentialClaim? = nil,
-        using configuration: CLIConfiguration? = nil
+        claiming claim: CredentialClaim? = nil
     ) -> String? {
-        let claim = claim ?? .forSync(duty: login.duty())
-        let identity = store.getLiveIdentity(using: configuration)
-        liveIdentity = identity
+        let sync = store.getSync(
+            using: found,
+            knowing: liveIdentity,
+            claiming: claim ?? .forSync(duty: login.duty())
+        )
+        liveIdentity = sync.identity
         var reconciled: String?
         do {
-            let outcome = try store.reconcileWithLiveLogin(
-                observing: identity,
-                claiming: claim,
-                using: configuration
-            )
+            let outcome = try sync.outcome.get()
             store.pruneOrphanedCredentials()
             if case .reconciled(let account, _) = outcome { reconciled = account }
             noteSyncTrouble(outcome.unsettledReason, shownToTheUser: false)
@@ -26,6 +25,24 @@ extension AppDelegate {
         }
         redraw()
         return reconciled
+    }
+
+    func syncWithTheCurrentConfiguration(reportingErrors: Bool = true) {
+        syncWithWorld(using: store.findConfiguration(), reportingErrors: reportingErrors)
+    }
+
+    func syncIfTheConfigurationChanged(since used: CLIConfiguration) {
+        guard let found = store.findConfiguration(unlessStill: used) else { return }
+        syncWithWorld(using: found, reportingErrors: false)
+    }
+
+    func redrawAfterTheLiveSlotMayHaveMoved() {
+        let found = store.findConfiguration()
+        liveIdentity = store.getLiveIdentity(using: found, knowing: liveIdentity)
+        if case .failure(let error) = found {
+            noteSyncTrouble(error.localizedDescription, shownToTheUser: false)
+        }
+        redraw()
     }
 
     private func noteSyncTrouble(_ reason: String?, shownToTheUser: Bool) {

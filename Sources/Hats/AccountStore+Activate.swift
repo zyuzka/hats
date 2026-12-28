@@ -31,8 +31,7 @@ extension AccountStore {
         guard let incoming = try keychain.read(Slot.parked(id)) else {
             throw SwitchError.notCaptured(target.display)
         }
-        let liveSlot = configuration.credentialService
-        let liveBefore = try keychain.read(liveSlot)
+        let liveBefore = try keychain.read(configuration.credentialService)
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
@@ -42,17 +41,13 @@ extension AccountStore {
         ))
 
         let seen = LoginsBeforeTheSwitch(
-            liveSlot: liveSlot,
+            configuration: configuration,
             live: liveBefore,
             target: target,
             incoming: incoming
         )
 
-        return try hasPutOn(
-            seen,
-            over: expected,
-            using: configuration
-        )
+        return try hasPutOn(seen, over: expected)
     }
 
     func beginningOfTheSwitch(

@@ -131,7 +131,7 @@ final class SignInParkTests: XCTestCase {
         let keychain = FakeKeychain([sessionsSlot: liveLogin])
         let system = FakeSystem(home: home.path)
         system.askStatusUsing = { [wornEmail] in
-            loggedIn(as: $0?.credentialService == sessionsSlot ? wornEmail : "own-folder@b.com")
+            loggedIn(as: $0.credentialService == sessionsSlot ? wornEmail : "own-folder@b.com")
         }
         system.table = { arguments in
             arguments.contains("pid=,comm=")

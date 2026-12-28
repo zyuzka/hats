@@ -6,7 +6,7 @@ final class FakeSystem {
     var variables: [String: String] = [:]
     var status: CLI.Status?
     var askStatus: (() -> CLI.Status?)?
-    var askStatusUsing: ((CLIConfiguration?) -> CLI.Status?)?
+    var askStatusUsing: ((CLIConfiguration) -> CLI.Status?)?
     var currentCopy: () -> ClaudeCopy? = { nil }
     var signInsNoted = 0
     var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
@@ -45,10 +45,7 @@ final class FakeSystem {
             },
             cliStatus: { [self] configuration in
                 self.statusAsked += 1
-                if let askStatusUsing {
-                    let remembered = try? CLIState.configurationRemembered(world: self.world())
-                    return askStatusUsing(configuration ?? remembered)
-                }
+                if let askStatusUsing { return askStatusUsing(configuration) }
 
                 return self.askStatus?() ?? self.status
             },

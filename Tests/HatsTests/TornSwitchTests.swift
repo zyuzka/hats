@@ -772,7 +772,11 @@ final class TornSwitchTests: XCTestCase {
         )
 
         let seen = LoginsBeforeTheSwitch(
-            liveSlot: liveSlot,
+            configuration: CLIConfiguration(
+                variables: [:],
+                source: .ourOwn,
+                home: home.path
+            ),
             live: Self.login("b-seen-earlier"),
             target: try XCTUnwrap(world.store.claudeHats.first { $0.id == world.b.id }),
             incoming: loginB
@@ -841,10 +845,12 @@ final class TornSwitchTests: XCTestCase {
             encoding: .utf8
         )
         let marks = try [
-            "let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)",
+            "let configuration = try self.store.findConfiguration().get()",
+            "self.store.getLiveIdentity(using: configuration)",
+            "self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
             "self.store.add(",
             "if canStoreIt {",
-            "self.store.capture(into: hat.id)",
+            "self.store.capture(into: hat.id, using: configuration)",
             "self.login.begin(hat.id",
         ].map { try XCTUnwrap(source.range(of: $0), $0).lowerBound }
 

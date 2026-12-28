@@ -16,7 +16,7 @@ struct UsageWorld {
     static func real(keychain: KeychainWorld, system: SystemWorld = .real) -> UsageWorld {
         UsageWorld(
             liveSlot: { (try? CLIState.configurationRemembered(world: system))?.credentialService },
-            sessionSlots: { CLIState.credentialServicesNow(world: system) },
+            sessionSlots: { CLIState.findCredentialServices(world: system) },
             read: keychain.read,
             write: keychain.write,
             renew: { TokenRenewal.renew(refreshToken: $0, scopes: $1) },

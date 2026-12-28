@@ -79,7 +79,7 @@ extension AppDelegate {
             settings.autoSwitchRecord = nil
             saveSettings()
             changing = nil
-            syncWithWorld()
+            syncWithTheCurrentConfiguration()
             usage.poll(hatsForUsage(), from: .person)
         } catch {
             done(HandWear.hasChanged(after: error))

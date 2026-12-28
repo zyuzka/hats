@@ -11,7 +11,8 @@ final class LoginFlow {
     var generations = WatchGeneration()
 
     var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
-    var syncWithWorld: (Bool, CredentialClaim?, CLIConfiguration?) -> String? = { _, _, _ in nil }
+    var syncWithWorld: SignInSync = { _, _, _ in nil }
+    var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
     var lastTrouble: () -> String? = { nil }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
     var sayItDidNotStart: (Error) -> Void = { HatDialogs.present($0, title: "Could not start that login") }

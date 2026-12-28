@@ -1,10 +1,12 @@
 import Foundation
 
 struct LoginsBeforeTheSwitch {
-    let liveSlot: String
+    let configuration: CLIConfiguration
     let live: Data?
     let target: Account
     let incoming: Data
+
+    var liveSlot: String { configuration.credentialService }
 }
 
 extension AccountStore {
@@ -22,11 +24,10 @@ extension AccountStore {
 
         return try getOwner(
             of: live,
-            inSlot: seen.liveSlot,
+            using: seen.configuration,
             statedAs: stated,
             among: logins,
-            at: "activate",
-            using: nil
+            at: "activate"
         )
     }
 
@@ -59,27 +60,29 @@ extension AccountStore {
         try noteTheSwitchDone(
             target.id,
             target: target,
-            liveAfter: live
+            liveAfter: live,
+            using: seen.configuration
         )
         guard isParked else { throw WornButNotSaved(cause: SwitchError.wornButNotParked(target.display)) }
     }
 
     func storeTheLoginAlreadyLive(
         _ seen: LoginsBeforeTheSwitch,
-        provenBy source: LiveLoginOwner.Source,
-        using configuration: CLIConfiguration
+        provenBy source: LiveLoginOwner.Source
     ) throws {
         Journal.log("activate.alreadyLive", [
             "target": seen.target.email,
         ])
         try requireUnchanged(seen)
-        guard source == .profile, let live = seen.live else { return try capture(into: seen.target.id) }
+        guard source == .profile, let live = seen.live else {
+            return try capture(into: seen.target.id, using: seen.configuration)
+        }
 
         try storeLive(
             live,
             into: seen.target,
             observing: seen.target.email,
-            using: configuration
+            using: seen.configuration
         )
     }
 
