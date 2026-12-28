@@ -23,9 +23,9 @@ what it shipped is folded into the single entry below, and public numbering star
   it, the new login was gone, and the old one might no longer work. Now Hats keeps it in memory and stores it at
   a later usage check, or before you put that hat on, without renewing again; when it still cannot be stored,
   the hat is not put on and Hats says why. While a login is being renewed its hat is not put on either: try
-  again in a moment. Auto-switch passes over a hat whose new login is not stored yet. The new login is gone when
-  Hats quits before that, or when the hat is removed or gets another login. When two hats hold the same login,
-  both get the renewed one.
+  again in a moment. Auto-switch passes over a hat whose new login is not stored yet, and says so when there is
+  no other hat to go to. The new login is gone when Hats quits before that, or when the hat is removed or gets
+  another login. When two hats hold the same login, both get the renewed one.
 - **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
   that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
   without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the

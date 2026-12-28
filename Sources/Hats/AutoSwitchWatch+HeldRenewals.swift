@@ -38,7 +38,7 @@ extension AutoSwitchWatch {
                     return .goOn(current.raw)
                 }
                 current = CredentialPayload(raw: merged)
-            case .notStored(_, let trouble), .carriedByTheLiveSlot(_, let trouble):
+            case .notStored(_, let trouble, _), .carriedByTheLiveSlot(_, let trouble):
                 world.renewals.noteUnwritten(held, in: service)
                 return .trouble(trouble)
             case .slotMoved(_, let trouble), .trouble(let trouble):

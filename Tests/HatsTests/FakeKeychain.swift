@@ -15,6 +15,9 @@ final class FakeKeychain {
     var swallowsDeletes = false
     var listFailure: Error?
 
+    var whenRead: (String) -> Void = { _ in }
+    var whenWritten: (String) -> Void = { _ in }
+
     var reads: [String] = []
     var writes: [(service: String, data: Data)] = []
     var deletes: [String] = []
@@ -56,8 +59,10 @@ final class FakeKeychain {
         if let after = failReadsAfter, readCounts[service, default: 0] > after {
             throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
         }
+        let value = contents[service]
+        whenRead(service)
 
-        return contents[service]
+        return value
     }
 
     private func writing(_ service: String, _ data: Data) throws {
@@ -71,6 +76,7 @@ final class FakeKeychain {
         }
         guard !swallowsWrites else { return }
         contents[service] = data
+        whenWritten(service)
     }
 
     private func deleting(_ service: String) throws {

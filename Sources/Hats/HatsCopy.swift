@@ -197,6 +197,14 @@ enum HatsCopy {
          "The keychain did not answer, so Hats can't switch from \(hat) yet. It will as soon as the keychain answers.")
     }
 
+    static let aRenewedLoginIsNotSavedAloud = "a renewed login is not saved yet"
+
+    static func cannotSwitchBecauseOfARenewedLogin(from hat: String) -> (String, String) {
+        ("Can't switch hats",
+         "The renewed login of another hat is not saved yet, so Hats can't switch from \(hat). "
+            + "It will as soon as that login is saved.")
+    }
+
     static func signingIn(_ only: ShutOutHat, alsoShutOut others: [ShutOutHat]) -> String {
         guard others.isEmpty else { return "the other hats have room but none of them can be worn" }
 

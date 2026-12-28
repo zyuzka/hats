@@ -196,6 +196,48 @@ final class HeldRenewalSwitchTests: XCTestCase {
         XCTAssertEqual(exchanges, 1)
     }
 
+    func testNoPollExchangesTheLoginBeforeTheSwitchHasEnded() throws {
+        let store = try createStore()
+        let slotOfA = Slot.parked(hats[0].id)
+        var polls = 0
+        keychain.whenWritten = { [unowned self] service in
+            guard service == slotOfA else { return }
+            polls += 1
+            self.keychain.whenWritten = { _ in }
+            self.poll(self.createWorld())
+        }
+
+        XCTAssertTrue(try hasPutOnB(store))
+
+        XCTAssertEqual(polls, 1, "the old login was parked, and the new one was not live yet")
+        XCTAssertEqual(exchanges, 0)
+        XCTAssertEqual(refreshToken(in: live), "b-r1")
+        XCTAssertTrue(try store.hasSwitched(
+            to: hats[0].id,
+            over: nil,
+            meters: .unavailable,
+            targetMeters: .unavailable
+        ))
+        poll(createWorld())
+        XCTAssertEqual(exchanges, 1)
+    }
+
+    func testASwitchGoesOnWithTheLoginThatAPollStoredBeforeTheClaim() throws {
+        let store = try createStore()
+        let slot = bSlot
+        keychain.whenRead = { [unowned self] service in
+            guard service == slot else { return }
+            self.keychain.whenRead = { _ in }
+            self.poll(self.createWorld())
+        }
+
+        XCTAssertTrue(try hasPutOnB(store))
+
+        XCTAssertEqual(exchanges, 1)
+        XCTAssertEqual(refreshToken(in: live), "b-r2")
+        XCTAssertTrue(renewals.isEmpty, "every claim has ended")
+    }
+
     func testAPollThatReadTheSlotBeforeASwitchStoredTheAnswerDoesNotExchangeAgain() throws {
         let store = try createStore()
         keychain.writeFailures = [bSlot]
@@ -228,10 +270,16 @@ final class HeldRenewalSwitchTests: XCTestCase {
         poll(createWorld())
         let before = keychain.contents
 
+        let locked = KeychainError(operation: "write \(bSlot)", detail: "the keychain is locked").localizedDescription
         for _ in 1...2 {
             XCTAssertThrowsError(try hasPutOnB(store)) {
                 XCTAssertTrue($0 is RenewedLoginNotStored, "\($0)")
-                XCTAssertTrue($0.localizedDescription.contains("could not be stored"), $0.localizedDescription)
+                XCTAssertEqual(
+                    $0.localizedDescription,
+                    "b@example.com's login was renewed, but the new one was not saved (the renewed login could not be "
+                        + "stored: \(locked)). The old one may no longer work, so the switch was not made. "
+                        + "Hats keeps the new login until it quits. Try again."
+                )
             }
         }
 

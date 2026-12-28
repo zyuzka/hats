@@ -17,7 +17,11 @@ struct RenewalWriter {
             current = try read(service)
         } catch {
             log("renew.notStored", ["reason": "the slot could not be read back", "slot": service])
-            return .notStored(login, .renewalFailed("the slot could not be read back"))
+            return .notStored(
+                login,
+                .renewalFailed("the slot could not be read back"),
+                detail: error.localizedDescription
+            )
         }
         guard let current, CredentialRewrite.matches(held.sentWith, in: current) else {
             log("renew.discarded", ["reason": "the slot moved while it was renewed", "slot": service])
@@ -55,7 +59,7 @@ struct RenewalWriter {
             )
         case .cannotBeRead:
             log("renew.notStored", ["reason": "the worn login could not be read", "slot": service])
-            return .notStored(held.login, .renewalFailed("the worn login could not be checked"))
+            return .notStored(held.login, .renewalFailed("the worn login could not be checked"), detail: nil)
         case .silent:
             log("renew.storedUnchecked", [
                 "reason": "the keychain is silent about the worn login",
@@ -76,7 +80,11 @@ struct RenewalWriter {
                 "reason": "the keychain refused the write",
                 "slot": service,
             ])
-            return .notStored(login, .renewalFailed("the renewed login could not be stored"))
+            return .notStored(
+                login,
+                .renewalFailed("the renewed login could not be stored"),
+                detail: error.localizedDescription
+            )
         }
         let written: Data?
         do {
@@ -87,11 +95,15 @@ struct RenewalWriter {
                 "reason": "the write could not be read back",
                 "slot": service,
             ])
-            return .notStored(login, .renewalFailed("the renewed login could not be read back"))
+            return .notStored(
+                login,
+                .renewalFailed("the renewed login could not be read back"),
+                detail: error.localizedDescription
+            )
         }
         guard written == merged else {
             log("renew.notStored", ["reason": "the write did not take", "slot": service])
-            return .notStored(login, .renewalFailed("the renewed login did not reach the keychain"))
+            return .notStored(login, .renewalFailed("the renewed login did not reach the keychain"), detail: nil)
         }
         log("renew.done", [
             "account": login.account ?? "-",

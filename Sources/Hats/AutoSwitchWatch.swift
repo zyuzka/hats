@@ -250,6 +250,13 @@ final class AutoSwitchWatch {
         )
         noteTheOutcomes(of: met)
         troublesOfTheHats.merge(met.troubles.filter { $0.value != .credentialUnanswered }) { _, new in new }
+        noteTheDeadLogins(now, batch: met)
+        let stillParked = Set(polled.filter { !$0.isWearing }.map(\.id))
+            .intersection(now.filter { !$0.isWearing }.map(\.id))
+        refusedWhileParked.formUnion(batch.refusedWhileParked.intersection(stillParked))
+        readings = readings.filter { id, _ in
+            !stillParked.contains(id) || met.troubles[id]?.keepsAnEarlierReading ?? true
+        }
     }
 
     private func noteTheLogins(of batch: Batch) {
@@ -344,6 +351,10 @@ extension AutoSwitchWatch {
         let refused = troubles.filter(\.value.isAboutAnothersLogin).keys
 
         return Set(owned).union(refused)
+    }
+
+    var parkedHatsWithAnothersLogin: Set<String> {
+        hatsWithAnothersLogin.filter { logins.getLogin(of: $0)?.isWorn == false }
     }
 
     private func forgetWhatNoHatHolds(among ids: Set<String>) {

@@ -376,7 +376,8 @@ final class LoginOfAnotherHatTests: XCTestCase {
             ("AppDelegate+HandWear.swift", "createRefusalFlow(polling: .person).take(error, of: id)"),
             ("main.swift", "usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }"),
             ("main.swift", "usage.noteTheRenewalsLostAtTheQuit()"),
-            ("AppDelegate+Redraw.swift", "weekly.forget(anothers)"),
+            ("AppDelegate+Redraw.swift", "weekly.forget(usage.parkedHatsWithAnothersLogin)"),
+            ("AppDelegate+Redraw.swift", "usage.freshInTheLastPoll.subtracting(usage.hatsWithAnothersLogin)"),
             ("AccountStore.swift", "AccountStore(renewals: .shared, "),
             ("AutoSwitchWatch.swift", "var renewals = HeldRenewals.shared"),
             ("main.swift", "usage.onAnothersLiveLogin = { [weak self] in self?.syncWithWorld(reportingErrors: false) }"),
@@ -790,13 +791,14 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.store("token-c", of: "b")
         rig.poll()
         XCTAssertEqual(rig.watch.hatsWithAnothersLogin, ["b"])
+        XCTAssertEqual(rig.watch.parkedHatsWithAnothersLogin, ["b"])
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("week-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
         var record = WeeklyRecord(url: url)
         let week = UsageReading(session: nil, weekly: UsageWindow(used: 40, limit: 100, resetsAt: nil))
         _ = record.noteAPoll(["b": week, "c": week], fresh: ["b", "c"], liveIDs: ["b", "c"])
 
-        record.forget(rig.watch.hatsWithAnothersLogin)
+        record.forget(rig.watch.parkedHatsWithAnothersLogin)
         XCTAssertEqual(record.noteAPoll([:], fresh: [], liveIDs: ["b", "c"]), .written)
 
         XCTAssertEqual(Array(WeeklyRecord(url: url).memory.hats.keys), ["c"], "also after a restart")
@@ -804,6 +806,79 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.slots.answer = .failed("http 500")
         rig.poll()
         XCTAssertEqual(rig.watch.hatsWithAnothersLogin, [], "nobody can be asked about it, and it is another login")
+    }
+
+    func testTheWornHatOfATornSwitchKeepsItsOwnWeekAndTakesNoOther() {
+        let rig = createRig()
+        rig.store("token-b", of: "a")
+
+        rig.poll()
+
+        XCTAssertEqual(rig.watch.hatsWithAnothersLogin, ["a"], "its reading is not remembered")
+        XCTAssertEqual(rig.watch.parkedHatsWithAnothersLogin, [], "and its own week is not forgotten")
+    }
+
+    func testADeadLoginMetByADiscardedPollIsNoTargetForTheRepeat() {
+        for isRefusedAtTheRenewal in [true, false] {
+            let rig = createRig()
+            rig.poll()
+            rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+            rig.store("fresh-b", of: "a")
+            rig.slots.profiles["fresh-b"] = says("b")
+            rig.answers["fresh-b"] = rig.used(99)
+            rig.answers["token-a"] = rig.used(99)
+            rig.slots.answer = .needsLogin
+            if isRefusedAtTheRenewal {
+                rig.store("token-c", of: "c", expired: true)
+            } else {
+                rig.answers["token-c"] = .refused(401)
+            }
+            var live = "a@example.com"
+            rig.findHats = { [unowned rig] in ClaudeDoors.hatsForUsage(rig.accounts, live: live) }
+            rig.whenTheNameIsReread = { [unowned rig] in
+                live = "b@example.com"
+                rig.worn = "b"
+            }
+
+            rig.poll()
+
+            guard isRefusedAtTheRenewal else {
+                XCTAssertEqual(rig.watch.refusedWhileParked, ["c"])
+                XCTAssertEqual(percent(rig, "c"), 10, "a refused question keeps the earlier number")
+                continue
+            }
+            XCTAssertNil(rig.outcome().wearsHat)
+            XCTAssertEqual(rig.slots.renewals.count, 1, "the repeat did not ask")
+            XCTAssertEqual(rig.watch.deadWhileParked, ["c"])
+            XCTAssertNil(percent(rig, "c"))
+            XCTAssertFalse(rig.snapshot().rows[2].isSwitchable)
+        }
+    }
+
+    func testTheWarningNamesTheRenewedLoginWhenTheOnlyOtherHatWaitsForIt() throws {
+        let rig = createRig(["a", "b"])
+        rig.answers["token-a"] = rig.used(99)
+        rig.poll()
+        rig.store("old", of: "b", expired: true)
+        rig.slots.answer = minted("minted", refresh: "r-2", by: rig)
+        rig.slots.writeFailures = [Slot.parked("b")]
+        rig.poll()
+        let world = AutoSwitchWorld.of(snapshot: rig.snapshot(), watch: rig.watch, from: .aPollLanded)
+
+        let holding = AutoSwitchEngine.reasonForHolding(policy: rig.policy, world: world, at: rig.now)
+
+        XCTAssertEqual(rig.outcome().decision, .hold)
+        XCTAssertEqual(holding, .hatsWaitForARenewedLogin)
+        let warning = try XCTUnwrap(AutoSwitchWarning.of(
+            decision: .hold,
+            holding: holding,
+            blindness: world.blindness,
+            onVacation: []
+        ))
+        XCTAssertEqual(warning.menuBarLabel, HatsCopy.aRenewedLoginIsNotSavedAloud)
+        let text = warning.text(hat: "Work", now: rig.now).1
+        XCTAssertTrue(text.contains("renewed login of another hat is not saved yet"), text)
+        XCTAssertFalse(text.contains("keychain"), text)
     }
 
     func testARenewedLoginLostAtTheQuitIsWritten() {

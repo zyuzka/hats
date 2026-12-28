@@ -3,7 +3,7 @@ import Foundation
 extension AutoSwitchWatch {
     enum RenewalStep: Equatable {
         case minted(RenewedLogin)
-        case notStored(RenewedLogin, UsageTrouble)
+        case notStored(RenewedLogin, UsageTrouble, detail: String?)
         case carriedByTheLiveSlot(RenewedLogin, UsageTrouble)
         case slotMoved(RenewedLogin, UsageTrouble)
         case trouble(UsageTrouble)
@@ -39,7 +39,7 @@ extension AutoSwitchWatch {
             }
             batch.renewals[id] = login
             Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
-        case .notStored(_, let trouble), .carriedByTheLiveSlot(_, let trouble), .slotMoved(_, let trouble):
+        case .notStored(_, let trouble, _), .carriedByTheLiveSlot(_, let trouble), .slotMoved(_, let trouble):
             batch.troubles[id] = trouble
         case .trouble(let trouble):
             batch.troubles[id] = trouble
@@ -74,7 +74,7 @@ extension AutoSwitchWatch {
         switch step {
         case .minted(let login):
             hold(login, nil, true)
-        case .notStored(let login, _), .carriedByTheLiveSlot(let login, _):
+        case .notStored(let login, _, _), .carriedByTheLiveSlot(let login, _):
             hold(login, service, false)
         case .slotMoved(let login, _):
             hold(login, nil, false)
