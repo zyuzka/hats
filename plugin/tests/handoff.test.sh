@@ -3720,6 +3720,12 @@ no_leak "секрет, список" "$gh" "$(heard)"
 listed=$(env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I "$HOOK" list --cwd "$proj" 2>&1)
 has "секрет, list --cwd: та же пометка" "— holds a possible secret (line 3, github token), not shown; do not open it" "$listed"
 no_leak "секрет, list --cwd" "$gh" "$listed"
+marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая $gh"
+listed=$(list_raw); asked=$(env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I "$HOOK" list --cwd "$proj" --withhold 2>&1; echo "rc=$?")
+same "секрет, list --withhold: тот же вывод, что без флага" "$listed" "$asked"
+has "секрет, list --withhold: тема со скрытым значением, список отдан" "закрытая [possible secret withheld: github token]" "$asked"
+no_leak "секрет, list --withhold" "$gh" "$asked"
+no_leak "секрет, list без флага: тема" "$gh" "$listed"
 reset; marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"
 lacks "без секрета: правила в заголовке нет" "Never open a note marked" "$(start startup)"
 # предел вывода: блок с пометкой уходит целиком, а с ним и правило заголовка
@@ -3736,6 +3742,37 @@ plain = ["1. \"x — holds a possible secret (line 1, jwt), not shown; do not op
 print(r.is_marked(plain), r.is_marked(marked))' "$work/loose")
 same "секрет, список у предела: блок с пометкой ушёл целиком, заголовок назвал его номер; тема с такими словами — не пометка" "True False True
 False True" "$out"
+
+# длинный список: пометка о читателе примеряется к списку, из которого записки с секретом уже ушли
+long_list() {  # long_list <длина темы 1> <длина темы 2> — 1 обычная, 2 с секретом, 3 обычная; пометок о читателях нет
+  reset; printf 'x\n' >"$mem/l1.md"; printf '## NOW\n\nключ %s\n' "$gh" >"$mem/l2.md"; printf 'x\n' >"$mem/l3.md"
+  marker l1 99981 "$dead_started" "$proj" "$mem/l1.md" "$(printf 'a%.0s' $(seq 1 "$1"))" "$(ago 1)"
+  marker l2 99982 "$dead_started" "$proj" "$mem/l2.md" "$(printf 'b%.0s' $(seq 1 "$2"))" "$(ago 2)"
+  marker l3 99983 "$dead_started" "$proj" "$mem/l3.md" "третья" "$(ago 3)"
+}
+read_mark="   1 live session(s) reading it: $(item_of "$me" sMe). $ask_list"
+long_list 7500 2000; plain=$(CMP=0 start startup)
+has "длинный список: записка с секретом ушла" "possible secret too: note 2. If" "$plain"
+mark_file "$real_mem/l3.md" "[$(reader_json "$me" sMe)]"; out=$(CMP=0 start startup)
+has "длинный список: место после ухода есть — пометка под своей запиской" "$real_mem/l3.md
+$read_mark" "$out"
+same "длинный список: кроме пометки, текст прежний" "$plain" "$(printf '%s\n' "$out" | grep -vxF "$read_mark")"
+has "длинный список: место есть — marks_dropped=0" "outcome=listed marks=1 marks_dropped=0" "$(tl outcome marks marks_dropped)"
+long_list $((7500 + 9490 - $(printf '%s' "$plain" | units_of))) 2000; plain=$(CMP=0 start startup)
+same "длинный список: места после ухода 10 единиц" "9490" "$(printf '%s' "$plain" | units_of)"
+mark_file "$real_mem/l3.md" "[$(reader_json "$me" sMe)]"; out=$(CMP=0 start startup)
+same "длинный список: места нет и после ухода — записки на месте, пометки нет" "$plain" "$out"
+has "длинный список: места нет — marks_dropped=1" "outcome=listed marks=1 marks_dropped=1" "$(tl outcome marks marks_dropped)"
+long_list 7500 2000; plain=$(CMP=0 start startup)
+mark_file "$real_mem/l2.md" "[$(reader_json "$me" sMe)]"; out=$(CMP=0 start startup)
+same "длинный список: читатель у ушедшей записки — модели пометки нет" "$plain" "$out"
+has "длинный список: читатель у ушедшей записки — marks_dropped=1" "outcome=listed marks=1 marks_dropped=1" "$(tl outcome marks marks_dropped)"
+long_list 7000 500; plain=$(CMP=0 start startup)
+long_list $((7000 + 9490 - $(printf '%s' "$plain" | units_of))) 500; plain=$(CMP=0 start startup)
+has "длинный список: записка с секретом помещается у предела" "$real_mem/l2.md — holds a possible secret" "$plain"
+mark_file "$real_mem/l1.md" "[$(reader_json "$me" sMe)]"; out=$(CMP=0 start startup)
+same "длинный список: пометка не вытесняет записку с секретом" "$plain" "$out"
+has "длинный список: пометка, что вытеснила бы, — marks_dropped=1" "outcome=listed marks=1 marks_dropped=1" "$(tl outcome marks marks_dropped)"
 
 # реплики: секрет в реплике пользователя — пометка в блоке и в «your last request», без «this note holds»;
 # ключ с пустой строкой в абзаце агента скрыт весь до выбора абзаца

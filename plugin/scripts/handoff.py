@@ -4,7 +4,7 @@ Claude process, and the SessionStart hook gives the note back after /clear, or l
 of closed sessions when a new session starts in the same folder.
 
   handoff.py start                      SessionStart hook (matcher startup|clear), stdin = hook input
-  handoff.py list --cwd D               prints what `start` prints on startup in the absolute folder D,
+  handoff.py list --cwd D [--withhold]  prints what `start` prints on startup in the absolute folder D,
                                         writes nothing; the Codex plugin's startup hook runs it
   handoff.py took                       PostToolUse hook (matcher Read): who else reads this note
   handoff.py save --note P --topic T    after a save request: marker + check of the note + resume index
@@ -300,7 +300,10 @@ for the same markers the JSON is the same byte for byte. It differs from `start`
 it does not ask whether the session has a person (the Codex hook runs it, and Codex's sign of a session
 without a person is not measured), it writes nothing — no runs.log line, no handed file, nothing in
 taken/ — and an error goes to stderr as one line with exit code 1. HANDOFF_OFF=1 makes it print
-nothing. Without --cwd, or with a relative one, argparse refuses with exit code 2.
+nothing. Without --cwd, or with a relative one, argparse refuses with exit code 2. --withhold changes
+nothing here: possible secrets are withheld with it and without it. It is there for the Codex plugin, which
+always passes it: a plugin that does not withhold them does not know the flag, and argparse refuses it with
+exit code 2, so its list never reaches Codex.
 
 The user's last messages (task 20-01b, user decisions of 2026-12-20). The note is a model's text, so after
 /clear the hook also gives the model, word for word, what the user typed in the session that saved it:
@@ -481,7 +484,9 @@ live, unknown, reason and warned.
 The start list marks a listed note that live or unchecked sessions read, after the text of before is
 built, in the time left until 0.2 s before the deadline and in a try of its own. The model gets, after
 the note's line, "   <facts>. If the user picks it, say so and continue only if the user confirms.",
-only while the whole text stays within 9,500 units (else `marks_dropped`); the user gets "   <facts>"
+only while the whole text stays within 9,500 units (else `marks_dropped`); the notes with a possible secret
+that have no room are left out first, without the marks, so a mark never pushes a note out, and the mark of a
+note left out counts as dropped too; the user gets "   <facts>"
 under the note's entry, the readers of one note cut to 600 characters with "and <K> more", and notes
 dropped for the 2,000 limit end as "and <N> more, <K> of them being read by another session". Here
 <facts> reads "<N> live session(s) reading it: …", "could not check <M> session(s) that read it: …",
@@ -633,6 +638,7 @@ def main(argv):
     commands.add_parser("allow")
     listing = commands.add_parser("list")
     listing.add_argument("--cwd", required=True)
+    listing.add_argument("--withhold", action="store_true")
     save = commands.add_parser("save")
     save.add_argument("--note", required=True)
     save.add_argument("--topic", required=True)
