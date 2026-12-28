@@ -73,7 +73,8 @@ put_hook() {  # put_hook <папка> — копия хука с его моду
 mkdir -p "$work/before"; OLD_HOOK="$plugin_root/tests/fixtures/handoff-reference.py"
 # load.py <hook> <code before the load> <code before main> <arguments of main>: the only place that loads
 # the hook through exec. Both pieces of code share one namespace with os, swap and scope (the globals of the
-# hook file). A module or a clock is replaced before the load, a function of the hook before main.
+# hook file). A module or a clock is replaced before the load, a function of the hook before main. With no
+# code before main the file runs as a script, by its own `if __name__ == "__main__":` and sys.argv.
 cat >"$work/before/load.py" <<'EOF'
 import os
 import sys
@@ -91,8 +92,9 @@ def swap(name, value):
 
 
 path, before, patch = sys.argv[1:4]
+sys.argv = [path] + sys.argv[4:]
 scope = {
-    "__name__": "hook",
+    "__name__": "hook" if patch else "__main__",
     "__file__": path,
 }
 names = {
@@ -103,7 +105,7 @@ names = {
 exec(before, names)
 exec(compile(open(path, encoding="utf-8").read(), path, "exec"), scope)
 exec(patch, names)
-sys.exit(scope["main"](sys.argv[4:]))
+sys.exit(scope["main"](sys.argv[1:]))
 EOF
 # The reference runs with its writes off, so the new hook meets the same state.
 quiet_reference='scope["record_handed"] = lambda *args: None
@@ -114,9 +116,27 @@ scope["write_trace"] = lambda *args: None'
 still_clock='import time
 time.monotonic = lambda: 1000.0'
 # Stands still until the file $ASKED appears, then is 1.5 s later: past the 1 s of one git call, within the
-# 3.5 s of the hook.
+# 3.5 s of the hook. The first reading inside communicate sets the end of its wait, so the clock moves only at a
+# later one: a git that writes the file at once must not move the end of the wait as well.
 asked_clock='import time
-time.monotonic = lambda: 1001.5 if os.path.exists(os.environ["ASKED"]) else 1000.0'
+readings = [0]
+now = [1000.0]
+def monotonic():
+    if readings[0]:
+        readings[0] += 1
+        if readings[0] > 2 and os.path.exists(os.environ["ASKED"]):
+            now[0] = 1001.5
+    return now[0]
+time.monotonic = monotonic
+import subprocess
+communicate = subprocess.Popen.communicate
+def watched(*args, **kwargs):
+    readings[0] = 1
+    try:
+        return communicate(*args, **kwargs)
+    finally:
+        readings[0] = 0
+subprocess.Popen.communicate = watched'
 cat >"$work/frame.py" <<'EOF'
 import re
 import sys
@@ -342,17 +362,23 @@ run_reference() {  # run_reference <папка вызова> <env...> — обр
   if [ "${CMP:-1}" != 1 ] || [ ! -s "$OLD_HOOK" ]; then return 1; fi
   printf 'begun\n' >>"$work/compares.log"
   load_reference "$@" <"$call/in" >"$call/old" 2>/dev/null
-  return 0
 }
-load_reference() {  # load_reference <env...> — the reference on stdin; CLOCK — code of a test clock
-  timeout 60 env "$@" python3 -I "$work/before/load.py" "$OLD_HOOK" "${CLOCK:-}" "$quiet_reference" start
+load_reference() {  # load_reference <env...> — the reference on stdin; CLOCK — code of a test clock; a code other than 0 is a failed check
+  local rc=0
+  timeout 60 env "$@" python3 -I "$work/before/load.py" "$OLD_HOOK" "${CLOCK:-}" "$quiet_reference" start || rc=$?
+  if [ $rc -ne 0 ]; then printf 'bad\t0\tthe reference answers, call from line %s\tcode %s (124: not within 60 s)\n' "${BASH_LINENO[*]}" "$rc" >>"$work/checks.log"; fi
+  return $rc
 }
-load_hook() {  # load_hook <code before the load> <code before main> [env...] -- <arguments> — the hook through load.py
+to_file() {  # to_file <seconds> <file> <command...> — opens the file inside the limit: a FIFO without a reader blocks the opening
+  timeout "$1" bash -c 'exec "$@" >"$0"' "${@:2}"
+}
+load_hook() {  # load_hook <code before the load> <code before main> [env...] -- <arguments> — the hook through load.py; HOOK_OUT — a FIFO for its stdout
   local before="$1" patch="$2" vars; shift 2
   vars=(HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own")
   while [ "$1" != -- ]; do vars+=("$1"); shift; done
   shift
-  timeout 60 env "${vars[@]}" python3 -I "$work/before/load.py" "$HOOK" "$before" "$patch" "$@"
+  set -- env "${vars[@]}" python3 -I "$work/before/load.py" "$HOOK" "$before" "$patch" "$@"
+  if [ -n "${HOOK_OUT:-}" ]; then to_file 60 "$HOOK_OUT" "$@"; else timeout 60 "$@"; fi
 }
 judge() {  # judge <папка вызова> <подпись> <сверка 0|1> <код хука> [событие] — форма и сверка; печатает текст модели
   python3 -I "$work/shape.py" "$1" "$2" "$3" "$4" "$work" "${5:-SessionStart}" ||
@@ -952,10 +978,10 @@ python3 -I -c 'import sys; print(" ".join("(цит. %s:1 «1»)" % sys.argv[1] f
 out=$(timeout 60 env HOME="$work" python3 -I "$HOOK" check --cwd "$proj" "$proj/n.md" 2>&1; echo "rc=$?")
 lacks "тридцать цитат в большой файл — проверка не висит" "rc=124" "$out"
 has "тридцать цитат в большой файл — ответ проверки, а не падение" "big.txt:1: \"1\"" "$out"
-# How the work grows, not how long it takes: for a line eight times longer the check needs 2 to 3 times the
-# processor time (most of it does not depend on the line), with a quadratic search about 60 times. The least of
-# seven runs, long and short in turn.
-growth=$(timeout 60 python3 -I -B - "$work/loose" "$proj" <<'EOF' 2>&1
+# How the work grows, not how long it takes: processor time for a line and for a number of quotes eight times
+# larger. The least of seven runs, in turn. The names are short and relative: 240 quotes fit under the 5000
+# characters after which a line is not checked.
+growth=$(HOME="$work" timeout 60 python3 -I -B - "$work/loose" "$proj" <<'EOF' 2>&1
 import os
 import sys
 import time
@@ -964,24 +990,32 @@ sys.path.insert(0, sys.argv[1])
 import handoff_check
 
 folder = sys.argv[2]
+sizes = {
+    "s": 1000,
+    "l": 8000,
+}
+for name, size in sizes.items():
+    with open(os.path.join(folder, name), "w") as f:
+        f.write("1" * size)
 least = {}
 for _ in range(7):
-    for size in (1000, 8000):
-        path = os.path.join(folder, "digits-%d.txt" % size)
-        with open(path, "w") as f:
-            f.write("1" * size)
-        note = " ".join("(цит. %s:1 «1»)" % path for _ in range(30))
+    for name, quotes in (("s", 30), ("l", 30), ("s", 240)):
+        note = " ".join(["(цит. %s:1 «1»)" % name] * quotes)
         began = time.process_time()
         problems, claims = handoff_check.check_text(note, folder, None)
         spent = time.process_time() - began
-        if claims != 30 or len(problems) != 30:
-            sys.exit("claims=%d problems=%d" % (claims, len(problems)))
-        least[size] = min(spent, least.get(size, spent))
-times = least[8000] / least[1000]
-print("linear" if times < 12 else "a line 8 times longer took %.0f times the work" % times)
+        want = [(1, 'quote: text not found at %s:1: "1"' % name)] * quotes
+        if claims != quotes or problems != want:
+            sys.exit("%d quotes of %s: claims=%d problems=%d, first %s" % (quotes, name, claims, len(problems), problems[:1]))
+        least[name, quotes] = min(spent, least.get((name, quotes), spent))
+line = least["l", 30] / least["s", 30]
+quotes = least["s", 240] / least["s", 30]
+print("line linear" if line < 12 else "a line 8 times longer took %.0f times the work" % line)
+print("quotes linear" if quotes < 20 else "8 times more quotes took %.0f times the work" % quotes)
 EOF
 )
-same "тридцать цитат в большой файл — работа растёт не быстрее строки" "linear" "${growth:-no answer within 60 s}"
+same "тридцать цитат в большой файл — работа растёт не быстрее строки и числа цитат" "line linear
+quotes linear" "${growth:-no answer within 60 s}"
 
 # --- медленные ps и git, уборка процессов
 reset; mkdir -p "$work/fakebin" "$work/repo"
@@ -1302,7 +1336,7 @@ if [ "$(markerfield "$markers" cwd)" = "$real_other" ]; then ok; else bad "/proc
 # lsof is a stand-in, so the path macOS takes runs on Linux as well; the real lsof answers in the search above on a Mac.
 reset; mkdir -p "$work/lsofbin"
 printf '{"hooks":{"SessionStart":[{"matcher":"startup|clear","hooks":[{"type":"command","command":"python3 handoff.py start"}]}]}}' >"$other/.claude/settings.local.json"
-printf '#!/bin/bash\n[ "$*" = "-a -p 4242 -d cwd -Fn" ] || exit 1\nprintf "p4242\\nfcwd\\nn%%s\\n" "$LSOF_CWD"\n' >"$work/lsofbin/lsof"; chmod +x "$work/lsofbin/lsof"
+printf '#!/bin/bash\n[ $# -eq 6 ] && [ "$1" = -a ] && [ "$2" = -p ] && [ "$3" = 4242 ] && [ "$4" = -d ] && [ "$5" = cwd ] && [ "$6" = -Fn ] || exit 1\nprintf "p4242\\nfcwd\\nn%%s\\n" "$LSOF_CWD"\n' >"$work/lsofbin/lsof"; chmod +x "$work/lsofbin/lsof"
 out=$(env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" HANDOFF_TEST_PROC="$work/no-proc" LSOF_CWD="$other" PATH="$work/lsofbin:$PATH" python3 -I "$HOOK" save --note "$note" --topic lsof 2>&1)
 if [ "$(markerfield "$markers" cwd)" = "$real_other" ]; then ok; else bad "нет /proc: папка процесса — из ответа lsof" "ждали $real_other, получили $(markerfield "$markers" cwd) | ${out:0:150}"; fi
 
@@ -2142,6 +2176,9 @@ hold_lock() {  # hold_lock <файл> <секунды> — держит flock в
   python3 -I -c 'import fcntl,os,sys,time; fd=os.open(sys.argv[1],os.O_RDWR|os.O_CREAT); fcntl.flock(fd,fcntl.LOCK_EX); open(sys.argv[2],"w").close(); time.sleep(float(sys.argv[3]))' "$1" "$work/locked" "$2" >/dev/null 2>&1 &
   local h=$!; wait_for '[ -f "$work/locked" ]'; printf '%s' "$h"
 }
+has_reader() {  # has_reader <label> — the process that fill_fifo left with the FIFO open is still there
+  if [ -e "$work/full.ready" ] && kill -0 "$filler" 2>/dev/null; then ok; else bad "$1: the FIFO had a reader to the end" "the reader ${filler:-without a pid} is gone, code of the hook $(cat "$work/full.rc")"; fi
+}
 fill_fifo() {  # fill_fifo <канал> — держит канал открытым и заполненным до отказа, никто не читает; печатает pid
   local fifo="$1"
   rm -f "$fifo" "$fifo.ready"; mkfifo "$fifo"
@@ -2336,12 +2373,12 @@ reset; closed_note; printf '## NOW\n\nвторая\n' >"$mem/n2.md"; closed_note
 A=$(live); B=$(live); R=$(live); mark_file "$real_note" "[$(reader_json "$me" sMe)]"; mark_file "$real_mem/n2.md" "[$(reader_json "$R" sR)]"
 sig="$work/sig"; rm -rf "$sig" "$work/rb"; mkdir -p "$sig/a" "$sig/b"
 filler=$(fill_fifo "$work/full")
-( took_in sA "$note" | load_hook "$print_clock" "$print_watch" HANDOFF_PROCESS="$A" HANDOFF_TEST_TAKEN_HOLD="$sig/release" HANDOFF_TEST_TAKEN_SIGNAL="$sig/a" PRINT_END="$sig/print" -- took >"$work/full" 2>"$work/full.err"; echo $? >"$work/full.rc" ) & fa=$!
+( took_in sA "$note" | HOOK_OUT="$work/full" load_hook "$print_clock" "$print_watch" HANDOFF_PROCESS="$A" HANDOFF_TEST_TAKEN_HOLD="$sig/release" HANDOFF_TEST_TAKEN_SIGNAL="$sig/a" PRINT_END="$sig/print" -- took 2>"$work/full.err"; echo $? >"$work/full.rc" ) & fa=$!
 wait_for 'ls "$sig/a/"*.locked >/dev/null 2>&1' 1500 || bad "full stdout: A holds the lock before B starts" "no $sig/a/*.locked within 30 s"
 CLOCK="$still_clock" run_took "$(took_in sB "$mem/n2.md")" "$B" "$work/rb" HANDOFF_TEST_TAKEN_SIGNAL="$sig/b" & fb=$!
 wait_for 'ls "$sig/b/"*.waiting >/dev/null 2>&1' 1500 || bad "full stdout: B reached the wait for the lock" "no $sig/b/*.waiting within 30 s"
 : >"$sig/release"
-wait "$fa"; wait "$fb"; kill "$filler" 2>/dev/null; wait "$filler" 2>/dev/null
+wait "$fa"; wait "$fb"; has_reader "full stdout"; kill "$filler" 2>/dev/null; wait "$filler" 2>/dev/null
 has "заполненный stdout: печать не удалась — not-printed" "command=took outcome=not-printed warned=False" "$(tls sA command outcome warned)"
 print_end=$(cat "$sig/print" 2>/dev/null)
 same "full stdout: the print of A gave up at its own 0.3 s limit rather than waiting out the budget" "printed=False waited=0.30" "${print_end:-no end of the print, A ended with code $(cat "$work/full.rc") (124: not within 60 s)}"
@@ -2779,8 +2816,8 @@ same "600 файлов и медленный git: A нет ни в одном ч
 same "600 файлов: свой список — только отданная записка" "$(key_of "$real_note")" "$(keys_of "$A")"
 pkill -f "$work/gitbin/git" 2>/dev/null
 reset; A=$(live); marker own "$(pid_of "$A")" "${A#*:}" "$proj" "$note" "своя"; filler=$(fill_fifo "$work/full")
-( printf '{"session_id":"np","cwd":"%s","source":"clear"}' "$proj" | timeout 10 env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" python3 -I "$HOOK" start >"$work/full" 2>"$work/full.err"; echo $? >"$work/full.rc" )
-kill "$filler" 2>/dev/null; wait "$filler" 2>/dev/null
+( printf '{"session_id":"np","cwd":"%s","source":"clear"}' "$proj" | to_file 10 "$work/full" env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$A" python3 -I "$HOOK" start 2>"$work/full.err"; echo $? >"$work/full.rc" )
+has_reader "/clear, full stdout"; kill "$filler" 2>/dev/null; wait "$filler" 2>/dev/null
 has "/clear, stdout не принимает — not-printed" "outcome=not-printed reader=not-printed" "$(tl outcome reader)"
 if [ ! -e "$markers/own.handed" ] && [ "$(readers_of "$real_note")" = нет ] && [ "$(tmp_left)" -eq 0 ]; then ok; else bad "/clear не напечатан — ни читателя, ни «отдано», ни временных файлов" "$(ls -A "$markers" "$taken")"; fi
 if [ "$(cat "$work/full.rc")" = 0 ] && [ ! -s "$work/full.err" ]; then ok; else bad "/clear не напечатан — код 0, stderr пуст" "rc=$(cat "$work/full.rc")"; fi
