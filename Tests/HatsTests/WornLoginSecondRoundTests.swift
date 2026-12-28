@@ -65,21 +65,63 @@ final class WornLoginSecondRoundTests: WornLoginCase {
         XCTAssertFalse(keychain.reads.contains(own), "no Claude hats, and nothing remembered")
     }
 
-    func testThePollDoesNotNameTheLoginThatCameBack() throws {
-        try wearA(endsIn: -60)
+    private func countTheScans() -> Locked<Int> {
+        let scans = Locked(0)
+        let table = system.table
+        system.table = {
+            scans.mutate { $0 += 1 }
+            return table($0)
+        }
+
+        return scans
+    }
+
+    func testThePollShowsTheHatWhoseLoginCameBackAndTheSwitchWorks() throws {
+        try wearA(endsIn: 30 * day)
         try erase()
         openTheMenu()
         land()
-        keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
+        XCTAssertEqual(desk.shown.identity, .loggedOut)
+        keychain.contents[own] = try login("live-b", endsIn: 30 * day)
         names.mutate { $0[own] = a.email }
-        asked.value = []
 
         land()
 
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
+        XCTAssertEqual(watch.liveLogin?.hat, a.id)
+        XCTAssertEqual(watch.readings[a.id]?.session?.percent, 90)
+        XCTAssertEqual(decide().outcome.wearsHat, b.id)
+    }
+
+    func testNothingIsRunWhileTheItemStaysEmptied() throws {
+        try wearA(endsIn: 30 * day)
+        try erase()
+        openTheMenu()
+        land()
+        let scans = countTheScans()
+        asked.value = []
+
+        for _ in 0..<3 { land() }
+
         XCTAssertEqual(asked.value, [])
+        XCTAssertEqual(scans.value, 0)
+    }
+
+    func testATokenWithoutANameIsAskedAboutAgain() throws {
+        try wearA(endsIn: 30 * day)
+        try erase()
+        openTheMenu()
+        land()
+        keychain.contents[own] = try login("fresh-a", endsIn: 20 * day)
+        asked.value = []
+        land()
+        XCTAssertEqual(asked.value, [own])
         XCTAssertEqual(desk.shown.identity, .loggedOut)
-        XCTAssertNil(watch.liveLogin?.hat)
-        XCTAssertNil(decide().warning)
+
+        names.mutate { $0[own] = a.email }
+        land()
+
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
     }
 
     func testAHandDoesNotSwitchInAnotherConfigurationThanTheMenuShowed() throws {

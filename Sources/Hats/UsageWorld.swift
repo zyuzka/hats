@@ -14,6 +14,7 @@ struct UsageWorld {
     var mustWait: (String) -> Bool
     var knownLive: LiveRead?
     var remembered: WornLogin?
+    var unnamed: CLIConfiguration?
     var memory = LoginMemory()
     var renewals = HeldRenewals()
 

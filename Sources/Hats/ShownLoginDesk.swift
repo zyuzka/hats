@@ -28,7 +28,7 @@ final class ShownLoginDesk {
     }
 
     func attach(to usage: AutoSwitchWatch) {
-        usage.getStanding = { [weak self] in self?.shown.getStanding(of: $0) ?? .same }
+        usage.getStanding = { [weak self] in self?.shown.getStanding(of: $0, holdingAToken: $1) ?? .same }
         usage.hasSyncedTheShownLogin = { [weak self] in self?.hasSyncedAfresh() ?? false }
     }
 

@@ -236,7 +236,7 @@ final class PollConfigurationTests: ShownLoginCase {
                 world.usage = { $0 == "live-b" ? answer : usage($0) }
             }
             defer { watch.stop() }
-            watch.getStanding = { _ in .elsewhere }
+            watch.getStanding = { _, _ in .elsewhere }
             watch.hasSyncedTheShownLogin = { isScanRead }
             var refused: Set<String> = []
             watch.onAuthObservation = { hats, _ in refused.formUnion(hats) }
@@ -356,7 +356,7 @@ final class PollConfigurationTests: ShownLoginCase {
             organizationUUID: nil,
             organizationName: nil
         ))
-        rig.watch.getStanding = { _ in .elsewhere }
+        rig.watch.getStanding = { _, _ in .elsewhere }
         rig.watch.hasSyncedTheShownLogin = { false }
 
         rig.poll()
@@ -368,7 +368,7 @@ final class PollConfigurationTests: ShownLoginCase {
         let (rig, live) = createRig()
         rig.answers["token-a"] = .errored(429)
         var isElsewhere = true
-        rig.watch.getStanding = { _ in isElsewhere ? .elsewhere : .same }
+        rig.watch.getStanding = { _, _ in isElsewhere ? .elsewhere : .same }
         rig.whenTheNameIsReread = { live.value = nil }
         rig.watch.onReadings = { _ in isElsewhere = false }
 
@@ -411,7 +411,7 @@ final class PollConfigurationTests: ShownLoginCase {
         let (rig, live) = createRig()
         rig.answers["token-a"] = .errored(429)
         var isElsewhere = true
-        rig.watch.getStanding = { _ in isElsewhere ? .elsewhere : .same }
+        rig.watch.getStanding = { _, _ in isElsewhere ? .elsewhere : .same }
         rig.whenTheNameIsReread = {
             live.value = "b@example.com"
             isElsewhere = false
@@ -450,7 +450,7 @@ final class PollConfigurationTests: ShownLoginCase {
             (.unknown, polled, .nameUnknown),
         ] as [(ShownLogin, CLIConfiguration?, ShownLogin.Standing)] {
             XCTAssertEqual(
-                shown.getStanding(of: configuration),
+                shown.getStanding(of: configuration, holdingAToken: false),
                 expected,
                 "\(shown)"
             )

@@ -21,7 +21,8 @@ what it shipped is folded into the single entry below, and public numbering star
   The logins of connected services are added to those stored for that hat when Hats is sure they are its own; when it
   is not, it does not change the hat and says why. You can put on another hat by hand, in the
   configuration folder that the menu showed. `claude auth status` that says nobody is logged in and ends with code 1
-  is now taken as that answer; Hats used to read it as no answer and refused every change. For Codex there is a notification only: when
+  is now taken as that answer; Hats used to read it as no answer and refused every change. After you log in again
+  in a terminal, the next usage check notices it, without opening the menu. For Codex there is a notification only: when
   the worn login has expired and cannot be renewed, or the server refused it twice in a row. Hats does not change the
   Codex hat for that, and there is no warning a day before.
 - **Hats asks Claude Code and signs in with the settings of your running session.** With a session that has its own

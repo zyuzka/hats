@@ -307,7 +307,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.slots.answer = .needsLogin
         var landings = 0
         var comparisons = 0
-        rig.watch.getStanding = { _ in
+        rig.watch.getStanding = { _, _ in
             comparisons += 1
             return comparisons <= 2 ? .elsewhere : .same
         }

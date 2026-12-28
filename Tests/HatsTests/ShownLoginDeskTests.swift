@@ -118,7 +118,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
         let watch = createWatch()
         defer { watch.stop() }
         var changes = 0
-        watch.getStanding = { _ in .elsewhere }
+        watch.getStanding = { _, _ in .elsewhere }
         watch.hasSyncedTheShownLogin = {
             changes += 1
             return true
@@ -193,7 +193,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
             _ = putOn(b, losing: outcome)
 
             XCTAssertEqual(desk.shown.identity, .account(b.email))
-            XCTAssertEqual(desk.shown.getStanding(of: store.findConfigurationOfHats()), .same)
+            XCTAssertEqual(desk.shown.getStanding(of: store.findConfigurationOfHats(), holdingAToken: true), .same)
         }
     }
 
