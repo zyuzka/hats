@@ -226,7 +226,8 @@ final class SessionSettingsTests: XCTestCase {
 
     func testTheOwnerOfTheLiveLoginIsAskedWithTheConfigurationOfTheLogin() throws {
         let system = createSystem(sessions: [])
-        system.askStatusUsing = { [alt, wornEmail] in loggedIn(as: $0?.variables == alt ? wornEmail : "own-folder@b.com") }
+        let loggedOut = CLI.Status(loggedIn: false, email: nil, orgName: nil, subscriptionType: nil, authMethod: nil)
+        system.askStatusUsing = { [alt, wornEmail] in $0?.variables == alt ? loggedIn(as: wornEmail) : loggedOut }
         let store = createStore(system)
         let worn = try store.add(email: wornEmail, browser: nil)
         let target = try store.add(email: targetEmail, browser: .safari)

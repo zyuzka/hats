@@ -10,6 +10,14 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats asks Claude Code and signs in with the settings of your running session.** With a session that has its own
+  `CLAUDE_CONFIG_DIR`, Hats used the login of that session, but asked `claude` for the account name, and signed in,
+  in the folder of Hats itself. So the menu could name another account, and a new login went to a place that no
+  session read. Now `claude auth status` and `claude auth login` get the same `CLAUDE_CONFIG_DIR`,
+  `CLAUDE_SECURESTORAGE_CONFIG_DIR` and `CLAUDE_CODE_CUSTOM_OAUTH_URL` as the session, and nothing else from it. The
+  login that is live there is stored for its hat before you sign in to another one. When sessions use different
+  folders, a hat is not renewed while any of them uses its login; when Hats cannot list the sessions, it renews
+  nothing, says so on the row, and tries again at the next check.
 - **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
   that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
   without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the
