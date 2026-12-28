@@ -7,6 +7,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
     private let keychain = FakeKeychain()
     private let live = CLIState.credentialService(environment: [:])
     private var hats: [Account] = []
+    private var system: FakeSystem!
     private var exchanges = 0
     private var areSessionsListed = true
     private var logged: [String] = []
@@ -28,7 +29,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
         let stateFile = home.appendingPathComponent(".claude.json")
         try JSONSerialization.data(withJSONObject: ["oauthAccount": ["emailAddress": "a@example.com"], "userID": "a"])
             .write(to: stateFile)
-        let system = FakeSystem(home: home.path)
+        system = FakeSystem(home: home.path)
         system.askStatus = { CLIState.readIdentity(at: stateFile)?.email.map { loggedIn(as: $0) } }
         let store = AccountStore(
             osAccount: "held-switch-test",
@@ -410,6 +411,29 @@ final class HeldRenewalSwitchTests: XCTestCase {
             )
             XCTAssertTrue(renewals.isEmpty, state.name)
         }
+    }
+
+    func testTheKnownLiveSlotIsCheckedWhenTheSessionsCannotBeListed() throws {
+        let store = try createStore()
+        keychain.writeFailures = [bSlot]
+        poll(createWorld())
+        keychain.writeFailures = []
+        keychain.contents[live] = keychain.contents[bSlot]
+        system.table = { _ in nil }
+
+        XCTAssertTrue(try store.hasSwitched(
+            to: hats[1].id,
+            over: nil,
+            meters: .unavailable,
+            targetMeters: .unavailable,
+            using: store.findConfigurationOfHats()
+        ))
+
+        XCTAssertEqual(
+            renewals.findUnwrittenSlots(),
+            [bSlot],
+            "the live slot carries the token that was sent"
+        )
     }
 
     func testAnAnswerWhoseOldTokenIsInAnotherSessionDoesNotGoLiveSpent() throws {

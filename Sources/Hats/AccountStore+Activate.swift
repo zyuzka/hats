@@ -27,6 +27,23 @@ extension AccountStore {
         using configuration: CLIConfiguration
     ) throws -> Bool {
         try requireReadableIndex()
+
+        return try withOperation {
+            try hasSwitchedInAnOperation(
+                to: id,
+                over: expected,
+                meters: (meters, targetMeters),
+                using: configuration
+            )
+        }
+    }
+
+    private func hasSwitchedInAnOperation(
+        to id: String,
+        over expected: String?,
+        meters: (worn: MeterReading, target: MeterReading),
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
@@ -34,20 +51,17 @@ extension AccountStore {
             throw SwitchError.notCaptured(target.display)
         }
         let liveBefore = try keychain.read(configuration.credentialService)
-        var claimed: [String] = []
-        defer { claimed.forEach(renewals.endTheClaim) }
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
-            for: target,
-            claiming: &claimed
+            for: target
         )
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
             liveBefore: liveBefore,
-            meters: meters,
-            targetMeters: targetMeters
+            meters: meters.worn,
+            targetMeters: meters.target
         ))
 
         let seen = LoginsBeforeTheSwitch(
@@ -105,7 +119,8 @@ extension AccountStore {
         noteStored(
             owner.id,
             payload: CredentialPayload(raw: outgoing.kept),
-            identity: identity
+            identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
+            disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
     }
 

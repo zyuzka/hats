@@ -2,6 +2,10 @@ import Foundation
 
 extension AccountStore {
     func parkTheLiveLoginBeforeSigningIn(_ target: Account, using configuration: CLIConfiguration) throws {
+        try withOperation { try parkInAnOperation(before: target, using: configuration) }
+    }
+
+    private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:

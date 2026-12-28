@@ -50,6 +50,8 @@ final class AccountStore {
 
     var lastLiveRead: LiveRead?
 
+    var operation: LoginOperation?
+
     private var unclaimedMismatch = NoteOnChange()
 
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
@@ -58,7 +60,7 @@ final class AccountStore {
 
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
-    private func recordCompletedChange(_ what: String) throws {
+    func recordCompletedChange(_ what: String) throws {
         do {
             try save()
         } catch {
@@ -103,50 +105,14 @@ final class AccountStore {
         )
     }
 
-    func storeLive(
-        _ live: Data,
-        into account: Account,
-        observing liveEmail: String,
-        using configuration: CLIConfiguration,
-        activating: Bool
-    ) throws {
-        let id = account.id
-        let stateFile = configuration.stateFile()
-        _ = try stateFile.require()
-        let login = try getLoginToKeep(of: live, for: account)
-        try requireUnchanged(live, inSlot: configuration.credentialService)
-        try requireUnchanged(login)
-        let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
-        let reading = IdentityReading.of(cliSays: liveEmail, stateFile: read)
-        let identity = reading.identity
-        Journal.log("capture", [
-            "account": account.email,
-            "payload": Journal.fingerprint(login.kept),
-            "stampSays": liveEmail,
-            "identity": identity?.email ?? "none",
-            "identityIgnored": String(read != nil && identity == nil),
-            "stateFile": stateFile.journalName,
-        ])
-        try setLogin(login, label: account.display)
-        noteStored(
-            id,
-            payload: CredentialPayload(raw: login.kept),
-            identity: identity,
-            disagreement: reading.disagreement
-        )
-        noteTheLiveLoginWasClaimed(id)
-        if activating { activeID = id }
-        try recordCompletedChange("storing \(account.display)'s login")
-        askWhoseTokenIsInTheSlot(
-            expecting: account.email,
-            credential: live,
-            at: "capture"
-        )
+    func setActive(_ id: String, recording what: String) throws {
+        activeID = id
+        try recordCompletedChange(what)
     }
 
     func noteActivated(_ id: String, target: Account) throws {
         activeID = id
-        if let index = accounts.firstIndex(of: target) {
+        if let index = accounts.firstIndex(where: { $0.id == id }) {
             accounts[index].lastActivatedAt = Date()
         }
         try recordCompletedChange("the switch to \(target.display)")

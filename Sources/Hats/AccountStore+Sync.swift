@@ -8,8 +8,8 @@ struct LiveSync {
 }
 
 extension AccountStore {
-    func findConfiguration() -> FoundConfiguration {
-        FoundConfiguration { try CLIState.configurationNow(world: system) }
+    func findConfiguration(within budget: TimeInterval = ProcessTable.budget) -> FoundConfiguration {
+        FoundConfiguration { try CLIState.configurationNow(world: system, within: budget) }
     }
 
     func getShownLogin(using found: FoundConfiguration, knowing known: ShownLogin) -> ShownLogin {

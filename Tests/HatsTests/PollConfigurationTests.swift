@@ -277,6 +277,157 @@ final class PollConfigurationTests: ShownLoginCase {
         XCTAssertNotNil(rig.watch.readings["c"])
     }
 
+    func testTheScanAtALandingIsAsShortAsThatOfAReader() {
+        setTwoFolders()
+        setSessions([alt])
+        desk.syncWithTheCurrentConfiguration(reportingErrors: true)
+        setSessions([])
+        let watch = createCountedWatch()
+        defer { watch.stop() }
+        system.budgets = []
+
+        poll(watch)
+
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
+        XCTAssertEqual(
+            Set(system.budgets),
+            [SessionDiscovery.readerBudget],
+            "it runs on the main thread"
+        )
+    }
+
+    private func createRig(_ ids: [String] = ["a", "b", "c"]) -> (rig: PollRig, live: Locked<String?>) {
+        let rig = PollRig(ids)
+        let live = Locked<String?>("a@example.com")
+        for id in ids { rig.answers["token-\(id)"] = rig.used(10) }
+        rig.findHats = { [unowned rig] in ClaudeDoors.hatsForUsage(rig.accounts, live: live.value) }
+
+        return (rig, live)
+    }
+
+    func testOnlyHatsThatKeptTheirPlaceAreBookedAfterAMoveDuringTheRepeat() {
+        let (rig, live) = createRig(["a", "b", "c", "d"])
+        rig.store(
+            "token-b",
+            of: "b",
+            expired: true
+        )
+        rig.slots.answer = .needsLogin
+        rig.answers["token-d"] = .refused(401)
+        let moves = ["d@example.com", "b@example.com"]
+        var worlds = 0
+        let makeWorld = rig.watch.makeWorld
+        rig.watch.makeWorld = { account in
+            if worlds < moves.count {
+                let next = moves[worlds]
+                DispatchQueue.main.async { live.value = next }
+            }
+            worlds += 1
+            let world = makeWorld(account)
+            Thread.sleep(forTimeInterval: 0.05)
+
+            return world
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(worlds, 2)
+        XCTAssertNil(rig.accounts.first { $0.id == "b" }?.authRefusedAt, "B was put on while its old slot was read")
+        XCTAssertFalse(rig.watch.deadWhileParked.contains("b"))
+        XCTAssertNil(rig.watch.troubles["b"])
+        XCTAssertNil(rig.watch.readings["d"], "D was taken off")
+        XCTAssertNotNil(rig.watch.readings["c"])
+    }
+
+    func testANumberProvenToBeAnothersGoesWithTheDroppedPoll() {
+        let (rig, _) = createRig()
+        for index in rig.accounts.indices {
+            rig.accounts[index].identity = CLIIdentity(
+                oauthAccount: ["accountUuid": .string("number-\(rig.accounts[index].id)")],
+                userID: rig.accounts[index].id
+            )
+        }
+        rig.answers["token-a"] = rig.used(80)
+        rig.poll()
+        XCTAssertEqual(rig.watch.readings["a"]?.session?.percent, 80)
+        rig.slots.profiles["token-a"] = .identity(TokenIdentity(
+            email: "c@example.com",
+            accountUUID: "number-c",
+            organizationUUID: nil,
+            organizationName: nil
+        ))
+        rig.watch.getStanding = { _ in .elsewhere }
+        rig.watch.hasSyncedTheShownLogin = { false }
+
+        rig.poll()
+
+        XCTAssertNil(rig.watch.readings["a"], "that was the usage of C")
+    }
+
+    func testAWaitSurvivesANameThatIsNotKnown() {
+        let (rig, live) = createRig()
+        rig.answers["token-a"] = .errored(429)
+        var isElsewhere = true
+        rig.watch.getStanding = { _ in isElsewhere ? .elsewhere : .same }
+        rig.whenTheNameIsReread = { live.value = nil }
+        rig.watch.onReadings = { _ in isElsewhere = false }
+
+        rig.poll()
+        isElsewhere = false
+        live.value = "b@example.com"
+        rig.poll(after: 1)
+
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            1,
+            "the same live token, one second later, under another name"
+        )
+        rig.poll()
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            2,
+            "and the wait ends"
+        )
+    }
+
+    func testAWaitSurvivesHatsThatMovedBeforeTheLanding() {
+        let (rig, live) = createRig()
+        rig.answers["token-a"] = .errored(429)
+        rig.whenAsked = { token in
+            guard token == "token-a" else { return }
+            DispatchQueue.main.sync { live.value = "b@example.com" }
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            1,
+            "the repeat finds the same token under B"
+        )
+    }
+
+    func testTheRepeatOfAPollFromHeadersKeepsTheWaitItMet() {
+        let (rig, live) = createRig()
+        rig.answers["token-a"] = .errored(429)
+        var isElsewhere = true
+        rig.watch.getStanding = { _ in isElsewhere ? .elsewhere : .same }
+        rig.whenTheNameIsReread = {
+            live.value = "b@example.com"
+            isElsewhere = false
+        }
+
+        rig.poll(from: .usageHeaders)
+
+        XCTAssertEqual(rig.asks(for: "a"), 1)
+        rig.poll(after: 1, from: .usageHeaders)
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            2,
+            "new headers ask again, as before"
+        )
+    }
+
     func testWhatIsShownIsComparedWithThePollByItsConfiguration() throws {
         let polled = CLIConfiguration(
             variables: alt,

@@ -63,6 +63,16 @@ struct UsagePollBatch {
         if !waiting.contains(hat) { logins.removeValue(forKey: hat) }
     }
 
+    mutating func keepOnly(_ hats: Set<String>) {
+        readings = readings.kept(for: hats)
+        readAt = readAt.kept(for: hats)
+        troubles = troubles.kept(for: hats)
+        ownerships = ownerships.kept(for: hats)
+        logins = logins.kept(for: hats.union(waiting))
+        refused.formIntersection(hats)
+        refusedWhileParked.formIntersection(hats)
+    }
+
     mutating func setLiveCredential(
         from token: String,
         of id: String,

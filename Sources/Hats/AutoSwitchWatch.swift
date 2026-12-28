@@ -13,6 +13,7 @@ final class AutoSwitchWatch {
     private var mustAskTheWornHat = false
     private var isRepeated = false
     private var liveLoginBeforeTheRepeat: SeenLogin?
+    private var waitOfALiveToken: TokenWait?
     private var personAskedAt: Date?
     private var provider: (() -> Hats)?
     private let wakes: NotificationCenter
@@ -104,7 +105,10 @@ final class AutoSwitchWatch {
         since openedAt: Date? = nil,
         knowing live: LiveRead? = nil
     ) {
-        if source == .usageHeaders { mustAskTheWornHat = true }
+        if source == .usageHeaders, inFlight || !isRepeated {
+            mustAskTheWornHat = true
+            waitOfALiveToken = nil
+        }
         if source == .person { personAskedAt = openedAt ?? clock() }
         guard !inFlight else {
             pending = (hats, source)
@@ -119,6 +123,7 @@ final class AutoSwitchWatch {
         if mustAskTheWornHat { allowed.formUnion(hats.filter(\.isWearing).map(\.id)) }
         mustAskTheWornHat = false
         let logins = logins
+        let tokenWait = waitOfALiveToken
         memory.hats = knownHats()
         let memory = memory
         let renewals = renewals
@@ -129,7 +134,11 @@ final class AutoSwitchWatch {
             var world = makeWorld(osAccount)
             world.memory = memory
             world.renewals = renewals
-            world.mayAsk = { allowed.contains($0) || logins.isNew($1, for: $0) }
+            world.mayAsk = { id, login in
+                guard tokenWait?.isHoldingBack(login, at: started) != true else { return false }
+
+                return allowed.contains(id) || logins.isNew(login, for: id)
+            }
             Self.setTheWait(
                 slotWait,
                 of: &world,
@@ -190,10 +199,24 @@ final class AutoSwitchWatch {
         let isElsewhere = getStanding(batch.configuration) == .elsewhere
         let haveTheHatsMoved = Self.shape(now) != Self.shape(polled)
         let isANewLoginOfAnother = wasRepeated && batch.mustRereadTheName && live != liveLoginBeforeTheRepeat
-        if isElsewhere || (wasRepeated && haveTheHatsMoved) || isANewLoginOfAnother {
+        let mustDrop = isElsewhere || (wasRepeated && haveTheHatsMoved) || isANewLoginOfAnother
+        let mustRepeat = !wasRepeated && (haveTheHatsMoved || (isElsewhere && hasSynced))
+        if mustDrop || mustRepeat, let worn, let live, batch.waiting.contains(worn) {
+            waitOfALiveToken = TokenWait(
+                fingerprint: live.fingerprint,
+                until: (pollStartedAt ?? clock())
+                    .addingTimeInterval(interval * (1 - RenewalBackoff.earlyByAPartOfAPoll))
+            )
+        }
+        if mustDrop {
+            dropTheNumberOfAnother(metBy: batch, under: worn)
             batch.dropTheLiveLogin(of: worn)
         }
-        if !wasRepeated, haveTheHatsMoved || (isElsewhere && hasSynced) {
+        if wasRepeated, haveTheHatsMoved {
+            let places = Set(Self.shape(now))
+            batch.keepOnly(Set(polled.filter { places.contains("\($0.id):\($0.isWearing)") }.map(\.id)))
+        }
+        if mustRepeat {
             Journal.log("usage.pollDiscarded", [
                 "reason": isElsewhere
                     ? "it began in another configuration than that of the shown name"
@@ -212,6 +235,24 @@ final class AutoSwitchWatch {
             poll(now, from: source)
             return
         }
+        book(
+            batch,
+            polled: polled,
+            now: now,
+            from: source
+        )
+        if let pending {
+            self.pending = nil
+            poll(pending.hats, from: pending.source)
+        }
+    }
+
+    private func book(
+        _ batch: Batch,
+        polled: Hats,
+        now: Hats,
+        from source: PollSource
+    ) {
         dropTheReadingsOfAnothersLogins(batch, polled: polled)
         noteTheOutcomes(of: batch)
         let ids = Set(polled.map(\.id))
@@ -257,13 +298,9 @@ final class AutoSwitchWatch {
         for change in UsageObservation.changes(from: troublesBefore, to: troubles, polled: ids) {
             Journal.log(change.journalEvent, change.details)
         }
-        noteTheDeadLogins(polled, batch: batch)
+        noteTheDeadLogins(now, batch: batch)
         onAuthObservation(batch.refused.union(deadWhileParked), fresh)
         onReadings(readings)
-        if let pending {
-            self.pending = nil
-            poll(pending.hats, from: pending.source)
-        }
     }
 
     private func noteTheOutcomes(of batch: Batch) {
@@ -290,12 +327,14 @@ final class AutoSwitchWatch {
         readAt.removeValue(forKey: id)
     }
 
+    private func dropTheNumberOfAnother(metBy batch: Batch, under worn: String?) {
+        guard let worn, batch.ownerships[worn]?.isAnothers == true,
+              batch.logins[worn] == logins.getLogin(of: worn) else { return }
+        dropTheReading(of: worn)
+    }
+
     private func noteWhatTheDiscardedPollMet(_ batch: Batch, polled: Hats, now: Hats) {
-        if let worn = polled.first(where: \.isWearing)?.id,
-           batch.ownerships[worn]?.isAnothers == true,
-           batch.logins[worn] == logins.getLogin(of: worn) {
-            dropTheReading(of: worn)
-        }
+        dropTheNumberOfAnother(metBy: batch, under: polled.first(where: \.isWearing)?.id)
         let met = batch.getOutcomes(
             movedFrom: polled.first(where: \.isWearing)?.id,
             to: now.first(where: \.isWearing)?.id

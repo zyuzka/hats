@@ -207,10 +207,13 @@ enum CLIState {
         return found
     }
 
-    private static func sweptNow(world: SystemWorld = .real) -> [[String: String]]? {
+    private static func sweptNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) -> [[String: String]]? {
         swept(
             SessionDiscovery.everySessionThatHoldsAPort(
-                readingTheProcessTable: { world.processTable($0, ProcessTable.budget) },
+                readingTheProcessTable: { world.processTable($0, budget) },
                 readingTheEnvironment: world.processEnvironment
             ),
             world: world
@@ -229,8 +232,11 @@ enum CLIState {
         )
     }
 
-    static func configurationNow(world: SystemWorld = .real) throws -> CLIConfiguration {
-        try configuration(liveConfigurations: sweptNow(world: world),
+    static func configurationNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) throws -> CLIConfiguration {
+        try configuration(liveConfigurations: sweptNow(world: world, within: budget),
                           own: world.ownEnvironment(),
                           home: world.home())
     }

@@ -18,7 +18,8 @@ what it shipped is folded into the single entry below, and public numbering star
   login that is live there is stored before you sign in to another hat, when Hats can read it and knows its hat.
   When Hats already keeps a login of the same hat, the one that can still be renewed stays, and of two such the one
   that ends later, together with the logins of your connected services from the live one; when Hats cannot read the
-  login it keeps, it writes nothing and says so. A sign-in is followed in the
+  login it keeps, it writes nothing and says so. A login that Anthropic refuses replaces no login that works. When
+  you put on a hat that is live with an older login, Hats puts on the newer one it keeps. A sign-in is followed in the
   folder it began in, also when sessions start or end meanwhile. After a session starts or ends, the next usage
   check puts the name in the menu right, and usage is not booked on the hat of another folder. Before a renewal Hats
   looks for the login in the folders of all running sessions and in its own, and does not renew a login it finds

@@ -20,16 +20,24 @@ extension AccountStore {
             among: logins
         )
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }
-        if let ownedByTarget, isNamedAsTarget {
-            try storeTheLoginAlreadyLive(seen, provenBy: ownedByTarget.source)
-            return false
+        if ownedByTarget == nil || !isNamedAsTarget {
+            try requireStillLive(
+                expected,
+                stated: stated,
+                ownedBy: owner
+            )
         }
-        try requireStillLive(
-            expected,
-            stated: stated,
-            ownedBy: owner
-        )
-        if ownedByTarget != nil {
+        if let ownedByTarget {
+            let hasPutOn = try hasPutOnTheStored(
+                seen,
+                namedAs: stated,
+                statedIn: stateFile
+            )
+            guard !hasPutOn else { return true }
+            guard !isNamedAsTarget else {
+                try storeTheLoginAlreadyLive(seen, provenBy: ownedByTarget.source)
+                return false
+            }
             try putTheNameRight(seen, in: stateFile)
             return true
         }
@@ -41,6 +49,7 @@ extension AccountStore {
         try replaceTheLive(
             seen,
             ownedBy: owner,
+            namedAs: stated,
             statedIn: stateFile
         )
 
@@ -50,12 +59,14 @@ extension AccountStore {
     private func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
+        namedAs stated: String?,
         statedIn stateFile: CLIStateReading
     ) throws {
         let stateFileURL = try stateFile.require()
         let outgoing = try seen.live.flatMap { live in
             try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
         }
+        try requireStillNamed(stated, using: seen.configuration)
         try requireUnchanged(seen)
         if let outgoing {
             try requireUnchanged(outgoing)

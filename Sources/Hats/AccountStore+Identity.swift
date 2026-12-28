@@ -48,9 +48,7 @@ extension AccountStore {
                 )
             }
             try requireUnchanged(live, inSlot: configuration.credentialService)
-            if let now = getLiveIdentity(using: configuration).email, !Account.sameAddress(now, stated) {
-                throw SwitchError.liveChangedDuringTheCheck
-            }
+            try requireStillNamed(stated, using: configuration)
             line["reason"] = doubt
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
@@ -70,7 +68,7 @@ extension AccountStore {
         IdentityCheck.of(
             expected,
             credential: CredentialPayload(raw: credential),
-            fetching: fetchingTokenIdentity
+            fetching: getAnswer
         )
     }
 

@@ -5,25 +5,22 @@ struct LoginToKeep {
     let live: Data
     let stored: Data?
     let kept: Data
+    let isStoredKept: Bool
 
     var slot: String { Slot.parked(hat.id) }
 }
 
 extension AccountStore {
     func getLoginToKeep(of live: Data, for hat: Account) throws -> LoginToKeep {
-        let stored: Data?
-        do {
-            stored = try keychain.read(Slot.parked(hat.id))
-        } catch {
-            throw SwitchError.storedLoginUnreadable(hat.display, cause: error.localizedDescription)
-        }
+        let stored = try getClaimedStoredLogin(of: hat, besides: live)
         let replacing = LoginToKeep(
             hat: hat,
             live: live,
             stored: stored,
-            kept: live
+            kept: live,
+            isStoredKept: false
         )
-        guard let stored, stored != live, mustKeepTheStored(insteadOf: replacing) else { return replacing }
+        guard let stored, stored != live, try mustKeepTheStored(insteadOf: replacing) else { return replacing }
         journaling("park.storedKept", [
             "owner": hat.email,
             "live": Journal.fingerprint(live),
@@ -34,7 +31,8 @@ extension AccountStore {
             hat: hat,
             live: live,
             stored: stored,
-            kept: CredentialRewrite.merged(stored, besideTheRestOf: live) ?? stored
+            kept: CredentialRewrite.merged(stored, besideTheRestOf: live) ?? stored,
+            isStoredKept: true
         )
     }
 
@@ -51,16 +49,54 @@ extension AccountStore {
         )
     }
 
-    private func mustKeepTheStored(insteadOf replacing: LoginToKeep) -> Bool {
+    private func getClaimedStoredLogin(of hat: Account, besides live: Data) throws -> Data? {
+        var stored = try getStoredLogin(of: hat)
+        while let seen = stored, seen != live,
+              let token = CredentialPayload(raw: seen).oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
+            try claim(token, of: hat)
+            stored = try getStoredLogin(of: hat)
+        }
+
+        return stored
+    }
+
+    private func getStoredLogin(of hat: Account) throws -> Data? {
+        do {
+            return try keychain.read(Slot.parked(hat.id))
+        } catch {
+            throw SwitchError.storedLoginUnreadable(hat.display, cause: error.localizedDescription)
+        }
+    }
+
+    private func mustKeepTheStored(insteadOf replacing: LoginToKeep) throws -> Bool {
         guard let stored = replacing.stored else { return false }
         let (hat, live) = (replacing.hat, replacing.live)
+        let sent = CredentialPayload(raw: stored).oauth?.refreshToken
+        guard sent.map(renewals.isRefused) != true else { return false }
         let held = renewals.findAnswer(for: CredentialPayload(raw: stored))
+        if let answer = held?.login {
+            try claim(answer.refreshToken, of: hat)
+            guard !isOfAnotherHat(answer, than: hat) else { return false }
+        }
         let newest = held.flatMap { CredentialRewrite.merged(stored, with: $0.login) } ?? stored
         let login = CredentialPayload(raw: newest)
-        guard login.isBetter(than: CredentialPayload(raw: live), at: Date()) else { return false }
-        guard !LiveLoginMatch.isSameLogin(stored, live) else { return true }
+        let isSame = LiveLoginMatch.isSameLogin(stored, live)
+        if !login.isBetter(than: CredentialPayload(raw: live), at: Date()) {
+            guard login.isUsable(at: Date()), !isSame, isRefusedByTheServer(live) else { return false }
+        }
+        guard !isSame else { return true }
+
+        return isTheLogin(newest, of: hat, storedAs: stored)
+    }
+
+    private func isTheLogin(
+        _ newest: Data,
+        of hat: Account,
+        storedAs stored: Data
+    ) -> Bool {
+        let login = CredentialPayload(raw: newest)
         if login.hasAUsableAccessToken(), let token = login.accessToken {
-            switch fetchingTokenIdentity(token) {
+            switch getAnswer(about: token) {
             case .identity(let said):
                 return Account.sameAddress(getOwner(named: said).email, hat.email)
             case .refused:
@@ -74,5 +110,19 @@ extension AccountStore {
             other.hatID != hat.id
                 && [stored, newest].contains { LiveLoginMatch.isSameLogin(other.credential, $0) }
         }
+    }
+
+    private func isOfAnotherHat(_ answer: RenewedLogin, than hat: Account) -> Bool {
+        guard let address = answer.account else { return false }
+
+        return claudeHats.contains { $0.id != hat.id && Account.sameAddress($0.email, address) }
+    }
+
+    private func isRefusedByTheServer(_ login: Data) -> Bool {
+        let payload = CredentialPayload(raw: login)
+        guard payload.hasAUsableAccessToken(), let token = payload.accessToken,
+              case .refused = getAnswer(about: token) else { return false }
+
+        return true
     }
 }

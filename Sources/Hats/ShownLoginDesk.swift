@@ -97,7 +97,7 @@ final class ShownLoginDesk {
             using: .success(configuration),
             knowing: shown,
             claiming: claim ?? .forSync(duty: duty()),
-            activating: isTheSignInShown
+            activating: false
         )
         if isTheSignInShown { shown = sync.shown }
 
@@ -106,12 +106,24 @@ final class ShownLoginDesk {
 
     private func syncIfTheConfigurationChanged(since used: CLIConfiguration) {
         let found = store.findConfiguration()
-        if isTheSignInShown, case .success(let now) = found, now.hasTheSettings(of: used) { return }
+        if isTheSignInShown, case .success(let now) = found, now.hasTheSettings(of: used) {
+            return makeTheShownHatActive()
+        }
         sync(using: found, reportingErrors: false)
     }
 
+    private func makeTheShownHatActive() {
+        guard let hat = store.claudeHats.first(where: { ClaudeDoors.isWorn($0, live: shown.identity.email) }),
+              hat.id != store.activeID else { return }
+        do {
+            try store.setActive(hat.id, recording: "the account list")
+        } catch {
+            note(error.localizedDescription, shownToTheUser: false)
+        }
+    }
+
     private func hasSyncedAfresh() -> Bool {
-        let found = store.findConfiguration()
+        let found = store.findConfiguration(within: SessionDiscovery.readerBudget)
         sync(using: found, reportingErrors: false)
         guard case .success = found else { return false }
 

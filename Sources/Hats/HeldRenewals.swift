@@ -18,12 +18,21 @@ final class HeldRenewals {
     private let lock = NSLock()
     private var answers: [String: Answer] = [:]
     private var claimed: Set<String> = []
+    private var refused: Set<String> = []
 
     var isEmpty: Bool { withLock { answers.isEmpty && claimed.isEmpty } }
 
     func hasClaimed(_ refreshToken: String) -> Bool { withLock { claimed.insert(refreshToken).inserted } }
 
     func endTheClaim(of refreshToken: String) { withLock { _ = claimed.remove(refreshToken) } }
+
+    func noteRefused(_ refreshToken: String) {
+        withLock { _ = refused.insert(GatewayCredential.fingerprint(refreshToken)) }
+    }
+
+    func isRefused(_ refreshToken: String) -> Bool {
+        withLock { refused.contains(GatewayCredential.fingerprint(refreshToken)) }
+    }
 
     func findAnswer(for payload: CredentialPayload) -> HeldLogin? {
         guard let sent = payload.oauth?.refreshToken, !sent.isEmpty else { return nil }

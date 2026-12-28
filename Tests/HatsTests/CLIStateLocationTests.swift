@@ -683,7 +683,7 @@ final class CLIStateLocationTests: XCTestCase {
         let text = try String(contentsOf: source, encoding: .utf8)
 
         let writerTakesAFreshSweep = try NSRegularExpression(
-            pattern: #"configurationNow\([^)]*\)[^{]*\{\s*try configuration\("#
+            pattern: #"func configurationNow\([^)]*\)[^{]*\{\s*try configuration\("#
                 + #"\s*liveConfigurations: sweptNow\("#
         )
         XCTAssertEqual(
@@ -710,8 +710,8 @@ final class CLIStateLocationTests: XCTestCase {
             .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         let writersSweepingForThemselves = try NSRegularExpression(
-            pattern: #"func findConfiguration\(\)[\s\S]{0,100}?"#
-                + #"CLIState\.configurationNow\(world: system\)"#
+            pattern: #"func findConfiguration\([^)]*\)[\s\S]{0,100}?"#
+                + #"CLIState\.configurationNow\(world: system, within: budget\)"#
         )
         XCTAssertEqual(
             writersSweepingForThemselves.numberOfMatches(
@@ -729,7 +729,7 @@ final class CLIStateLocationTests: XCTestCase {
         let freshSweep = try NSRegularExpression(
             pattern: #"sweptNow\([^)]*\)[^{]*\{\s*swept\(\s*"#
                 + #"SessionDiscovery\.everySessionThatHoldsAPort\("#
-                + #"[\s\S]{0,200}?ProcessTable\.budget[\s\S]{0,200}?\),\s*world: world\s*\)"#
+                + #"[\s\S]{0,200}?world\.processTable\(\$0, budget\)[\s\S]{0,200}?\),\s*world: world\s*\)"#
         )
         XCTAssertEqual(freshSweep.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 1,
                        "and the fresh sweep must not be routed through the memory either. Matched by "

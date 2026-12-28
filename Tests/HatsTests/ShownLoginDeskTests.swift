@@ -318,6 +318,70 @@ final class ShownLoginDeskTests: ShownLoginCase {
         wait { !self.window.isOpen }
     }
 
+    func testASessionClosedWhileTheNameIsReadLeavesItsHatInactive() throws {
+        let folder = home.appendingPathComponent("alt")
+        let session = ["CLAUDE_CONFIG_DIR": folder.path]
+        let slot = CLIState.credentialService(environment: session)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent(".claude.json"))
+        running.value = [session]
+        let flow = try createFlow()
+        var isSettled = false
+        flow.signInSettled = { isSettled = true }
+        try flow.begin(b.id, expecting: b.email)
+        let answer = try XCTUnwrap(system.askStatusUsing)
+        system.askStatusUsing = { [running] configuration in
+            if Thread.isMainThread, configuration.credentialService == slot { running.value = [] }
+
+            return answer(configuration)
+        }
+
+        setLive(
+            b,
+            token: "new-b",
+            in: slot
+        )
+        wait { isSettled }
+
+        XCTAssertEqual(running.value, [])
+        XCTAssertNotEqual(
+            store.activeID,
+            b.id,
+            "nobody uses that folder any more"
+        )
+        flow.generations.standDown(flow.generations.dutyHolder)
+        flow.cancelTheSignIn()
+        wait { !self.window.isOpen }
+    }
+
+    func testASignInInTheCurrentFolderMakesItsHatActive() throws {
+        setLive(
+            a,
+            token: "live-a",
+            in: own
+        )
+        running.value = []
+        desk.syncWithTheCurrentConfiguration(reportingErrors: true)
+        XCTAssertEqual(store.activeID, a.id)
+        let flow = try createFlow()
+        var isSettled = false
+        flow.signInSettled = { isSettled = true }
+
+        try flow.begin(b.id, expecting: b.email)
+        setLive(
+            b,
+            token: "new-b",
+            in: own
+        )
+        wait { isSettled }
+
+        XCTAssertEqual(store.activeID, b.id)
+        XCTAssertEqual(desk.shown.identity, .account(b.email))
+        flow.generations.standDown(flow.generations.dutyHolder)
+        flow.cancelTheSignIn()
+        wait { !self.window.isOpen }
+    }
+
     func testASignInThatIsNotShownDoesNotMakeItsHatActive() throws {
         let session = ["CLAUDE_CONFIG_DIR": home.appendingPathComponent("alt").path]
         let slot = CLIState.credentialService(environment: session)
@@ -419,7 +483,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
         )
         let renewed = credential(
             access: "renewed-a",
-            expiresAt: 1_900_000_000_000,
+            expiresAt: milliseconds(Date().addingTimeInterval(5 * 3600)),
             refresh: "R2"
         )
         keychain.contents[Slot.parked(a.id)] = renewed
@@ -434,7 +498,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
         var lines: [String] = []
         store.journaling = { operation, _ in lines.append(operation) }
-        let (_, renewed) = try setOldLoginOfA(expires: 1_800_000_000_000)
+        let (_, renewed) = try setOldLoginOfA(expires: milliseconds(Date().addingTimeInterval(3600)))
 
         _ = try store.beginLogin(b.id)
         XCTAssertEqual(
@@ -455,11 +519,11 @@ final class ShownLoginDeskTests: ShownLoginCase {
 
     func testAStoredLoginIsReplacedByALaterOneAndWhenItIsAnotherHats() throws {
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
-        let (later, _) = try setOldLoginOfA(expires: 1_950_000_000_000)
+        let (later, _) = try setOldLoginOfA(expires: milliseconds(Date().addingTimeInterval(8 * 3600)))
         _ = try store.beginLogin(b.id)
         XCTAssertEqual(keychain.contents[Slot.parked(a.id)], later)
 
-        let (old, _) = try setOldLoginOfA(expires: 1_800_000_000_000)
+        let (old, _) = try setOldLoginOfA(expires: milliseconds(Date().addingTimeInterval(3600)))
         keychain.contents[Slot.parked(a.id)] = keychain.contents[Slot.parked(b.id)]
         _ = try store.beginLogin(b.id)
         XCTAssertEqual(
@@ -471,7 +535,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
 
     func testAStoredLoginThatAnthropicNamesAsAnothersIsReplaced() throws {
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
-        let (old, _) = try setOldLoginOfA(expires: 1_800_000_000_000)
+        let (old, _) = try setOldLoginOfA(expires: milliseconds(Date().addingTimeInterval(3600)))
         store.fetchingTokenIdentity = { token in
             guard token == "renewed-a" else { return .unreachable }
 

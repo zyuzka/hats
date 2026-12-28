@@ -115,6 +115,7 @@ extension AutoSwitchWatch {
         switch world.renew(refreshToken, scopes) {
         case .needsLogin:
             world.log("renew.refused", ["slot": service])
+            world.renewals.noteRefused(refreshToken)
             return .trouble(.parkedNeedsLogin)
         case .failed(let reason):
             world.log("renew.failed", ["reason": reason, "slot": service])

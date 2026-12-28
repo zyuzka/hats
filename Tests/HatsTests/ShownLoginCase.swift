@@ -5,6 +5,7 @@ class ShownLoginCase: XCTestCase {
     let alt = ["CLAUDE_CONFIG_DIR": "/tmp/alt"]
     let window = FakeSignInWindow()
     let keychain = FakeKeychain()
+    let renewals = HeldRenewals()
     let running = Locked<[[String: String]]?>([])
     let names = Locked<[String: String]>([:])
     let asked = Locked<[String]>([])
@@ -35,6 +36,7 @@ class ShownLoginCase: XCTestCase {
             keychain: keychain.world(),
             system: system.world(),
             index: home.appendingPathComponent("accounts.json"),
+            renewals: renewals,
             fetchingTokenIdentity: OfflineProfile.fetch
         )
         a = try store.add(email: "a@b.com", browser: .safari)
@@ -112,7 +114,7 @@ class ShownLoginCase: XCTestCase {
 
     func createWatch() -> AutoSwitchWatch {
         let watch = AutoSwitchWatch(wakes: NotificationCenter())
-        watch.renewals = HeldRenewals()
+        watch.renewals = renewals
         watch.knownHats = { [store] in store?.claudeHats ?? [] }
         watch.journaling = { _, _ in }
         watch.makeWorld = { [keychain, system, tokens, owners] _ in
