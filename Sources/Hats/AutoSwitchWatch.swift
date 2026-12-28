@@ -163,10 +163,11 @@ final class AutoSwitchWatch {
     }
 
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
+        let batch = batch.respecting(memory)
         let taken = batch.renewals.isEmpty ? [] : onRenewals(batch.renewals)
         let renewed = taken.subtracting(batch.refusedWhileParked)
         if !renewed.isEmpty { onAuthObservation([], renewed) }
-        remember(batch)
+        memory.take(batch)
         rereadTheNameIfTheLiveLoginIsAnothers(batch, polled: polled)
         inFlight = false
         guard timer != nil else {
@@ -213,7 +214,7 @@ final class AutoSwitchWatch {
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
         backoff.keep(ids)
         logins.keep(ids)
-        memory.keepOnly(logins, among: ids)
+        forgetWhatNoHatHolds(among: ids)
         noteTheOwnerships(of: batch, among: ids)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
@@ -295,13 +296,16 @@ final class AutoSwitchWatch {
 }
 
 extension AutoSwitchWatch {
-    func hasMarked(_ id: String, refusedWith error: Error) -> Bool {
-        guard case SwitchError.storedLoginIsAnothers(_, let owner) = error,
-              let fingerprint = logins.fingerprints[id], fingerprint != GatewayCredential.none
-        else { return false }
-        let refusal = RefusedLogin(fingerprint: fingerprint, owner: owner)
-        guard memory.refused[id] != refusal else { return false }
-        memory.refused[id] = refusal
+    func markTheRefusal(of id: String, after error: Error) -> RefusalMark {
+        guard case SwitchError.storedLoginIsAnothers(_, let owner) = error else { return .notMarked }
+        guard let login = logins.getLogin(of: id), login.hasAToken, !login.isWorn else {
+            journaling("usage.refusalNotMarked", [
+                "hat": String(id.prefix(8)),
+                "reason": "no poll has read the stored login of this hat",
+            ])
+            return .notMarked
+        }
+        let mark = memory.refuse(id, holding: login.fingerprint, asTheLoginOf: owner)
         let before = troubles
         troublesOfTheHats[id] = .anothersLogin(owner)
         troubles[id] = .anothersLogin(owner)
@@ -312,17 +316,21 @@ extension AutoSwitchWatch {
         deadWhileParked.insert(id)
         onAuthObservation([id], [])
 
-        return true
+        return mark
     }
 
-    private func remember(_ batch: Batch) {
-        memory.owners = batch.owners
-        memory.held = batch.held
-        for id in batch.provenOwn { memory.refused.removeValue(forKey: id) }
+    func noteHeldRenewalStored(_ refreshToken: String, in slot: String) {
+        memory.held.noteStored(refreshToken, in: slot)
+    }
+
+    private func forgetWhatNoHatHolds(among ids: Set<String>) {
+        for slot in memory.keepOnly(logins, among: ids) {
+            journaling("renew.heldDropped", ["reason": "the hat is gone", "slot": slot])
+        }
     }
 
     private func rereadTheNameIfTheLiveLoginIsAnothers(_ batch: Batch, polled: Hats) {
-        guard batch.isTheWornLoginAnothers, timer != nil,
+        guard batch.mustRereadTheName, timer != nil,
               let now = provider?(), Self.shape(now) == Self.shape(polled)
         else { return }
         onAnothersLiveLogin()

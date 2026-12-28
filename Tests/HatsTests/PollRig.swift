@@ -65,7 +65,9 @@ final class PollRig {
 
     deinit { watch.stop() }
 
-    var hats: AutoSwitchWatch.Hats { accounts.map { ($0.id, $0.id == worn) } }
+    var findHats: (() -> AutoSwitchWatch.Hats)?
+
+    var hats: AutoSwitchWatch.Hats { findHats?() ?? accounts.map { ($0.id, $0.id == worn) } }
 
     func slot(of id: String) -> String { id == worn ? FakeSlots.live : Slot.parked(id) }
 

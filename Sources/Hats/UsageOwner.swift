@@ -1,5 +1,19 @@
 import Foundation
 
+extension UsagePollBatch {
+    func respecting(_ memory: LoginMemory) -> UsagePollBatch {
+        var batch = self
+        for (id, login) in logins where !login.isWorn && !provenOwn.contains(id) {
+            guard let owner = memory.getOwnerNamedByTheSwitch(for: id, holding: login),
+                  troubles[id]?.isAboutAnothersLogin != true
+            else { continue }
+            batch.refuse(id, asTheLoginOf: owner)
+        }
+
+        return batch
+    }
+}
+
 extension AutoSwitchWatch {
     static func findAnotherOwner(
         of login: SeenLogin,

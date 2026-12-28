@@ -51,6 +51,10 @@ final class AccountStore {
 
     var fetchingTokenIdentity: (String) -> ProfileFetch
 
+    var heldRenewals: () -> HeldRenewals = { HeldRenewals() }
+
+    var onHeldRenewalStored: (String, String) -> Void = { _, _ in Journal.log("renew.storedUnnoted") }
+
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
     private func recordCompletedChange(_ what: String) throws {

@@ -26,11 +26,17 @@ struct UsagePollBatch {
     var unanswered: [String: String] = [:]
     var namedInThisPoll: Set<String> = []
     var provenOwn: Set<String> = []
-    var isTheWornLoginAnothers = false
+    var mustRereadTheName = false
+    var refusalsKnown: [String: Int] = [:]
+    var parkedSlots: Set<String> = []
     var held = HeldRenewals()
 
     mutating func refuse(_ id: String, asTheLoginOf owner: String) {
         renewals.removeValue(forKey: id)
+        readings.removeValue(forKey: id)
+        readAt.removeValue(forKey: id)
+        refusedWhileParked.remove(id)
+        waiting.remove(id)
         troubles[id] = .anothersLogin(owner)
     }
 

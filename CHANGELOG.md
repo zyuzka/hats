@@ -10,16 +10,19 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **A hat no longer shows the usage of another account.** When the login stored for a hat was another account's,
+- **A hat you do not wear no longer shows the usage of an account that Anthropic says is not its own.** When the login stored for a hat was another account's,
   Hats showed that account's usage at this hat, and auto-switch chose the hat again and again and was refused
   each time, which only the journal said. Now Hats asks Anthropic once for each new login whose it is. A hat you do
   not wear with the login of another account shows whose login it is and that it needs signing in again, and
   auto-switch passes over it, also right after a refused switch. When you sign in to another account in the
-  terminal, the next usage check notices it and the usage goes to that hat without opening the list. Without an
-  answer from Anthropic the usage is shown as before, and Hats asks again.
+  terminal, the next usage check notices it and the usage goes to that hat without opening the list. After a
+  switch that was cut short, the hat you wear still shows the usage of the login that your sessions spend. Without
+  an answer from Anthropic the usage is shown as before, and Hats asks again.
 - **A renewed login is not lost when the keychain refuses it.** When Hats renewed a login and could not store it, the
   new login was gone, and the old one might no longer work. Now Hats keeps it in memory and stores it at a
-  later usage check without renewing again. It is lost only when Hats quits before that.
+  later usage check, or before you put that hat on, without renewing again; when it still cannot be stored, the hat
+  is not put on and Hats says why. The new login is gone when Hats quits before that, or when the hat is removed
+  or gets another login. When two hats hold the same login, both get the renewed one.
 - **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
   that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
   without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the

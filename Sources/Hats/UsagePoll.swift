@@ -30,6 +30,8 @@ extension AutoSwitchWatch {
         var batch = Batch()
         batch.owners = world.memory.owners
         batch.held = world.memory.held
+        batch.refusalsKnown = world.memory.refused.mapValues(\.number)
+        batch.parkedSlots = Set(hats.filter { !$0.isWearing }.map { Slot.parked($0.id) })
         for hat in hats.filter(\.isWearing) + hats.filter({ !$0.isWearing }) {
             guard let slot = Self.readTheSlot(of: hat, in: &batch, world: world) else { continue }
             Self.ask(for: hat, with: slot, in: &batch, world: world)
@@ -59,11 +61,11 @@ extension AutoSwitchWatch {
         }
         guard let raw = stored else {
             batch.troubles[hat.id] = .nothingStored
-            batch.held.forget(service)
+            Self.releaseTheHeldRenewals(of: service, because: "the slot is empty", in: &batch, world: world)
             return nil
         }
         guard !hat.isWearing else { return (service, raw) }
-        switch Self.writeTheHeldRenewal(over: raw, in: service, for: hat.id, in: &batch, world: world) {
+        switch Self.writeTheHeldRenewals(over: raw, in: service, for: hat.id, in: &batch, world: world) {
         case .goOn(let current):
             return (service, current)
         case .trouble(let trouble):
@@ -91,10 +93,8 @@ extension AutoSwitchWatch {
             in: &batch,
             world: world
         )
-        if let owner {
-            guard hat.isWearing else { return batch.refuse(hat.id, asTheLoginOf: owner) }
-            batch.isTheWornLoginAnothers = true
-        }
+        if let owner, !hat.isWearing { return batch.refuse(hat.id, asTheLoginOf: owner) }
+        if hat.isWearing, batch.ownerships[hat.id]?.isOfAnotherAccount == true { batch.mustRereadTheName = true }
         switch step {
         case .trouble(let trouble):
             batch.troubles[hat.id] = trouble

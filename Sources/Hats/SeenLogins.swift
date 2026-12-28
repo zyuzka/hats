@@ -17,6 +17,8 @@ struct SeenLogins: Equatable {
 
     var fingerprints: [String: String] { held.mapValues(\.fingerprint) }
 
+    func getLogin(of id: String) -> SeenLogin? { held[id] }
+
     func isNew(_ login: SeenLogin, for id: String) -> Bool {
         guard let before = held[id] else { return false }
         let wasPutOn = login.isWorn && !before.isWorn

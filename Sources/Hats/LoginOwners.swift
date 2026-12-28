@@ -6,6 +6,13 @@ enum LoginOwnership: Equatable {
     case stranger(String)
     case unanswered(String)
 
+    var isOfAnotherAccount: Bool {
+        switch self {
+        case .anothers, .stranger: return true
+        case .own, .unanswered: return false
+        }
+    }
+
     var journalDetails: [String: String]? {
         switch self {
         case .own: return nil
@@ -25,6 +32,8 @@ struct LoginOwners: Equatable {
         guard login.hasAToken else { return }
         said[login.fingerprint] = identity
     }
+
+    mutating func forget(_ fingerprint: String) { said.removeValue(forKey: fingerprint) }
 
     mutating func keep(_ fingerprints: Set<String>) { said = said.kept(for: fingerprints) }
 
@@ -58,6 +67,8 @@ struct LoginOwners: Equatable {
 struct RefusedLogin: Equatable {
     let fingerprint: String
     let owner: String
+    let number: Int
+    var isInForce = true
 }
 
 struct LoginMemory {
@@ -67,15 +78,40 @@ struct LoginMemory {
     var held = HeldRenewals()
 
     func getOwnerNamedByTheSwitch(for id: String, holding login: SeenLogin) -> String? {
-        guard let refusal = refused[id], refusal.fingerprint == login.fingerprint else { return nil }
+        guard let refusal = refused[id], refusal.isInForce, refusal.fingerprint == login.fingerprint else { return nil }
 
         return refusal.owner
     }
 
-    mutating func keepOnly(_ logins: SeenLogins, among ids: Set<String>) {
+    mutating func refuse(_ id: String, holding fingerprint: String, asTheLoginOf owner: String) -> RefusalMark {
+        let earlier = refused[id]
+        refused[id] = RefusedLogin(
+            fingerprint: fingerprint,
+            owner: owner,
+            number: (earlier?.number ?? 0) + 1
+        )
+        owners.forget(fingerprint)
+
+        return earlier?.fingerprint == fingerprint ? .markedAgain : .marked
+    }
+
+    mutating func take(_ batch: UsagePollBatch) {
+        owners = batch.owners
+        held = batch.held
+        for (id, refusal) in refused {
+            if batch.provenOwn.contains(id) {
+                refused[id]?.isInForce = false
+            } else if batch.refusalsKnown[id] != refusal.number {
+                owners.forget(refusal.fingerprint)
+            }
+        }
+    }
+
+    mutating func keepOnly(_ logins: SeenLogins, among ids: Set<String>) -> [String] {
         let fingerprints = logins.fingerprints
         owners.keep(Set(fingerprints.values))
         refused = refused.filter { fingerprints[$0.key] == $0.value.fingerprint }
-        held.keep(Set(ids.map(Slot.parked)))
+
+        return held.keep(Set(ids.map(Slot.parked)))
     }
 }

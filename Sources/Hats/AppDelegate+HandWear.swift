@@ -85,7 +85,7 @@ extension AppDelegate {
             done(HandWear.hasChanged(after: error))
             putBackWhatTheWearTookAway(takenAway)
             changing = nil
-            redrawAfterTheLiveSlotMayHaveMoved()
+            createRefusalFlow(polling: .person).take(error, of: id)
             if case SwitchError.liveMoved = error, expected != nil { return }
             HatDialogs.present(error)
         }

@@ -82,9 +82,7 @@ extension AppDelegate {
             noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
-            let isMarked = usage.hasMarked(id, refusedWith: error)
-            redrawAfterTheLiveSlotMayHaveMoved()
-            if isMarked { usage.poll(hatsForUsage(), from: .outOfBand) }
+            createRefusalFlow(polling: .outOfBand).take(error, of: id)
         }
     }
 

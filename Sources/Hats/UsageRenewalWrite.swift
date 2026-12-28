@@ -38,11 +38,11 @@ extension AutoSwitchWatch {
         }
         guard let current, CredentialRewrite.matches(refreshToken, in: current) else {
             world.log("renew.discarded", ["reason": "the slot moved while it was renewed", "slot": service])
-            return .trouble(.renewalFailed("the login moved while it was being renewed"))
+            return .slotMoved(login, .renewalFailed("the login moved while it was being renewed"))
         }
         guard let merged = CredentialRewrite.merged(current, with: login) else {
             world.log("renew.notStored", ["reason": "the credential could not be rewritten", "slot": service])
-            return .notStored(login, .renewalFailed("the credential could not be rewritten"))
+            return .trouble(.renewalFailed("the credential could not be rewritten"))
         }
 
         return Self.written(merged, for: login, in: service, world: world)
