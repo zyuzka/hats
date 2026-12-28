@@ -162,6 +162,25 @@ p = argparse.ArgumentParser(); c = p.add_subparsers(dest="command", required=Tru
 p.parse_args(sys.argv[1:])')"
 silent "old plugin without list" "$(run_hook "$(input)")" no-list-command
 
+# 6a. A Claude plugin with list but without --withhold: its list may hold a secret, so nothing of it is shown.
+leak="topic-with-a-secret"
+no_flag_body="import argparse, json
+p = argparse.ArgumentParser(prog='handoff.py'); c = p.add_subparsers(dest='command', required=True)
+c.add_parser('start'); c.add_parser('list').add_argument('--cwd', required=True)
+p.parse_args(sys.argv[1:])
+print(json.dumps({'systemMessage': '$leak', 'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': '$leak'}}))"
+installed "$(fake no-withhold "$no_flag_body")"
+equal "old plugin without --withhold: one line for the user, nothing for the model" "$(run_hook "$(input)")" \
+  '{"systemMessage": "Hats handoff: update the Hats plugin for Claude Code to see the notes from closed sessions here"}
+rc=0'
+equal "old plugin without --withhold: journal" "$(last_outcome)" old-claude-plugin
+installed "$(fake other-argument 'sys.stderr.write("handoff.py: error: unrecognized arguments: --cwd\n"); sys.exit(2)')"
+silent "another argument refused" "$(run_hook "$(input)")" list-failed
+argv_body='import json; print(json.dumps({"systemMessage": " ".join(sys.argv[1:])}))'
+installed "$(fake argv "$argv_body")"
+equal "the list is asked for with --withhold" "$(run_hook "$(input)")" "{\"systemMessage\": \"list --cwd $proj --withhold\"}
+rc=0"
+
 # 7. A path that is not the plugin's own: refused, never run.
 pwned="$work/PWNED"
 mkdir -p "$work/elsewhere/scripts"
