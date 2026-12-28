@@ -502,7 +502,10 @@ final class LoginToKeepTests: ShownLoginCase {
     func testARefusedLiveLoginStaysWhenTheStoredOneHasEnded() throws {
         for code in [401, 403] {
             for door in Door.allCases where door != .repairingTheName {
-                owners.value = ["old": .refused(code)]
+                owners.value = [
+                    "old": .refused(code),
+                    "spent": says(a),
+                ]
                 try reopenTheFolderOfA(
                     holding: create("old", access: hours(5)),
                     stored: create(
@@ -537,6 +540,25 @@ final class LoginToKeepTests: ShownLoginCase {
         }
     }
 
+    func testARefusedLiveLoginDoesNotGiveWayToAnEarlierCopyOfItself() throws {
+        owners.value = [
+            "old": .refused(401),
+            "earlier": says(a),
+        ]
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(5)),
+            stored: credential(
+                access: "earlier",
+                expiresAt: hours(1),
+                refresh: "r-old"
+            )
+        )
+
+        try go(through: .signingIn)
+
+        XCTAssertEqual(getToken(in: slotOfA), "old")
+    }
+
     func testANameIsPutRightWithoutPuttingTheEndedLoginOn() throws {
         owners.value = ["old": .refused(401)]
         try reopenTheFolderOfA(
@@ -551,7 +573,11 @@ final class LoginToKeepTests: ShownLoginCase {
 
         try go(through: .repairingTheName)
 
-        XCTAssertEqual(getToken(in: slot), "old", "a refused login is known as that of A by its refresh token only")
+        XCTAssertEqual(
+            getToken(in: slot),
+            "old",
+            "a refused login is known as that of A by its refresh token only"
+        )
         XCTAssertEqual(getToken(in: slotOfA), "old")
     }
 
