@@ -176,10 +176,12 @@ rc=0'
 equal "old plugin without --withhold: journal" "$(last_outcome)" old-claude-plugin
 installed "$(fake other-argument 'sys.stderr.write("handoff.py: error: unrecognized arguments: --cwd\n"); sys.exit(2)')"
 silent "another argument refused" "$(run_hook "$(input)")" list-failed
-argv_body='import json; print(json.dumps({"systemMessage": " ".join(sys.argv[1:])}))'
+argv_body="import json
+asked = sys.argv[1:] == ['list', '--cwd', '$proj', '--withhold']
+print(json.dumps({'systemMessage': 'as expected' if asked else ascii(sys.argv[1:])}))"
 installed "$(fake argv "$argv_body")"
-equal "the list is asked for with --withhold" "$(run_hook "$(input)")" "{\"systemMessage\": \"list --cwd $proj --withhold\"}
-rc=0"
+equal "the list is asked for with --withhold" "$(run_hook "$(input)")" '{"systemMessage": "as expected"}
+rc=0'
 
 # 7. A path that is not the plugin's own: refused, never run.
 pwned="$work/PWNED"
