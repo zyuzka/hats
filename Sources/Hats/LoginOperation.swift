@@ -2,7 +2,6 @@ import Foundation
 
 final class LoginOperation {
     fileprivate var claimed: [String] = []
-    fileprivate var answers: [String: ProfileFetch] = [:]
     fileprivate var mustRereadTheName = false
 }
 
@@ -30,12 +29,9 @@ extension AccountStore {
     }
 
     func getAnswer(about accessToken: String) -> ProfileFetch {
-        if let known = operation?.answers[accessToken] { return known }
-        let answer = fetchingTokenIdentity(accessToken)
-        operation?.answers[accessToken] = answer
         operation?.mustRereadTheName = true
 
-        return answer
+        return fetchingTokenIdentity(accessToken)
     }
 
     func requireStillNamed(_ stated: String?, using configuration: CLIConfiguration) throws {

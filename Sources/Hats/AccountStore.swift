@@ -52,6 +52,8 @@ final class AccountStore {
 
     var operation: LoginOperation?
 
+    private(set) var usedLogins: Set<String> = []
+
     private var unclaimedMismatch = NoteOnChange()
 
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
@@ -130,6 +132,7 @@ final class AccountStore {
         accounts[index].accessExpiresAt = payload.accessExpires
         accounts[index].identityDisagreement = disagreement
         if let identity { accounts[index].identity = identity }
+        if accounts[index].mintedLogin != payload.renewalMark { accounts[index].mintedLogin = nil }
         hasUnsavedChanges = true
     }
 
@@ -153,6 +156,7 @@ final class AccountStore {
                 continue
             }
             accounts[index] = accounts[index].afterARenewal(login)
+            accounts[index].mintedLogin = findMark(of: login, storedFor: id)
             taken.insert(id)
         }
         guard !taken.isEmpty else { return [] }
@@ -166,7 +170,20 @@ final class AccountStore {
         return taken
     }
 
+    func forgetMinted(_ marks: Set<String>) {
+        usedLogins.formUnion(marks)
+        let marked = accounts.indices.filter { accounts[$0].mintedLogin.map(marks.contains) ?? false }
+        guard !marked.isEmpty else { return }
+        for index in marked { accounts[index].mintedLogin = nil }
+        do {
+            try recordCompletedChange("a login that is no longer unused")
+        } catch {
+            journaling("minted.notForgotten", ["reason": error.localizedDescription])
+        }
+    }
+
     func noteAuthObservation(refused: Set<String>, accepted: Set<String>, at now: Date = Date()) {
+        takeTheRenewalNews()
         let changes = AuthObservation.changes(in: claudeHats, refused: refused, accepted: accepted, at: now)
         guard !changes.isEmpty else { return }
         for change in changes {

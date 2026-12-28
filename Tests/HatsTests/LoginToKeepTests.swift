@@ -6,7 +6,10 @@ final class LoginToKeepTests: ShownLoginCase {
         case switching
         case signingIn
         case capturing
+        case alreadyLive
         case repairingTheName
+
+        var changesTheLiveSlot: Bool { self == .alreadyLive || self == .repairingTheName }
     }
 
     private var slot = ""
@@ -32,7 +35,37 @@ final class LoginToKeepTests: ShownLoginCase {
         )
     }
 
-    private func reopenTheFolderOfA(holding live: Data, stored: Data) throws {
+    private func restart() {
+        store = createStore()
+        questions = []
+        store.fetchingTokenIdentity = { [unowned self] token in
+            if Thread.isMainThread { questions.append(token) }
+
+            return owners.value[token] ?? .unreachable
+        }
+    }
+
+    private func setMinted(_ stored: Data, under hat: Account) {
+        let login = CredentialPayload(raw: stored).oauth
+        store.setRenewed([hat.id: RenewedLogin(
+            accessToken: login?.accessToken ?? "",
+            refreshToken: login?.refreshToken ?? "",
+            expiresAt: login?.expires ?? startedAt,
+            refreshExpiresAt: login?.refreshExpires,
+            scopes: [],
+            account: nil
+        )])
+    }
+
+    private func getMark(of hat: Account) -> String? {
+        store.claudeHats.first { $0.id == hat.id }?.mintedLogin
+    }
+
+    private func reopenTheFolderOfA(
+        holding live: Data,
+        stored: Data,
+        isMinted: Bool = true
+    ) throws {
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
         let folder = home.appendingPathComponent("alt")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -44,13 +77,12 @@ final class LoginToKeepTests: ShownLoginCase {
         running.value = [session]
         keychain.contents[slot] = live
         keychain.contents[slotOfA] = stored
+        _ = renewals.takeNews()
+        store.forgetMinted(Set(store.claudeHats.compactMap(\.mintedLogin)))
+        restart()
+        if isMinted { setMinted(stored, under: a) }
+        XCTAssertEqual(getMark(of: a) != nil, isMinted)
         keychain.writes = []
-        questions = []
-        store.fetchingTokenIdentity = { [unowned self] token in
-            if Thread.isMainThread { questions.append(token) }
-
-            return owners.value[token] ?? .unreachable
-        }
     }
 
     private func go(through door: Door) throws {
@@ -66,6 +98,8 @@ final class LoginToKeepTests: ShownLoginCase {
             _ = try store.beginLogin(b.id)
         case .capturing:
             try store.capture(into: a.id)
+        case .alreadyLive:
+            _ = try putOnA()
         case .repairingTheName:
             names.mutate { $0[slot] = b.email }
             _ = try putOnA()
@@ -85,91 +119,8 @@ final class LoginToKeepTests: ShownLoginCase {
         keychain.contents[slot].flatMap { CredentialPayload(raw: $0).accessToken }
     }
 
-    func testSwitchingBackToAHatThatIsLiveWithAnOldLoginKeepsTheRenewedOne() throws {
-        for isNamedByTheServer in [false, true] {
-            owners.value = isNamedByTheServer ? ["old": says(a), "renewed": says(a)] : [:]
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(1)),
-                stored: create("renewed", access: hours(5))
-            )
-
-            XCTAssertTrue(try putOnA(), "the old login was live, and the renewed one is put on")
-
-            XCTAssertEqual(
-                getToken(in: slotOfA),
-                "renewed",
-                "named by the server: \(isNamedByTheServer)"
-            )
-            XCTAssertEqual(getToken(in: slot), "renewed")
-            XCTAssertEqual(
-                questions.first,
-                "old",
-                "the live login was asked about first"
-            )
-            XCTAssertEqual(
-                store.claudeHats.first { $0.id == a.id }?.accessExpiresAt?.timeIntervalSince1970 ?? 0,
-                hours(5) / 1000,
-                accuracy: 1,
-                "the dates are those of the login in the slot"
-            )
-            XCTAssertNotNil(store.claudeHats.first { $0.id == a.id }?.lastActivatedAt)
-        }
-    }
-
-    func testALiveLoginThatMovesDuringTheQuestionIsNotOverwritten() throws {
-        for door in Door.allCases {
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(1)),
-                stored: create("renewed", access: hours(5))
-            )
-            let moved = create("by-claude", access: hours(8))
-            let saysA = says(a)
-            store.fetchingTokenIdentity = { [keychain, slot] token in
-                if token == "renewed", Thread.isMainThread { keychain.contents[slot] = moved }
-
-                return token == "old" ? saysA : .unreachable
-            }
-
-            XCTAssertThrowsError(try go(through: door), "\(door)") {
-                guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\(door): \($0)") }
-            }
-
-            XCTAssertEqual(
-                keychain.contents[slot],
-                moved,
-                "\(door)"
-            )
-            XCTAssertTrue(keychain.writes.isEmpty, "\(door)")
-        }
-    }
-
-    func testAStoredLoginThatMovesDuringTheQuestionIsNotOverwritten() throws {
-        for door in Door.allCases {
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(1)),
-                stored: create("renewed", access: hours(5))
-            )
-            let moved = create("by-a-poll", access: hours(8))
-            let saysA = says(a)
-            store.fetchingTokenIdentity = { [keychain, slotOfA] token in
-                if token == "renewed", Thread.isMainThread { keychain.contents[slotOfA] = moved }
-
-                return token == "old" ? saysA : .refused(401)
-            }
-
-            XCTAssertThrowsError(try go(through: door), "\(door)")
-
-            XCTAssertEqual(
-                keychain.contents[slotOfA],
-                moved,
-                "\(door)"
-            )
-            XCTAssertTrue(keychain.writes.isEmpty, "\(door)")
-        }
-    }
-
     func testAStoredSlotThatCannotBeReadIsNotAnEmptyOne() throws {
-        for door in Door.allCases where door != .repairingTheName {
+        for door in Door.allCases where !door.changesTheLiveSlot {
             let stored = create("renewed", access: hours(5))
             try reopenTheFolderOfA(holding: create("old", access: hours(1)), stored: stored)
             keychain.readFailures = [slotOfA]
@@ -188,90 +139,6 @@ final class LoginToKeepTests: ShownLoginCase {
                 "\(door)"
             )
             XCTAssertTrue(keychain.writes.isEmpty, "\(door)")
-        }
-    }
-
-    func testACopyInAnotherSlotProvesNothingWhenTheServerNamesTheHat() throws {
-        let c = try store.add(email: "c@b.com", browser: nil)
-        let renewed = create("renewed", access: hours(5))
-        for (answer, expected) in [
-            (says(a), "renewed"),
-            (says(c), "old"),
-            (.unreachable, "old"),
-        ] {
-            owners.value = ["renewed": answer]
-            try reopenTheFolderOfA(holding: create("old", access: hours(1)), stored: renewed)
-            keychain.contents[Slot.parked(c.id)] = renewed
-
-            try go(through: .signingIn)
-
-            XCTAssertEqual(
-                getToken(in: slotOfA),
-                expected,
-                "\(answer)"
-            )
-            XCTAssertEqual(
-                keychain.contents[Slot.parked(c.id)],
-                renewed,
-                "the copy stays"
-            )
-        }
-    }
-
-    func testALoginThatCanStillBeRenewedWins() throws {
-        let ended = hours(-5)
-        let later = hours(-1)
-        let good = hours(100)
-        for (live, stored, expected) in [
-            (create(
-                "live",
-                access: ended,
-                renewal: good
-            ), create("stored", access: later, renewal: ended), "live"),
-            (create(
-                "live",
-                access: later,
-                renewal: ended
-            ), create("stored", access: ended, renewal: good), "stored"),
-            (create(
-                "live",
-                access: ended,
-                renewal: good
-            ), create("stored", access: later, renewal: good), "stored"),
-            (create(
-                "live",
-                access: later,
-                renewal: good
-            ), create("stored", access: later, renewal: good), "live"),
-        ] {
-            try reopenTheFolderOfA(holding: live, stored: stored)
-
-            try go(through: .signingIn)
-
-            XCTAssertEqual(getToken(in: slotOfA), expected)
-        }
-    }
-
-    func testARevokedStoredLoginDoesNotWin() throws {
-        for (answer, expected) in [
-            (ProfileFetch.refused(401), "old"),
-            (.refused(403), "renewed"),
-            (.errored(500), "renewed"),
-            (.unreadable, "renewed"),
-        ] {
-            owners.value = ["renewed": answer]
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(1)),
-                stored: create("renewed", access: hours(5))
-            )
-
-            try go(through: .signingIn)
-
-            XCTAssertEqual(
-                getToken(in: slotOfA),
-                expected,
-                "\(answer)"
-            )
         }
     }
 
@@ -406,6 +273,12 @@ final class LoginToKeepTests: ShownLoginCase {
                     XCTAssertFalse(spent.contains(token ?? "-"), "\(door), read \(moment): \(token ?? "-") is back")
                 }
                 XCTAssertTrue(renewals.isEmpty, "\(door), read \(moment): every claim has ended")
+                guard !spent.isEmpty else { continue }
+                XCTAssertEqual(
+                    getRefreshToken(in: slotOfA),
+                    "r-minted",
+                    "\(door), read \(moment): the new login is lost"
+                )
             }
             XCTAssertGreaterThan(
                 moment,
@@ -434,182 +307,6 @@ final class LoginToKeepTests: ShownLoginCase {
         }
     }
 
-    func testAnAnswerThatNamesAnotherHatDoesNotWin() throws {
-        for (account, expected) in [(b.email, "old"), (a.email, "stored")] {
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(1)),
-                stored: create("stored", access: hours(-1))
-            )
-            renewals.hold(
-                HeldLogin(
-                    login: RenewedLogin(
-                        accessToken: "minted",
-                        refreshToken: "r-minted",
-                        expiresAt: startedAt.addingTimeInterval(8 * 3600),
-                        refreshExpiresAt: nil,
-                        scopes: [],
-                        account: account
-                    ),
-                    sentWith: "r-stored"
-                ),
-                waiting: [slotOfA],
-                unwritten: [slotOfA],
-                isStored: false
-            )
-
-            try go(through: .signingIn)
-
-            XCTAssertEqual(
-                getToken(in: slotOfA),
-                expected,
-                "the server named \(account)"
-            )
-        }
-    }
-
-    func testARefusedLiveLoginReplacesNoStoredOneTheServerNames() throws {
-        for (ofTheLive, ofTheStored, expected) in [
-            (ProfileFetch.refused(401), says(a), "stored"),
-            (.refused(401), .unreachable, "old"),
-            (.refused(401), .errored(500), "old"),
-            (.refused(401), .refused(401), "old"),
-            (.refused(401), .refused(403), "old"),
-            (.refused(401), says(b), "old"),
-            (.refused(403), says(a), "old"),
-            (.unreachable, says(a), "old"),
-        ] {
-            for door in Door.allCases where door != .repairingTheName {
-                owners.value = [
-                    "old": ofTheLive,
-                    "stored": ofTheStored,
-                ]
-                try reopenTheFolderOfA(
-                    holding: create("old", access: hours(5)),
-                    stored: create("stored", access: hours(1))
-                )
-
-                try go(through: door)
-
-                XCTAssertEqual(
-                    getToken(in: slotOfA),
-                    expected,
-                    "\(door): \(ofTheLive), \(ofTheStored)"
-                )
-            }
-        }
-    }
-
-    func testARefusedLiveLoginStaysWhenTheStoredOneHasEnded() throws {
-        for code in [401, 403] {
-            for door in Door.allCases where door != .repairingTheName {
-                owners.value = [
-                    "old": .refused(code),
-                    "spent": says(a),
-                ]
-                try reopenTheFolderOfA(
-                    holding: create("old", access: hours(5)),
-                    stored: create(
-                        "spent",
-                        access: hours(-1),
-                        renewal: hours(100)
-                    )
-                )
-
-                try go(through: door)
-
-                XCTAssertEqual(
-                    getToken(in: slotOfA),
-                    "old",
-                    "\(door), \(code)"
-                )
-            }
-            try reopenTheFolderOfA(
-                holding: create("old", access: hours(5)),
-                stored: create(
-                    "spent",
-                    access: hours(-1),
-                    renewal: hours(100)
-                )
-            )
-
-            XCTAssertFalse(try putOnA(), "already live")
-
-            XCTAssertEqual(getToken(in: slot), "old")
-            XCTAssertEqual(getToken(in: slotOfA), "old")
-            XCTAssertFalse(keychain.writes.contains { $0.service == slot }, "the live slot is left alone")
-        }
-    }
-
-    func testARefusedLiveLoginDoesNotGiveWayToAnEarlierCopyOfItself() throws {
-        owners.value = [
-            "old": .refused(401),
-            "earlier": says(a),
-        ]
-        try reopenTheFolderOfA(
-            holding: create("old", access: hours(5)),
-            stored: credential(
-                access: "earlier",
-                expiresAt: hours(1),
-                refresh: "r-old"
-            )
-        )
-
-        try go(through: .signingIn)
-
-        XCTAssertEqual(getToken(in: slotOfA), "old")
-    }
-
-    func testANameIsPutRightWithoutPuttingTheEndedLoginOn() throws {
-        owners.value = ["old": .refused(401)]
-        try reopenTheFolderOfA(
-            holding: create("old", access: hours(5)),
-            stored: credential(
-                access: "spent",
-                expiresAt: hours(-1),
-                refresh: "r-old",
-                refreshExpiresAt: hours(100)
-            )
-        )
-
-        try go(through: .repairingTheName)
-
-        XCTAssertEqual(
-            getToken(in: slot),
-            "old",
-            "a refused login is known as that of A by its refresh token only"
-        )
-        XCTAssertEqual(getToken(in: slotOfA), "old")
-    }
-
-    func testAStoredLoginRefusedARenewalNeverWins() throws {
-        for isRefusedARenewal in [false, true] {
-            try reopenTheFolderOfA(
-                holding: create(
-                    "old",
-                    access: hours(-5),
-                    renewal: hours(100)
-                ),
-                stored: create(
-                    "stored",
-                    access: hours(-1),
-                    renewal: hours(100)
-                )
-            )
-            store.noteAuthObservation(refused: [a.id], accepted: [])
-            if isRefusedARenewal {
-                _ = AutoSwitchWatch.fetched([(a.id, false)], world: createPollWorld { _ in .needsLogin })
-            }
-
-            try go(through: .signingIn)
-
-            XCTAssertEqual(
-                getToken(in: slotOfA),
-                isRefusedARenewal ? "old" : "stored",
-                "a 401 of the worn login says nothing about the stored one"
-            )
-        }
-    }
-
     func testTheStoredLoginIsNotPutOnWhenTheNameCannotBeWritten() throws {
         try reopenTheFolderOfA(
             holding: create("old", access: hours(1)),
@@ -633,8 +330,9 @@ final class LoginToKeepTests: ShownLoginCase {
         for door in [Door.signingIn, .capturing] {
             for isKept in [true, false] {
                 try reopenTheFolderOfA(
-                    holding: create("old", access: hours(isKept ? 1 : 8)),
-                    stored: create("renewed", access: hours(5))
+                    holding: create("old", access: hours(1)),
+                    stored: create("renewed", access: hours(5)),
+                    isMinted: isKept
                 )
                 try JSONSerialization.data(withJSONObject: [
                     "oauthAccount": ["emailAddress": a.email, "accountUuid": "number-of-the-folder"],
@@ -669,25 +367,545 @@ final class LoginToKeepTests: ShownLoginCase {
         }
     }
 
-    func testANameThatChangesDuringTheLastQuestionStopsTheDoor() throws {
-        for door in Door.allCases {
+    func testTheLoginHatsRenewedStaysAtEveryDoor() throws {
+        owners.value = ["old": says(a)]
+        for isRestarted in [false, true] {
+            for door in Door.allCases {
+                try reopenTheFolderOfA(
+                    holding: create("old", access: hours(1)),
+                    stored: create("renewed", access: hours(5))
+                )
+                if isRestarted { restart() }
+
+                try go(through: door)
+
+                XCTAssertEqual(
+                    getToken(in: slotOfA),
+                    "renewed",
+                    "\(door), restarted: \(isRestarted)"
+                )
+                XCTAssertFalse(questions.contains("renewed"), "\(door): no server decides which login stays")
+                let expected = door == .switching ? "stored-b@b.com" : door.changesTheLiveSlot ? "renewed" : "old"
+                XCTAssertEqual(
+                    getToken(in: slot),
+                    expected,
+                    "\(door)"
+                )
+                XCTAssertEqual(
+                    getMark(of: a) == nil,
+                    door.changesTheLiveSlot,
+                    "\(door): put on or not"
+                )
+            }
+        }
+    }
+
+    func testAHatThatIsLiveWithAnOldLoginIsPutOnWithTheRenewedOne() throws {
+        for answers in [[:], ["old": says(a)]] {
+            owners.value = answers
             try reopenTheFolderOfA(
                 holding: create("old", access: hours(1)),
                 stored: create("renewed", access: hours(5))
             )
-            let saysA = says(a)
-            store.fetchingTokenIdentity = { [names, slot] token in
-                guard token == "renewed" else { return saysA }
-                if Thread.isMainThread { names.mutate { $0[slot] = "somebody@b.com" } }
 
-                return saysA
+            XCTAssertTrue(try putOnA(), "the old login was live, and the renewed one is put on")
+
+            XCTAssertEqual(getToken(in: slot), "renewed")
+            XCTAssertEqual(
+                questions,
+                ["old"],
+                "only whose the live login is was asked"
+            )
+            let hat = try XCTUnwrap(store.claudeHats.first { $0.id == a.id })
+            XCTAssertEqual(
+                hat.accessExpiresAt?.timeIntervalSince1970 ?? 0,
+                hours(5) / 1000,
+                accuracy: 1
+            )
+            XCTAssertNotNil(hat.lastActivatedAt)
+        }
+    }
+
+    func testWithoutAMarkTheLiveLoginIsStored() throws {
+        let far = hours(24 * 365)
+        let rows: [(name: String, live: Data, stored: Data)] = [
+            (
+                "worn for a day",
+                create("live", access: hours(5)),
+                create(
+                    "spent",
+                    access: hours(-1),
+                    renewal: far
+                )
+            ),
+            (
+                "separate sign-ins, both ended",
+                create(
+                    "live",
+                    access: hours(-5),
+                    renewal: far
+                ),
+                create(
+                    "spent",
+                    access: hours(-1),
+                    renewal: far
+                )
+            ),
+            (
+                "a clock that was ahead",
+                create("live", access: hours(5)),
+                create(
+                    "spent",
+                    access: far,
+                    renewal: far
+                )
+            ),
+            (
+                "missing dates",
+                credential(
+                    access: "live",
+                    expiresAt: nil,
+                    refresh: "r-live"
+                ),
+                create(
+                    "spent",
+                    access: hours(5),
+                    renewal: far
+                )
+            ),
+            (
+                "no refresh token",
+                credential(
+                    access: "live",
+                    expiresAt: hours(1),
+                    refresh: nil
+                ),
+                create(
+                    "spent",
+                    access: hours(5),
+                    renewal: far
+                )
+            ),
+            (
+                "an earlier copy of the same login",
+                create("live", access: hours(5)),
+                credential(
+                    access: "spent",
+                    expiresAt: hours(1),
+                    refresh: "r-live"
+                )
+            ),
+        ]
+        for row in rows {
+            for answer in [says(a), .refused(401), .refused(403), .unreachable] {
+                let isNamed = answer == says(a) && CredentialPayload(raw: row.live).hasAUsableAccessToken()
+                for door in Door.allCases where door != .repairingTheName || isNamed {
+                    owners.value = ["live": answer, "spent": says(a)]
+                    try reopenTheFolderOfA(
+                        holding: row.live,
+                        stored: row.stored,
+                        isMinted: false
+                    )
+
+                    try go(through: door)
+
+                    let name = "\(row.name), \(door), \(answer)"
+                    XCTAssertEqual(
+                        getToken(in: slotOfA),
+                        "live",
+                        name
+                    )
+                    guard door != .switching else { continue }
+                    XCTAssertEqual(
+                        getToken(in: slot),
+                        "live",
+                        name
+                    )
+                    XCTAssertFalse(keychain.writes.contains { $0.service == slot }, name)
+                }
             }
+        }
+    }
 
-            XCTAssertThrowsError(try go(through: door), "\(door)") {
-                guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\(door): \($0)") }
+    func testAMarkedLoginThatIsTheLiveOneGivesWayToIt() throws {
+        try reopenTheFolderOfA(
+            holding: create("live", access: hours(5)),
+            stored: credential(
+                access: "earlier",
+                expiresAt: hours(1),
+                refresh: "r-live"
+            )
+        )
+
+        try go(through: .signingIn)
+
+        XCTAssertEqual(getToken(in: slotOfA), "live")
+    }
+
+    func testAPutOnLoginIsUnusedForNoHatThatHoldsIt() throws {
+        for canBeSaved in [true, false] {
+            let renewed = create("renewed", access: hours(5))
+            try reopenTheFolderOfA(holding: create("old", access: hours(1)), stored: renewed)
+            let ofB = keychain.contents[Slot.parked(b.id)]
+            defer { keychain.contents[Slot.parked(b.id)] = ofB }
+            keychain.contents[Slot.parked(b.id)] = renewed
+            setMinted(renewed, under: b)
+            XCTAssertEqual(getMark(of: a), getMark(of: b))
+            let index = home.appendingPathComponent("accounts.json")
+            try FileManager.default.setAttributes([.posixPermissions: canBeSaved ? 0o700 : 0o500], ofItemAtPath: home.path)
+            let result = Result { try putOnA() }
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.path)
+
+            if canBeSaved {
+                XCTAssertTrue(try result.get())
+                XCTAssertFalse(try String(contentsOf: index, encoding: .utf8).contains("mintedLogin"))
+            } else {
+                XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is WornButNotSaved, "\($0)") }
             }
+            XCTAssertEqual(
+                getToken(in: slot),
+                "renewed",
+                "the switch went on"
+            )
+            XCTAssertNil(getMark(of: a))
+            XCTAssertNil(getMark(of: b))
+            setMinted(renewed, under: a)
+            XCTAssertNil(getMark(of: a), "a poll that lands after the switch marks nothing")
 
-            XCTAssertTrue(keychain.writes.isEmpty, "\(door)")
+            keychain.contents[slot] = create("by-claude", access: hours(3))
+            try go(through: .signingIn)
+            XCTAssertEqual(getToken(in: slotOfA), "by-claude")
+        }
+    }
+
+    func testALoginThatWasSentForARenewalIsNoLongerUnused() throws {
+        for answer in [Renewal.needsLogin, .failed("http 500")] {
+            for isLanded in [false, true] {
+                try reopenTheFolderOfA(
+                    holding: create("old", access: hours(1)),
+                    stored: create(
+                        "stored",
+                        access: hours(-1),
+                        renewal: hours(100)
+                    )
+                )
+                _ = AutoSwitchWatch.fetched([(a.id, false)], world: createPollWorld { _ in answer })
+                if isLanded {
+                    store.noteAuthObservation(refused: [], accepted: [])
+                    restart()
+                }
+
+                try go(through: .signingIn)
+
+                XCTAssertEqual(
+                    getToken(in: slotOfA),
+                    "old",
+                    "\(answer), landed: \(isLanded)"
+                )
+            }
+        }
+    }
+
+    func testARefusalOfTheWornLoginLeavesTheMark() throws {
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("renewed", access: hours(5))
+        )
+
+        store.noteAuthObservation(refused: [a.id], accepted: [])
+
+        try go(through: .signingIn)
+        XCTAssertEqual(getToken(in: slotOfA), "renewed")
+    }
+
+    func testAnotherLoginInTheSlotHasNoMark() throws {
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("renewed", access: hours(5))
+        )
+        keychain.contents[slotOfA] = create("somebody-else-wrote", access: hours(8))
+
+        try go(through: .signingIn)
+
+        XCTAssertEqual(getToken(in: slotOfA), "old")
+        XCTAssertNil(getMark(of: a), "the mark goes with the login it stood for")
+    }
+
+    func testAMarkNeedsTheTokenInTheSlotAndNoOtherAccount() throws {
+        let stored = create("renewed", access: hours(5))
+        for (token, account, isMarked) in [
+            ("r-renewed", nil, true),
+            ("r-renewed", a.email, true),
+            ("r-other", nil, false),
+            ("r-renewed", b.email, false),
+        ] as [(String, String?, Bool)] {
+            try reopenTheFolderOfA(
+                holding: create("old", access: hours(1)),
+                stored: stored,
+                isMinted: false
+            )
+
+            store.setRenewed([a.id: createRenewed(
+                "renewed",
+                refresh: token,
+                account: account
+            )])
+
+            XCTAssertEqual(
+                getMark(of: a) != nil,
+                isMarked,
+                "\(token), \(account ?? "-")"
+            )
+        }
+    }
+
+    func testAnEditMadeFromAnEarlierCopyBringsNoMarkBack() throws {
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("renewed", access: hours(5))
+        )
+        var edited = try XCTUnwrap(store.claudeHats.first { $0.id == a.id })
+        _ = try putOnA()
+        edited.name = "Renamed"
+
+        try store.update(edited)
+
+        XCTAssertEqual(store.claudeHats.first { $0.id == a.id }?.name, "Renamed")
+        XCTAssertNil(getMark(of: a))
+    }
+
+    func testALoginFoundToBeAnothersLosesItsMark() throws {
+        let c = try store.add(email: "c@b.com", browser: nil)
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("renewed", access: hours(5))
+        )
+        var world = createPollWorld { _ in .failed("not asked") }
+        world.memory.hats = store.claudeHats
+        let ofC = says(c)
+        world.profile = { _ in ofC }
+        _ = AutoSwitchWatch.fetched([(a.id, false)], world: world)
+
+        try go(through: .signingIn)
+        XCTAssertEqual(
+            getToken(in: slotOfA),
+            "old",
+            "the poll asked whose it is"
+        )
+
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("renewed", access: hours(5))
+        )
+        keychain.contents[Slot.parked(c.id)] = create("renewed", access: hours(5))
+        owners.value = ["renewed": ofC]
+        names.mutate { $0[slot] = b.email }
+        XCTAssertThrowsError(try putOnA()) {
+            guard case SwitchError.storedLoginIsAnothers = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertNil(getMark(of: a), "the switch asked whose it is")
+    }
+
+    private func createRenewed(
+        _ access: String,
+        refresh: String,
+        account: String? = nil
+    ) -> RenewedLogin {
+        RenewedLogin(
+            accessToken: access,
+            refreshToken: refresh,
+            expiresAt: startedAt.addingTimeInterval(8 * 3600),
+            refreshExpiresAt: nil,
+            scopes: [],
+            account: account
+        )
+    }
+
+    private func hold(_ login: RenewedLogin, sentWith token: String) {
+        renewals.hold(
+            HeldLogin(login: login, sentWith: token),
+            waiting: [slotOfA],
+            unwritten: [slotOfA],
+            isStored: false
+        )
+    }
+
+    func testAnAnswerThatIsNotStoredYetGoesIntoTheSlotItself() throws {
+        owners.value = ["old": says(a)]
+        for door in Door.allCases {
+            var live = try XCTUnwrap(
+                JSONSerialization.jsonObject(with: create("old", access: hours(1))) as? [String: Any]
+            )
+            live["mcpOAuth"] = ["server": ["accessToken": "s"]]
+            try reopenTheFolderOfA(
+                holding: JSONSerialization.data(withJSONObject: live),
+                stored: create("sent", access: hours(-1)),
+                isMinted: false
+            )
+            hold(createRenewed("minted", refresh: "r-minted"), sentWith: "r-sent")
+
+            try go(through: door)
+
+            XCTAssertEqual(
+                getRefreshToken(in: slotOfA),
+                "r-minted",
+                "\(door): not the token that was sent"
+            )
+            XCTAssertEqual(
+                renewals.findUnwrittenSlots(),
+                [],
+                "\(door)"
+            )
+            XCTAssertEqual(
+                getMark(of: a) == nil,
+                door.changesTheLiveSlot,
+                "\(door)"
+            )
+            _ = renewals.setReleased(slotOfA)
+            guard !door.changesTheLiveSlot else { continue }
+            let kept = CredentialPayload(raw: try XCTUnwrap(keychain.contents[slotOfA]))
+            XCTAssertEqual(
+                kept.mcpKeys,
+                ["server"],
+                "\(door)"
+            )
+        }
+    }
+
+    func testAnAnswerTheKeychainRefusesStopsTheDoorAndIsNotLost() throws {
+        for door in Door.allCases where !door.changesTheLiveSlot {
+            try reopenTheFolderOfA(
+                holding: create("old", access: hours(1)),
+                stored: create("sent", access: hours(-1)),
+                isMinted: false
+            )
+            hold(createRenewed("minted", refresh: "r-minted"), sentWith: "r-sent")
+            keychain.writeFailures = [slotOfA]
+
+            XCTAssertThrowsError(try go(through: door), "\(door)")
+
+            keychain.writeFailures = []
+            XCTAssertEqual(
+                getToken(in: slot),
+                "old",
+                "\(door)"
+            )
+            XCTAssertEqual(
+                getToken(in: slotOfA),
+                "sent",
+                "\(door)"
+            )
+            XCTAssertEqual(
+                renewals.findUnwrittenSlots(),
+                [slotOfA],
+                "\(door): the answer waits in memory"
+            )
+            _ = renewals.setReleased(slotOfA)
+        }
+    }
+
+    func testAnAnswerThatWentLiveOrNamesAnotherAccountDoesNotStay() throws {
+        for (account, isPutOn) in [(b.email, false), ("stranger@b.com", false), (nil, true)] as [(String?, Bool)] {
+            try reopenTheFolderOfA(
+                holding: create("old", access: hours(1)),
+                stored: create("sent", access: hours(-1)),
+                isMinted: false
+            )
+            hold(createRenewed(
+                "minted",
+                refresh: "r-minted",
+                account: account
+            ), sentWith: "r-sent")
+            if isPutOn { store.forgetMinted(create("minted", access: hours(8))) }
+
+            try go(through: .signingIn)
+
+            XCTAssertEqual(
+                getToken(in: slotOfA),
+                "old",
+                account ?? "put on under another hat"
+            )
+            _ = renewals.setReleased(slotOfA)
+        }
+    }
+
+    func testALiveLoginThatMovesDuringTheCheckIsNotLost() throws {
+        owners.value = ["old": says(a)]
+        for door in Door.allCases {
+            for isMinted in [true, false] {
+                var moment = 0
+                var wasReached = true
+                while wasReached {
+                    moment += 1
+                    wasReached = false
+                    try reopenTheFolderOfA(
+                        holding: create("old", access: hours(1)),
+                        stored: create("stored", access: hours(5)),
+                        isMinted: isMinted
+                    )
+                    let moved = create("by-claude", access: hours(8))
+                    var reads = 0
+                    keychain.whenRead = { [unowned self] service in
+                        guard service == slotOfA else { return }
+                        reads += 1
+                        guard reads == moment, keychain.writes.isEmpty else { return }
+                        wasReached = true
+                        keychain.contents[slot] = moved
+                    }
+
+                    let result = Result { try go(through: door) }
+                    keychain.whenRead = { _ in }
+
+                    guard wasReached, case .failure(let error) = result else { continue }
+                    guard case SwitchError.liveChangedDuringTheCheck = error else {
+                        XCTFail("\(door), read \(moment): \(error)")
+                        continue
+                    }
+                    XCTAssertEqual(
+                        keychain.contents[slot],
+                        moved,
+                        "\(door), read \(moment)"
+                    )
+                    XCTAssertTrue(keychain.writes.isEmpty, "\(door), read \(moment)")
+                }
+                XCTAssertGreaterThan(
+                    moment,
+                    2,
+                    "\(door)"
+                )
+            }
+        }
+    }
+
+    func testANameThatChangesDuringAQuestionStopsTheDoor() throws {
+        let c = try store.add(email: "c@b.com", browser: nil)
+        for (asked, doors) in [
+            ("old", Door.allCases.filter { $0 != .capturing }),
+            ("shared", [Door.switching]),
+        ] {
+            for door in doors {
+                try reopenTheFolderOfA(
+                    holding: create("old", access: hours(1)),
+                    stored: create("renewed", access: hours(5))
+                )
+                let shared = create("shared", access: hours(5))
+                keychain.contents[Slot.parked(b.id)] = shared
+                keychain.contents[Slot.parked(c.id)] = shared
+                let (saysA, saysB) = (says(a), says(b))
+                store.fetchingTokenIdentity = { [names, slot] token in
+                    if token == asked, Thread.isMainThread { names.mutate { $0[slot] = "somebody@b.com" } }
+
+                    return token == "old" ? saysA : saysB
+                }
+
+                XCTAssertThrowsError(try go(through: door), "\(asked), \(door)") {
+                    guard case SwitchError.liveChangedDuringTheCheck = $0 else {
+                        return XCTFail("\(asked), \(door): \($0)")
+                    }
+                }
+
+                XCTAssertTrue(keychain.writes.isEmpty, "\(asked), \(door)")
+            }
         }
     }
 }

@@ -3,13 +3,11 @@ import Foundation
 extension AccountStore {
     func hasPutOnTheStored(
         _ seen: LoginsBeforeTheSwitch,
-        namedAs stated: String?,
         statedIn stateFile: CLIStateReading
     ) throws -> Bool {
         let target = seen.target
         guard let live = seen.live, target.identity != nil else { return false }
         let login = try getLoginToKeep(of: live, for: target)
-        try requireStillNamed(stated, using: seen.configuration)
         guard login.isStoredKept else { return false }
         let stateFileURL = try stateFile.require()
         try requireUnchanged(seen)

@@ -23,6 +23,7 @@ struct Account: Codable, Identifiable, Equatable {
     var lastActivatedAt: Date?
     var lastLoginAt: Date?
     var authRefusedAt: Date?
+    var mintedLogin: String?
     var vacationSince: Date?
     var codexOwner: CodexOwner?
     var codexPlan: String?

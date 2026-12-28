@@ -504,8 +504,8 @@ final class HeldRenewalSwitchTests: XCTestCase {
         XCTAssertTrue(try hasPutOnB(store))
         XCTAssertEqual(
             refreshToken(in: slot),
-            "a-r1",
-            "the answer still has its slot"
+            "a-r2",
+            "the answer itself goes into the slot, not the token that was sent"
         )
         _ = AutoSwitchWatch.fetched([(hats[1].id, true), (hats[0].id, false)], world: createWorld())
 

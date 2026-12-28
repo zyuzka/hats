@@ -8,6 +8,11 @@ struct HeldLogin: Equatable {
 final class HeldRenewals {
     static let shared = HeldRenewals()
 
+    struct News {
+        var used: Set<String> = []
+        var minted: [String: RenewedLogin] = [:]
+    }
+
     private struct Answer {
         let login: RenewedLogin
         var waiting: Set<String>
@@ -18,7 +23,7 @@ final class HeldRenewals {
     private let lock = NSLock()
     private var answers: [String: Answer] = [:]
     private var claimed: Set<String> = []
-    private var refused: Set<String> = []
+    private var news = News()
 
     var isEmpty: Bool { withLock { answers.isEmpty && claimed.isEmpty } }
 
@@ -26,12 +31,16 @@ final class HeldRenewals {
 
     func endTheClaim(of refreshToken: String) { withLock { _ = claimed.remove(refreshToken) } }
 
-    func noteRefused(_ refreshToken: String) {
-        withLock { _ = refused.insert(GatewayCredential.fingerprint(refreshToken)) }
-    }
+    func noteUsed(_ refreshToken: String) { withLock { _ = news.used.insert(refreshToken) } }
 
-    func isRefused(_ refreshToken: String) -> Bool {
-        withLock { refused.contains(GatewayCredential.fingerprint(refreshToken)) }
+    func noteMinted(_ login: RenewedLogin, in service: String) { withLock { news.minted[service] = login } }
+
+    func takeNews() -> News {
+        withLock {
+            defer { news = News() }
+
+            return news
+        }
     }
 
     func findAnswer(for payload: CredentialPayload) -> HeldLogin? {

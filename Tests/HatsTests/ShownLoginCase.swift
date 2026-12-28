@@ -31,14 +31,7 @@ class ShownLoginCase: XCTestCase {
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: home.appendingPathComponent(".claude.json"))
         system = createSystem()
-        store = AccountStore(
-            osAccount: "shown-login-test",
-            keychain: keychain.world(),
-            system: system.world(),
-            index: home.appendingPathComponent("accounts.json"),
-            renewals: renewals,
-            fetchingTokenIdentity: OfflineProfile.fetch
-        )
+        store = createStore()
         a = try store.add(email: "a@b.com", browser: .safari)
         b = try store.add(email: "b@b.com", browser: .safari)
         for hat in [a, b].compactMap({ $0 }) {
@@ -60,7 +53,19 @@ class ShownLoginCase: XCTestCase {
                 )
             )
         }
+        try store.recordCompletedChange("the hats of the test")
         desk = createDesk()
+    }
+
+    func createStore() -> AccountStore {
+        AccountStore(
+            osAccount: "shown-login-test",
+            keychain: keychain.world(),
+            system: system.world(),
+            index: home.appendingPathComponent("accounts.json"),
+            renewals: renewals,
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
     }
 
     override func tearDown() {

@@ -59,7 +59,6 @@ extension AccountStore {
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
         let login = try getLoginToKeep(of: live, for: account)
-        try requireStillNamed(liveEmail, using: configuration)
         try requireUnchanged(live, inSlot: configuration.credentialService)
         try requireUnchanged(login)
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }

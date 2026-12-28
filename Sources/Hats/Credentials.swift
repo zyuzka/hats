@@ -36,20 +36,18 @@ struct CredentialPayload {
 
     var accessToken: String? { oauth?.accessToken }
 
+    var renewalMark: String? {
+        guard let token = oauth?.refreshToken, !token.isEmpty else { return nil }
+
+        return GatewayCredential.fingerprint(token)
+    }
+
     var scopes: [String] { oauth?.scopes ?? [] }
 
     func hasAUsableAccessToken(at now: Date = Date()) -> Bool {
         guard let token = accessToken, !token.isEmpty else { return false }
         guard let expires = accessExpires else { return true }
         return expires > now
-    }
-
-    func isBetter(than other: CredentialPayload, at now: Date) -> Bool {
-        let canBeRenewed = refreshTokenStillGoodForARenewal(at: now) != nil
-        guard canBeRenewed == (other.refreshTokenStillGoodForARenewal(at: now) != nil) else { return canBeRenewed }
-        guard let end = accessExpires, let otherEnd = other.accessExpires else { return false }
-
-        return end > otherEnd
     }
 
     func refreshTokenStillGoodForARenewal(at now: Date = Date()) -> String? {

@@ -111,6 +111,7 @@ extension AccountStore {
             "owner": said?.email ?? "-",
         ])
         guard let said, !Account.sameAddress(said.email, target.email) else { return }
+        forgetMinted(incoming)
 
         throw SwitchError.storedLoginIsAnothers(target.display, owner: said.display)
     }

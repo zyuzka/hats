@@ -28,12 +28,7 @@ extension AccountStore {
             )
         }
         if let ownedByTarget {
-            let hasPutOn = try hasPutOnTheStored(
-                seen,
-                namedAs: stated,
-                statedIn: stateFile
-            )
-            guard !hasPutOn else { return true }
+            guard try !hasPutOnTheStored(seen, statedIn: stateFile) else { return true }
             guard !isNamedAsTarget else {
                 try storeTheLoginAlreadyLive(seen, provenBy: ownedByTarget.source)
                 return false
@@ -85,6 +80,7 @@ extension AccountStore {
         guard let identity = seen.target.identity else {
             throw CLIStateError.noIdentityStored(seen.target.display)
         }
+        forgetMinted(seen.incoming)
 
         try rollingBackOnFailure(
             incoming: seen.incoming,
