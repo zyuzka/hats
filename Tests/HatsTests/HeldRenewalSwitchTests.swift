@@ -129,6 +129,11 @@ final class HeldRenewalSwitchTests: XCTestCase {
             poll(world, asking: [0, 1, 2])
 
             XCTAssertEqual(result, true, "the poll was still running")
+            XCTAssertEqual(
+                store.claudeHats.first { $0.id == hats[1].id }?.accessExpiresAt,
+                Date(timeIntervalSince1970: 4e9),
+                "the account learns the new dates"
+            )
             XCTAssertEqual(refreshToken(in: live), "b-r2")
             XCTAssertEqual(refreshToken(in: bSlot), "b-r2")
             XCTAssertEqual(renewals.findUnwrittenSlots(), [], "the end of the poll does not bring it back")

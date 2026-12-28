@@ -818,6 +818,107 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(rig.watch.parkedHatsWithAnothersLogin, [], "and its own week is not forgotten")
     }
 
+    private func createTornRig(knowingTheOwner: Bool) -> PollRig {
+        let rig = createRig()
+        rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+        rig.store("live-b", of: "a")
+        rig.answers["live-b"] = rig.used(20)
+        rig.slots.profiles["live-b"] = knowingTheOwner ? says("b") : nil
+        rig.poll()
+        XCTAssertEqual(percent(rig, "a"), 20)
+        rig.answers["live-b"] = rig.used(99)
+
+        return rig
+    }
+
+    private func assertHasNoRoomOfAnother(_ rig: PollRig, _ name: String) {
+        XCTAssertNil(rig.watch.readings["a"], name)
+        XCTAssertNil(rig.watch.readAt["a"], name)
+        XCTAssertNil(rig.watch.getRoomSeenAt("a"), name)
+        XCTAssertEqual(percent(rig, "b"), 99, name)
+        XCTAssertEqual(rig.outcome().wearsHat, "c", "a is not chosen for the room of b — \(name)")
+    }
+
+    func testAWornHatWithANewLoginLosesTheNumberOfTheOtherAccount() {
+        let rig = createTornRig(knowingTheOwner: true)
+        rig.store("new-a", of: "a")
+        rig.answers["new-a"] = .errored(429)
+
+        rig.poll()
+
+        XCTAssertNil(rig.watch.readings["a"])
+        XCTAssertNil(rig.watch.readAt["a"])
+    }
+
+    func testAHatTakenOffLosesTheNumberOfTheOtherAccountWhenItsOwnRequestFails() {
+        let failures: [(String, (PollRig) -> Void)] = [
+            ("429", { $0.answers["token-a"] = .errored(429) }),
+            ("no network", { $0.answers["token-a"] = .unreachable }),
+            ("the renewal", { $0.slots.contents[Slot.parked("a")] = credential(expiresAt: 1000) }),
+            ("a silent keychain", { $0.slots.silentReads = [Slot.parked("a")] }),
+        ]
+        for (name, fail) in failures {
+            let rig = createTornRig(knowingTheOwner: true)
+            fail(rig)
+            rig.worn = "b"
+
+            rig.poll()
+
+            assertHasNoRoomOfAnother(rig, name)
+        }
+    }
+
+    func testTheSameNumberIsLostThroughADiscardedPoll() {
+        for knowsTheOwner in [true, false] {
+            let rig = createTornRig(knowingTheOwner: knowsTheOwner)
+            rig.slots.profiles["live-b"] = says("b")
+            rig.answers["token-a"] = .errored(429)
+            rig.whenTheNameIsReread = { [unowned rig] in rig.worn = "b" }
+
+            rig.poll()
+
+            assertHasNoRoomOfAnother(rig, "\(knowsTheOwner)")
+        }
+    }
+
+    func testAnOwnNumberIsKeptWhenTheOtherLoginWasSeenOnlyByTheDiscardedPoll() {
+        let rig = createRig(["a", "b"])
+        rig.poll()
+        rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+        rig.store("live-b", of: "a")
+        rig.slots.profiles["live-b"] = says("b")
+        rig.answers["token-a"] = .errored(429)
+        rig.whenTheNameIsReread = { [unowned rig] in rig.worn = "b" }
+
+        rig.poll()
+
+        XCTAssertEqual(percent(rig, "a"), 10)
+    }
+
+    func testAMarkNeverHidesTheUsageOfTheWornHat() {
+        let rig = createRigThatWantsB()
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
+        rig.putOn("b")
+
+        rig.poll()
+
+        XCTAssertEqual(percent(rig, "b"), 10)
+        XCTAssertNil(rig.watch.troubles["b"])
+        var world = rig.slots.world(now: rig.now)
+        world.memory = rig.watch.memory
+        world.memory.hats = rig.accounts
+        for (isWorn, owner) in [(true, nil), (false, "c@example.com")] as [(Bool, String?)] {
+            var batch = UsagePollBatch()
+            XCTAssertEqual(AutoSwitchWatch.findAnotherOwner(
+                of: SeenLogin(token: "token-b", isWorn: isWorn),
+                askingWith: nil,
+                for: ("b", isWorn),
+                in: &batch,
+                world: world
+            ), owner)
+        }
+    }
+
     func testADeadLoginMetByADiscardedPollIsNoTargetForTheRepeat() {
         for isRefusedAtTheRenewal in [true, false] {
             let rig = createRig()

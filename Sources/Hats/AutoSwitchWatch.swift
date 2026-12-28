@@ -184,6 +184,7 @@ final class AutoSwitchWatch {
             poll(now, from: source)
             return
         }
+        dropTheReadingsOfAnothersLogins(batch, polled: polled)
         noteTheOutcomes(of: batch)
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
@@ -243,7 +244,26 @@ final class AutoSwitchWatch {
         )
     }
 
+    private func dropTheReadingsOfAnothersLogins(_ batch: Batch, polled: Hats) {
+        for id in ownerships.filter(\.value.isAnothers).keys {
+            let isTakenOff = logins.getLogin(of: id)?.isWorn == true
+                && polled.contains { $0.id == id && !$0.isWearing }
+            let hasANewToken = batch.logins[id].map { logins.hasANewToken($0, for: id) } ?? false
+            if isTakenOff || hasANewToken { dropTheReading(of: id) }
+        }
+    }
+
+    private func dropTheReading(of id: String) {
+        readings.removeValue(forKey: id)
+        readAt.removeValue(forKey: id)
+    }
+
     private func noteWhatTheDiscardedPollMet(_ batch: Batch, polled: Hats, now: Hats) {
+        if let worn = polled.first(where: \.isWearing)?.id,
+           batch.ownerships[worn]?.isAnothers == true,
+           batch.logins[worn] == logins.getLogin(of: worn) {
+            dropTheReading(of: worn)
+        }
         let met = batch.getOutcomes(
             movedFrom: polled.first(where: \.isWearing)?.id,
             to: now.first(where: \.isWearing)?.id
