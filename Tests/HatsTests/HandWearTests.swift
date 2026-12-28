@@ -11,6 +11,8 @@ final class HandWearTests: XCTestCase {
     private var onConfirm: () -> Void = {}
     private var put: [String] = []
     private var putOver: [String?] = []
+    private var shown: CLIConfiguration?
+    private var putShownIn: [CLIConfiguration?] = []
     private var changes = true
     private var redraws = 0
     private var operations: [String] = []
@@ -19,11 +21,12 @@ final class HandWearTests: XCTestCase {
     private var usage = CodexUsageBook()
 
     private func createFlow(
-        putting: ((Account, String?, @escaping (Bool) -> Void) -> Void)? = nil
+        putting: ((Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void)? = nil
     ) -> HandWearFlow {
         HandWearFlow(
             hat: { [unowned self] in hats[$0].map { usage.getHatWithItsDeadLogin($0, worn: worn[.codex]) } },
             worn: { [unowned self] in worn[$0] },
+            shownIn: { [unowned self] in shown },
             settle: { [unowned self] work in
                 settled += 1
                 work()
@@ -33,9 +36,10 @@ final class HandWearTests: XCTestCase {
                 onConfirm()
                 return answer
             },
-            put: putting ?? { [unowned self] hat, worn, done in
+            put: putting ?? { [unowned self] hat, asked, done in
                 put.append(hat.id)
-                putOver.append(worn)
+                putOver.append(asked.over)
+                putShownIn.append(asked.shownIn)
                 done(changes)
             },
             redraw: { [unowned self] in redraws += 1 },
@@ -322,5 +326,22 @@ final class HandWearTests: XCTestCase {
         XCTAssertEqual(prompt.buttons, ["Wear it", "Cancel"])
         XCTAssertEqual(HatDialogs.wearingOnVacationKeys, .enterCancels,
                        "Return and Escape on this question answer Cancel, not Wear it")
+    }
+
+    func testThePutCarriesTheConfigurationTheClickSaw() {
+        let folders = ["/one", "/two"].map { CLIConfiguration(variables: [:], source: .liveCLI, home: $0) }
+        var away = Account(id: "away", email: "away@b.com")
+        away.hasStoredCredentials = true
+        away.identity = CLIIdentity(oauthAccount: ["emailAddress": .string("away@b.com")], userID: nil)
+        away.vacationSince = Date()
+        hats = ["away": away]
+        answer = true
+        shown = folders[0]
+        onConfirm = { [unowned self] in shown = folders[1] }
+
+        createFlow().click("away")
+        createFlow().wear("away", from: .switchBack)
+
+        XCTAssertEqual(putShownIn, folders)
     }
 }

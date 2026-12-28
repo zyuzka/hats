@@ -45,6 +45,27 @@ extension AccountStore {
         }
     }
 
+    func hasSwitched(
+        to id: String,
+        over expected: String?,
+        shownIn shown: CLIConfiguration?,
+        meters: MeterReading,
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
+        if let shown, !shown.hasTheSettings(of: configuration) {
+            throw SwitchError.liveMoved("another configuration folder")
+        }
+
+        return try hasSwitched(
+            to: id,
+            over: expected,
+            meters: meters,
+            targetMeters: targetMeters,
+            using: configuration
+        )
+    }
+
     func requireStillEmptied(_ live: Data?, leaving: LoginToLeave) throws {
         guard leaving.ended != nil, LiveLoginState.of(live) != .emptied else { return }
 
@@ -71,7 +92,7 @@ extension AccountStore {
             ownedBy: nil,
             among: getStoredLogins(knowing: [seen.target.id: seen.incoming])
         )
-        let services = try findServicesToKeep(
+        let services = try findRestToKeep(
             seen,
             leaving: leaving,
             statedAs: stated,
@@ -117,16 +138,37 @@ extension AccountStore {
         return identity.email
     }
 
-    private func findServicesToKeep(
+    private func findRestToKeep(
         _ seen: LoginsBeforeTheSwitch,
         leaving: LoginToLeave,
         statedAs stated: String?,
         in stateFile: URL
     ) throws -> ServicesToKeep? {
-        guard let live = seen.live, CredentialRewrite.hasServices(live) else { return nil }
-        guard let hat = findRememberedHat(in: seen.configuration, leaving: leaving),
+        guard let live = seen.live, CredentialRewrite.hasMoreThanALogin(live) else { return nil }
+        do {
+            return try findProvenRest(
+                of: live,
+                in: seen.configuration,
+                leaving: leaving,
+                names: [stated].compactMap { $0 },
+                stateFile: stateFile
+            )
+        } catch let error as SwitchError where !CredentialRewrite.hasServices(live) {
+            journaling("park.restDropped", ["reason": error.localizedDescription])
+            return nil
+        }
+    }
+
+    private func findProvenRest(
+        of live: Data,
+        in configuration: CLIConfiguration,
+        leaving: LoginToLeave,
+        names: [String],
+        stateFile: URL
+    ) throws -> ServicesToKeep {
+        guard let hat = findRememberedHat(in: configuration, leaving: leaving),
               let named = CLIState.readNames(at: stateFile),
-              ([stated].compactMap { $0 } + named).allSatisfy({ Account.sameAddress($0, hat.email) })
+              (names + named).allSatisfy({ Account.sameAddress($0, hat.email) })
         else { throw SwitchError.servicesOfNobodyKnown }
         guard let stored = try getClaimedStoredLogin(of: hat),
               CredentialPayload(raw: stored).oauth != nil,

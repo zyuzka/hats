@@ -39,7 +39,7 @@ struct WornLoginSight {
         return remembered
     }
 
-    func findWhatToRemember(at now: Date) -> WornLogin? {
+    func findWhatToRemember() -> WornLogin? {
         guard let seen else { return remembered }
         switch seen.state {
         case .unknown:
@@ -50,7 +50,9 @@ struct WornLoginSight {
 
             return remembered.hasLoggedOut || remembered.endsAt != endsAt ? nil : remembered
         case .emptied:
-            guard let emptied = findTheEmptied(), emptied.endsAt.map({ $0 > now }) ?? true else { return remembered }
+            guard let emptied = findTheEmptied(), emptied.endsAt.map({ $0 > seen.readAt }) ?? true else {
+                return remembered
+            }
 
             return emptied.loggedOut
         }

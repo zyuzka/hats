@@ -82,16 +82,18 @@ final class CodexWornLoginEndedTests: XCTestCase {
             worn: { nil },
             active: { nil },
             hats: { [] },
+            withoutALogin: { [] },
             read: { _ in nil },
             settings: { settings },
             change: { $0(&settings) },
             post: { said.append(($0, $1)) },
+            journaling: { _, _ in },
             now: { [now] in now }
         )
         var book = CodexUsageBook()
         let tell = {
             let ended = CodexAutoSwitch.findEndedLogin(in: self.worn, book: book)
-            flow.tell(ended.map { .loginEnded($0, .codex) }, notifies: true) { _ in true }
+            flow.tell(ended.map { .loginEnded($0, .codex) }, notifies: true)
         }
         for _ in 0..<3 {
             refuse(&book, token: "one")
@@ -120,7 +122,15 @@ final class CodexWornLoginEndedTests: XCTestCase {
         let token = try XCTUnwrap(CodexAuth(data: live)?.accessToken)
         var book = CodexUsageBook()
         for _ in 0..<2 { refuse(&book, token: token) }
-        let isEnded = { CodexAutoSwitch.isStillEnded($0, of: "a", in: book, at: self.now) }
+        let isEnded = {
+            CodexAutoSwitch.isStillEnded(
+                $0,
+                of: "a",
+                ownedBy: CodexFixture.work.owner,
+                in: book,
+                at: self.now
+            )
+        }
         XCTAssertTrue(isEnded(live))
         XCTAssertFalse(isEnded(CodexFixture.login(CodexFixture.work, refresh: "two")))
 
@@ -128,5 +138,7 @@ final class CodexWornLoginEndedTests: XCTestCase {
         XCTAssertFalse(isEnded(live), "the clock was put right and the token is good again")
         let dead = CodexFixture.login(CodexFixture.work, refresh: "", expiresAt: now.addingTimeInterval(-60))
         XCTAssertTrue(isEnded(dead))
+        let another = CodexFixture.login(CodexFixture.personal, refresh: "", expiresAt: now.addingTimeInterval(-60))
+        XCTAssertFalse(isEnded(another), "the dead login of another account")
     }
 }

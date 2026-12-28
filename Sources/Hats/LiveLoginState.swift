@@ -27,4 +27,5 @@ struct LiveLoginSighting: Equatable {
     var hat: String?
     let configuration: CLIConfiguration
     let state: LiveLoginState
+    let readAt: Date
 }

@@ -7,10 +7,17 @@ extension AppDelegate {
             worn: { [weak self] in self?.hatsForUsage().first(where: \.isWearing)?.id },
             active: { [store] in store.activeID },
             hats: { [store] in store.claudeHats },
-            read: { [store] in try store.keychain.read($0.credentialService) },
+            withoutALogin: { [usage] in usage.hatsWithoutALoginOfTheirOwn },
+            read: { [store] configuration in
+                let slot = configuration.credentialService
+                guard !store.keychain.mustWait(slot, at: Date()) else { throw SlotStillWaiting() }
+
+                return try store.keychain.read(slot)
+            },
             settings: { [weak self] in self?.settings ?? AppSettings() },
             change: { [weak self] edit in self?.changeSettings(edit) },
-            post: { Notifier.post(title: $0, body: $1) },
+            post: { Notifier.postShownInFront(title: $0, body: $1) },
+            journaling: { [store] in store.journaling($0, $1) },
             now: Date.init
         )
     }
@@ -27,6 +34,7 @@ extension AppDelegate {
         return CodexAutoSwitch.isStillEnded(
             live,
             of: login.hat,
+            ownedBy: store.codexHats.first { $0.id == login.hat }?.codexOwner,
             in: codex.usage.book,
             at: codex.desk.world.now()
         )

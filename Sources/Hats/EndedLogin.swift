@@ -5,12 +5,12 @@ struct EndedLogin: Equatable {
     let title: String
     var configuration: CLIConfiguration?
 
-    static func find(_ sight: WornLoginSight, among hats: [Account], at now: Date) -> EndedLogin? {
-        guard let login = sight.findTheEmptied(), !login.hasLoggedOut,
-              let endedAt = login.endsAt, endedAt <= now,
+    static func find(_ sight: WornLoginSight, among hats: [Account]) -> EndedLogin? {
+        guard let seen = sight.seen, let login = sight.findTheEmptied(), !login.hasLoggedOut,
+              let endedAt = login.endsAt, endedAt <= seen.readAt,
               let hat = hats.first(where: { $0.id == login.hat }) else { return nil }
 
-        return EndedLogin(hat: hat.id, title: hat.title, configuration: sight.seen?.configuration)
+        return EndedLogin(hat: hat.id, title: hat.title, configuration: seen.configuration)
     }
 }
 
@@ -18,6 +18,7 @@ enum AfterTheEnd: Equatable {
     case switchIsOff
     case nowhereToGo(AutoSwitchDeadEnd.StrandedBy)
     case switchFailed(to: String, reason: String)
+    case nextHatWaits(AutoSwitchHold)
     case codex
 
     var strandedBy: AutoSwitchDeadEnd.StrandedBy? {
@@ -55,15 +56,18 @@ struct ToldLoginEnds: Codable, Equatable {
     private var soon: [String: [Date]] = [:]
     private var ended: Set<String> = []
 
-    mutating func takeUntold(_ ends: [LoginEnd], at now: Date) -> [LoginEnd] {
+    static func isTheSameEnd(_ one: Date, _ other: Date) -> Bool {
+        abs(one.timeIntervalSince(other)) <= sameEndWithin
+    }
+
+    func findUntold(_ ends: [LoginEnd]) -> [LoginEnd] {
+        ends.filter { end in !(soon[end.hat] ?? []).contains { Self.isTheSameEnd($0, end.endsAt) } }
+    }
+
+    mutating func noteTold(_ ends: [LoginEnd], at now: Date) {
         soon = soon.mapValues { $0.filter { $0.addingTimeInterval(Self.sameEndWithin) > now } }
             .filter { !$0.value.isEmpty }
-        let untold = ends.filter { end in
-            !(soon[end.hat] ?? []).contains { abs($0.timeIntervalSince(end.endsAt)) <= Self.sameEndWithin }
-        }
-        for end in untold { soon[end.hat, default: []].append(end.endsAt) }
-
-        return untold
+        for end in ends { soon[end.hat, default: []].append(end.endsAt) }
     }
 
     func hasToldTheEnd(of hat: String) -> Bool { ended.contains(hat) }

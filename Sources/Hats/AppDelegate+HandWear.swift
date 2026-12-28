@@ -17,6 +17,7 @@ extension AppDelegate {
                 return self.codex.usage.book.getHatWithItsDeadLogin(stored, worn: self.store.codexActiveID)
             },
             worn: { [weak self] tool in self?.wornHatID(on: tool) },
+            shownIn: { [weak self] in self?.shownLogin.shown.configuration },
             settle: { [weak self] work in
                 guard let self else { return }
                 PopoverSettle.run(
@@ -27,7 +28,7 @@ extension AppDelegate {
                 )
             },
             confirm: { HatDialogs.hasConfirmedWearingOnVacation($0) },
-            put: { [weak self] hat, worn, done in self?.putOn(hat, over: worn, then: done) },
+            put: { [weak self] hat, asked, done in self?.putOn(hat, asked: asked, then: done) },
             redraw: { [weak self] in self?.redraw() },
             journaling: { [weak self] operation, line in self?.store.journaling(operation, line) }
         )
@@ -46,8 +47,8 @@ extension AppDelegate {
         }
     }
 
-    private func putOn(_ hat: Account, over worn: String?, then done: @escaping (Bool) -> Void) {
-        let id = hat.id
+    private func putOn(_ hat: Account, asked: HandWear.Asked, then done: @escaping (Bool) -> Void) {
+        let (id, worn) = (hat.id, asked.over)
         if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex {
             return wearCodex(id, over: codexOwner(of: worn), then: done)
         }
@@ -56,7 +57,12 @@ extension AppDelegate {
         redraw()
         let expected = worn.flatMap { worn in store.accounts.first { $0.id == worn }?.email }
         let work: () -> Void = { [weak self] in
-            self?.switchClaude(to: id, over: expected, puttingBack: takenAway, then: done)
+            self?.switchClaude(
+                to: id,
+                over: (expected, asked.shownIn),
+                puttingBack: takenAway,
+                then: done
+            )
         }
         guard popover.isShown else { return work() }
         afterThePopoverSettles(work)
@@ -64,7 +70,7 @@ extension AppDelegate {
 
     private func switchClaude(
         to id: String,
-        over expected: String?,
+        over shown: (expected: String?, configuration: CLIConfiguration?),
         puttingBack takenAway: WhatTheWearTookAway,
         then done: (Bool) -> Void
     ) {
@@ -74,7 +80,8 @@ extension AppDelegate {
             switching: { configuration in
                 try store.hasSwitched(
                     to: id,
-                    over: expected,
+                    over: shown.expected,
+                    shownIn: shown.configuration,
                     meters: wornMetersForTheJournal(),
                     targetMeters: metersForTheJournal(of: id),
                     using: configuration
@@ -97,7 +104,7 @@ extension AppDelegate {
         switch result {
         case .success:
             usage.poll(hatsForUsage(), from: .person)
-        case .failure(SwitchError.liveMoved) where expected != nil:
+        case .failure(SwitchError.liveMoved) where shown.expected != nil:
             break
         case .failure(let error):
             HatDialogs.present(error)

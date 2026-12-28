@@ -35,13 +35,18 @@ final class WornLoginNarrowTests: WornLoginCase {
         try wearA(endsIn: -60)
         let remembered = try XCTUnwrap(settings.wornLogin)
         let seen = try XCTUnwrap(watch.liveLogin)
-        let after = { [a, now] (endsAt: Date?) in
+        let after = { [a] (endsAt: Date?) in
             WornLoginSight(
-                seen: LiveLoginSighting(hat: nil, configuration: seen.configuration, state: .holding(endsAt: endsAt)),
+                seen: LiveLoginSighting(
+                    hat: nil,
+                    configuration: seen.configuration,
+                    state: .holding(endsAt: endsAt),
+                    readAt: seen.readAt
+                ),
                 worn: nil,
                 active: a?.id,
                 remembered: remembered
-            ).findWhatToRemember(at: now)
+            ).findWhatToRemember()
         }
 
         XCTAssertEqual(after(remembered.endsAt), remembered, "the same login, only its name was not read")
@@ -206,48 +211,6 @@ final class WornLoginNarrowTests: WornLoginCase {
         XCTAssertEqual(try block("ofTheStored", in: kept), "s")
         XCTAssertEqual(try block("ofTheLive", in: kept), "l")
         XCTAssertEqual(token(in: Slot.parked(a.id)), "stored-a")
-    }
-
-    func testTheNameIsAskedAgainUntilItIsKnown() throws {
-        settings.autoSwitch.isOn = false
-        try wearA(endsIn: -60)
-        try erase()
-        openTheMenu()
-        land()
-        keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
-        land()
-        XCTAssertEqual(desk.shown.identity, .loggedOut)
-
-        names.mutate { $0[own] = a.email }
-        land()
-
-        XCTAssertEqual(desk.shown.identity, .account(a.email))
-    }
-
-    func testTheNameOfALoginThatCameBackCostsNoScanAndNoSecondPoll() throws {
-        var scans = 0
-        let table = system.table
-        system.table = {
-            scans += 1
-            return table($0)
-        }
-        try wearA(endsIn: -60)
-        try erase()
-        openTheMenu()
-        land()
-        scans = 0
-        land()
-        let usual = scans
-        keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
-        names.mutate { $0[own] = a.email }
-        tokens.value = []
-        scans = 0
-
-        land()
-
-        XCTAssertEqual(desk.shown.identity, .account(a.email))
-        XCTAssertEqual(tokens.value.filter { $0 == "stored-b@b.com" }.count, 1)
-        XCTAssertEqual(scans, usual)
     }
 
     func testEveryToldEndIsRememberedUntilItHasPassed() throws {

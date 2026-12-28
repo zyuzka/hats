@@ -7,7 +7,14 @@ extension CodexAutoSwitch {
         return EndedLogin(hat: worn.id, title: worn.title)
     }
 
-    static func isStillEnded(_ live: Data, of hat: String, in book: CodexUsageBook, at now: Date) -> Bool {
+    static func isStillEnded(
+        _ live: Data,
+        of hat: String,
+        ownedBy owner: CodexOwner?,
+        in book: CodexUsageBook,
+        at now: Date
+    ) -> Bool {
+        guard let owner, CodexAuth(data: live)?.owner == owner else { return false }
         let step = CodexUsageStep.of(live, at: now)
         if book.troubles[hat] == .needsLogin { return step == .trouble(.needsLogin) }
         guard let refused = book.refusals[hat], refused.isAnEnd else { return false }

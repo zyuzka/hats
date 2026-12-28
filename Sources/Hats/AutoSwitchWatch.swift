@@ -50,7 +50,7 @@ final class AutoSwitchWatch {
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var getStanding: (_ polled: CLIConfiguration?) -> ShownLogin.Standing = { _ in .same }
     var hasSyncedTheShownLogin: () -> Bool = { false }
-    var readTheName: (CLIConfiguration) -> Void = { _ in Journal.log("usage.nameNotAsked") }
+    var rememberedLogin: () -> WornLogin? = { nil }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var knownHats: () -> [Account] = {
         Journal.log("usage.ownersUnchecked")
@@ -129,6 +129,7 @@ final class AutoSwitchWatch {
         memory.hats = knownHats()
         let memory = memory
         let renewals = renewals
+        let remembered = rememberedLogin()
         let slotWait = SlotWait(silence: silence, interval: interval)
         let personAskedAt = personAskedAt
         self.personAskedAt = nil
@@ -136,6 +137,7 @@ final class AutoSwitchWatch {
             var world = makeWorld(osAccount)
             world.memory = memory
             world.renewals = renewals
+            world.remembered = remembered
             world.mayAsk = { id, login in
                 guard tokenWait?.isHoldingBack(login, at: started) != true else { return false }
 
@@ -237,11 +239,10 @@ final class AutoSwitchWatch {
             poll(now, from: source)
             return
         }
-        let current = getHats(namingTheLoginIn: &batch, among: now)
         book(
             batch,
             polled: polled,
-            now: current,
+            now: now,
             from: source
         )
         if let pending {
@@ -410,12 +411,6 @@ final class AutoSwitchWatch {
         refusedWhileParked.contains(id) ? .distantPast : readAt[id]
     }
 
-    func getHats(afterReadingTheNameIn configuration: CLIConfiguration) -> Hats {
-        readTheName(configuration)
-
-        return provider?() ?? []
-    }
-
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
 
     static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
@@ -452,6 +447,10 @@ extension AutoSwitchWatch {
         let refused = troubles.filter(\.value.isAboutAnothersLogin).keys
 
         return Set(owned).union(refused)
+    }
+
+    var hatsWithoutALoginOfTheirOwn: Set<String> {
+        parkedHatsWithAnothersLogin.union(troubles.filter(\.value.provesADeadLogin).keys)
     }
 
     var parkedHatsWithAnothersLogin: Set<String> {

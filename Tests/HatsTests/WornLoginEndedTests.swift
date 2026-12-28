@@ -192,15 +192,15 @@ final class WornLoginEndedTests: WornLoginCase {
         let seen = try XCTUnwrap(watch.liveLogin)
         let sight = { [a, settings] (configuration: CLIConfiguration) in
             WornLoginSight(
-                seen: LiveLoginSighting(hat: nil, configuration: configuration, state: .emptied),
+                seen: LiveLoginSighting(hat: nil, configuration: configuration, state: .emptied, readAt: seen.readAt),
                 worn: nil,
                 active: a?.id,
                 remembered: settings.wornLogin
             )
         }
         let elsewhere = CLIConfiguration(variables: alt, source: .liveCLI, home: home.path)
-        XCTAssertNil(EndedLogin.find(sight(elsewhere), among: store.claudeHats, at: now))
-        XCTAssertNotNil(EndedLogin.find(sight(seen.configuration), among: store.claudeHats, at: now))
+        XCTAssertNil(EndedLogin.find(sight(elsewhere), among: store.claudeHats))
+        XCTAssertNotNil(EndedLogin.find(sight(seen.configuration), among: store.claudeHats))
     }
 
     func testAGoodLoginThatAppearsAfterTheDecisionCancelsTheSwitch() throws {
@@ -297,7 +297,7 @@ final class WornLoginEndedTests: WornLoginCase {
         XCTAssertNil(keychain.contents[Slot.parked(a.id)], "without services nothing is stored for the outgoing hat")
     }
 
-    func testALoginInTheTerminalEndsTheWarningWithoutTheMenu() throws {
+    func testALoginInTheTerminalEndsTheWarning() throws {
         settings.autoSwitch.isOn = false
         try wearA(endsIn: -60)
         try erase()
@@ -308,6 +308,9 @@ final class WornLoginEndedTests: WornLoginCase {
 
         keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
         names.mutate { $0[own] = a.email }
+        land()
+        XCTAssertNil(decide().warning, "the login is back, whoever it is of")
+        openTheMenu()
         land()
 
         XCTAssertEqual(desk.shown.identity, .account(a.email))
@@ -379,16 +382,17 @@ final class WornLoginEndedTests: WornLoginCase {
         land()
         let warning = decide().warning
         keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
-        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
+        XCTAssertNil(flow.confirm(warning, isStillEnded: flow.isStillGone), "neither told nor shown in the menu")
         keychain.readFailures = [own]
-        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
-        XCTAssertTrue(said.isEmpty)
+        XCTAssertNil(flow.confirm(warning, isStillEnded: flow.isStillGone))
 
         keychain.readFailures = []
         try erase()
-        flow.tell(warning, notifies: false, isStillEnded: flow.isStillGone)
+        XCTAssertEqual(flow.confirm(warning, isStillEnded: flow.isStillGone), warning)
+        XCTAssertEqual(flow.confirm(.everyOtherHatIsSpent) { _ in false }, .everyOtherHatIsSpent)
+        flow.tell(warning, notifies: false)
         XCTAssertTrue(said.isEmpty)
-        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
+        flow.tell(warning, notifies: true)
         XCTAssertEqual(said.count, 1, "what was not told is told later")
     }
 
@@ -427,7 +431,14 @@ final class WornLoginEndedTests: WornLoginCase {
     func testTheAppCallsTheFlow() throws {
         let claude = try source("AppDelegate+AutoSwitch")
         XCTAssertTrue(claude.contains(".after(loginEnd.findEnded())"))
-        XCTAssertTrue(claude.contains("?? .whileTheSwitchIsOff(settings.autoSwitch, world: world)"))
+        XCTAssertTrue(claude.contains("AutoSwitchWarning.whileTheEndedHatStays("))
+        XCTAssertTrue(claude.contains("let warning = loginEnd.confirm(raised, isStillEnded: loginEnd.isStillGone)"))
+        XCTAssertTrue(claude.contains("loginEnd.confirm(lastAutoSwitchWarning, isStillEnded: loginEnd.isStillGone) == nil"))
+        XCTAssertTrue(claude.contains("switch outcome.getSwitch(from: result) {"))
+        XCTAssertTrue(claude.contains("Notifier.postShownInFront("))
+        XCTAssertTrue(try source("AppDelegate+LoginEnd").contains("Notifier.postShownInFront("))
+        XCTAssertTrue(try source("AppDelegate+HandWear").contains("shownIn: shown.configuration"))
+        XCTAssertTrue(try source("main").contains("usage.rememberedLogin = "))
         XCTAssertTrue(claude.contains("loginEnd.tell(warning, "))
         XCTAssertTrue(claude.contains("loginEnd.tellTheFailure(of: outcome, "))
         XCTAssertTrue(claude.contains("try store.hasSwitched(\n                    by: outcome,"))
@@ -436,6 +447,6 @@ final class WornLoginEndedTests: WornLoginCase {
         let codex = try source("AppDelegate+CodexAutoSwitch")
         XCTAssertTrue(codex.contains("CodexAutoSwitch.findEndedLogin(in: rows, book: codex.usage.book)"))
         XCTAssertTrue(codex.contains("loginEnd.noteTheCodexLogins(codex.usage.book)"))
-        XCTAssertTrue(codex.contains("isStillEnded: isTheCodexLoginStillEnded"))
+        XCTAssertTrue(codex.contains("loginEnd.confirm(warning, isStillEnded: isTheCodexLoginStillEnded)"))
     }
 }

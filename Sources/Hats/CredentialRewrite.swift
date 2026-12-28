@@ -22,11 +22,24 @@ enum CredentialRewrite {
         return (services as? [String: Any])?.isEmpty != true
     }
 
+    static func hasMoreThanALogin(_ raw: Data) -> Bool {
+        let object = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any] ?? [:]
+
+        return hasServices(raw) || object.contains { key, value in
+            key != oauthKey && key != servicesKey && !(value is NSNull)
+        }
+    }
+
     static func withTheRest(of live: Data, in stored: Data) -> Data? {
         guard let kept = (try? JSONSerialization.jsonObject(with: stored)) as? [String: Any],
               let rest = (try? JSONSerialization.jsonObject(with: live)) as? [String: Any]
         else { return nil }
-        let object = kept.merging(rest.filter { $0.key != oauthKey }) { _, live in live }
+        let object = kept.merging(rest.filter { $0.key != oauthKey }) { stored, live in
+            guard let stored = stored as? [String: Any] else { return live }
+            guard let live = live as? [String: Any] else { return live is NSNull ? stored : live }
+
+            return stored.merging(live) { _, live in live }
+        }
         guard !NSDictionary(dictionary: object).isEqual(to: kept) else { return stored }
 
         return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])

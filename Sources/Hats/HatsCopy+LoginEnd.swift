@@ -33,6 +33,12 @@ extension HatsCopy {
             )
         case .switchFailed(let next, let reason):
             body = "\(ended), and Hats could not put on \(next): \(reason)"
+        case .nextHatWaits(.hatsWaitForARenewedLogin):
+            body = "\(ended). The renewed login of another hat is not saved yet. "
+                + "Hats puts that hat on as soon as it is saved."
+        case .nextHatWaits:
+            body = "\(ended). The keychain did not answer, so Hats can't put on another hat yet. "
+                + "It will as soon as the keychain answers."
         case .codex:
             body = "\(ended). Hats does not change the Codex hat for this. You can put on another one yourself."
         }

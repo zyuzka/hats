@@ -7,10 +7,12 @@ struct LoginEndFlow {
     let worn: () -> String?
     let active: () -> String?
     let hats: () -> [Account]
+    let withoutALogin: () -> Set<String>
     let read: (CLIConfiguration) throws -> Data?
     let settings: () -> AppSettings
     let change: ((inout AppSettings) -> Void) -> Void
     let post: (String, String) -> Void
+    let journaling: (String, [String: String]) -> Void
     let now: () -> Date
 
     private var sight: WornLoginSight {
@@ -22,24 +24,47 @@ struct LoginEndFlow {
         )
     }
 
-    func findEnded() -> EndedLogin? { EndedLogin.find(sight, among: hats(), at: now()) }
+    func findEnded() -> EndedLogin? { EndedLogin.find(sight, among: hats()) }
 
     func noteAPoll() {
-        let remembered = sight.findWhatToRemember(at: now())
+        let before = settings().wornLogin
+        let remembered = sight.findWhatToRemember()
         let working = seen().flatMap { $0.state.isHolding ? $0.hat : nil }
         change {
             $0.wornLogin = remembered
             if let working { $0.toldLoginEnds?.noteTheLoginWorks(of: working) }
         }
-        guard settings().autoSwitch.notifies else { return }
-        let ends = LoginEnd.findSoon(sight, among: hats(), at: now())
+        if let remembered, remembered.hasLoggedOut, before != remembered {
+            journaling("loginEnd.loggedOutBefore", [
+                "hat": String(remembered.hat.prefix(8)),
+                "endsAt": remembered.endsAt.map { ISO8601DateFormatter().string(from: $0) } ?? "-",
+            ])
+        }
+        if settings().autoSwitch.notifies { tellWhatEndsSoon() }
+    }
+
+    private func tellWhatEndsSoon() {
+        let gone = withoutALogin()
+        let ends = LoginEnd.findSoon(sight, among: hats().filter { !gone.contains($0.id) }, at: now())
         var told = settings().toldLoginEnds ?? ToldLoginEnds()
-        let untold = told.takeUntold(ends, at: now())
-        if !untold.isEmpty { change { $0.toldLoginEnds = told } }
+        let untold = told.findUntold(ends).filter(isStillTheEnd)
+        guard !untold.isEmpty else { return }
+        told.noteTold(untold, at: now())
+        change { $0.toldLoginEnds = told }
         for end in untold {
             let text = HatsCopy.loginEndsSoon(end, now: now())
             post(text.0, text.1)
         }
+    }
+
+    private func isStillTheEnd(_ end: LoginEnd) -> Bool {
+        guard let login = settings().wornLogin, login.hat == end.hat,
+              let configuration = seen()?.configuration, login.isIn(configuration) else { return true }
+        guard let live = try? read(configuration), case .holding(let endsAt?) = LiveLoginState.of(live) else {
+            return false
+        }
+
+        return ToldLoginEnds.isTheSameEnd(endsAt, end.endsAt)
     }
 
     func isStillGone(_ login: EndedLogin) -> Bool {
@@ -51,10 +76,15 @@ struct LoginEndFlow {
         }
     }
 
-    func tell(_ warning: AutoSwitchWarning?, notifies: Bool, isStillEnded: Check) {
+    func confirm(_ warning: AutoSwitchWarning?, isStillEnded: Check) -> AutoSwitchWarning? {
+        guard case .loginEnded(let login, _) = warning else { return warning }
+
+        return isStillEnded(login) ? warning : nil
+    }
+
+    func tell(_ warning: AutoSwitchWarning?, notifies: Bool) {
         guard notifies, let warning, case .loginEnded(let login, _) = warning,
-              settings().toldLoginEnds?.hasToldTheEnd(of: login.hat) != true,
-              isStillEnded(login) else { return }
+              settings().toldLoginEnds?.hasToldTheEnd(of: login.hat) != true else { return }
         change { settings in
             var told = settings.toldLoginEnds ?? ToldLoginEnds()
             told.noteTheToldEnd(of: login.hat)
@@ -66,11 +96,8 @@ struct LoginEndFlow {
 
     func tellTheFailure(of outcome: AutoSwitchOutcome, because error: Error, title: (String) -> String) {
         guard case .fireAfterTheEnd(let id, let login) = outcome.decision else { return }
-        tell(
-            .loginEnded(login, .switchFailed(to: title(id), reason: error.localizedDescription)),
-            notifies: outcome.notifies,
-            isStillEnded: isStillGone
-        )
+        let failed = AfterTheEnd.switchFailed(to: title(id), reason: error.localizedDescription)
+        tell(confirm(.loginEnded(login, failed), isStillEnded: isStillGone), notifies: outcome.notifies)
     }
 
     func noteTheCodexLogins(_ book: CodexUsageBook) {

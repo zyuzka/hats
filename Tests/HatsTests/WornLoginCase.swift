@@ -5,9 +5,14 @@ class WornLoginCase: ShownLoginCase {
     var c: Account!
     var watch: AutoSwitchWatch!
     var settings = AppSettings()
-    var now = Date()
+    let clock = Locked(Date())
+    var journal: [(String, [String: String])] = []
     var answers = true
     var said: [(String, String)] = []
+    var now: Date {
+        get { clock.value }
+        set { clock.value = newValue }
+    }
     let day: TimeInterval = 24 * 3600
     let utc = TimeZone(identifier: "UTC")!
 
@@ -26,7 +31,20 @@ class WornLoginCase: ShownLoginCase {
         settings.autoSwitch.isOn = true
         settings.autoSwitch.order = [b.id, c.id]
         store.findRememberedLogin = { [unowned self] in settings.wornLogin }
+        startTheWatch()
+    }
+
+    func startTheWatch() {
         watch = createWatch()
+        watch.silence = keychain.silence
+        let makeWorld = watch.makeWorld
+        watch.makeWorld = { [clock] in
+            var world = makeWorld($0)
+            world.now = { clock.value }
+
+            return world
+        }
+        watch.rememberedLogin = { [unowned self] in settings.wornLogin }
         desk.attach(to: watch)
     }
 
@@ -95,15 +113,17 @@ class WornLoginCase: ShownLoginCase {
             worn: { [unowned self] in getHats().first(where: \.isWearing)?.id },
             active: { [unowned self] in store.activeID },
             hats: { [unowned self] in store.claudeHats },
+            withoutALogin: { [unowned self] in watch.hatsWithoutALoginOfTheirOwn },
             read: { [unowned self] in try store.keychain.read($0.credentialService) },
             settings: { [unowned self] in settings },
             change: { [unowned self] in $0(&settings) },
             post: { [unowned self] in said.append(($0, $1)) },
+            journaling: { [unowned self] in journal.append(($0, $1)) },
             now: { [unowned self] in now }
         )
     }
 
-    func tell() { flow.tell(decide().warning, notifies: true, isStillEnded: flow.isStillGone) }
+    func tell() { flow.tell(flow.confirm(decide().warning, isStillEnded: flow.isStillGone), notifies: true) }
 
     var snapshot: HatsSnapshot {
         var snapshot = HatsSnapshot(settings: settings)
@@ -127,12 +147,17 @@ class WornLoginCase: ShownLoginCase {
     func decide() -> (outcome: AutoSwitchOutcome, warning: AutoSwitchWarning?) {
         let world = getWorld()
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
-        let warning = AutoSwitchWarning.of(
+        let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
+        let warning = AutoSwitchWarning.whileTheEndedHatStays(
+            settings.autoSwitch,
+            world: world,
+            holding: holding
+        ) ?? AutoSwitchWarning.of(
             decision: outcome.decision,
-            holding: AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world),
+            holding: holding,
             blindness: world.blindness,
             onVacation: world.onVacation
-        ) ?? .whileTheSwitchIsOff(settings.autoSwitch, world: world)
+        )
 
         return (outcome, warning)
     }
@@ -165,7 +190,14 @@ class WornLoginCase: ShownLoginCase {
     }
 
     func wearByHand(_ hat: Account) throws -> Bool {
-        try store.hasSwitched(to: hat.id, over: nil, meters: .unavailable, targetMeters: .unavailable)
+        try store.hasSwitched(
+            to: hat.id,
+            over: nil,
+            shownIn: desk.shown.configuration,
+            meters: .unavailable,
+            targetMeters: .unavailable,
+            using: store.findConfiguration().get()
+        )
     }
 
     func token(in slot: String) -> String? {
@@ -180,8 +212,7 @@ class WornLoginCase: ShownLoginCase {
         store.findRememberedLogin = { [unowned self] in settings.wornLogin }
         desk = createDesk()
         desk.syncWithTheCurrentConfiguration(reportingErrors: false)
-        watch = createWatch()
-        desk.attach(to: watch)
+        startTheWatch()
     }
 
     func source(_ name: String) throws -> String {

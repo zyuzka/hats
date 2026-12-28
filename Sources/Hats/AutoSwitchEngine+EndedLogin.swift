@@ -51,11 +51,30 @@ extension AutoSwitchRecord {
     var offersToSwitchBack: Bool { hasTheLoginEnded != true }
 }
 
-extension AutoSwitchWarning {
-    static func whileTheSwitchIsOff(_ policy: AutoSwitchPolicy, world: AutoSwitchWorld) -> AutoSwitchWarning? {
-        guard !policy.isOn, world.blindness.landedAPoll, let login = world.endedLogin else { return nil }
+extension AutoSwitchOutcome {
+    func getSwitch(from result: Result<Bool, Error>) -> Result<Bool, Error> {
+        guard case .fireAfterTheEnd = decision, case .failure(let error) = result, error is WornButNotSaved else {
+            return result
+        }
 
-        return .loginEnded(login, .switchIsOff)
+        return .success(true)
+    }
+}
+
+extension AutoSwitchWarning {
+    static func whileTheEndedHatStays(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        holding: AutoSwitchHold?
+    ) -> AutoSwitchWarning? {
+        guard world.blindness.landedAPoll, let login = world.endedLogin else { return nil }
+        guard policy.isOn else { return .loginEnded(login, .switchIsOff) }
+        switch holding {
+        case .keychainSilent, .hatsWaitForTheKeychain, .hatsWaitForARenewedLogin:
+            return holding.map { .loginEnded(login, .nextHatWaits($0)) }
+        default:
+            return nil
+        }
     }
 
     var isAboutAnEndedLogin: Bool {

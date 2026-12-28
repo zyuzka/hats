@@ -39,7 +39,11 @@ extension AppDelegate {
             holding: reason
         )
         loginEnd.noteTheCodexLogins(codex.usage.book)
-        noteTheCodexWarning(warning, rows: rows, at: now)
+        noteTheCodexWarning(
+            loginEnd.confirm(warning, isStillEnded: isTheCodexLoginStillEnded),
+            rows: rows,
+            at: now
+        )
         switch outcome.decision {
         case .hold:
             codexSwitch.lastNowhere.clear()
@@ -108,16 +112,12 @@ extension AppDelegate {
             warning,
             held: codexSwitch.lastWarning,
             announced: codexSwitch.lastAnnounced,
-            notifies: settings.codexAutoSwitch.wantsNotifications && warning?.isAboutAnEndedLogin != true
+            notifies: settings.codexAutoSwitch.wantsNotifications
         )
         codexSwitch.lastWarning = change.keeps
         codexSwitch.lastAnnounced = change.remembers
         if change.redraws { redraw() }
-        loginEnd.tell(
-            warning,
-            notifies: settings.codexAutoSwitch.notifies,
-            isStillEnded: isTheCodexLoginStillEnded
-        )
+        loginEnd.tell(warning, notifies: settings.codexAutoSwitch.notifies)
         guard change.announces, let warning else { return }
         let text = warning.text(hat: rows.first(where: \.isWearing)?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)

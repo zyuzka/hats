@@ -18,8 +18,10 @@ what it shipped is folded into the single entry below, and public numbering star
   end of any Claude login that Hats knows the date of you get one notification, also with auto-switch off; "Notify me
   when it changes" turns these off too. Only a login that Claude Code itself removed after its end date counts:
   when you log out yourself before that date, Hats changes nothing, also later. The login stored for the hat stays.
-  The logins of connected services go to that hat when Hats is sure they are its own; when it is not, it does not
-  change the hat and says why. You can put on another hat by hand. For Codex there is a notification only: when
+  The logins of connected services are added to those stored for that hat when Hats is sure they are its own; when it
+  is not, it does not change the hat and says why. You can put on another hat by hand, in the
+  configuration folder that the menu showed. `claude auth status` that says nobody is logged in and ends with code 1
+  is now taken as that answer; Hats used to read it as no answer and refused every change. For Codex there is a notification only: when
   the worn login has expired and cannot be renewed, or the server refused it twice in a row. Hats does not change the
   Codex hat for that, and there is no warning a day before.
 - **Hats asks Claude Code and signs in with the settings of your running session.** With a session that has its own

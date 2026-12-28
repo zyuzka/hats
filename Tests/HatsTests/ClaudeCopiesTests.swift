@@ -277,10 +277,21 @@ final class ClaudeCopiesTests: XCTestCase {
             status: "echo asked >> '\(count.path)'; echo '{\"loggedIn\": false}'; exit 1"
         ))
 
-        XCTAssertNil(CLI.findStatus(from: files.createCopies()))
+        XCTAssertEqual(CLI.findStatus(from: files.createCopies())?.loggedIn, false)
 
         XCTAssertEqual(try String(contentsOf: count, encoding: .utf8), "asked\n")
         XCTAssertEqual(files.searches, 1)
+    }
+
+    func testOnlyCode1WithNobodyLoggedInIsAnAnswer() throws {
+        for (answer, code) in [("false", 2), ("true", 1), ("nonsense", 1)] {
+            try files.add("local", ClaudeCopyFiles.working(
+                "2.1.358",
+                status: "echo '{\"loggedIn\": \(answer), \"email\": \"a@b.com\"}'; exit \(code)"
+            ))
+
+            XCTAssertNil(CLI.findStatus(from: files.createCopies()), "\(answer) \(code)")
+        }
     }
 
     func testCodes126And127ChooseAgainAndRunTheCommandOnceMore() throws {

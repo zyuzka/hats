@@ -174,7 +174,7 @@ struct AutoSwitchWarningChange: Equatable {
         after announced: AutoSwitchWarning?,
         notifies: Bool
     ) -> Bool {
-        guard incoming != nil, notifies else { return false }
+        guard let incoming, notifies, !incoming.isAboutAnEndedLogin else { return false }
 
         return !AutoSwitchWarning.isTheSameEpisode(announced, as: incoming)
     }

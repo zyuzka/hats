@@ -22,14 +22,15 @@ final class HandWearCodexTests: XCTestCase {
         HandWearFlow(
             hat: { id in hats.first { $0.id == id } },
             worn: { [unowned self] _ in codexActiveID },
+            shownIn: { nil },
             settle: { $0() },
             confirm: { [unowned self] _ in
                 try? onConfirm()
                 return answer
             },
-            put: { [unowned self] hat, worn, done in
+            put: { [unowned self] hat, asked, done in
                 let target = hat.id == work.id ? work : personal
-                let expected = [work, personal].first { $0.id == worn }?.owner
+                let expected = [work, personal].first { $0.id == asked.over }?.owner
                 desk.wear(target, among: [work, personal], over: expected) { [unowned self] result, _ in
                     outcome = result
                     if case .success(.worn(let id, _, _)) = result { codexActiveID = id }
