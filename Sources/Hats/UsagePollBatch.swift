@@ -31,6 +31,18 @@ struct UsagePollBatch {
         if outcome.needsAWait { waiting.insert(id) }
     }
 
+    mutating func dropTheLiveLogin(of hat: String?) {
+        liveSlot = nil
+        liveCredential = nil
+        guard let hat else { return }
+        readings.removeValue(forKey: hat)
+        readAt.removeValue(forKey: hat)
+        troubles.removeValue(forKey: hat)
+        logins.removeValue(forKey: hat)
+        refused.remove(hat)
+        waiting.remove(hat)
+    }
+
     mutating func setLiveCredential(
         from token: String,
         of id: String,

@@ -88,7 +88,7 @@ final class SessionSettingsTests: XCTestCase {
         system.askStatusUsing = { CLI.findStatus(from: copies, using: $0) }
         let store = createStore(system)
         XCTAssertEqual(
-            store.getLiveIdentity(using: store.findConfiguration(), knowing: .unreadable),
+            store.getShownLogin(using: store.findConfiguration(), knowing: .unknown).identity,
             .account("a@b.com")
         )
 
@@ -258,11 +258,15 @@ final class SessionSettingsTests: XCTestCase {
 
         let sync = store.getSync(
             using: store.findConfiguration(),
-            knowing: .account(targetEmail),
+            knowing: .read(.account(targetEmail), using: CLIConfiguration(
+                variables: alt,
+                source: .liveCLI,
+                home: home.path
+            )),
             claiming: .noWatch
         )
 
-        XCTAssertEqual(sync.identity, .account(wornEmail))
+        XCTAssertEqual(sync.shown.identity, .account(wornEmail))
         XCTAssertEqual(try sync.outcome.get(), .reconciled(account: wornEmail, changed: true))
         XCTAssertEqual(asked.value, [[:]])
         XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], live)
@@ -282,15 +286,20 @@ final class SessionSettingsTests: XCTestCase {
         _ = try store.add(email: targetEmail, browser: nil)
         system.table = { _ in nil }
 
-        for (known, expected) in [(LiveIdentity.account(wornEmail), [worn.id]), (.unreadable, [])] {
+        let own = CLIState.getOwnConfiguration(world: system.world())
+        let rows: [(ShownLogin, [String])] = [
+            (.read(.account(wornEmail), using: own), [worn.id]),
+            (.unknown, []),
+        ]
+        for (known, expected) in rows {
             let sync = store.getSync(
                 using: store.findConfiguration(),
                 knowing: known,
                 claiming: .noWatch
             )
 
-            XCTAssertEqual(sync.identity, known)
-            XCTAssertEqual(getWornHats(store, named: sync.identity), expected)
+            XCTAssertEqual(sync.shown, known)
+            XCTAssertEqual(getWornHats(store, named: sync.shown.identity), expected)
             XCTAssertThrowsError(try sync.outcome.get()) {
                 guard case .liveSessionsUnreadable = $0 as? CLIStateError else { return XCTFail("\($0)") }
             }
@@ -307,9 +316,10 @@ final class SessionSettingsTests: XCTestCase {
         let system = createSystem(sessions: [])
         system.askStatusUsing = { _ in nil }
         let store = createStore(system)
+        let known = ShownLogin.read(.account(wornEmail), using: try store.findConfiguration().get())
 
         XCTAssertEqual(
-            store.getLiveIdentity(using: store.findConfiguration(), knowing: .account(wornEmail)),
+            store.getShownLogin(using: store.findConfiguration(), knowing: known).identity,
             .unreadable
         )
     }
@@ -389,20 +399,6 @@ final class SessionSettingsTests: XCTestCase {
             "the stated name, the second look and the line of the journal"
         )
         XCTAssertEqual(Set(asked.value), [session])
-    }
-
-    func testAfterASignInTheAppSyncsAgainOnlyWhenTheConfigurationChanged() throws {
-        let system = createSystem(sessions: [])
-        let store = createStore(system)
-        let used = try store.findConfiguration().get()
-
-        XCTAssertNil(store.findConfiguration(unlessStill: used))
-        running.value = [[:]]
-        XCTAssertNil(store.findConfiguration(unlessStill: used), "a session with the same settings changes nothing")
-        running.value = [alt]
-        XCTAssertEqual(try store.findConfiguration(unlessStill: used)?.get().variables, alt)
-        running.value = [alt, other]
-        XCTAssertThrowsError(try store.findConfiguration(unlessStill: used)?.get())
     }
 
     func testWhenSessionsDisagreeTheLoginDoesNotStart() throws {
@@ -618,24 +614,6 @@ final class SessionSettingsTests: XCTestCase {
             sessions: [],
             then: [alt]
         )
-    }
-
-    func testTheAppReconcilesASignInWithTheConfigurationOfTheSignIn() throws {
-        let sources = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Hats")
-        let sync = try String(contentsOf: sources.appendingPathComponent("AppDelegate+Sync.swift"), encoding: .utf8)
-        let main = try String(contentsOf: sources.appendingPathComponent("main.swift"), encoding: .utf8)
-
-        for (text, line) in [
-            (sync, "store.getSync("),
-            (sync, "liveIdentity = store.getLiveIdentity(using: found, knowing: liveIdentity)"),
-            (sync, "guard let found = store.findConfiguration(unlessStill: used) else { return }"),
-            (main, "using: .success(configuration),"),
-            (main, "login.configurationLeft = { [weak self] in self?.syncIfTheConfigurationChanged(since: $0) }"),
-        ] {
-            XCTAssertTrue(text.contains(line), "the delegate needs a menu bar, so its part is held here: \(line)")
-        }
     }
 
     func testALiveLoginOfTheSessionThatCannotBeReadLetsTheLoginGo() throws {

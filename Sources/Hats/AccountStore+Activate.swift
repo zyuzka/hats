@@ -5,7 +5,8 @@ extension AccountStore {
         to id: String,
         insteadOf worn: String,
         meters: MeterReading,
-        targetMeters: MeterReading
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
     ) throws -> Bool {
         guard let hat = claudeHats.first(where: { $0.id == worn }) else { throw SwitchError.unknownAccount(worn) }
 
@@ -13,7 +14,8 @@ extension AccountStore {
             to: id,
             over: hat.email,
             meters: meters,
-            targetMeters: targetMeters
+            targetMeters: targetMeters,
+            using: configuration
         )
     }
 
@@ -21,10 +23,10 @@ extension AccountStore {
         to id: String,
         over expected: String?,
         meters: MeterReading,
-        targetMeters: MeterReading
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
     ) throws -> Bool {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
@@ -76,6 +78,14 @@ extension AccountStore {
         guard let owner = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             throw SwitchError.outgoingUnknown(email)
         }
+        if let stored = findLaterLogin(of: owner, than: outgoing) {
+            journaling("park.storedKept", [
+                "owner": owner.email,
+                "live": Journal.fingerprint(outgoing),
+                "stored": Journal.fingerprint(stored),
+            ])
+            return
+        }
         let identity = stateFile.url
             .flatMap { CLIState.readIdentity(at: $0) }
             .flatMap { $0.matches(email) ? $0 : nil }
@@ -91,6 +101,24 @@ extension AccountStore {
             label: "\(owner.display)'s previous login"
         )
         noteStored(owner.id, payload: CredentialPayload(raw: outgoing), identity: identity)
+    }
+
+    private func findLaterLogin(of hat: Account, than outgoing: Data) -> Data? {
+        guard let stored = try? keychain.read(Slot.parked(hat.id)),
+              let storedEnd = CredentialPayload(raw: stored).accessExpires,
+              let outgoingEnd = CredentialPayload(raw: outgoing).accessExpires,
+              storedEnd > outgoingEnd,
+              !isAnothers(stored, storedUnder: hat) else { return nil }
+
+        return stored
+    }
+
+    private func isAnothers(_ login: Data, storedUnder hat: Account) -> Bool {
+        let holders = getStoredLogins().stored.filter { LiveLoginMatch.isSameLogin($0.credential, login) }
+        guard holders.allSatisfy({ $0.hatID == hat.id }) else { return true }
+        guard let said = getProfileVerdict(on: login, expecting: hat.email).identity else { return false }
+
+        return !Account.sameAddress(getOwner(named: said).email, hat.email)
     }
 
     @discardableResult

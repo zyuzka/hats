@@ -45,7 +45,7 @@ struct HatUsageRecord: Equatable {
         create(
             from: snapshot,
             readAt: watch.readAt,
-            liveSlot: watch.lastPoll?.liveSlot,
+            liveSlot: (watch.lastPoll?.liveSlot).flatMap { watch.isOfTheShownLogin($0) ? $0 : nil },
             aliveAt: watch.aliveAt,
             stages: stages
         )

@@ -55,19 +55,45 @@ extension AppDelegate {
         titles: (String) -> String
     ) {
         guard let record = outcome.record else { return }
-        do {
-            let hasSwitched = try store.hasSwitched(
-                to: id,
-                insteadOf: record.from,
-                meters: wornMetersForTheJournal(),
-                targetMeters: metersForTheJournal(of: id)
-            )
-            guard hasSwitched else { return noteTheLoginMoved(record) }
+        let result = shownLogin.getResultOfPuttingOn(
+            id,
+            reportingErrors: false,
+            switching: { configuration in
+                try store.hasSwitched(
+                    to: id,
+                    insteadOf: record.from,
+                    meters: wornMetersForTheJournal(),
+                    targetMeters: metersForTheJournal(of: id),
+                    using: configuration
+                )
+            },
+            settling: { result in
+                noteTheAutoSwitch(
+                    result,
+                    of: outcome,
+                    at: now,
+                    titles: titles
+                )
+            }
+        )
+        guard case .success(true) = result else { return }
+        usage.poll(hatsForUsage(), from: .outOfBand)
+    }
+
+    private func noteTheAutoSwitch(
+        _ result: Result<Bool, Error>,
+        of outcome: AutoSwitchOutcome,
+        at now: Date,
+        titles: (String) -> String
+    ) {
+        guard let record = outcome.record else { return }
+        switch result {
+        case .success(true):
             settings.autoSwitchRecord = record
             saveSettings()
             Journal.log("autoSwitch.done", [
                 "limit": record.journalReason,
-                "to": id,
+                "to": record.to,
             ])
             let seen = usage.readAt[record.from]
             let notice = AutoSwitchEngine.notice(
@@ -76,13 +102,10 @@ extension AppDelegate {
                 title: titles
             )
             if let notice { Notifier.post(title: notice.0, body: notice.1) }
-            syncWithTheCurrentConfiguration(reportingErrors: false)
-            usage.poll(hatsForUsage(), from: .outOfBand)
-        } catch SwitchError.liveMoved {
+        case .success(false), .failure(SwitchError.liveMoved):
             noteTheLoginMoved(record)
-        } catch {
-            Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
-            redrawAfterTheLiveSlotMayHaveMoved()
+        case .failure(let error):
+            Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
         }
     }
 
@@ -93,7 +116,6 @@ extension AppDelegate {
         ])
         settings.autoSwitchRecord = nil
         saveSettings()
-        syncWithTheCurrentConfiguration(reportingErrors: false)
     }
 
     func noteNowhereToGo(_ deadEnd: AutoSwitchDeadEnd, wearing: String?) {

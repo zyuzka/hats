@@ -8,6 +8,7 @@ enum UsageTrouble: Equatable {
     case tokenExpired
     case parkedNeedsLogin
     case renewalFailed(String)
+    case renewalSkipped(String)
     case fetchFailed(String)
     case liveSlotUnknown
     case sessionsUnread
@@ -17,7 +18,7 @@ enum UsageTrouble: Equatable {
         switch self {
         case .codex(let trouble, _):
             return trouble.keepsAnEarlierReading
-        case .fetchFailed, .renewalFailed, .credentialUnanswered, .sessionsUnread:
+        case .fetchFailed, .renewalFailed, .renewalSkipped, .credentialUnanswered, .sessionsUnread:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
              .parkedNeedsLogin, .liveSlotUnknown:
@@ -30,7 +31,7 @@ enum UsageTrouble: Equatable {
         case .parkedNeedsLogin, .noTokenStored, .nothingStored:
             return true
         case .credentialUnreadable, .credentialUnanswered, .tokenExpired, .renewalFailed, .fetchFailed,
-             .liveSlotUnknown, .sessionsUnread, .codex:
+             .liveSlotUnknown, .sessionsUnread, .renewalSkipped, .codex:
             return false
         }
     }
@@ -43,7 +44,7 @@ enum UsageTrouble: Equatable {
         case .noTokenStored: return "no token in the credential"
         case .tokenExpired: return "no usable token"
         case .parkedNeedsLogin: return "parked login cannot be renewed"
-        case .renewalFailed(let reason): return "renewal \(reason)"
+        case .renewalFailed(let reason), .renewalSkipped(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
         case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
         case .sessionsUnread: return "the running Claude Code sessions could not be listed"
@@ -76,7 +77,7 @@ enum UsageTrouble: Equatable {
         case .parkedNeedsLogin:
             return "limits unknown — the login stored for this hat can no longer be renewed, so this "
                 + "hat needs signing in again"
-        case .renewalFailed(let reason):
+        case .renewalFailed(let reason), .renewalSkipped(let reason):
             return "limits unknown — the parked login could not be renewed: \(reason)"
         case .fetchFailed(let reason):
             return "limits unknown — \(reason)"

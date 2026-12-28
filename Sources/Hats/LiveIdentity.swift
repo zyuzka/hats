@@ -37,12 +37,6 @@ enum LiveIdentity: Equatable {
         }
     }
 
-    func isASettledChange(from shown: LiveIdentity) -> Bool {
-        guard case .account(let read) = self else { return false }
-        guard case .account(let onScreen) = shown else { return true }
-        return !Account.sameAddress(read, onScreen)
-    }
-
     func hasLiveLoginMoved(since previous: LiveIdentity) -> Bool {
         guard case .account(let now) = self else { return false }
         switch previous {

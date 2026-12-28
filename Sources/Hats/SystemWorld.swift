@@ -4,6 +4,7 @@ struct SystemWorld {
     var processTable: ([String], TimeInterval) -> String?
     var processEnvironment: (Int32, Set<String>?) -> ProcessEnvironmentRead
     var isTheRealCLI: (Int32) -> Bool?
+    var isStartedByHats: (Int32) -> Bool
     var cliStatus: (_ using: CLIConfiguration) -> CLI.Status?
     var currentCopy: () -> ClaudeCopy?
     var noteASignIn: () -> Void
@@ -15,6 +16,7 @@ struct SystemWorld {
         processTable: { ProcessTable.read($0, within: $1) },
         processEnvironment: { ProcessEnvironment.read(pid: $0, keeping: $1) },
         isTheRealCLI: { TrustedCLI.isTheRealCLI(pid: $0) },
+        isStartedByHats: { ProcessParents.isDescendant($0, of: getpid()) },
         cliStatus: { CLI.findStatus(from: .real, using: $0) },
         currentCopy: { ClaudeCopies.real.current },
         noteASignIn: { ClaudeCopies.real.forgetTheFailure() },

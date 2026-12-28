@@ -177,7 +177,7 @@ final class KeychainSilencePollTests: XCTestCase {
         XCTAssertFalse(rig.watch.getKeychainStanding(of: ["a", "b"]).isLiveSlotSilent)
 
         let opening = try source("main.swift").components(separatedBy: "popover.willShow = ").last ?? ""
-        let body = opening.components(separatedBy: "login.liveLoginMoved").first ?? ""
+        let body = opening.components(separatedBy: "attachTheShownLogin()").first ?? ""
         XCTAssertTrue(body.contains("askTheSilentKeychainAgain(since: openedAt)"))
         let asking = try source("AppDelegate+Codex.swift")
         XCTAssertTrue(asking.contains("knowing: store.lastLiveRead"))

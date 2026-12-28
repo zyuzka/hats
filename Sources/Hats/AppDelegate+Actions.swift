@@ -24,7 +24,7 @@ extension AppDelegate: HatsActions {
                     }
                     if canStoreIt {
                         try self.store.capture(into: hat.id, using: configuration)
-                        self.syncWithWorld(using: .success(configuration))
+                        self.shownLogin.sync(using: .success(configuration), reportingErrors: true)
                         HatDialogs.inform("Already signed in", "\(hat.title) is the account in use right now, "
                             + "so its credentials were stored as they are. No login was needed.")
                         return
@@ -32,7 +32,7 @@ extension AppDelegate: HatsActions {
                     try self.login.begin(hat.id, expecting: hat.email)
                     self.redraw()
                 } catch {
-                    self.redrawAfterTheLiveSlotMayHaveMoved()
+                    self.shownLogin.readAgain()
                     HatDialogs.present(error, title: "Could not add that hat")
                 }
             }

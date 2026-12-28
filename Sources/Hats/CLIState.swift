@@ -96,9 +96,8 @@ enum CLIState {
     static func credentialHashSuffix(environment: [String: String]) -> String {
         let hashed: String
         if let secureStorage = environment[secureStorageDirVariable] {
-            let named = secureStorage.trimmingCharacters(in: .whitespacesAndNewlines)
-            if named.isEmpty { return "" }
-            hashed = named
+            if secureStorage.isEmpty { return "" }
+            hashed = secureStorage
         } else {
             let configured = environment[configDirVariable]?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -143,6 +142,9 @@ enum CLIState {
             let value = environment[key]?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !value.isEmpty { kept[key] = value }
+        }
+        if let secureStorage = environment[secureStorageDirVariable], !secureStorage.isEmpty {
+            kept[secureStorageDirVariable] = secureStorage
         }
         let isHashedByTheFolder = kept[configDirVariable]?.hasPrefix("/") ?? false
         if isHashedByTheFolder, environment[secureStorageDirVariable] != nil, kept[secureStorageDirVariable] == nil {
@@ -200,7 +202,7 @@ enum CLIState {
 
     static func swept(_ sessions: [Session]?, world: SystemWorld = .real) -> [[String: String]]? {
         guard let sessions else { return nil }
-        guard let found = configurations(of: sessions.map(\.pid),
+        guard let found = configurations(of: sessions.map(\.pid).filter { !world.isStartedByHats($0) },
                                          trusting: world.isTheRealCLI,
                                          reading: { world.processEnvironment($0, configKeys) })
         else { return nil }

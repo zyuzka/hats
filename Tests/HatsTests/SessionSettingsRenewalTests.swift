@@ -38,7 +38,7 @@ final class SessionSettingsRenewalTests: XCTestCase {
             XCTAssertEqual(slots.logged.map(\.operation), ["renew.notAttempted"])
             XCTAssertEqual(
                 batch.troubles["personal"],
-                .renewalFailed("the hat is worn, so the CLI renews this login itself")
+                .renewalSkipped("the hat is worn, so the CLI renews this login itself")
             )
         }
     }
@@ -57,7 +57,7 @@ final class SessionSettingsRenewalTests: XCTestCase {
         let silent = createSlots()
         silent.silentReads = ["second"]
 
-        XCTAssertEqual(getBatch(locked).troubles["personal"], .renewalFailed("the worn login could not be checked"))
+        XCTAssertEqual(getBatch(locked).troubles["personal"], .renewalSkipped("the worn login could not be checked"))
         XCTAssertEqual(getBatch(silent).troubles["personal"], .credentialUnanswered)
         XCTAssertTrue(locked.renewals.isEmpty)
         XCTAssertTrue(silent.renewals.isEmpty)

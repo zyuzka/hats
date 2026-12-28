@@ -447,8 +447,18 @@ final class TornSwitchTests: XCTestCase {
 
         XCTAssertTrue(try put(on: world.c, in: world))
 
-        XCTAssertEqual(slot(world.a, in: world), expired)
-        XCTAssertEqual(questionsOnMainDuringTheSwitch, [])
+        XCTAssertEqual(
+            slot(world.a, in: world),
+            loginA,
+            "a login that has ended does not replace a later one of A"
+        )
+        XCTAssertEqual(
+            questionsOnMainDuringTheSwitch,
+            [
+                "a-access",
+            ],
+            "the live login has no token to ask with; the stored one is asked about before it is kept"
+        )
         XCTAssertEqual(lines.last { $0.operation == "live.owner" }?.details["profile"], "unchecked:no usable token")
     }
 

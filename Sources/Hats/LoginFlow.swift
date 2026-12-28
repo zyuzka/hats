@@ -10,7 +10,6 @@ final class LoginFlow {
     private var afterTheSignInStops: (() -> Void)?
     var generations = WatchGeneration()
 
-    var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
     var syncWithWorld: SignInSync = { _, _, _ in nil }
     var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
     var lastTrouble: () -> String? = { nil }

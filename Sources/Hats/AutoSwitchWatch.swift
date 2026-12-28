@@ -11,6 +11,7 @@ final class AutoSwitchWatch {
     private var pending: (hats: Hats, source: PollSource)?
     private var pollStartedAt: Date?
     private var mustAskTheWornHat = false
+    private var isRepeatedForTheShownLogin = false
     private var personAskedAt: Date?
     private var provider: (() -> Hats)?
     private let wakes: NotificationCenter
@@ -41,6 +42,8 @@ final class AutoSwitchWatch {
     var clock: () -> Date = Date.init
     var silence = KeychainSilence.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
+    var isOfTheShownLogin: (_ liveSlot: String?) -> Bool = { _ in true }
+    var hasTheShownLoginChanged: () -> Bool = { false }
     var onReadings: ([String: UsageReading]) -> Void = { _ in Journal.log("usage.readingsIgnored") }
     var onAuthObservation: (Set<String>, Set<String>) -> Void = { _, _ in Journal.log("usage.authIgnored") }
     var onRenewals: ([String: RenewedLogin]) -> Set<String> = { _ in
@@ -159,6 +162,18 @@ final class AutoSwitchWatch {
             pending = nil
             return
         }
+        var batch = batch
+        if !isOfTheShownLogin(batch.liveSlot) {
+            if !isRepeatedForTheShownLogin, hasTheShownLoginChanged() {
+                Journal.log("usage.pollDiscarded", ["reason": "the live item was not that of the shown name"])
+                isRepeatedForTheShownLogin = true
+                pending = nil
+                poll(provider?() ?? polled, from: source)
+                return
+            }
+            batch.dropTheLiveLogin(of: polled.first(where: \.isWearing)?.id)
+        }
+        isRepeatedForTheShownLogin = false
         if let now = provider?(), Self.shape(now) != Self.shape(polled) {
             Journal.log("usage.pollDiscarded", ["reason": "the hats moved while it ran"])
             pending = nil

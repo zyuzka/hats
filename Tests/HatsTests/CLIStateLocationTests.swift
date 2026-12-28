@@ -617,8 +617,27 @@ final class CLIStateLocationTests: XCTestCase {
                            + "in the item without a hash, whatever CLAUDE_CONFIG_DIR says")
     }
 
+    func testTheSecureStorageValueIsHashedAndKeptAsItIs() {
+        for value in ["/tmp/secure ", "  "] {
+            let kept = CLIState.configuration(from: [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": value,
+                "CLAUDE_CONFIG_DIR": " /tmp/alt ",
+            ])
+
+            XCTAssertEqual(kept, [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": value,
+                "CLAUDE_CONFIG_DIR": "/tmp/alt",
+            ])
+            XCTAssertEqual(
+                CLIState.credentialService(environment: kept),
+                "Claude Code-credentials-\(Self.sha256Prefix(value))",
+                "Claude Code hashes the value it was given, spaces at the ends included"
+            )
+        }
+    }
+
     func testAnEmptySecureStorageVariableAloneIsTheSameConfigurationAsNone() {
-        for alone in ["", "  "] {
+        for alone in [""] {
             XCTAssertEqual(
                 CLIState.configuration(from: [
                     "CLAUDE_SECURESTORAGE_CONFIG_DIR": alone,
@@ -674,7 +693,7 @@ final class CLIStateLocationTests: XCTestCase {
             .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         let writersSweepingForThemselves = try NSRegularExpression(
-            pattern: #"hasSwitched[\s\S]{0,400}?"#
+            pattern: #"func findConfiguration\(\)[\s\S]{0,100}?"#
                 + #"CLIState\.configurationNow\(world: system\)"#
         )
         XCTAssertEqual(
@@ -682,9 +701,9 @@ final class CLIStateLocationTests: XCTestCase {
                 in: storeText, range: NSRange(storeText.startIndex..., in: storeText)
             ),
             1,
-            "a switch takes its own fresh sweep, once, and passes that configuration on. capture and "
-                + "reconcileWithLiveLogin write too, but they are given the configuration the name was "
-                + "asked with: a sweep of their own would let the name and the slot come from two folders"
+            "the store sweeps in one place, afresh, for whoever starts an operation. hasSwitched, capture "
+                + "and reconcileWithLiveLogin write, and they are given that configuration: a sweep of "
+                + "their own would let the name and the slot come from two folders"
         )
 
         XCTAssertFalse(storeText.contains("configurationRemembered"),

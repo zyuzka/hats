@@ -140,7 +140,7 @@ final class RenewalStepTests: XCTestCase {
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: slots.world(now: now))
 
         XCTAssertEqual(batch.troubles["personal"],
-                       .renewalFailed("the hat is worn, so the CLI renews this login itself"),
+                       .renewalSkipped("the hat is worn, so the CLI renews this login itself"),
                        "activate does not clear the parked slot, so after a switch the same blob "
                            + "sits in both slots and the compare-and-swap passes — it compares the "
                            + "parked slot with itself while the harm lands on the live one")
@@ -203,7 +203,7 @@ final class RenewalStepTests: XCTestCase {
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: slots.world(now: now))
 
         XCTAssertEqual(batch.troubles["personal"],
-                       .renewalFailed("the worn login could not be checked"),
+                       .renewalSkipped("the worn login could not be checked"),
                        "a check that cannot be made is not a check that passed; the cure for a "
                            + "locked keychain is a skipped renewal, and the cure for guessing is a "
                            + "logged-out account")

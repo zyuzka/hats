@@ -29,7 +29,6 @@ final class LoginWatchRun {
     var windowClosedAt: Date?
     private var sawTheSignInRunning = false
 
-    var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
     var syncWithWorld: SignInSync = { _, _, _ in nil }
     var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
     var lastTrouble: () -> String? = { nil }
@@ -81,7 +80,6 @@ final class LoginWatchRun {
     }
 
     private func apply(_ reading: LoginWatchReading) {
-        if !observedTheLogin { liveLoginMoved(reading.identity) }
         let credentialMoved = LiveSlotNow.hasChanged(from: credentialBefore, to: reading.slot)
         let completed = watch.hasCompleted(identityNow: reading.identity, credentialMoved: credentialMoved)
 

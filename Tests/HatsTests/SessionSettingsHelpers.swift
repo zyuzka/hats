@@ -20,6 +20,36 @@ extension AccountStore {
         )
     }
 
+    func hasSwitched(
+        to id: String,
+        insteadOf worn: String,
+        meters: MeterReading,
+        targetMeters: MeterReading
+    ) throws -> Bool {
+        try hasSwitched(
+            to: id,
+            insteadOf: worn,
+            meters: meters,
+            targetMeters: targetMeters,
+            using: findConfiguration().get()
+        )
+    }
+
+    func hasSwitched(
+        to id: String,
+        over expected: String?,
+        meters: MeterReading,
+        targetMeters: MeterReading
+    ) throws -> Bool {
+        try hasSwitched(
+            to: id,
+            over: expected,
+            meters: meters,
+            targetMeters: targetMeters,
+            using: findConfiguration().get()
+        )
+    }
+
     func capture(into id: String) throws {
         try capture(into: id, using: findConfiguration().get())
     }

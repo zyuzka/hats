@@ -57,10 +57,10 @@ extension AutoSwitchWatch {
         switch Self.standingOfTheLiveSlot(refreshToken, world: world) {
         case .carriesIt:
             world.log("renew.notAttempted", ["reason": "the hat is worn", "slot": service])
-            return .renewalFailed("the hat is worn, so the CLI renews this login itself")
+            return .renewalSkipped("the hat is worn, so the CLI renews this login itself")
         case .cannotBeRead:
             world.log("renew.notAttempted", ["reason": "the worn login could not be read", "slot": service])
-            return .renewalFailed("the worn login could not be checked")
+            return .renewalSkipped("the worn login could not be checked")
         case .silent:
             world.log("renew.notAttempted", ["reason": "the keychain is silent about the worn login", "slot": service])
             return .credentialUnanswered
