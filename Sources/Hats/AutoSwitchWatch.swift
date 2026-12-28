@@ -193,11 +193,13 @@ final class AutoSwitchWatch {
                     : "the hats moved while it ran",
             ])
             pending = nil
-            if mustSync { noteWhatTheDiscardedPollMet(
-                batch,
-                polled: polled,
-                now: now
-            ) }
+            if mustSync {
+                noteWhatTheDiscardedPollMet(
+                    batch,
+                    polled: polled,
+                    now: now
+                )
+            }
             isRepeatedAfterASync = mustSync
             poll(now, from: source)
             return
