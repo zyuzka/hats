@@ -18,6 +18,7 @@ final class FakeSlots {
     var answer: Renewal = .failed("no answer staged")
     var movesTo: [String: Data] = [:]
     var swallowsWrites = false
+    var sessionSlots: (() -> [String]?)?
     var logged: [(operation: String, details: [String: String])] = []
     private var readCounts: [String: Int] = [:]
 
@@ -26,6 +27,11 @@ final class FakeSlots {
     func world(now: Date, liveSlot: String? = FakeSlots.live) -> UsageWorld {
         UsageWorld(
             liveSlot: { liveSlot },
+            sessionSlots: { [unowned self] in
+                if let sessionSlots { return sessionSlots() }
+
+                return liveSlot.map { [$0] }
+            },
             read: { [unowned self] service in
                 self.reads.append(service)
                 if self.silentReads.contains(service), self.answersBeforeTheSilence[service, default: 0] <= 0 {

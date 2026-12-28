@@ -2,6 +2,7 @@ import Foundation
 
 struct UsageWorld {
     var liveSlot: () -> String?
+    var sessionSlots: () -> [String]?
     var read: (String) throws -> Data?
     var write: (String, Data) throws -> Void
     var renew: (String, [String]) -> Renewal
@@ -15,6 +16,7 @@ struct UsageWorld {
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(
             liveSlot: { (try? CLIState.configurationRemembered(world: .real))?.credentialService },
+            sessionSlots: { CLIState.credentialServicesRemembered(world: .real) },
             read: keychain.read,
             write: keychain.write,
             renew: { TokenRenewal.renew(refreshToken: $0, scopes: $1) },

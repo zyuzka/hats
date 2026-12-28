@@ -8,17 +8,15 @@ struct SignInCommand: Equatable {
     static func of(
         executable: String,
         email: String?,
-        browser: BrowserChoice?
+        browser: BrowserChoice?,
+        environment own: [String: String]
     ) throws -> SignInCommand {
         var arguments = ["auth", "login"]
         if let email, !email.isEmpty {
             arguments.append("--email")
             arguments.append(email)
         }
-        var environment = ClaudeCopy.createEnvironment(
-            for: executable,
-            from: ProcessInfo.processInfo.environment
-        )
+        var environment = ClaudeCopy.createEnvironment(for: executable, from: own)
         if let wrapper = try browser?.wrapperScript() {
             environment["BROWSER"] = wrapper.path
         }

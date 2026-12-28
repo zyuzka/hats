@@ -10,13 +10,14 @@ enum UsageTrouble: Equatable {
     case renewalFailed(String)
     case fetchFailed(String)
     case liveSlotUnknown
+    case sessionsUnread
     case codex(CodexUsageTrouble, seenAt: Date?)
 
     var keepsAnEarlierReading: Bool {
         switch self {
         case .codex(let trouble, _):
             return trouble.keepsAnEarlierReading
-        case .fetchFailed, .renewalFailed, .credentialUnanswered:
+        case .fetchFailed, .renewalFailed, .credentialUnanswered, .sessionsUnread:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
              .parkedNeedsLogin, .liveSlotUnknown:
@@ -29,7 +30,7 @@ enum UsageTrouble: Equatable {
         case .parkedNeedsLogin, .noTokenStored, .nothingStored:
             return true
         case .credentialUnreadable, .credentialUnanswered, .tokenExpired, .renewalFailed, .fetchFailed,
-             .liveSlotUnknown, .codex:
+             .liveSlotUnknown, .sessionsUnread, .codex:
             return false
         }
     }
@@ -45,6 +46,7 @@ enum UsageTrouble: Equatable {
         case .renewalFailed(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
         case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
+        case .sessionsUnread: return "the running Claude Code sessions could not be listed"
         case .codex(let trouble, _): return trouble.journalLine
         }
     }
@@ -81,6 +83,9 @@ enum UsageTrouble: Equatable {
         case .liveSlotUnknown:
             return "limits unknown — which account file or keychain item Claude Code uses cannot be told, so "
                 + "there is no telling which credential to measure"
+        case .sessionsUnread:
+            return "limits unknown — the running Claude Code sessions could not be listed, so the login of this "
+                + "hat was not renewed; Hats will try again at the next check"
         case .codex(let trouble, _):
             return trouble.onTheRow
         }

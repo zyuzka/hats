@@ -17,6 +17,12 @@ extension AutoSwitchWatch {
                 "slot": service,
             ])
             return nil
+        case .sessionsUnread:
+            world.log("renew.storedUnchecked", [
+                "reason": "the running sessions could not be listed",
+                "slot": service,
+            ])
+            return nil
         case .doesNotCarryIt:
             return nil
         }

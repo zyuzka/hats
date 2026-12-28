@@ -75,9 +75,10 @@ final class RenewalStepTests: XCTestCase {
                           + "must not block the hat from the switch that would have renewed it")
     }
 
-    func testAParkedHatStillRenewsWhenTheAccountFileCannotBeResolved() throws {
+    func testAParkedHatStillRenewsWhenTheSessionsReadDifferentAccountFiles() throws {
         let slot = Slot.parked("personal")
         let slots = FakeSlots([slot: expiredCredential()])
+        slots.sessionSlots = { ["one", "another"] }
         slots.answer = .renewed(RenewedLogin(accessToken: "a-2", refreshToken: "r-2",
                                              expiresAt: now.addingTimeInterval(28800),
                                              refreshExpiresAt: nil, scopes: [], account: nil))
@@ -224,14 +225,14 @@ final class RenewalStepTests: XCTestCase {
         XCTAssertEqual(CredentialPayload(raw: try XCTUnwrap(slots.contents[slot])).accessToken, "a-2")
     }
 
-    func testTheLiveSlotStandingTellsThreeAnswersApart() {
+    func testTheLiveSlotStandingTellsItsAnswersApart() {
         let unresolvable = FakeSlots([:])
         XCTAssertEqual(
             AutoSwitchWatch.standingOfTheLiveSlot("r-1",
                                                   world: unresolvable.world(now: now, liveSlot: nil)),
-            .doesNotCarryIt,
-            "a parked slot is named after the hat, so an unresolvable account file cannot mean the "
-                + "hat was worn — activate reads that configuration too and throws before it writes")
+            .sessionsUnread,
+            "a list of sessions that was not read says nothing about who uses this login: a session "
+                + "in another folder may hold it, and spending the token would log that session out")
 
         let empty = FakeSlots([:])
         XCTAssertEqual(AutoSwitchWatch.standingOfTheLiveSlot("r-1", world: empty.world(now: now)),

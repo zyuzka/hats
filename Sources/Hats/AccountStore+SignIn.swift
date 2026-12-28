@@ -1,13 +1,7 @@
 import Foundation
 
 extension AccountStore {
-    func parkTheLiveLoginBeforeSigningIn(_ target: Account) throws {
-        let configuration = try CLIState.configurationNow(world: system)
-        let askedSlot = CLIState.credentialService(environment: CLIState.configuration(from: system.ownEnvironment()))
-        guard configuration.credentialService == askedSlot else {
-            Journal.log("signIn.liveNotParked", ["reason": "sessions use another configuration"])
-            return
-        }
+    func parkTheLiveLoginBeforeSigningIn(_ target: Account, using configuration: CLIConfiguration) throws {
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:
@@ -19,7 +13,7 @@ extension AccountStore {
             live = data
         }
         let stated: String
-        switch liveIdentity() {
+        switch getLiveIdentity(using: configuration) {
         case .loggedOut:
             return
         case .unreadable:

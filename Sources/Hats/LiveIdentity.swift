@@ -216,7 +216,11 @@ enum LoginWatchDuty: Equatable {
 }
 
 extension AccountStore {
-    func liveIdentity() -> LiveIdentity { LiveIdentity(status: system.cliStatus()) }
+    func liveIdentity() -> LiveIdentity { getLiveIdentity(using: nil) }
+
+    func getLiveIdentity(using configuration: CLIConfiguration?) -> LiveIdentity {
+        LiveIdentity(status: system.cliStatus(configuration))
+    }
 
     func liveEmail() -> String? { liveIdentity().email }
 }

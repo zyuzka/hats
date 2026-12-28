@@ -35,7 +35,7 @@ final class SystemWorldTests: XCTestCase {
             .appendingPathComponent("Sources/Hats/SystemWorld.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
 
-        XCTAssertTrue(text.contains("cliStatus: { CLI.status() }"),
+        XCTAssertTrue(text.contains("cliStatus: { CLI.status(using: $0) }"),
                       "asserted on the text rather than by calling it, because calling it runs "
                           + "claude auth status as a subprocess — the rest of this world is "
                           + "exercised for real just above")

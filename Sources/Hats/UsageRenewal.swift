@@ -11,6 +11,7 @@ extension AutoSwitchWatch {
         case carriesIt
         case cannotBeRead
         case silent
+        case sessionsUnread
     }
 
     static func recordAfterARenewal(
@@ -63,16 +64,34 @@ extension AutoSwitchWatch {
         case .silent:
             world.log("renew.notAttempted", ["reason": "the keychain is silent about the worn login", "slot": service])
             return .credentialUnanswered
+        case .sessionsUnread:
+            world.log("renew.notAttempted", ["reason": "the running sessions could not be listed", "slot": service])
+            return .sessionsUnread
         case .doesNotCarryIt:
             return nil
         }
     }
 
     static func standingOfTheLiveSlot(_ refreshToken: String, world: UsageWorld) -> LiveSlotStanding {
-        guard let liveSlot = world.liveSlot() else { return .doesNotCarryIt }
+        guard let slots = world.sessionSlots() else { return .sessionsUnread }
+        var standings: [LiveSlotStanding] = []
+        for slot in slots {
+            let standing = Self.getStanding(of: refreshToken, in: slot, world: world)
+            guard standing != .carriesIt else { return .carriesIt }
+            standings.append(standing)
+        }
+
+        return [.cannotBeRead, .silent].first { standings.contains($0) } ?? .doesNotCarryIt
+    }
+
+    private static func getStanding(
+        of refreshToken: String,
+        in slot: String,
+        world: UsageWorld
+    ) -> LiveSlotStanding {
         let live: Data?
         do {
-            live = try world.readUnlessWaiting(liveSlot)
+            live = try world.readUnlessWaiting(slot)
         } catch {
             return error.isASilentKeychain ? .silent : .cannotBeRead
         }

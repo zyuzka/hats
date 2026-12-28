@@ -5,6 +5,7 @@ final class ClaudeCopyFiles {
     let folder: URL
     var paths: [String] = []
     var searches = 0
+    var ownEnvironment: [String: String]?
     private(set) var journal: [(operation: String, details: [String: String])] = []
 
     init() throws {
@@ -66,6 +67,7 @@ final class ClaudeCopyFiles {
     func createCopies(_ limits: ClaudeCopyLimits = ClaudeCopyLimits()) -> ClaudeCopies {
         var world = PluginWorld.real
         world.home = { [folder] in folder.path }
+        if let ownEnvironment { world.ownEnvironment = { ownEnvironment } }
         world.installedCLIs = { [self] in
             searches += 1
             return InstalledCLI.createList(

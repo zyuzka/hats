@@ -348,7 +348,7 @@ final class AccountStore {
         return account
     }
 
-    func beginLogin(_ id: String) throws -> SignInCommand {
+    func beginLogin(_ id: String, using configuration: CLIConfiguration) throws -> SignInCommand {
         try requireReadableIndex()
         guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
@@ -359,9 +359,10 @@ final class AccountStore {
         let command = try SignInCommand.of(
             executable: system.copyForSignIn([]).path,
             email: account.email,
-            browser: account.browser
+            browser: account.browser,
+            environment: configuration.getEnvironment(replacingIn: system.ownEnvironment())
         )
-        try parkTheLiveLoginBeforeSigningIn(account)
+        try parkTheLiveLoginBeforeSigningIn(account, using: configuration)
         try persist(orRestore: snapshot)
 
         return command

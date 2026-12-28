@@ -230,10 +230,21 @@ enum CLIState {
 
     static func configurationRemembered(world: SystemWorld) throws -> CLIConfiguration {
         try configuration(
-            liveConfigurations: remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(world: world),
+            liveConfigurations: liveConfigurationsRemembered(world: world),
             own: world.ownEnvironment(),
             home: world.home()
         )
+    }
+
+    static func credentialServicesRemembered(world: SystemWorld) -> [String]? {
+        guard let live = liveConfigurationsRemembered(world: world) else { return nil }
+        let inUse = live.isEmpty ? [configuration(from: world.ownEnvironment())] : live
+
+        return Set(inUse.map { credentialService(environment: $0) }).sorted()
+    }
+
+    private static func liveConfigurationsRemembered(world: SystemWorld) -> [[String: String]]? {
+        remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(world: world)
     }
 
     private static func getDisagreement(_ configurations: [[String: String]], home: String) -> CLIStateError {
@@ -336,6 +347,14 @@ struct CLIConfiguration: Equatable {
 
     var credentialService: String {
         CLIState.credentialService(environment: variables)
+    }
+
+    func getEnvironment(replacingIn own: [String: String]) -> [String: String] {
+        guard source == .liveCLI else { return own }
+
+        return own
+            .filter { !CLIState.configKeys.contains($0.key) }
+            .merging(variables) { _, session in session }
     }
 
     func stateFile(exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) })

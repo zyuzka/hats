@@ -74,10 +74,18 @@ final class ClaudeCopies {
         return copy
     }
 
-    func findOutcome(of arguments: [String], isReadable: AnswerTest) -> PluginCommandOutcome? {
+    func findOutcome(
+        of arguments: [String],
+        using configuration: CLIConfiguration?,
+        isReadable: AnswerTest
+    ) -> PluginCommandOutcome? {
         var hung: [String: SkippedCopy] = [:]
         guard let copy = findChosen(hung: &hung) else { return nil }
-        let first = probe.getOutcome(of: arguments, from: copy)
+        let first = probe.getOutcome(
+            of: arguments,
+            from: copy,
+            using: configuration
+        )
         guard let failed = findFailure(in: first, of: copy, isReadable: isReadable) else { return first }
         guard let next = findReplacement(
             for: copy,
@@ -87,7 +95,11 @@ final class ClaudeCopies {
         ) else {
             return nil
         }
-        let second = probe.getOutcome(of: arguments, from: next)
+        let second = probe.getOutcome(
+            of: arguments,
+            from: next,
+            using: configuration
+        )
         guard let failedToo = findFailure(in: second, of: next, isReadable: isReadable) else { return second }
         giveUp(
             on: next,

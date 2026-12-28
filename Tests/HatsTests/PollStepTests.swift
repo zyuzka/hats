@@ -124,6 +124,7 @@ final class PollStepTests: XCTestCase {
         var asked = 0
         let world = UsageWorld(
             liveSlot: { asked += 1; return FakeSlots.live },
+            sessionSlots: { asked += 1; return [FakeSlots.live] },
             read: { _ in nil },
             write: { _, _ in },
             renew: { _, _ in .failed("not asked") },

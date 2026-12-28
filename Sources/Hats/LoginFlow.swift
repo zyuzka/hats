@@ -73,8 +73,8 @@ final class LoginFlow {
         let liveSlot = configuration.credentialService
         let pinned = configuration.source == .liveCLI
         let credentialBefore = store.liveSlotNow(inSlot: liveSlot)
-        let command = try store.beginLogin(id)
-        let identityBefore = store.liveIdentity()
+        let command = try store.beginLogin(id, using: configuration)
+        let identityBefore = store.getLiveIdentity(using: configuration)
         let current = try store.system.currentCopy() ?? store.system.copyForSignIn([])
         let currentCommand = command.createCopy(
             startedFrom: current.path,
