@@ -255,7 +255,7 @@ final class LoginToKeepTests: ShownLoginCase {
     func testARevokedStoredLoginDoesNotWin() throws {
         for (answer, expected) in [
             (ProfileFetch.refused(401), "old"),
-            (.refused(403), "old"),
+            (.refused(403), "renewed"),
             (.errored(500), "renewed"),
             (.unreadable, "renewed"),
         ] {
@@ -467,10 +467,22 @@ final class LoginToKeepTests: ShownLoginCase {
         }
     }
 
-    func testARefusedLiveLoginReplacesNoWorkingStoredOne() throws {
-        for code in [401, 403] {
+    func testARefusedLiveLoginReplacesNoStoredOneTheServerNames() throws {
+        for (ofTheLive, ofTheStored, expected) in [
+            (ProfileFetch.refused(401), says(a), "stored"),
+            (.refused(401), .unreachable, "old"),
+            (.refused(401), .errored(500), "old"),
+            (.refused(401), .refused(401), "old"),
+            (.refused(401), .refused(403), "old"),
+            (.refused(401), says(b), "old"),
+            (.refused(403), says(a), "old"),
+            (.unreachable, says(a), "old"),
+        ] {
             for door in Door.allCases where door != .repairingTheName {
-                owners.value = ["old": .refused(code)]
+                owners.value = [
+                    "old": ofTheLive,
+                    "stored": ofTheStored,
+                ]
                 try reopenTheFolderOfA(
                     holding: create("old", access: hours(5)),
                     stored: create("stored", access: hours(1))
@@ -480,26 +492,67 @@ final class LoginToKeepTests: ShownLoginCase {
 
                 XCTAssertEqual(
                     getToken(in: slotOfA),
-                    "stored",
-                    "\(door), \(code)"
+                    expected,
+                    "\(door): \(ofTheLive), \(ofTheStored)"
                 )
             }
         }
+    }
+
+    func testARefusedLiveLoginStaysWhenTheStoredOneHasEnded() throws {
+        for code in [401, 403] {
+            for door in Door.allCases where door != .repairingTheName {
+                owners.value = ["old": .refused(code)]
+                try reopenTheFolderOfA(
+                    holding: create("old", access: hours(5)),
+                    stored: create(
+                        "spent",
+                        access: hours(-1),
+                        renewal: hours(100)
+                    )
+                )
+
+                try go(through: door)
+
+                XCTAssertEqual(
+                    getToken(in: slotOfA),
+                    "old",
+                    "\(door), \(code)"
+                )
+            }
+            try reopenTheFolderOfA(
+                holding: create("old", access: hours(5)),
+                stored: create(
+                    "spent",
+                    access: hours(-1),
+                    renewal: hours(100)
+                )
+            )
+
+            XCTAssertFalse(try putOnA(), "already live")
+
+            XCTAssertEqual(getToken(in: slot), "old")
+            XCTAssertEqual(getToken(in: slotOfA), "old")
+            XCTAssertFalse(keychain.writes.contains { $0.service == slot }, "the live slot is left alone")
+        }
+    }
+
+    func testANameIsPutRightWithoutPuttingTheEndedLoginOn() throws {
         owners.value = ["old": .refused(401)]
         try reopenTheFolderOfA(
             holding: create("old", access: hours(5)),
-            stored: create(
-                "stored",
-                access: hours(-2),
-                renewal: hours(-1)
+            stored: credential(
+                access: "spent",
+                expiresAt: hours(-1),
+                refresh: "r-old",
+                refreshExpiresAt: hours(100)
             )
         )
-        try go(through: .signingIn)
-        XCTAssertEqual(
-            getToken(in: slotOfA),
-            "old",
-            "the stored one does not work either"
-        )
+
+        try go(through: .repairingTheName)
+
+        XCTAssertEqual(getToken(in: slot), "old", "a refused login is known as that of A by its refresh token only")
+        XCTAssertEqual(getToken(in: slotOfA), "old")
     }
 
     func testAStoredLoginRefusedARenewalNeverWins() throws {
@@ -590,8 +643,8 @@ final class LoginToKeepTests: ShownLoginCase {
         }
     }
 
-    func testANameThatChangesDuringTheLastQuestionStopsTheSwitch() throws {
-        for door in [Door.switching, .repairingTheName] {
+    func testANameThatChangesDuringTheLastQuestionStopsTheDoor() throws {
+        for door in Door.allCases {
             try reopenTheFolderOfA(
                 holding: create("old", access: hours(1)),
                 stored: create("renewed", access: hours(5))

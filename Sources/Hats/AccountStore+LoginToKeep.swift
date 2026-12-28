@@ -82,7 +82,8 @@ extension AccountStore {
         let login = CredentialPayload(raw: newest)
         let isSame = LiveLoginMatch.isSameLogin(stored, live)
         if !login.isBetter(than: CredentialPayload(raw: live), at: Date()) {
-            guard login.isUsable(at: Date()), !isSame, isRefusedByTheServer(live) else { return false }
+            return !isSame && login.hasAUsableAccessToken() && isRefusedByTheServer(live)
+                && isNamedByTheServer(newest, as: hat)
         }
         guard !isSame else { return true }
 
@@ -99,9 +100,9 @@ extension AccountStore {
             switch getAnswer(about: token) {
             case .identity(let said):
                 return Account.sameAddress(getOwner(named: said).email, hat.email)
-            case .refused:
+            case .refused(401):
                 return false
-            case .errored, .unreadable, .unreachable:
+            case .refused, .errored, .unreadable, .unreachable:
                 break
             }
         }
@@ -121,8 +122,15 @@ extension AccountStore {
     private func isRefusedByTheServer(_ login: Data) -> Bool {
         let payload = CredentialPayload(raw: login)
         guard payload.hasAUsableAccessToken(), let token = payload.accessToken,
-              case .refused = getAnswer(about: token) else { return false }
+              case .refused(401) = getAnswer(about: token) else { return false }
 
         return true
+    }
+
+    private func isNamedByTheServer(_ login: Data, as hat: Account) -> Bool {
+        guard let token = CredentialPayload(raw: login).accessToken,
+              case .identity(let said) = getAnswer(about: token) else { return false }
+
+        return Account.sameAddress(getOwner(named: said).email, hat.email)
     }
 }

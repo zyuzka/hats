@@ -45,6 +45,7 @@ extension AccountStore {
         }
 
         let outgoing = try getLoginToKeep(of: live, for: hat)
+        try requireStillNamed(stated, using: configuration)
         try requireUnchanged(live, inSlot: configuration.credentialService)
         try requireUnchanged(outgoing)
         try park(outgoing, statedIn: configuration.stateFile())
