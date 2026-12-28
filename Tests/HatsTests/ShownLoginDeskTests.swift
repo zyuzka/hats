@@ -343,14 +343,17 @@ final class ShownLoginDeskTests: XCTestCase {
         desk.syncWithTheCurrentConfiguration(reportingErrors: true)
         let flow = try createFlow()
         try flow.begin(a.id, expecting: a.email)
+        asked.value = []
+        wait { self.asked.value.count >= 2 }
 
         flow.cancelTheSignIn()
         wait { !self.window.isOpen }
         running.value = []
         desk.syncWithTheCurrentConfiguration(reportingErrors: true)
         XCTAssertEqual(desk.shown.identity, .account(a.email))
-        asked.value = []
-        wait { self.asked.value.filter { $0 == self.other }.count >= 6 }
+        var syncs = 0
+        desk.redraw = { syncs += 1 }
+        wait { syncs >= 2 }
 
         XCTAssertEqual(
             desk.shown.identity,
