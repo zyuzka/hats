@@ -20,7 +20,7 @@ struct CodexRefusals: Equatable {
     static let beforeAnEnd = 2
 
     let fingerprint: String
-    var count = 1
+    let count: Int
 
     var isAnEnd: Bool { count >= Self.beforeAnEnd }
 }
@@ -35,11 +35,7 @@ extension CodexUsageBook {
         guard trouble == .loginRefused, let login = logins.getLogin(of: id) else {
             return earlier?.isAnEnd == true ? earlier : nil
         }
-        guard var next = earlier, next.fingerprint == login.fingerprint else {
-            return CodexRefusals(fingerprint: login.fingerprint)
-        }
-        next.count += 1
 
-        return next
+        return CodexRefusals(fingerprint: login.fingerprint, count: (earlier?.count ?? 0) + 1)
     }
 }

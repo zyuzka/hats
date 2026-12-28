@@ -31,6 +31,23 @@ final class WornLoginNarrowTests: WornLoginCase {
         XCTAssertNil(decide().warning)
     }
 
+    func testALoginOfAnUnknownOwnerWithAnotherDateDropsTheMemory() throws {
+        try wearA(endsIn: -60)
+        let remembered = try XCTUnwrap(settings.wornLogin)
+        let seen = try XCTUnwrap(watch.liveLogin)
+        let after = { [a, now] (endsAt: Date?) in
+            WornLoginSight(
+                seen: LiveLoginSighting(hat: nil, configuration: seen.configuration, state: .holding(endsAt: endsAt)),
+                worn: nil,
+                active: a?.id,
+                remembered: remembered
+            ).findWhatToRemember(at: now)
+        }
+
+        XCTAssertEqual(after(remembered.endsAt), remembered, "the same login, only its name was not read")
+        XCTAssertNil(after(now.addingTimeInterval(day)))
+    }
+
     func testTokensThatNoClockAcceptsAreNotAnEnd() throws {
         try wearA(endsIn: -60)
         keychain.contents[own] = try login("live-a", endsIn: -60, accessEndsIn: -30)

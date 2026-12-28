@@ -13,14 +13,15 @@ what it shipped is folded into the single entry below, and public numbering star
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now
-  auto-switch puts on the next hat with room and tells you whose login ended. With no hat to put on, or with
-  auto-switch off, one notification asks you to log in again and says why no other hat was put on. A day before the
-  end of any stored or worn Claude login you get one notification, also with auto-switch off; "Notify me when it
-  changes" turns these off too. Hats goes by the end date of the login: when you log out yourself before that date,
-  it changes nothing. The login stored for the hat stays, together with the logins of its connected services, and
-  you can put on another hat by hand. For Codex, a worn login that the server refuses, or that has expired and
-  cannot be renewed, gets the same change and the same notification; it has no end date, so there is no warning a
-  day before.
+  auto-switch puts on the next hat with room and tells you whose login ended. With no hat to put on, with
+  auto-switch off, or when the change fails, one notification asks you to log in again and says why. A day before the
+  end of any Claude login that Hats knows the date of you get one notification, also with auto-switch off; "Notify me
+  when it changes" turns these off too. Only a login that Claude Code itself removed after its end date counts:
+  when you log out yourself before that date, Hats changes nothing, also later. The login stored for the hat stays.
+  The logins of connected services go to that hat when Hats is sure they are its own; when it is not, it does not
+  change the hat and says why. You can put on another hat by hand. For Codex there is a notification only: when
+  the worn login has expired and cannot be renewed, or the server refused it twice in a row. Hats does not change the
+  Codex hat for that, and there is no warning a day before.
 - **Hats asks Claude Code and signs in with the settings of your running session.** With a session that has its own
   `CLAUDE_CONFIG_DIR`, Hats used the login of that session, but asked `claude` for the account name, and signed in, in
   the folder of Hats itself. So the menu could name another account, and a new login went to a place that no session
