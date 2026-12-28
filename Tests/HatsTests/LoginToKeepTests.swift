@@ -384,8 +384,8 @@ final class LoginToKeepTests: ShownLoginCase {
                 )
                 XCTAssertEqual(
                     hat.authRefusedAt != nil,
-                    isKept,
-                    "the refusal was met by the login that stays"
+                    isKept || door == .signingIn,
+                    "\(door): only a capture of the live login answers the refusal"
                 )
             }
         }
@@ -791,6 +791,87 @@ final class LoginToKeepTests: ShownLoginCase {
         forgetTheSessions()
     }
 
+    private var goodUsage: UsageFetch {
+        .reading(UsageReading(
+            session: UsageWindow(
+                used: 10,
+                limit: 100,
+                resetsAt: nil
+            ),
+            weekly: nil
+        ))
+    }
+
+    private func notePoll(of worn: Account, answering answer: UsageFetch) {
+        var world = createPollWorld { _ in .failed("not asked") }
+        world.usage = { _ in answer }
+        let batch = AutoSwitchWatch.fetched([(worn.id, true)], world: world)
+        store.noteAuthObservation(refused: batch.refused, accepted: Set(batch.readings.keys))
+    }
+
+    func testAWornHatThatWasRefusedStaysBlockedAfterItIsTakenOff() throws {
+        for door in [Door.switching, .signingIn] {
+            for stored in ["dead", "ancestor"] {
+                let name = "\(door), \(stored)"
+                try reopenTheFolderOfA(
+                    holding: create("dead", access: hours(5)),
+                    stored: create(stored, access: hours(1)),
+                    isExchanged: false
+                )
+                notePoll(of: a, answering: .refused(401))
+
+                try go(through: door)
+
+                XCTAssertEqual(
+                    getToken(in: slotOfA),
+                    "dead",
+                    name
+                )
+                let hat = try XCTUnwrap(store.claudeHats.first { $0.id == a.id })
+                XCTAssertEqual(
+                    hat.blocker(),
+                    .loginRefused,
+                    name
+                )
+                let rows = store.claudeHats.map {
+                    HatRowState(
+                        hat: $0,
+                        isWearing: false,
+                        usage: nil,
+                        usageTrouble: nil,
+                        now: Date()
+                    )
+                }
+                XCTAssertEqual(
+                    AutoSwitchEngine.eligible(in: rows),
+                    [b.id],
+                    name
+                )
+                notePoll(of: a, answering: goodUsage)
+            }
+        }
+    }
+
+    func testAnExchangeWhosePollHasNotLandedIsRecordedAtTheQuit() throws {
+        try reopenTheFolderOfA(
+            holding: create("live", access: hours(5)),
+            stored: create(
+                "old",
+                access: hours(-1),
+                renewal: hours(100)
+            ),
+            isExchanged: false
+        )
+        let minted = createRenewed("minted", refresh: "r-minted")
+        setThePoll { _ in .renewed(minted) }
+
+        store.takeTheRenewalNews()
+
+        XCTAssertTrue(renewals.takeExchanged().isEmpty)
+        restart()
+        XCTAssertEqual(getMarks(of: a), [getMark("r-old")])
+    }
+
     private enum StoredLogin: CaseIterable {
         case healthy
         case ended
@@ -833,6 +914,7 @@ final class LoginToKeepTests: ShownLoginCase {
                     "fresh",
                     "\(standing), \(door)"
                 )
+                if ![.capturing, .alreadyLive].contains(door) { notePoll(of: a, answering: goodUsage) }
                 XCTAssertNil(store.claudeHats.first { $0.id == a.id }?.authRefusedAt, "\(standing), \(door)")
                 if door != .switching {
                     XCTAssertEqual(
@@ -882,6 +964,7 @@ final class LoginToKeepTests: ShownLoginCase {
                     "fresh",
                     name
                 )
+                notePoll(of: a, answering: goodUsage)
                 let hat = try XCTUnwrap(store.claudeHats.first { $0.id == a.id })
                 XCTAssertNil(hat.authRefusedAt, name)
                 XCTAssertNil(hat.blocker(at: startedAt), name)

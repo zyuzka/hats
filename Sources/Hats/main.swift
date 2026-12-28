@@ -126,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage.stop()
         noteTheLostCodexAnswers()
         usage.noteTheRenewalsLostAtTheQuit()
+        store.takeTheRenewalNews()
         blink?.stop()
         stopEveryGateway()
     }
