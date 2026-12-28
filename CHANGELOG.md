@@ -38,6 +38,14 @@ what it shipped is folded into the single entry below, and public numbering star
   again in a moment. Auto-switch passes over a hat whose new login is not stored yet, and says so when there is
   no other hat to go to. The new login is gone when Hats quits before that, or when the hat is removed or gets
   another login. When two hats hold the same login, both get the renewed one.
+- **Codex does not take the list of closed sessions from an old Claude plugin.** A Claude plugin from before
+  secrets were withheld gave Codex the topics as they were, so a secret in a topic reached the model. Now the
+  Codex plugin asks for a list with secrets withheld. A Claude plugin that cannot do that gives none, and Codex
+  shows you one line that asks to update the Hats plugin for Claude Code.
+- **A long list of closed sessions keeps the warning that another session reads a note.** When a note with a
+  possible secret had no room in the list, the model could lose that warning for another note, although there was
+  room once the first note was left out. Now the warnings are fitted after such notes are left out, and a warning
+  never pushes a note out of the list.
 - **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
   that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
   without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the
