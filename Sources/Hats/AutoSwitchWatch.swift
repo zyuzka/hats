@@ -48,7 +48,7 @@ final class AutoSwitchWatch {
     var silence = KeychainSilence.shared
     var renewals = HeldRenewals.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
-    var getStanding: (_ polled: CLIConfiguration?, _ holdingAToken: Bool) -> ShownLogin.Standing = { _, _ in .same }
+    var getStanding: (_ polled: CLIConfiguration?, _ live: LiveLoginState?) -> ShownLogin.Standing = { _, _ in .same }
     var hasSyncedTheShownLogin: () -> Bool = { false }
     var rememberedLogin: () -> WornLogin? = { nil }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
@@ -130,7 +130,6 @@ final class AutoSwitchWatch {
         let memory = memory
         let renewals = renewals
         let remembered = rememberedLogin()
-        let unnamed = liveLogin.flatMap { $0.hat == nil && $0.state.isHolding ? $0.configuration : nil }
         let slotWait = SlotWait(silence: silence, interval: interval)
         let personAskedAt = personAskedAt
         self.personAskedAt = nil
@@ -139,7 +138,6 @@ final class AutoSwitchWatch {
             world.memory = memory
             world.renewals = renewals
             world.remembered = remembered
-            world.unnamed = unnamed
             world.mayAsk = { id, login in
                 guard tokenWait?.isHoldingBack(login, at: started) != true else { return false }
 
@@ -192,7 +190,7 @@ final class AutoSwitchWatch {
         let wasRepeated = isRepeated
         isRepeated = false
         let mustSync = !wasRepeated && isStillOf(polled)
-            && (getStanding(batch.configuration, batch.holdsAToken) != .same || batch.mustRereadTheName)
+            && (getStanding(batch.configuration, batch.liveLogin?.state) != .same || batch.mustRereadTheName)
         let hasSynced = mustSync && hasSyncedTheShownLogin()
         inFlight = false
         guard timer != nil else {
@@ -202,7 +200,7 @@ final class AutoSwitchWatch {
         let worn = polled.first(where: \.isWearing)?.id
         let live = worn.flatMap { batch.logins[$0] }
         let now = provider?() ?? polled
-        let isElsewhere = getStanding(batch.configuration, batch.holdsAToken) == .elsewhere
+        let isElsewhere = getStanding(batch.configuration, batch.liveLogin?.state) == .elsewhere
         let haveTheHatsMoved = Self.shape(now) != Self.shape(polled)
         let isANewLoginOfAnother = wasRepeated && batch.mustRereadTheName && live != liveLoginBeforeTheRepeat
         let mustDrop = isElsewhere || (wasRepeated && haveTheHatsMoved) || isANewLoginOfAnother

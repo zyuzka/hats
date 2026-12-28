@@ -450,7 +450,7 @@ final class PollConfigurationTests: ShownLoginCase {
             (.unknown, polled, .nameUnknown),
         ] as [(ShownLogin, CLIConfiguration?, ShownLogin.Standing)] {
             XCTAssertEqual(
-                shown.getStanding(of: configuration, holdingAToken: false),
+                shown.getStanding(of: configuration, live: .emptied),
                 expected,
                 "\(shown)"
             )

@@ -93,6 +93,35 @@ final class WornLoginSecondRoundTests: WornLoginCase {
         XCTAssertEqual(decide().outcome.wearsHat, b.id)
     }
 
+    func testALoginAfterAStartWithNobodyLoggedInIsSeenByThePoll() throws {
+        for hasHats in [true, false] {
+            if !hasHats {
+                watch.stop()
+                keychain.contents = [:]
+                try FileManager.default.removeItem(at: home.appendingPathComponent("accounts.json"))
+                store = createStore()
+                desk = createDesk()
+                startTheWatch()
+            }
+            names.value = [:]
+            keychain.contents[own] = try emptied()
+            openTheMenu()
+            keychain.reads = []
+            land()
+            XCTAssertNil(settings.wornLogin)
+            XCTAssertEqual(store.claudeHats.isEmpty, !hasHats)
+            XCTAssertFalse(keychain.reads.contains(own), "nothing is remembered, so the poll does not read the item")
+            XCTAssertEqual(desk.shown.identity, .loggedOut)
+
+            keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
+            names.mutate { $0[own] = a.email }
+            land()
+
+            XCTAssertEqual(desk.shown.identity, .account(a.email), "hats: \(hasHats)")
+            settings.wornLogin = nil
+        }
+    }
+
     func testNothingIsRunWhileTheItemStaysEmptied() throws {
         try wearA(endsIn: 30 * day)
         try erase()

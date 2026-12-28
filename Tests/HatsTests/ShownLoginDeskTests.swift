@@ -193,7 +193,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
             _ = putOn(b, losing: outcome)
 
             XCTAssertEqual(desk.shown.identity, .account(b.email))
-            XCTAssertEqual(desk.shown.getStanding(of: store.findConfigurationOfHats(), holdingAToken: true), .same)
+            XCTAssertEqual(desk.shown.getStanding(of: store.findConfigurationOfHats(), live: nil), .same)
         }
     }
 

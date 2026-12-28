@@ -22,13 +22,13 @@ enum ShownLogin: Equatable {
         return configuration
     }
 
-    func getStanding(of polled: CLIConfiguration?, holdingAToken: Bool) -> Standing {
+    func getStanding(of polled: CLIConfiguration?, live: LiveLoginState?) -> Standing {
         guard case .read(let identity, let configuration) = self else { return .nameUnknown }
         if let polled, !polled.hasTheSettings(of: configuration) { return .elsewhere }
 
         switch identity {
         case .account: return .same
-        case .loggedOut: return holdingAToken ? .nameUnknown : .same
+        case .loggedOut: return live == .emptied ? .same : .nameUnknown
         case .unreadable: return .nameUnknown
         }
     }
