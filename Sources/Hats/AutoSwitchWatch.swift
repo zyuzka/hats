@@ -35,6 +35,8 @@ final class AutoSwitchWatch {
     private(set) var freshInTheLastPoll: Set<String> = []
     private(set) var weeklyEverRead: Set<String> = []
     private(set) var liveCredential: LiveCredential?
+    private(set) var liveLogin: LiveLoginSighting?
+    private var isAwaitingALogin = false
     private(set) var lastPoll: LastPoll?
     private(set) var lastLiveSlot: String?
     private(set) var aliveAt: Date?
@@ -185,8 +187,9 @@ final class AutoSwitchWatch {
         memory.take(batch)
         let wasRepeated = isRepeated
         isRepeated = false
+        let mustRereadTheName = batch.mustRereadTheName || hasALoginComeBack(in: batch)
         let mustSync = !wasRepeated && isStillOf(polled)
-            && (getStanding(batch.configuration) != .same || batch.mustRereadTheName)
+            && (getStanding(batch.configuration) != .same || mustRereadTheName)
         let hasSynced = mustSync && hasSyncedTheShownLogin()
         inFlight = false
         guard timer != nil else {
@@ -288,6 +291,7 @@ final class AutoSwitchWatch {
         logins.keep(ids)
         forgetWhatNoHatHolds(among: ids)
         noteTheOwnerships(of: batch, among: ids)
+        noteTheLiveLogin(batch.liveLogin)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
             .union(batch.refusedWhileParked)
@@ -459,6 +463,20 @@ extension AutoSwitchWatch {
         guard timer != nil, let now = provider?() else { return false }
 
         return Self.shape(now) == Self.shape(polled)
+    }
+
+    private func hasALoginComeBack(in batch: Batch) -> Bool {
+        guard isAwaitingALogin, let seen = batch.liveLogin, seen.hat == nil, seen.state.isGood else { return false }
+        isAwaitingALogin = false
+
+        return true
+    }
+
+    private func noteTheLiveLogin(_ seen: LiveLoginSighting?) {
+        liveLogin = seen
+        if let hat = seen?.hat, ownerships[hat]?.isOfAnotherAccount == true { liveLogin?.hat = nil }
+        guard let seen, seen.state != .unknown else { return }
+        isAwaitingALogin = seen.state.isSpent
     }
 
     private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {

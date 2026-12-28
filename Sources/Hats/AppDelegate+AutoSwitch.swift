@@ -3,8 +3,9 @@ import AppKit
 extension AppDelegate {
     func decideAutoSwitch(from call: AutoSwitchCall) {
         let snapshot = popover.model.snapshot
-        let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
         let now = Date()
+        let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
+            .after(findTheEndedLogin(at: now))
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
         let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
         if world.blindness.landedAPoll {
@@ -15,7 +16,7 @@ extension AppDelegate {
                 blindness: world.blindness,
                 onVacation: world.onVacation,
                 stranded: AutoSwitchEngine.strandedWhileBlind(policy: settings.autoSwitch, world: world, at: now)
-            )
+            ) ?? .whileTheSwitchIsOff(settings.autoSwitch, world: world)
             noteTheWarning(warning, on: snapshot, at: now)
         }
         if case .hold = outcome.decision {
@@ -25,7 +26,7 @@ extension AppDelegate {
         }
         lastAutoSwitchHold = nil
         if case .nowhereToGo(let deadEnd) = outcome.decision {
-            noteNowhereToGo(deadEnd, wearing: snapshot.wearing?.id)
+            noteNowhereToGo(deadEnd, wearing: world.wearing)
             return
         }
         lastAutoSwitchNowhere.clear()
@@ -38,11 +39,12 @@ extension AppDelegate {
             warning,
             held: lastAutoSwitchWarning,
             announced: lastAnnouncedWarning,
-            notifies: settings.autoSwitch.wantsNotifications
+            notifies: settings.autoSwitch.wantsNotifications && warning?.isAboutAnEndedLogin != true
         )
         lastAutoSwitchWarning = change.keeps
         lastAnnouncedWarning = change.remembers
         if change.redraws { redraw() }
+        tellAboutTheEndedLogin(warning, notifies: settings.autoSwitch.notifies, at: now)
         guard change.announces, let warning else { return }
         let text = warning.text(hat: snapshot.wearing?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)
@@ -59,13 +61,7 @@ extension AppDelegate {
             id,
             reportingErrors: false,
             switching: { configuration in
-                try store.hasSwitched(
-                    to: id,
-                    insteadOf: record.from,
-                    meters: wornMetersForTheJournal(),
-                    targetMeters: metersForTheJournal(of: id),
-                    using: configuration
-                )
+                try hasSwitched(to: id, by: record, using: configuration)
             },
             settling: { result in
                 noteTheAutoSwitch(

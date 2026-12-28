@@ -8,7 +8,7 @@ extension AppDelegate {
         let chromeNames = somebodyLooks ? ChromeProfiles.names() : [:]
         snapshot.rows = ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
             HatRowState(
-                hat: hat,
+                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
                 isWearing: isWearing,
                 usage: usage.readings[hat.id],
                 usageTrouble: usage.troubles[hat.id],
@@ -120,6 +120,7 @@ extension AppDelegate {
 
     func redrawAndDecide() {
         CodexServiceStaleLogin.shared.recheckIfNeeded()
+        noteTheWornLogin()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()

@@ -22,6 +22,7 @@ struct UsagePollBatch {
     var liveCredential: LiveCredential?
     var configuration: CLIConfiguration?
     var liveSlot: String?
+    var liveLogin: LiveLoginSighting?
     var logins: [String: SeenLogin] = [:]
     var owners = LoginOwners()
     var ownerships: [String: LoginOwnership] = [:]
@@ -53,6 +54,7 @@ struct UsagePollBatch {
 
     mutating func dropTheLiveLogin(of hat: String?) {
         liveSlot = nil
+        liveLogin = nil
         liveCredential = nil
         guard let hat else { return }
         readings.removeValue(forKey: hat)
@@ -64,6 +66,7 @@ struct UsagePollBatch {
     }
 
     mutating func keepOnly(_ hats: Set<String>) {
+        if let hat = liveLogin?.hat, !hats.contains(hat) { liveLogin = nil }
         readings = readings.kept(for: hats)
         readAt = readAt.kept(for: hats)
         troubles = troubles.kept(for: hats)

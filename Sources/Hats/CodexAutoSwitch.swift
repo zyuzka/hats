@@ -6,7 +6,7 @@ enum CodexAutoSwitch {
         keychain: KeychainStanding,
         at now: Date
     ) -> AutoSwitchWorld {
-        AutoSwitchWorld(
+        let world = AutoSwitchWorld(
             readings: readings(of: rows, at: now),
             wearing: rows.first(where: \.isWearing)?.id,
             eligible: AutoSwitchEngine.eligible(in: rows),
@@ -16,6 +16,9 @@ enum CodexAutoSwitch {
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
             keychain: keychain
         )
+        guard let login = findEndedLogin(in: rows) else { return world }
+
+        return world.after(login).shuttingOut(findRefused(in: rows))
     }
 
     static func readings(of rows: [HatRowState], at now: Date) -> [String: UsageReading] {
@@ -137,14 +140,5 @@ struct CodexAutoSwitchFailures: Equatable {
     mutating func succeeded() {
         held = nil
         lastReason = nil
-    }
-}
-
-extension AppSettings {
-    mutating func forgetInTheSwitches(_ id: String) {
-        autoSwitch.order.removeAll { $0 == id }
-        codexAutoSwitch.order.removeAll { $0 == id }
-        if let record = autoSwitchRecord, record.from == id || record.to == id { autoSwitchRecord = nil }
-        if let record = codexAutoSwitchRecord, record.from == id || record.to == id { codexAutoSwitchRecord = nil }
     }
 }

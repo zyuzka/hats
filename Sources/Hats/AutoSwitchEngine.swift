@@ -12,6 +12,7 @@ struct AutoSwitchOutcome: Equatable {
         case .hold, .nowhereToGo: return nil
         case .fire(let id, _, _): return id
         case .fireBlind(let id, _): return id
+        case .fireAfterTheEnd(let id, _): return id
         }
     }
 }
@@ -25,6 +26,7 @@ struct AutoSwitchWorld: Equatable {
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
     var keychain: KeychainStanding
+    var endedLogin: EndedLogin?
 
     var withEveryRenewedLoginStored: AutoSwitchWorld {
         var world = self
@@ -80,6 +82,12 @@ enum AutoSwitchEngine {
                 cause: .usageCouldNotBeRead
             )
             return AutoSwitchOutcome(decision: decision, record: record, notifies: policy.notifies)
+        case .fireAfterTheEnd(let id, let login):
+            return AutoSwitchOutcome(
+                decision: decision,
+                record: .afterTheEnd(of: login, to: id, at: now),
+                notifies: policy.notifies
+            )
         }
     }
 
@@ -141,7 +149,9 @@ enum AutoSwitchEngine {
         world: AutoSwitchWorld,
         at now: Date
     ) -> AutoSwitchDecision {
-        policy.decide(
+        if let login = world.endedLogin { return policy.decide(afterTheEndOf: login, world: world, at: now) }
+
+        return policy.decide(
             reading: world.wearing.flatMap { world.readings[$0] },
             wearing: world.wearing,
             eligible: world.eligible,
@@ -160,6 +170,7 @@ enum AutoSwitchEngine {
         at now: Date
     ) -> AutoSwitchHold? {
         guard policy.isOn else { return .off }
+        guard world.endedLogin == nil else { return nil }
         guard let wearing = world.wearing else { return .noHatOn }
         guard let reading = world.readings[wearing] else { return .noReading }
         guard policy.runningLimits(in: reading, at: now).isEmpty else { return nil }
@@ -240,6 +251,8 @@ enum AutoSwitchEngine {
                     HatsCopy.switchedBecauseTheUsageWasUnreadable(
                         from: title(record.from), lastSeen: lastSeen, age: age
                     ))
+        case .fireAfterTheEnd(let id, let login):
+            return (HatsCopy.switched(to: title(id)), HatsCopy.switchedBecauseTheLoginEnded(from: login.title))
         }
     }
 }

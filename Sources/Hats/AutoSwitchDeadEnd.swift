@@ -17,6 +17,7 @@ enum AutoSwitchDeadEnd: Equatable {
     case unreadableAndOthersAreOnVacation([HatOnVacation])
     case unreadableAndStranded(StrandedBy)
     case atALimit(UsageLimit, StrandedBy)
+    case loginEnded(EndedLogin, StrandedBy)
 
     static let othersAreOnVacationReason = "othersAreOnVacation"
     static let othersAreSpentOrOnVacationReason = "othersAreSpentOrOnVacation"
@@ -45,6 +46,13 @@ enum AutoSwitchDeadEnd: Equatable {
             }
         }
 
+        var hatsOnVacation: [HatOnVacation]? {
+            switch self {
+            case .othersAreOnVacation(let away), .othersAreSpentOrOnVacation(_, let away): return away
+            case .noOtherHat, .othersNeedSigningIn, .othersAreSpent: return nil
+            }
+        }
+
         var journalReason: String {
             switch self {
             case .noOtherHat: return "noOtherHat"
@@ -57,11 +65,12 @@ enum AutoSwitchDeadEnd: Equatable {
     }
 
     var journalLimit: String {
-        guard case .atALimit(let limit, _) = self else {
+        switch self {
+        case .atALimit(let limit, _): return limit.rawValue
+        case .loginEnded: return AutoSwitchCause.loginEnded.rawValue
+        case .noFreshReading, .unreadableAndOthersAreOnVacation, .unreadableAndStranded:
             return AutoSwitchCause.usageCouldNotBeRead.rawValue
         }
-
-        return limit.rawValue
     }
 
     var journalReason: String {
@@ -69,7 +78,7 @@ enum AutoSwitchDeadEnd: Equatable {
         case .noFreshReading: return "-"
         case .unreadableAndOthersAreOnVacation: return Self.othersAreOnVacationReason
         case .unreadableAndStranded(let by): return by.journalReason
-        case .atALimit(_, let by): return by.journalReason
+        case .atALimit(_, let by), .loginEnded(_, let by): return by.journalReason
         }
     }
 }

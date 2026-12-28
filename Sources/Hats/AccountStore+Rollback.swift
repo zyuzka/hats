@@ -85,4 +85,26 @@ extension AccountStore {
             throw SwitchError.deletionDidNotTake(label)
         }
     }
+
+    @discardableResult
+    func rollingBackOnFailure<Result>(
+        incoming: Data,
+        liveBefore: Data?,
+        target: Account,
+        inSlot liveSlot: String,
+        _ step: () throws -> Result
+    ) throws -> Result {
+        do {
+            return try step()
+        } catch {
+            try restoreLiveSlot(
+                liveBefore,
+                attempted: incoming,
+                target: target,
+                inSlot: liveSlot,
+                after: error
+            )
+            throw error
+        }
+    }
 }

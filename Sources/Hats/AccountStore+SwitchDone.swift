@@ -1,8 +1,11 @@
 import Foundation
 
 extension AccountStore {
-    func hasPutOn(_ seen: LoginsBeforeTheSwitch, over expected: String?) throws -> Bool {
-        let target = seen.target
+    func hasPutOn(_ seen: LoginsBeforeTheSwitch, leaving: LoginToLeave) throws -> Bool {
+        if let spent = try findSpentLogin(in: seen, leaving: leaving) {
+            return try hasPutOn(seen, over: spent, leaving: leaving)
+        }
+        let (target, expected) = (seen.target, leaving.expected)
         let stated = try getStatedOwner(of: seen.live, using: seen.configuration)
         let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
         if !isNamedAsTarget {
@@ -51,7 +54,7 @@ extension AccountStore {
         return true
     }
 
-    private func replaceTheLive(
+    func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
         namedAs stated: String?,

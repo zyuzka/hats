@@ -1,0 +1,12 @@
+import Foundation
+
+extension AppSettings {
+    mutating func forgetInTheSwitches(_ id: String) {
+        autoSwitch.order.removeAll { $0 == id }
+        codexAutoSwitch.order.removeAll { $0 == id }
+        toldLoginEnds?.forget(id)
+        if wornLogin?.hat == id { wornLogin = nil }
+        if let record = autoSwitchRecord, record.from == id || record.to == id { autoSwitchRecord = nil }
+        if let record = codexAutoSwitchRecord, record.from == id || record.to == id { codexAutoSwitchRecord = nil }
+    }
+}

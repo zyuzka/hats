@@ -31,16 +31,16 @@ extension AccountStore {
         return try withOperation {
             try hasSwitchedInAnOperation(
                 to: id,
-                over: expected,
+                leaving: .anyOf(expected),
                 meters: (meters, targetMeters),
                 using: configuration
             )
         }
     }
 
-    private func hasSwitchedInAnOperation(
+    func hasSwitchedInAnOperation(
         to id: String,
-        over expected: String?,
+        leaving: LoginToLeave,
         meters: (worn: MeterReading, target: MeterReading),
         using configuration: CLIConfiguration
     ) throws -> Bool {
@@ -51,6 +51,7 @@ extension AccountStore {
             throw SwitchError.notCaptured(target.display)
         }
         let liveBefore = try keychain.read(configuration.credentialService)
+        try requireStillEnded(liveBefore, leaving: leaving, using: configuration)
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
@@ -71,7 +72,7 @@ extension AccountStore {
             incoming: incoming
         )
 
-        return try hasPutOn(seen, over: expected)
+        return try hasPutOn(seen, leaving: leaving)
     }
 
     func beginningOfTheSwitch(
@@ -106,6 +107,10 @@ extension AccountStore {
 
     func park(_ outgoing: LoginToKeep, statedIn stateFile: CLIStateReading) throws {
         let owner = outgoing.hat
+        let payload = CredentialPayload(raw: outgoing.kept)
+        guard payload.hasAToken || !LiveLoginState.of(outgoing.kept, at: Date()).isSpent else {
+            return try storeTheServices(of: outgoing, knowing: payload)
+        }
         let identity = stateFile.url
             .flatMap { CLIState.readIdentity(at: $0) }
             .flatMap { $0.matches(owner.email) ? $0 : nil }
@@ -118,31 +123,9 @@ extension AccountStore {
         try setLogin(outgoing, label: "\(owner.display)'s previous login")
         noteStored(
             owner.id,
-            payload: CredentialPayload(raw: outgoing.kept),
+            payload: payload,
             identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
             disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
-    }
-
-    @discardableResult
-    func rollingBackOnFailure<Result>(
-        incoming: Data,
-        liveBefore: Data?,
-        target: Account,
-        inSlot liveSlot: String,
-        _ step: () throws -> Result
-    ) throws -> Result {
-        do {
-            return try step()
-        } catch {
-            try restoreLiveSlot(
-                liveBefore,
-                attempted: incoming,
-                target: target,
-                inSlot: liveSlot,
-                after: error
-            )
-            throw error
-        }
     }
 }

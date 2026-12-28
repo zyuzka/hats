@@ -68,7 +68,7 @@ final class RenewalRecordTests: XCTestCase {
         XCTAssertEqual(renewed.refreshExpiresAt, before.refreshExpiresAt,
                        "refresh_token_expires_in is optional in the answer and the CLI's own store "
                            + "keeps the previous value when it is absent; nilling it here would "
-                           + "make isExpired and needsLoginSoon read a login as unbounded")
+                           + "make isExpired and LoginEnd.findSoon read a login as unbounded")
     }
 
     func testAnAnswerCarryingARefreshExpiryReplacesIt() {

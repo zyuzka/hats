@@ -36,7 +36,8 @@ extension AppDelegate {
             for: outcome,
             rows: rows,
             holding: reason
-        )
+        ) ?? CodexAutoSwitch.findWarningWhileOff(settings.codexAutoSwitch, rows: rows)
+        noteTheCodexLoginsThatWork(rows)
         noteTheCodexWarning(warning, rows: rows, at: now)
         switch outcome.decision {
         case .hold:
@@ -45,7 +46,7 @@ extension AppDelegate {
         case .nowhereToGo(let deadEnd):
             codexSwitch.lastHold = nil
             noteCodexNowhereToGo(deadEnd, wearing: rows.first(where: \.isWearing)?.id)
-        case .fire, .fireBlind:
+        case .fire, .fireBlind, .fireAfterTheEnd:
             codexSwitch.lastHold = nil
             codexSwitch.lastNowhere.clear()
             let choice = createCodexAutoChoice(from: outcome, rows: rows) { [self] record in
@@ -104,11 +105,12 @@ extension AppDelegate {
             warning,
             held: codexSwitch.lastWarning,
             announced: codexSwitch.lastAnnounced,
-            notifies: settings.codexAutoSwitch.wantsNotifications
+            notifies: settings.codexAutoSwitch.wantsNotifications && warning?.isAboutAnEndedLogin != true
         )
         codexSwitch.lastWarning = change.keeps
         codexSwitch.lastAnnounced = change.remembers
         if change.redraws { redraw() }
+        tellAboutTheEndedLogin(warning, notifies: settings.codexAutoSwitch.notifies, at: now)
         guard change.announces, let warning else { return }
         let text = warning.text(hat: rows.first(where: \.isWearing)?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)

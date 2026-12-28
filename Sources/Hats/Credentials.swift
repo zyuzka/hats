@@ -37,6 +37,8 @@ struct CredentialPayload {
 
     var accessToken: String? { oauth?.accessToken }
 
+    var hasAToken: Bool { [accessToken, oauth?.refreshToken].contains { $0?.isEmpty == false } }
+
     var renewalMark: String? {
         guard let token = oauth?.refreshToken, !token.isEmpty else { return nil }
 

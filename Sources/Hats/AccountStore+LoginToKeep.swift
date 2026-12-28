@@ -21,7 +21,7 @@ extension AccountStore {
             stored: stored,
             kept: live
         )
-        guard let stored, hasExchanged(live) else { return replacing }
+        guard let stored, hasExchanged(live) || isSpent(live, beside: stored) else { return replacing }
         let found = try findStayingLogin(
             in: stored,
             of: hat,
@@ -42,6 +42,10 @@ extension AccountStore {
             answer: staying.answer,
             isStoredKept: true
         )
+    }
+
+    private func isSpent(_ live: Data, beside stored: Data) -> Bool {
+        LiveLoginState.of(live, at: Date()).isSpent && CredentialPayload(raw: stored).hasAToken
     }
 
     func requireUnchanged(_ login: LoginToKeep) throws {

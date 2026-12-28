@@ -10,6 +10,7 @@ enum AutoSwitchWarning: Equatable {
     case unreadableAndOthersAreOnVacation([HatOnVacation])
     case unreadableAndStranded(AutoSwitchDeadEnd.StrandedBy)
     case nowhereToGoAtALimit(UsageLimit, AutoSwitchDeadEnd.StrandedBy)
+    case loginEnded(EndedLogin, AutoSwitchDeadEnd.StrandedBy?)
 
     static func of(
         decision: AutoSwitchDecision,
@@ -20,7 +21,7 @@ enum AutoSwitchWarning: Equatable {
     ) -> AutoSwitchWarning? {
         guard blindness.landedAPoll else { return nil }
         switch decision {
-        case .fire, .fireBlind:
+        case .fire, .fireBlind, .fireAfterTheEnd:
             return nil
         case .nowhereToGo(let deadEnd):
             return createWarning(at: deadEnd)
@@ -62,6 +63,7 @@ enum AutoSwitchWarning: Equatable {
         case .unreadableAndOthersAreOnVacation(let away): return .unreadableAndOthersAreOnVacation(away)
         case .unreadableAndStranded(let by): return .unreadableAndStranded(by)
         case .atALimit(let limit, let by): return .nowhereToGoAtALimit(limit, by)
+        case .loginEnded(let login, let by): return .loginEnded(login, by)
         }
     }
 
@@ -95,6 +97,8 @@ enum AutoSwitchWarning: Equatable {
             return HatsCopy.aRenewedLoginIsNotSavedAloud
         case .nowhereToGoAtALimit(let limit, _):
             return HatsCopy.nowhereToGoAloud(limit: limit)
+        case .loginEnded:
+            return HatsCopy.theLoginEndedAloud
         }
     }
 
@@ -115,6 +119,13 @@ enum AutoSwitchWarning: Equatable {
             return HatsCopy.nowhereToGo(
                 of: hat,
                 limit: limit,
+                strandedBy: by,
+                now: now,
+                timeZone: timeZone
+            )
+        case .loginEnded(let login, let by):
+            return HatsCopy.loginEnded(
+                of: login.title,
                 strandedBy: by,
                 now: now,
                 timeZone: timeZone
