@@ -592,6 +592,7 @@ final class LoginToKeepTests: ShownLoginCase {
                 _ = AutoSwitchWatch.fetched([(a.id, false)], world: createPollWorld { _ in answer })
                 if isLanded {
                     store.noteAuthObservation(refused: [], accepted: [])
+                    _ = renewals.takeNews()
                     restart()
                 }
 
@@ -907,5 +908,59 @@ final class LoginToKeepTests: ShownLoginCase {
                 XCTAssertTrue(keychain.writes.isEmpty, "\(asked), \(door)")
             }
         }
+    }
+
+    func testAnAnswerWhoseTokenAPollIsRenewingStopsTheDoor() throws {
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("sent", access: hours(-1)),
+            isMinted: false
+        )
+        hold(createRenewed("minted", refresh: "r-minted"), sentWith: "r-sent")
+        XCTAssertTrue(renewals.hasClaimed("r-minted"))
+
+        XCTAssertThrowsError(try go(through: .signingIn)) { XCTAssertTrue($0 is LoginBeingRenewed, "\($0)") }
+
+        XCTAssertTrue(keychain.writes.isEmpty)
+        renewals.endTheClaim(of: "r-minted")
+        _ = renewals.setReleased(slotOfA)
+    }
+
+    func testAnAnswerAPollHasJustStoredStaysBeforeItsLanding() throws {
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create("sent", access: hours(-1)),
+            isMinted: false
+        )
+        hold(createRenewed("minted", refresh: "r-minted"), sentWith: "r-sent")
+        _ = AutoSwitchWatch.fetched([(a.id, false)], world: createPollWorld { _ in .failed("not asked") })
+        XCTAssertEqual(getToken(in: slotOfA), "minted")
+
+        try go(through: .signingIn)
+
+        XCTAssertEqual(getToken(in: slotOfA), "minted")
+    }
+
+    func testAMintedLoginOfAnotherAccountDoesNotStay() throws {
+        let c = try store.add(email: "c@b.com", browser: nil)
+        try reopenTheFolderOfA(
+            holding: create("old", access: hours(1)),
+            stored: create(
+                "sent",
+                access: hours(-1),
+                renewal: hours(100)
+            )
+        )
+        let minted = createRenewed("minted", refresh: "r-minted")
+        var world = createPollWorld { _ in .renewed(minted) }
+        world.memory.hats = store.claudeHats
+        let ofC = says(c)
+        world.profile = { _ in ofC }
+        _ = AutoSwitchWatch.fetched([(a.id, false)], world: world)
+        XCTAssertEqual(getToken(in: slotOfA), "minted")
+
+        try go(through: .signingIn)
+
+        XCTAssertEqual(getToken(in: slotOfA), "old")
     }
 }
