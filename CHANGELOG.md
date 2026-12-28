@@ -10,6 +10,22 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A hat you do not wear no longer shows the usage of an account that Anthropic says is not its own.** When the
+  login stored for a hat was another account's, Hats showed that account's usage at this hat, and auto-switch
+  chose the hat again and again and was refused each time, which only the journal said. Now Hats asks Anthropic
+  once for each new login whose it is. A hat you do not wear with the login of another account shows whose login
+  it is and that it needs signing in again, and auto-switch passes over it, also right after a refused switch.
+  When you sign in to another account in the terminal, the next usage check notices it and the usage goes to
+  that hat without opening the list. After a switch that was cut short, the hat you wear still shows the usage
+  of the login that your sessions spend. Without an answer from Anthropic the usage is shown as before, and Hats
+  asks again.
+- **A renewed login is not lost when the keychain refuses it.** When Hats renewed a login and could not store
+  it, the new login was gone, and the old one might no longer work. Now Hats keeps it in memory and stores it at
+  a later usage check, or before you put that hat on, without renewing again; when it still cannot be stored,
+  the hat is not put on and Hats says why. While a login is being renewed its hat is not put on either: try
+  again in a moment. Auto-switch passes over a hat whose new login is not stored yet, and says so when there is
+  no other hat to go to. The new login is gone when Hats quits before that, or when the hat is removed or gets
+  another login. When two hats hold the same login, both get the renewed one.
 - **Codex does not take the list of closed sessions from an old Claude plugin.** A Claude plugin from before
   secrets were withheld gave Codex the topics as they were, so a secret in a topic reached the model. Now the
   Codex plugin asks for a list with secrets withheld. A Claude plugin that cannot do that gives none, and Codex

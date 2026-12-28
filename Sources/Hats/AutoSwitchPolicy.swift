@@ -96,6 +96,7 @@ enum AutoSwitchHold: String, Equatable {
     case blindAndNowhereToGo
     case keychainSilent
     case hatsWaitForTheKeychain
+    case hatsWaitForARenewedLogin
 
     var isWorthAJournalLine: Bool { self != .off }
 }

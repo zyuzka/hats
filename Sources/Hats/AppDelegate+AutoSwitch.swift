@@ -82,7 +82,7 @@ extension AppDelegate {
             noteTheLoginMoved(record)
         } catch {
             Journal.log("autoSwitch.failed", ["to": id, "reason": error.localizedDescription])
-            redrawAfterTheLiveSlotMayHaveMoved()
+            createRefusalFlow(polling: .outOfBand).take(error, of: id)
         }
     }
 

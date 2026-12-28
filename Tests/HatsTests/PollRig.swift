@@ -13,6 +13,8 @@ final class PollRig {
     var answers: [String: UsageFetch] = [:]
     var asked: [String] = []
     var whenAsked: (String) -> Void = { _ in }
+    var lines: [(operation: String, details: [String: String])] = []
+    var whenTheNameIsReread: () -> Void = {}
     var policy = AutoSwitchPolicy(isOn: true)
 
     init(_ ids: [String]) {
@@ -27,6 +29,7 @@ final class PollRig {
         for id in ids { store("token-\(id)", of: id) }
         policy.order = ids
         watch.silence = slots.silence
+        watch.renewals = HeldRenewals()
         watch.clock = { [unowned self] in self.now }
         watch.makeWorld = { [unowned self] _ in
             var world = self.slots.world(now: self.now)
@@ -55,12 +58,17 @@ final class PollRig {
                 renewals[hat.id].map { hat.allowsARenewalFor($0.account) } ?? false
             }.map(\.id))
         }
+        watch.knownHats = { [unowned self] in self.accounts }
+        watch.onAnothersLiveLogin = { [unowned self] in self.whenTheNameIsReread() }
+        watch.journaling = { [unowned self] in self.lines.append(($0, $1)) }
         watch.start(hats: { [unowned self] in self.hats })
     }
 
     deinit { watch.stop() }
 
-    var hats: AutoSwitchWatch.Hats { accounts.map { ($0.id, $0.id == worn) } }
+    var findHats: (() -> AutoSwitchWatch.Hats)?
+
+    var hats: AutoSwitchWatch.Hats { findHats?() ?? accounts.map { ($0.id, $0.id == worn) } }
 
     func slot(of id: String) -> String { id == worn ? FakeSlots.live : Slot.parked(id) }
 

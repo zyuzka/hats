@@ -28,11 +28,19 @@ extension AccountStore {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let incoming = try keychain.read(Slot.parked(id)) else {
+        guard let parked = try keychain.read(Slot.parked(id)) else {
             throw SwitchError.notCaptured(target.display)
         }
         let liveSlot = configuration.credentialService
         let liveBefore = try keychain.read(liveSlot)
+        var claimed: [String] = []
+        defer { claimed.forEach(renewals.endTheClaim) }
+        let incoming = try getLoginToPutOn(
+            parked,
+            over: liveSlot,
+            for: target,
+            claiming: &claimed
+        )
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,

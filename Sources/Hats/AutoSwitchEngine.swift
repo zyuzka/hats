@@ -24,7 +24,14 @@ struct AutoSwitchWorld: Equatable {
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
-    let keychain: KeychainStanding
+    var keychain: KeychainStanding
+
+    var withEveryRenewedLoginStored: AutoSwitchWorld {
+        var world = self
+        world.keychain.hatsWithAnUnstoredLogin = []
+
+        return world
+    }
 
     var withReachableHatsOnly: AutoSwitchWorld {
         var world = self
@@ -92,7 +99,14 @@ enum AutoSwitchEngine {
             at: now
         ).isASwitch
         guard !isWanted || isPossible else {
-            return world.keychain.isLiveSlotSilent ? .keychainSilent : .hatsWaitForTheKeychain
+            if world.keychain.isLiveSlotSilent { return .keychainSilent }
+            let isARenewedLoginAllItWaitsFor = choose(
+                policy,
+                world: world.withEveryRenewedLoginStored.withReachableHatsOnly,
+                at: now
+            ).isASwitch
+
+            return isARenewedLoginAllItWaitsFor ? .hatsWaitForARenewedLogin : .hatsWaitForTheKeychain
         }
 
         return findReasonOfThePolicy(

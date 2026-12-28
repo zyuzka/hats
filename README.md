@@ -36,9 +36,10 @@ Not affiliated with Anthropic.
 
 - **It renews Claude logins itself.** The login of a hat you do not wear expires, so Hats renews it at
   `platform.claude.com`, under the client ID that Claude Code uses.
-- **It asks whose login it holds.** After a switch, and when it saves a new or changed login, Hats asks
-  `api.anthropic.com` which account the token belongs to. The answer goes only into its operations log: Hats does
-  not warn you or change anything when it is another account.
+- **It asks whose login it holds.** After a switch, when it saves a new or changed login, and once for each new
+  login that it reads the usage with, Hats asks `api.anthropic.com` which account the token belongs to. When a hat
+  you do not wear holds the login of another account, its row says whose it is and that the hat needs signing in,
+  and auto-switch passes over it. The stored login is not changed.
 
 ## What it does not do
 

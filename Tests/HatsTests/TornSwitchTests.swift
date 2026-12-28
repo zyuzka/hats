@@ -81,6 +81,7 @@ final class TornSwitchTests: XCTestCase {
             keychain: keychain.world(),
             system: system.world(),
             index: home.appendingPathComponent("accounts-\(UUID().uuidString.prefix(8)).json"),
+            renewals: HeldRenewals(),
             fetchingTokenIdentity: { [unowned self] token in
                 if Thread.isMainThread { self.questionsOnMainDuringTheSwitch.append(token) }
 
@@ -365,7 +366,7 @@ final class TornSwitchTests: XCTestCase {
         let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
         XCTAssertEqual(count(world.b), 0)
         XCTAssertEqual(count(world.a), 1, "one read for both questions")
-        XCTAssertEqual(count(world.c), 1, "the login to put on is not read again for them")
+        XCTAssertEqual(count(world.c), 2, "read before and after the claim of its token, not again for them")
         XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
         XCTAssertEqual(
             lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],

@@ -20,6 +20,7 @@ extension AutoSwitchWatch {
 
     func getKeychainStanding(of ids: [String]) -> KeychainStanding {
         let now = clock()
+        let unwritten = renewals.findUnwrittenSlots()
 
         return KeychainStanding(
             isLiveSlotSilent: lastLiveSlot.map { wait.isSilent($0, at: now) } ?? false,
@@ -27,7 +28,8 @@ extension AutoSwitchWatch {
                 ids,
                 slot: Slot.parked,
                 at: now
-            )
+            ),
+            hatsWithAnUnstoredLogin: Set(ids.filter { unwritten.contains(Slot.parked($0)) })
         )
     }
 

@@ -67,6 +67,7 @@ extension HatsSnapshot {
             return away
         case .willSwitchWhenItCan,
              .hatsWaitForTheKeychain,
+             .hatsWaitForARenewedLogin,
              .nowhereFreshToGo,
              .everyOtherHatIsSpent,
              .nowhereToGoAtALimit(_, .noOtherHat),
