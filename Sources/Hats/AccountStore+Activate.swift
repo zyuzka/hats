@@ -30,10 +30,18 @@ extension AccountStore {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let incoming = try keychain.read(Slot.parked(id)) else {
+        guard let parked = try keychain.read(Slot.parked(id)) else {
             throw SwitchError.notCaptured(target.display)
         }
         let liveBefore = try keychain.read(configuration.credentialService)
+        var claimed: [String] = []
+        defer { claimed.forEach(renewals.endTheClaim) }
+        let incoming = try getLoginToPutOn(
+            parked,
+            over: configuration.credentialService,
+            for: target,
+            claiming: &claimed
+        )
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
@@ -104,19 +112,29 @@ extension AccountStore {
     }
 
     private func findLaterLogin(of hat: Account, than outgoing: Data) -> Data? {
-        guard let stored = try? keychain.read(Slot.parked(hat.id)),
-              let storedEnd = CredentialPayload(raw: stored).accessExpires,
+        guard let stored = try? keychain.read(Slot.parked(hat.id)) else { return nil }
+        let held = renewals.findAnswer(for: CredentialPayload(raw: stored))
+        let newest = held.flatMap { CredentialRewrite.merged(stored, with: $0.login) } ?? stored
+        guard let storedEnd = CredentialPayload(raw: newest).accessExpires,
               let outgoingEnd = CredentialPayload(raw: outgoing).accessExpires,
               storedEnd > outgoingEnd,
-              !isAnothers(stored, storedUnder: hat) else { return nil }
+              !isAnothers(
+                  stored,
+                  storedUnder: hat,
+                  renewedAs: newest
+              ) else { return nil }
 
         return stored
     }
 
-    private func isAnothers(_ login: Data, storedUnder hat: Account) -> Bool {
+    private func isAnothers(
+        _ login: Data,
+        storedUnder hat: Account,
+        renewedAs newest: Data
+    ) -> Bool {
         let holders = getStoredLogins().stored.filter { LiveLoginMatch.isSameLogin($0.credential, login) }
         guard holders.allSatisfy({ $0.hatID == hat.id }) else { return true }
-        guard let said = getProfileVerdict(on: login, expecting: hat.email).identity else { return false }
+        guard let said = getProfileVerdict(on: newest, expecting: hat.email).identity else { return false }
 
         return !Account.sameAddress(getOwner(named: said).email, hat.email)
     }

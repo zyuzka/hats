@@ -50,6 +50,10 @@ extension AccountStore {
         )
     }
 
+    func liveEmail() -> String? {
+        (try? findConfiguration().get()).flatMap { getLiveIdentity(using: $0).email }
+    }
+
     func capture(into id: String) throws {
         try capture(into: id, using: findConfiguration().get())
     }

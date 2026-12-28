@@ -29,7 +29,7 @@ struct HatRowState: Identifiable, Equatable {
         usageTrouble: UsageTrouble?,
         roomSeenAt: Date? = nil,
         roseWhileParked: Int? = nil,
-        week: WeekSighting? = nil,
+        week remembered: WeekSighting? = nil,
         chromeNames: [String: String] = [:],
         now: Date = Date(),
         timeZone: TimeZone = .current
@@ -46,6 +46,7 @@ struct HatRowState: Identifiable, Equatable {
         self.usageTrouble = usageTrouble
         self.roomSeenAt = roomSeenAt
         self.roseWhileParked = roseWhileParked
+        let week = usageTrouble?.isAboutAnothersLogin == true ? nil : remembered
         weekSighting = week
         self.week = week.map {
             HatsCopy.weekLine(

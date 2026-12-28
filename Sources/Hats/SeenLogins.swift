@@ -4,6 +4,8 @@ struct SeenLogin: Equatable {
     let fingerprint: String
     let isWorn: Bool
 
+    var hasAToken: Bool { fingerprint != GatewayCredential.none }
+
     init(token: String?, isWorn: Bool) {
         fingerprint = GatewayCredential.fingerprint(token)
         self.isWorn = isWorn
@@ -12,6 +14,10 @@ struct SeenLogin: Equatable {
 
 struct SeenLogins: Equatable {
     private var held: [String: SeenLogin] = [:]
+
+    var fingerprints: [String: String] { held.mapValues(\.fingerprint) }
+
+    func getLogin(of id: String) -> SeenLogin? { held[id] }
 
     func isNew(_ login: SeenLogin, for id: String) -> Bool {
         guard let before = held[id] else { return false }

@@ -129,6 +129,7 @@ final class PollStepTests: XCTestCase {
             write: { _, _ in },
             renew: { _, _ in .failed("not asked") },
             usage: { _ in .unreachable },
+            profile: { _ in .unreachable },
             now: { self.now },
             log: { _, _ in },
             mustWait: { _ in false }

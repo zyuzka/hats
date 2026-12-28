@@ -145,6 +145,7 @@ final class ClaudeDoorsSnapshotTests: ClaudeCodexPairCase {
                     return .failed("not here")
                 },
                 usage: { _ in .errored(500) },
+                profile: { _ in .unreachable },
                 now: { Date() },
                 log: { _, _ in },
                 mustWait: { _ in false }

@@ -9,6 +9,7 @@ final class ShownLoginDeskTests: XCTestCase {
     private let names = Locked<[String: String]>([:])
     private let asked = Locked<[String]>([])
     private let tokens = Locked<[String]>([])
+    private let owners = Locked<[String: ProfileFetch]>([:])
     private var files: ClaudeCopyFiles!
     private var home = URL(fileURLWithPath: "/")
     private var system: FakeSystem!
@@ -48,7 +49,13 @@ final class ShownLoginDeskTests: XCTestCase {
             store.noteStored(
                 hat.id,
                 payload: CredentialPayload(raw: login),
-                identity: CLIIdentity(oauthAccount: ["emailAddress": .string(hat.email)], userID: hat.id)
+                identity: CLIIdentity(
+                    oauthAccount: [
+                        "accountUuid": .string("number-\(hat.email)"),
+                        "emailAddress": .string(hat.email),
+                    ],
+                    userID: hat.id
+                )
             )
         }
         desk = createDesk()
@@ -105,7 +112,10 @@ final class ShownLoginDeskTests: XCTestCase {
 
     private func createWatch() -> AutoSwitchWatch {
         let watch = AutoSwitchWatch(wakes: NotificationCenter())
-        watch.makeWorld = { [keychain, system, tokens] _ in
+        watch.renewals = HeldRenewals()
+        watch.knownHats = { [store] in store?.claudeHats ?? [] }
+        watch.journaling = { _, _ in }
+        watch.makeWorld = { [keychain, system, tokens, owners] _ in
             var world = UsageWorld.real(keychain: keychain.world(), system: system!.world())
             world.renew = { _, _ in .failed("not staged") }
             world.usage = { token in
@@ -120,6 +130,7 @@ final class ShownLoginDeskTests: XCTestCase {
                     weekly: nil
                 ))
             }
+            world.profile = { token in owners.value[token] ?? .unreachable }
             world.log = { _, _ in }
 
             return world
@@ -204,6 +215,92 @@ final class ShownLoginDeskTests: XCTestCase {
         )
     }
 
+    private func says(_ hat: Account) -> ProfileFetch {
+        .identity(TokenIdentity(
+            email: hat.email,
+            accountUUID: "number-\(hat.email)",
+            organizationUUID: nil,
+            organizationName: nil
+        ))
+    }
+
+    func testAnotherLiveSlotAndTheLoginOfAnotherAccountAtOnceTakeOneRepeat() throws {
+        for isTorn in [false, true] {
+            setTwoFolders()
+            owners.value = ["live-a": says(a), "live-b": says(b)]
+            if isTorn { names.mutate { $0[own] = b.email } }
+            running.value = [alt]
+            forgetTheSessions()
+            desk = createDesk()
+            desk.syncWithTheCurrentConfiguration(reportingErrors: true)
+            XCTAssertEqual(desk.shown.identity, .account(b.email))
+            let watch = createWatch()
+            defer { watch.stop() }
+            desk.attach(to: watch)
+            var polls = 0
+            let makeWorld = watch.makeWorld
+            watch.makeWorld = {
+                polls += 1
+
+                return makeWorld($0)
+            }
+            running.value = []
+            forgetTheSessions()
+            asked.value = []
+
+            poll(watch)
+
+            let worn = try XCTUnwrap(isTorn ? b : a)
+            XCTAssertEqual(
+                polls,
+                2,
+                "one repeat for both reasons"
+            )
+            XCTAssertEqual(
+                asked.value,
+                [own],
+                "one sync, in the folder the poll read"
+            )
+            XCTAssertEqual(desk.shown.identity, .account(worn.email))
+            XCTAssertEqual(
+                watch.readings[worn.id]?.session?.percent,
+                10,
+                "the live login of the current folder"
+            )
+            XCTAssertEqual(watch.lastPoll?.liveSlot, own)
+        }
+    }
+
+    func testARefusedSwitchIsMarkedThenDrawnThenPolled() throws {
+        setTwoFolders()
+        desk.syncWithTheCurrentConfiguration(reportingErrors: true)
+        let watch = createWatch()
+        defer { watch.stop() }
+        desk.attach(to: watch)
+        poll(watch)
+        var steps: [String] = []
+        desk.redraw = { [unowned self] in
+            steps.append(watch.troubles[b.id] == .anothersLogin("c@b.com") ? "marked redraw" : "redraw")
+        }
+        let flow = SwitchRefusalFlow(
+            mark: { watch.setRefusal(of: $0, after: $1) },
+            redraw: { [unowned self] in desk.readAgain() },
+            poll: { steps.append("poll") }
+        )
+
+        let result = desk.getResultOfPuttingOn(
+            b.id,
+            reportingErrors: true,
+            switching: { [unowned self] _ in throw SwitchError.storedLoginIsAnothers(b.email, owner: "c@b.com") },
+            settling: { _ in steps.append("settled") },
+            refusing: { [unowned self] error in flow.take(error, of: b.id) }
+        )
+
+        XCTAssertThrowsError(try result.get())
+        XCTAssertEqual(steps, ["settled", "marked redraw", "poll"])
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
+    }
+
     func testAPollThatCannotSettleTheNameIsNotRepeatedAndLeavesTheWornHatAlone() {
         setTwoFolders()
         running.value = [alt]
@@ -265,7 +362,8 @@ final class ShownLoginDeskTests: XCTestCase {
                 running.value = nil
                 return try result.get()
             },
-            settling: { _ in }
+            settling: { _ in },
+            refusing: { _ in desk.readAgain() }
         )
     }
 
@@ -310,7 +408,8 @@ final class ShownLoginDeskTests: XCTestCase {
                 b.id,
                 reportingErrors: true,
                 switching: { _ in hasSwitched },
-                settling: { _ in steps.append("settled") }
+                settling: { _ in steps.append("settled") },
+                refusing: { XCTFail("nothing was refused: \($0)") }
             )
             XCTAssertEqual(try result.get(), hasSwitched)
         }

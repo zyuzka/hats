@@ -9,22 +9,27 @@ final class AccountStore {
 
     let system: SystemWorld
 
+    let renewals: HeldRenewals
+
     init(
         osAccount: String = NSUserName(),
         keychain: KeychainWorld? = nil,
         system: SystemWorld = .real,
         index: URL? = nil,
+        renewals: HeldRenewals? = nil,
         fetchingTokenIdentity: @escaping (String) -> ProfileFetch
     ) {
         self.keychain = keychain ?? .real(osAccount: osAccount)
         self.system = system
+        if renewals == nil { Journal.log("renew.storeNotShared") }
+        self.renewals = renewals ?? HeldRenewals()
         self.fetchingTokenIdentity = fetchingTokenIdentity
         file = AccountsFile(keychain: self.keychain, location: index)
         load()
     }
 
     static func createLive() -> AccountStore {
-        AccountStore(fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
+        AccountStore(renewals: .shared, fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
     }
 
     private let file: AccountsFile

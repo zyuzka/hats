@@ -3,6 +3,9 @@ import Foundation
 extension AutoSwitchWatch {
     enum RenewalStep: Equatable {
         case minted(RenewedLogin)
+        case notStored(RenewedLogin, UsageTrouble, detail: String?)
+        case carriedByTheLiveSlot(RenewedLogin, UsageTrouble)
+        case slotMoved(RenewedLogin, UsageTrouble)
         case trouble(UsageTrouble)
     }
 
@@ -21,15 +24,85 @@ extension AutoSwitchWatch {
         in batch: inout Batch,
         world: UsageWorld
     ) {
-        switch Self.renewed(renewal.refreshToken, scopes: renewal.scopes, in: service, world: world) {
+        switch Self.getRenewalStep(renewal, in: service, knowing: batch, world: world) {
         case .minted(let login):
+            let seen = SeenLogin(token: login.accessToken, isWorn: false)
+            batch.logins[id] = seen
+            if let owner = Self.findAnotherOwner(
+                of: seen,
+                askingWith: login.accessToken,
+                for: (id, false),
+                in: &batch,
+                world: world
+            ) {
+                batch.refuse(id, asTheLoginOf: owner)
+                return
+            }
             batch.renewals[id] = login
-            batch.logins[id] = SeenLogin(token: login.accessToken, isWorn: false)
             Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
+        case .notStored(_, let trouble, _), .carriedByTheLiveSlot(_, let trouble), .slotMoved(_, let trouble):
+            batch.troubles[id] = trouble
         case .trouble(let trouble):
             batch.troubles[id] = trouble
             if trouble == .parkedNeedsLogin { batch.waiting.insert(id) }
         }
+    }
+
+    private static func getRenewalStep(
+        _ renewal: (refreshToken: String, scopes: [String]),
+        in service: String,
+        knowing batch: Batch,
+        world: UsageWorld
+    ) -> RenewalStep {
+        let token = renewal.refreshToken
+        guard world.renewals.hasClaimed(token) else {
+            world.log("renew.notAttempted", ["reason": "a switch is using this login", "slot": service])
+            return .trouble(.renewalSkipped("a switch is using this login"))
+        }
+        defer { world.renewals.endTheClaim(of: token) }
+        let step = Self.renewed(token, scopes: renewal.scopes, in: service, world: world)
+        var others = batch
+        others.parkedSlots.remove(service)
+        let hold = { [others] (login: RenewedLogin, unwritten: String?, isStored: Bool) in
+            Self.hold(
+                HeldLogin(login: login, sentWith: token),
+                unwrittenIn: unwritten,
+                isStored: isStored,
+                among: others,
+                world: world
+            )
+        }
+        switch step {
+        case .minted(let login):
+            hold(login, nil, true)
+        case .notStored(let login, _, _), .carriedByTheLiveSlot(let login, _):
+            hold(login, service, false)
+        case .slotMoved(let login, _):
+            hold(login, nil, false)
+        case .trouble:
+            break
+        }
+
+        return step
+    }
+
+    private static func hold(
+        _ held: HeldLogin,
+        unwrittenIn service: String?,
+        isStored: Bool,
+        among others: Batch,
+        world: UsageWorld
+    ) {
+        let carriers = others.parkedSlots.filter { others.refreshTokens[$0] == held.sentWith }
+        let unread = others.parkedSlots.filter { others.refreshTokens[$0] == nil }
+        let unwritten = isStored ? carriers : carriers.union(service.map { [$0] } ?? [])
+        world.renewals.hold(held, waiting: unread, unwritten: unwritten, isStored: isStored)
+        guard !unwritten.isEmpty || (!isStored && !unread.isEmpty) else { return }
+        world.log("renew.held", [
+            "login": GatewayCredential.fingerprint(held.login.accessToken),
+            "slots": unwritten.isEmpty ? "-" : unwritten.sorted().joined(separator: " "),
+            "stored": String(isStored),
+        ])
     }
 
     static func renewed(_ refreshToken: String,
@@ -47,7 +120,7 @@ extension AutoSwitchWatch {
             world.log("renew.failed", ["reason": reason, "slot": service])
             return .trouble(.renewalFailed(reason))
         case .renewed(let login):
-            return Self.stored(login, sentWith: refreshToken, in: service, world: world)
+            return world.writer.getStep(writing: HeldLogin(login: login, sentWith: refreshToken), in: service)
         }
     }
 
@@ -73,34 +146,6 @@ extension AutoSwitchWatch {
     }
 
     static func standingOfTheLiveSlot(_ refreshToken: String, world: UsageWorld) -> LiveSlotStanding {
-        guard let slots = world.sessionSlots() else { return .sessionsUnread }
-        var standings: [LiveSlotStanding] = []
-        for slot in slots {
-            let standing = Self.getStanding(
-                of: refreshToken,
-                in: slot,
-                world: world
-            )
-            guard standing != .carriesIt else { return .carriesIt }
-            standings.append(standing)
-        }
-
-        return [.cannotBeRead, .silent].first { standings.contains($0) } ?? .doesNotCarryIt
-    }
-
-    private static func getStanding(
-        of refreshToken: String,
-        in slot: String,
-        world: UsageWorld
-    ) -> LiveSlotStanding {
-        let live: Data?
-        do {
-            live = try world.readUnlessWaiting(slot)
-        } catch {
-            return error.isASilentKeychain ? .silent : .cannotBeRead
-        }
-        guard let live else { return .doesNotCarryIt }
-
-        return CredentialRewrite.matches(refreshToken, in: live) ? .carriesIt : .doesNotCarryIt
+        world.writer.getStandingOfTheLiveSlot(refreshToken)
     }
 }

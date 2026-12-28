@@ -57,7 +57,8 @@ final class ShownLoginDesk {
         _ hat: String,
         reportingErrors: Bool,
         switching: ClaudeSwitching,
-        settling: (Result<Bool, Error>) -> Void
+        settling: (Result<Bool, Error>) -> Void,
+        refusing: (Error) -> Void
     ) -> Result<Bool, Error> {
         let found = store.findConfiguration()
         let result = found.flatMap { configuration in Result { try switching(configuration) } }
@@ -71,8 +72,8 @@ final class ShownLoginDesk {
             syncWithTheCurrentConfiguration(reportingErrors: reportingErrors)
         case .failure(SwitchError.liveMoved):
             syncWithTheCurrentConfiguration(reportingErrors: false)
-        case .failure:
-            readAgain()
+        case .failure(let error):
+            refusing(error)
         }
 
         return result

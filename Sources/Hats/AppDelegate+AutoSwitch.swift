@@ -74,7 +74,8 @@ extension AppDelegate {
                     at: now,
                     titles: titles
                 )
-            }
+            },
+            refusing: { error in createRefusalFlow(polling: .outOfBand).take(error, of: id) }
         )
         guard case .success(true) = result else { return }
         usage.poll(hatsForUsage(), from: .outOfBand)

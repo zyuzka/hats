@@ -15,6 +15,9 @@ final class FakeSlots {
     var renewals: [(refreshToken: String, scopes: [String])] = []
     var writes: [(service: String, data: Data)] = []
     var usedTokens: [String] = []
+    var profiles: [String: ProfileFetch] = [:]
+    var questionsAboutTheOwner: [String] = []
+    var questionsOnMain = 0
     var answer: Renewal = .failed("no answer staged")
     var movesTo: [String: Data] = [:]
     var swallowsWrites = false
@@ -83,6 +86,12 @@ final class FakeSlots {
 
                 return .reading(UsageReading(session: UsageWindow(used: 7, limit: 100, resetsAt: nil),
                                              weekly: nil))
+            },
+            profile: { [unowned self] token in
+                self.questionsAboutTheOwner.append(token)
+                if Thread.isMainThread { self.questionsOnMain += 1 }
+
+                return self.profiles[token] ?? .unreachable
             },
             now: { now },
             log: { [unowned self] operation, details in self.logged.append((operation, details)) },

@@ -91,7 +91,8 @@ extension AppDelegate {
                     putBackWhatTheWearTookAway(takenAway)
                 }
                 changing = nil
-            }
+            },
+            refusing: { error in createRefusalFlow(polling: .person).take(error, of: id) }
         )
         switch result {
         case .success:
