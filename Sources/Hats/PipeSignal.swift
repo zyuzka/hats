@@ -9,6 +9,14 @@ enum PipeSignal {
         ) == 0
     }
 
+    static func stopBlocking(_ descriptor: Int32) {
+        _ = fcntl(
+            descriptor,
+            F_SETFL,
+            fcntl(descriptor, F_GETFL) | O_NONBLOCK
+        )
+    }
+
     static func hasWritten(_ data: Data, to writer: FileHandle) -> Bool {
         guard hasTurnedOff(for: writer.fileDescriptor) else { return false }
 

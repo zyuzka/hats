@@ -2,7 +2,7 @@ import XCTest
 @testable import Hats
 
 final class UsageTroubleTests: XCTestCase {
-    private let all: [UsageTrouble] = [.nothingStored, .credentialUnreadable, .noTokenStored,
+    private let all: [UsageTrouble] = [.nothingStored, .credentialUnreadable, .credentialUnanswered, .noTokenStored,
                                        .tokenExpired, .parkedNeedsLogin, .renewalFailed("http 500"),
                                        .fetchFailed("refused 401")]
 

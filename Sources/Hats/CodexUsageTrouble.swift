@@ -3,6 +3,7 @@ import Foundation
 enum CodexUsageTrouble: Equatable {
     case notStored
     case loginUnreadable
+    case loginUnanswered
     case loginIncomplete
     case needsLogin
     case anotherAccountLive
@@ -17,15 +18,16 @@ enum CodexUsageTrouble: Equatable {
     var keepsAnEarlierReading: Bool {
         switch self {
         case .notStored, .loginIncomplete, .needsLogin, .anotherAccountLive, .loginRefused: return false
-        case .loginUnreadable, .awaitingRenewal, .busy, .serverError, .refused, .unreadable, .unreachable: return true
+        case .loginUnreadable, .loginUnanswered, .awaitingRenewal, .busy, .serverError, .refused, .unreadable,
+             .unreachable: return true
         }
     }
 
     var provesADeadLogin: Bool {
         switch self {
         case .notStored, .loginIncomplete, .needsLogin: return true
-        case .loginUnreadable, .anotherAccountLive, .loginRefused, .awaitingRenewal, .busy, .serverError,
-             .refused, .unreadable, .unreachable: return false
+        case .loginUnreadable, .loginUnanswered, .anotherAccountLive, .loginRefused, .awaitingRenewal, .busy,
+             .serverError, .refused, .unreadable, .unreachable: return false
         }
     }
 
@@ -41,6 +43,7 @@ enum CodexUsageTrouble: Equatable {
         switch self {
         case .notStored: return "codex: no login stored"
         case .loginUnreadable: return "codex: login unreadable"
+        case .loginUnanswered: return "codex: the keychain did not answer"
         case .loginIncomplete: return "codex: login incomplete"
         case .needsLogin: return "codex: needs signing in"
         case .anotherAccountLive: return "codex: live login of another account"
@@ -58,6 +61,7 @@ enum CodexUsageTrouble: Equatable {
         switch self {
         case .notStored: return "no Codex login is stored for this hat"
         case .loginUnreadable: return "the stored Codex login could not be read; the keychain may be locked"
+        case .loginUnanswered: return "the keychain did not answer, so the Codex login was not read"
         case .loginIncomplete:
             return "the stored Codex login has no access token or account, so this hat needs signing in again"
         case .needsLogin: return "this Codex hat needs signing in again"

@@ -46,10 +46,21 @@ enum Keychain {
         byte < 0x20 || byte == 0x7f
     }
 
-    static func delete(service: String, account: String) throws {
-        let result = run(["delete-generic-password", "-s", service, "-a", account])
+    static func delete(
+        service: String,
+        account: String,
+        remove: ([String]) -> Result = { run($0) },
+        silence: KeychainSilence = .shared
+    ) throws {
+        let result = ask(
+            service,
+            for: .write,
+            noting: silence
+        ) {
+            remove(["delete-generic-password", "-s", service, "-a", account])
+        }
         guard result.status == 0 || result.status == 44 else {
-            throw KeychainError(operation: "delete \(service)", detail: result.stderr)
+            throw result.createError(in: "delete \(service)")
         }
     }
 
@@ -60,7 +71,7 @@ enum Keychain {
     ) throws -> [String] {
         let result = dump()
         guard result.status == 0 else {
-            throw KeychainError(operation: "list parked logins", detail: result.stderr)
+            throw result.createError(in: "list parked logins")
         }
         return parsedParkedIDs(dump: result.stdout, account: account, prefixes: prefixes)
     }
@@ -90,53 +101,5 @@ enum Keychain {
             return String(value[..<end])
         }
         return nil
-    }
-
-    struct Result {
-        let status: Int32
-        let stdout: String
-        let stderr: String
-    }
-
-    static func run(_ arguments: [String], input: Data? = nil, executable: String = "/usr/bin/security") -> Result {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-
-        let out = Pipe()
-        let err = Pipe()
-        let stdin = Pipe()
-        process.standardOutput = out
-        process.standardError = err
-        if input != nil { process.standardInput = stdin }
-
-        do { try process.run() } catch {
-            return Result(status: -1, stdout: "", stderr: error.localizedDescription)
-        }
-        var isDelivered = true
-        if let input {
-            let writer = stdin.fileHandleForWriting
-            isDelivered = PipeSignal.hasWritten(input, to: writer)
-            try? writer.close()
-        }
-
-        let outData = out.fileHandleForReading.readDataToEndOfFile()
-        let errData = err.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-
-        guard isDelivered || process.terminationStatus != 0 else {
-            return Result(
-                status: -1,
-                stdout: "",
-                stderr: "the command did not take its input"
-            )
-        }
-
-        return Result(
-            status: process.terminationStatus,
-            stdout: String(data: outData, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            stderr: String(data: errData, encoding: .utf8) ?? ""
-        )
     }
 }

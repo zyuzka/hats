@@ -36,6 +36,16 @@ final class CodexDesk {
         return stored
     }
 
+    func mustWaitForTheSlot(of hat: CodexTicket, since start: Date) -> Bool {
+        guard held[hat.id] == nil else { return false }
+
+        return world.keychain.mustWait(
+            Slot.codexParked(hat.id),
+            at: world.now(),
+            since: start
+        )
+    }
+
     func forget(_ id: String) {
         held.removeValue(forKey: id)
         heldFields.removeValue(forKey: id)
@@ -69,6 +79,7 @@ final class CodexDesk {
         guard hat.id != worn, !hat.needsSignIn else { return nil }
         if let pending = held[hat.id] { return save(pending, for: hat) }
         let now = world.now()
+        guard !mustWaitForTheSlot(of: hat, since: .distantPast) else { return nil }
         guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)),
               let auth = CodexAuth(data: stored), let refresh = auth.refreshToken else { return nil }
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }

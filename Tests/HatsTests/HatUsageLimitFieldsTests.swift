@@ -119,6 +119,32 @@ final class HatUsageLimitFieldsTests: XCTestCase {
         XCTAssertEqual(read["sevenDay"] as? String, "no_hat")
     }
 
+    func testWhileTheKeychainIsSilentTheModHearsThatThereIsNoOtherHat() throws {
+        let silences = [
+            KeychainStanding(isLiveSlotSilent: true, waitingHats: []),
+            KeychainStanding(isLiveSlotSilent: false, waitingHats: ["personal"]),
+        ]
+        for silence in silences {
+            var shown = snapshot(wearing: "work")
+            shown.keychain = silence
+            var file = HatUsageFile(url: folder.appendingPathComponent(HatUsageFile.name))
+            let held = record(
+                shown,
+                liveSlot: slot,
+                aliveAt: polledAt
+            )
+            XCTAssertEqual(file.setRecord(held, at: now), .written)
+            XCTAssertFalse(held.hasAHatToSwitchTo)
+            XCTAssertEqual(held.switchCovers, SwitchCovers(fiveHour: false, sevenDay: false))
+
+            let read = try readByTheMod(file.url)
+
+            XCTAssertEqual(read["fiveHour"] as? String, "no_hat")
+            XCTAssertEqual(read["sevenDay"] as? String, "no_hat")
+            try FileManager.default.removeItem(at: file.url)
+        }
+    }
+
     func testAWornHatWithAKnownCellCarriesItsCellWhatHatsSwitchesOnAndTheTimeOfThePoll() throws {
         let written = try fields(of: record(snapshot(wearing: "work"), liveSlot: slot, aliveAt: polledAt))
 

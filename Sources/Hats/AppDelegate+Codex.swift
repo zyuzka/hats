@@ -19,10 +19,25 @@ extension AppDelegate {
     }
 
     func readTheCodexUsage() {
-        codex.usage.poll(store.codexTickets, worn: store.codexActiveID) { [weak self] in
-            self?.redraw()
-            self?.decideCodexAutoSwitch(from: .aPollLanded)
-        }
+        codex.usage.poll(store.codexTickets, worn: store.codexActiveID) { [weak self] in self?.codexUsageLanded() }
+    }
+
+    private func codexUsageLanded() {
+        redraw()
+        decideCodexAutoSwitch(from: .aPollLanded)
+    }
+
+    func askTheSilentKeychainAgain(since openedAt: Date) {
+        usage.askTheSilentKeychainAgain(
+            hatsForUsage(),
+            since: openedAt,
+            knowing: store.lastLiveRead
+        )
+        store.lastLiveRead = nil
+        codex.usage.askTheSilentKeychainAgain(
+            { [store] in (store.codexTickets, store.codexActiveID) },
+            then: { [weak self] in self?.codexUsageLanded() }
+        )
     }
 
     func noticeTheWornCodexHat() {

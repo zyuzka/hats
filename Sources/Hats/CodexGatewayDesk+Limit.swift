@@ -31,7 +31,29 @@ extension CodexGatewayDesk {
     ) -> Bool {
         guard let current = state.login, current.shift == refused.shift else { return false }
 
-        return !hats.next(after: refused.hatID, skipping: tried).isEmpty
+        return !getReachable(
+            after: refused.hatID,
+            skipping: tried,
+            among: hats
+        ).isEmpty
+    }
+
+    private func getReachable(
+        after hatID: String,
+        skipping tried: Set<String>,
+        among hats: CodexGatewayHats
+    ) -> [CodexTicket] {
+        let next = hats.next(after: hatID, skipping: tried)
+        let wait = SlotWait(silence: world.keychain.silence, interval: SlotWait.usualInterval)
+        let waiting = wait.findWaiting(
+            next.map(\.id) + [hatID],
+            slot: Slot.codexParked,
+            at: world.now()
+        )
+        let reachable = KeychainStanding(isLiveSlotSilent: false, waitingHats: waiting)
+            .getReachable(next.map(\.id), wearing: hatID)
+
+        return next.filter { reachable.contains($0.id) }
     }
 
     func answerTheLimit(
@@ -66,7 +88,12 @@ extension CodexGatewayDesk {
             return none
         }
         let expected = hats.all.first { $0.id == refused.hatID }?.owner
-        for hat in hats.next(after: refused.hatID, skipping: tried) {
+        let reachable = getReachable(
+            after: refused.hatID,
+            skipping: tried,
+            among: hats
+        )
+        for hat in reachable {
             do {
                 let worn = try desk.wearNow(hat, among: hats.all, over: expected, hush: hush)
                 Journal.log("codexGateway.autoWorn", [

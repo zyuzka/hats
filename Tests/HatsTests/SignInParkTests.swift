@@ -203,7 +203,7 @@ final class SignInParkTests: XCTestCase {
                 usageTrouble: nil
             )
         }
-        let outcome = CodexAutoSwitch.outcome(policy: AutoSwitchPolicy(isOn: true), rows: rows, at: Date())
+        let outcome = CodexAutoSwitch.outcome(policy: AutoSwitchPolicy(isOn: true), rows: rows, keychain: .answering, at: Date())
         XCTAssertEqual(rows.last?.blocker, "login refused — needs logging in again")
         XCTAssertNil(outcome.wearsHat)
     }

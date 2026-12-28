@@ -60,7 +60,11 @@ extension AccountStore {
         before target: Account
     ) throws -> String {
         if Account.sameAddress(stated, target.email) {
-            let holder = getMatch(for: live, statedAs: stated).onlyHolder
+            let holder = getMatchWithNoSlotSkipped(
+                for: live,
+                statedAs: stated,
+                among: getStoredLogins()
+            ).onlyHolder
 
             return claudeHats.first { $0.id == holder }?.email ?? stated
         }
@@ -69,6 +73,7 @@ extension AccountStore {
             of: live,
             inSlot: liveSlot,
             statedAs: stated,
+            among: getStoredLogins(),
             at: "signIn"
         ).email
     }

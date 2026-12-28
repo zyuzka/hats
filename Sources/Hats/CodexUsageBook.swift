@@ -40,7 +40,12 @@ enum CodexUsageStep: Equatable {
         return SeenLogin(token: token, isWorn: isWorn)
     }
 
-    static func of(_ ticket: CodexTicket, isWorn: Bool, desk: CodexDesk) -> CodexUsageStep {
+    static func of(
+        _ ticket: CodexTicket,
+        isWorn: Bool,
+        desk: CodexDesk,
+        personAskedAt: Date?
+    ) -> CodexUsageStep {
         let world = desk.world
         let data: Data?
         do {
@@ -48,12 +53,18 @@ enum CodexUsageStep: Equatable {
                 data = try world.home.readLive()
             } else {
                 guard !ticket.needsSignIn else { return .trouble(.needsLogin) }
+                guard !desk.mustWaitForTheSlot(of: ticket, since: personAskedAt ?? .distantPast) else {
+                    return .trouble(.loginUnanswered)
+                }
                 data = try desk.heldOrStored(ticket)
+                if personAskedAt != nil {
+                    world.keychain.silence.notePersonsRead(of: Slot.codexParked(ticket.id), at: world.now())
+                }
             }
         } catch CodexError.notStoredYet {
             data = nil
         } catch {
-            return .trouble(.loginUnreadable)
+            return .trouble(error.isASilentKeychain ? .loginUnanswered : .loginUnreadable)
         }
         if isWorn, let owner = data.flatMap(CodexAuth.init(data:))?.owner, owner != ticket.owner {
             return .trouble(.anotherAccountLive)
@@ -71,6 +82,7 @@ struct CodexUsageBook: Equatable {
     private(set) var logins = SeenLogins()
     private(set) var refusedLogins: Set<String> = []
     private(set) var deadLogins: [String: Date] = [:]
+    private var troubleBeforeTheSilence: [String: CodexUsageTrouble] = [:]
 
     @discardableResult
     mutating func note(_ sighting: CodexUsageSighting, for id: String) -> CodexUsageNote {
@@ -97,6 +109,9 @@ struct CodexUsageBook: Equatable {
             pause.succeeded(id)
             busy.remove(id)
         case .failed(let trouble):
+            if trouble == .loginUnanswered, let earlier = troubles[id], earlier != trouble {
+                troubleBeforeTheSilence[id] = earlier
+            }
             troubles[id] = trouble
             if trouble == .busy { busy.insert(id) }
             if trouble == .loginRefused { refusedLogins.insert(id) }
@@ -118,6 +133,8 @@ struct CodexUsageBook: Equatable {
     }
 
     mutating func note(_ login: SeenLogin, for id: String) {
+        let earlier = troubleBeforeTheSilence.removeValue(forKey: id)
+        if troubles[id] == .loginUnanswered { troubles[id] = earlier }
         if logins.isNew(login, for: id) { pause.succeeded(id) }
         if logins.hasANewToken(login, for: id) { refusedLogins.remove(id) }
         logins.note(login, for: id)
@@ -130,7 +147,7 @@ struct CodexUsageBook: Equatable {
     ) {
         if trouble.provesADeadLogin {
             deadLogins[id] = now
-        } else if trouble != .loginUnreadable {
+        } else if trouble != .loginUnreadable, trouble != .loginUnanswered {
             deadLogins.removeValue(forKey: id)
         }
     }
@@ -157,6 +174,7 @@ struct CodexUsageBook: Equatable {
     mutating func keep(_ ids: Set<String>) {
         sightings = sightings.filter { ids.contains($0.key) }
         troubles = troubles.filter { ids.contains($0.key) }
+        troubleBeforeTheSilence = troubleBeforeTheSilence.kept(for: ids)
         busy = busy.filter { ids.contains($0) }
         pause.keep(ids)
         logins.keep(ids)

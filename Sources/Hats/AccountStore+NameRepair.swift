@@ -13,13 +13,18 @@ extension AccountStore {
         try requireUnchanged(seen.incoming, inSlot: Slot.parked(seen.target.id))
     }
 
-    func getOwner(ofTheLiveLoginIn seen: LoginsBeforeTheSwitch, statedAs stated: String?) throws -> LiveLoginOwner? {
+    func getOwner(
+        ofTheLiveLoginIn seen: LoginsBeforeTheSwitch,
+        statedAs stated: String?,
+        among logins: StoredLogins
+    ) throws -> LiveLoginOwner? {
         guard let live = seen.live, let stated else { return nil }
 
         return try getOwner(
             of: live,
             inSlot: seen.liveSlot,
             statedAs: stated,
+            among: logins,
             at: "activate"
         )
     }
@@ -77,14 +82,22 @@ extension AccountStore {
         )
     }
 
-    func requireOwnLogin(_ seen: LoginsBeforeTheSwitch, ownedBy owner: LiveLoginOwner?) throws {
+    func requireOwnLogin(
+        _ seen: LoginsBeforeTheSwitch,
+        ownedBy owner: LiveLoginOwner?,
+        among logins: StoredLogins
+    ) throws {
         let (target, incoming) = (seen.target, seen.incoming)
         if let live = seen.live, let owner, LiveLoginMatch.isSameLogin(incoming, live) {
             throw owner.source == .name
                 ? SwitchError.storedLoginIsTheLiveOne(target.display, statedAs: owner.display)
                 : SwitchError.storedLoginIsAnothers(target.display, owner: owner.display)
         }
-        let match = getMatch(for: incoming, statedAs: target.email)
+        let match = getMatch(
+            for: incoming,
+            statedAs: target.email,
+            among: logins
+        )
         guard (match.holders + match.unreadable).contains(where: { $0 != target.id }) else { return }
         let verdict = getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))

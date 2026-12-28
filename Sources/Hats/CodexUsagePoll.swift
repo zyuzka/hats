@@ -14,10 +14,25 @@ final class CodexUsagePoll {
     private(set) var isReading = false
     private(set) var loggedUnknown: [String: Set<Int>] = [:]
     private var kept: Set<String> = []
+    var personsRequest: (() -> Void)?
 
     init(desk: CodexDesk) { self.desk = desk }
 
     func poll(_ tickets: [CodexTicket], worn: String?, then: @escaping () -> Void) {
+        start(
+            tickets,
+            worn: worn,
+            personAskedAt: nil,
+            then: then
+        )
+    }
+
+    func start(
+        _ tickets: [CodexTicket],
+        worn: String?,
+        personAskedAt: Date?,
+        then: @escaping () -> Void
+    ) {
         let world = desk.world
         let now = world.now()
         keep(Set(tickets.map(\.id)))
@@ -29,27 +44,18 @@ final class CodexUsagePoll {
             )
         }
         let asked = book
-        guard !isReading, !due.isEmpty else { return }
+        guard !isReading, !due.isEmpty || personAskedAt != nil else { return }
         isReading = true
         let runUsage = world.runUsage ?? { $0() }
         let send = world.sendUsage ?? world.send
         world.run { [weak self, desk] in
-            let asks = due.map { ticket -> CodexUsageAsk in
-                let isWorn = ticket.id == worn
-                let askedAt = world.now()
-                let step = CodexUsageStep.of(
-                    ticket,
-                    isWorn: isWorn,
-                    desk: desk
-                )
-
-                return CodexUsageAsk(
-                    id: ticket.id,
-                    step: step,
-                    isWorn: isWorn,
-                    askedAt: askedAt
-                )
-            }
+            if personAskedAt != nil, let worn { Self.askTheParkedSlot(ofTheWorn: worn, desk: desk) }
+            let asks = Self.createAsks(
+                for: due,
+                worn: worn,
+                desk: desk,
+                personAskedAt: personAskedAt
+            )
             runUsage {
                 let reads = asks.filter { asked.allowsAsking($0, at: now) }.map { ask in
                     Self.perform(
@@ -61,9 +67,13 @@ final class CodexUsagePoll {
                 world.onMain {
                     guard let self else { return }
                     self.isReading = false
+                    let troubles = self.book.troubles
                     for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
                     for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    if !reads.isEmpty { then() }
+                    if personAskedAt != nil || !reads.isEmpty || troubles != self.book.troubles { then() }
+                    let next = self.personsRequest
+                    self.personsRequest = nil
+                    next?()
                 }
             }
         }

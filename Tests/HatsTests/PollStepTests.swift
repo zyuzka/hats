@@ -129,7 +129,8 @@ final class PollStepTests: XCTestCase {
             renew: { _, _ in .failed("not asked") },
             usage: { _ in .unreachable },
             now: { self.now },
-            log: { _, _ in }
+            log: { _, _ in },
+            mustWait: { _ in false }
         )
 
         XCTAssertEqual(asked, 0,

@@ -24,6 +24,14 @@ struct AutoSwitchWorld: Equatable {
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
+    let keychain: KeychainStanding
+
+    var withReachableHatsOnly: AutoSwitchWorld {
+        var world = self
+        world.eligible = keychain.getReachable(eligible, wearing: wearing)
+
+        return world
+    }
 }
 
 enum AutoSwitchEngine {
@@ -33,15 +41,9 @@ enum AutoSwitchEngine {
         now: Date
     ) -> AutoSwitchOutcome {
         let wearing = world.wearing
-        let decision = policy.decide(
-            reading: wearing.flatMap { world.readings[$0] },
-            wearing: wearing,
-            eligible: world.eligible,
-            readings: world.readings,
-            blocked: world.blocked,
-            onVacation: world.onVacation,
-            blindness: world.blindness,
-            roomSeenAt: world.roomSeenAt,
+        let decision = decide(
+            policy,
+            world: world,
             at: now
         )
         switch decision {
@@ -78,6 +80,70 @@ enum AutoSwitchEngine {
         policy: AutoSwitchPolicy,
         world: AutoSwitchWorld,
         at now: Date = Date()
+    ) -> AutoSwitchHold? {
+        let isWanted = choose(
+            policy,
+            world: world,
+            at: now
+        ).isASwitch
+        let isPossible = decide(
+            policy,
+            world: world,
+            at: now
+        ).isASwitch
+        guard !isWanted || isPossible else {
+            return world.keychain.isLiveSlotSilent ? .keychainSilent : .hatsWaitForTheKeychain
+        }
+
+        return findReasonOfThePolicy(
+            policy,
+            world: world,
+            at: now
+        )
+    }
+
+    private static func decide(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
+    ) -> AutoSwitchDecision {
+        let wanted = choose(
+            policy,
+            world: world,
+            at: now
+        )
+        guard wanted.isASwitch, world.keychain != .answering else { return wanted }
+        let possible = choose(
+            policy,
+            world: world.withReachableHatsOnly,
+            at: now
+        )
+
+        return possible.isASwitch ? possible : .hold
+    }
+
+    private static func choose(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
+    ) -> AutoSwitchDecision {
+        policy.decide(
+            reading: world.wearing.flatMap { world.readings[$0] },
+            wearing: world.wearing,
+            eligible: world.eligible,
+            readings: world.readings,
+            blocked: world.blocked,
+            onVacation: world.onVacation,
+            blindness: world.blindness,
+            roomSeenAt: world.roomSeenAt,
+            at: now
+        )
+    }
+
+    private static func findReasonOfThePolicy(
+        _ policy: AutoSwitchPolicy,
+        world: AutoSwitchWorld,
+        at now: Date
     ) -> AutoSwitchHold? {
         guard policy.isOn else { return .off }
         guard let wearing = world.wearing else { return .noHatOn }

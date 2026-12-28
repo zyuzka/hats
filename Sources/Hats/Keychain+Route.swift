@@ -6,27 +6,64 @@ extension Keychain {
         account: String,
         readOwn: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
         find: ([String]) -> Result = { run($0) },
-        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) }
+        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) },
+        silence: KeychainSilence = .shared
     ) throws -> Data? {
-        guard route(for: service) == .hatsOwned else {
-            return try findValue(service: service, account: account, find: find)
+        func findIt() throws -> Data? {
+            try findValue(
+                service: service,
+                account: account,
+                find: find,
+                silence: silence
+            )
         }
-        ownItemLock.lock()
-        defer { ownItemLock.unlock() }
-        switch readOwn(service, account) {
-        case .found(let data): return data
-        case .missing:
-            return recoverStagedItem(service: service, account: account, readOwn: readOwn, rename: rename)?.data
-        case .refused: return try findValue(service: service, account: account, find: find)
+        guard route(for: service) == .hatsOwned else { return try findIt() }
+        func look() -> OwnRead {
+            ownItemLock.lock()
+            defer { ownItemLock.unlock() }
+            let own = readOwn(service, account)
+            guard own == .missing, let recovered = recoverStagedItem(
+                service: service,
+                account: account,
+                readOwn: readOwn,
+                rename: rename
+            ) else { return own }
+
+            return .found(recovered.data)
         }
+        var own = look()
+        if case .refused = own {
+            if let value = try findIt() { return value }
+            own = look()
+        }
+        if case .refused = own { return nil }
+        silence.noteAnswer(
+            of: service,
+            to: .read,
+            at: Date()
+        )
+        guard case .found(let data) = own else { return nil }
+
+        return data
     }
 
-    private static func findValue(service: String, account: String, find: ([String]) -> Result) throws -> Data? {
-        let result = find(["find-generic-password", "-s", service, "-a", account, "-w"])
+    private static func findValue(
+        service: String,
+        account: String,
+        find: ([String]) -> Result,
+        silence: KeychainSilence
+    ) throws -> Data? {
+        let result = ask(
+            service,
+            for: .read,
+            noting: silence
+        ) {
+            find(["find-generic-password", "-s", service, "-a", account, "-w"])
+        }
         if result.status == 44 { return nil }
         guard result.status == 0 else {
             if result.stderr.contains("could not be found") { return nil }
-            throw KeychainError(operation: "read \(service)", detail: result.stderr)
+            throw result.createError(in: "read \(service)")
         }
         return storedValue(printed: result.stdout)
     }

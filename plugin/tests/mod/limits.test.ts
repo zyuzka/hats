@@ -255,6 +255,22 @@ describe('the limit warning', () => {
     expect(scene.world.files.has(STAGE_FILE)).toBe(false)
   })
 
+  test('a switch held by a silent keychain warns and anchors as when there is no hat to go to', async ($, on) => {
+    const covered = { has_a_hat_to_switch_to: true, switch_covers: { five_hour: true, seven_day: true } }
+    const held = { has_a_hat_to_switch_to: false, switch_covers: { five_hour: false, seven_day: false } }
+    const scene = await startScene($, on, { hat: covered })
+    await scene.startTurn(10)
+    expect(getContext(await toolAt(scene, { five: 72 }))).toEqual([])
+
+    useFiles(scene, { hat: held })
+    const out = await toolAt(scene, { five: 72 })
+    expect(getContext(out)).toEqual([
+      WARN_72,
+    ])
+    await endTurnAt(scene, { five: 81 })
+    expect(getLimitStage(scene).five_hour.asked).toMatchObject({ percent: 81, reason: 'no_hat' })
+  })
+
   test('a reading whose reset has passed does not count, and its text is gone', async ($, on) => {
     const scene = await startScene($, on)
     await scene.startTurn(10)

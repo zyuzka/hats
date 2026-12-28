@@ -3,9 +3,13 @@ import Foundation
 
 final class FakeKeychain {
     var contents: [String: Data]
+    let silence = KeychainSilence()
+    var clock: () -> Date = Date.init
+    var silentReads: Set<String> = []
     var readFailures: Set<String> = []
     var failReadsAfter: Int?
     var writeFailures: Set<String> = []
+    var silentWriteLeaves: [String: Data] = [:]
     var deleteFailures: Set<String> = []
     var swallowsWrites = false
     var swallowsDeletes = false
@@ -25,12 +29,26 @@ final class FakeKeychain {
             write: { [self] service, data in try self.writing(service, data) },
             delete: { [self] service in try self.deleting(service) },
             parkedAccountIDs: { [self] in try self.listing() },
-            codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) }
+            codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) },
+            silence: silence
         )
     }
 
     private func reading(_ service: String) throws -> Data? {
         reads.append(service)
+        if silentReads.contains(service) {
+            silence.noteSilence(
+                of: service,
+                during: .read,
+                startedAt: clock()
+            )
+            throw KeychainUnanswered(operation: "read \(service)", seconds: 60)
+        }
+        silence.noteAnswer(
+            of: service,
+            to: .read,
+            at: clock()
+        )
         if readFailures.contains(service) {
             throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
         }
@@ -46,6 +64,10 @@ final class FakeKeychain {
         writes.append((service, data))
         if writeFailures.contains(service) {
             throw KeychainError(operation: "write \(service)", detail: "the keychain is locked")
+        }
+        if let left = silentWriteLeaves.removeValue(forKey: service) {
+            contents[service] = left
+            throw KeychainUnanswered(operation: "write \(service)", seconds: 60)
         }
         guard !swallowsWrites else { return }
         contents[service] = data

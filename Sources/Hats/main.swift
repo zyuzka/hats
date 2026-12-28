@@ -80,11 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         popover.model.actions = self
         popover.willShow = { [weak self] in
+            let openedAt = Date()
+            self?.store.lastLiveRead = nil
             self?.withOneLookAtTheProcessTable {
                 self?.releaseTheRetiredListenerIfNothingNeedsIt()
                 self?.syncWithWorld(reportingErrors: false)
                 self?.decideEverySwitch(from: .thePopoverOpened)
             }
+            self?.askTheSilentKeychainAgain(since: openedAt)
         }
         login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
         login.syncWithWorld = { [weak self] reporting, claim in
@@ -94,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         login.signInSettled = { [weak self] in
             guard let self else { return }
             Journal.log("usage.pollAfterASignIn")
-            usage.poll(hatsForUsage())
+            usage.poll(hatsForUsage(), from: .person)
         }
 
         usage.onAuthObservation = { [weak self] refused, accepted in

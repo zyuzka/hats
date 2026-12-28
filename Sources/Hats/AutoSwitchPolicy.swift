@@ -94,6 +94,8 @@ enum AutoSwitchHold: String, Equatable {
     case blindTargetSpent
     case blindAndOthersAreOnVacation
     case blindAndNowhereToGo
+    case keychainSilent
+    case hatsWaitForTheKeychain
 
     var isWorthAJournalLine: Bool { self != .off }
 }
@@ -103,6 +105,13 @@ enum AutoSwitchDecision: Equatable {
     case nowhereToGo(AutoSwitchDeadEnd)
     case fire(to: String, limit: UsageLimit, resetsAt: Date?)
     case fireBlind(to: String, lastSeen: LastLiveWindow)
+
+    var isASwitch: Bool {
+        switch self {
+        case .fire, .fireBlind: return true
+        case .hold, .nowhereToGo: return false
+        }
+    }
 }
 
 extension AutoSwitchPolicy {

@@ -31,9 +31,9 @@ extension AutoSwitchWatch {
             }
             let stored: Data?
             do {
-                stored = try world.read(service)
+                stored = try world.readForTheUsage(service, isWearing: hat.isWearing)
             } catch {
-                batch.troubles[hat.id] = .credentialUnreadable
+                batch.troubles[hat.id] = error.isASilentKeychain ? .credentialUnanswered : .credentialUnreadable
                 continue
             }
             guard let raw = stored else {

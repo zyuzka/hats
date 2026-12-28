@@ -6,6 +6,7 @@ struct KeychainWorld {
     var delete: (String) throws -> Void
     var parkedAccountIDs: () throws -> [String]
     var codexParkedAccountIDs: () throws -> [String] = { [] }
+    let silence: KeychainSilence
 
     static func real(osAccount: String) -> KeychainWorld {
         KeychainWorld(
@@ -15,7 +16,20 @@ struct KeychainWorld {
             parkedAccountIDs: { try Keychain.parkedAccountIDs(account: osAccount) },
             codexParkedAccountIDs: {
                 try Keychain.parkedAccountIDs(account: osAccount, prefixes: [Slot.codexParked("")])
-            }
+            },
+            silence: .shared
+        )
+    }
+
+    func mustWait(
+        _ slot: String,
+        at now: Date,
+        since start: Date = .distantPast
+    ) -> Bool {
+        SlotWait(silence: silence, interval: SlotWait.usualInterval).mustWait(
+            slot,
+            at: now,
+            since: start
         )
     }
 

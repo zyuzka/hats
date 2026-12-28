@@ -2,7 +2,10 @@ import Foundation
 
 extension AutoSwitchWorld {
     static func of(snapshot: HatsSnapshot, watch: AutoSwitchWatch, from call: AutoSwitchCall) -> AutoSwitchWorld {
-        of(
+        var snapshot = snapshot
+        snapshot.keychain = watch.getKeychainStanding(of: snapshot.rows.map(\.id))
+
+        return of(
             snapshot: snapshot,
             readings: watch.readings,
             missed: watch.missed,

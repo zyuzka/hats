@@ -80,7 +80,7 @@ extension AppDelegate {
             saveSettings()
             changing = nil
             syncWithWorld()
-            usage.poll(hatsForUsage())
+            usage.poll(hatsForUsage(), from: .person)
         } catch {
             done(HandWear.hasChanged(after: error))
             putBackWhatTheWearTookAway(takenAway)

@@ -41,7 +41,7 @@ final class NowhereToGoWarningTests: XCTestCase {
         blindness: UsageBlindness? = nil
     ) -> AutoSwitchWorld {
         AutoSwitchWorld(readings: readings, wearing: "work", eligible: eligible,
-                        blocked: blocked, onVacation: [], blindness: blindness ?? blind())
+                        blocked: blocked, onVacation: [], blindness: blindness ?? blind(), keychain: .answering)
     }
 
     private func theDayItWentQuiet(resets: Date?, room: Int = 95) -> AutoSwitchWorld {
@@ -709,7 +709,7 @@ final class NowhereToGoWarningTests: XCTestCase {
                           + "record an ending")
         XCTAssertTrue(text.contains("lastAutoSwitchNowhere.shouldWrite(line.key)"),
                       "the journal line is deduplicated on the whole answer, not on the limit alone")
-        XCTAssertTrue(text.contains("if switchedOn { usage.poll(hatsForUsage()) }"),
+        XCTAssertTrue(text.contains("if switchedOn { usage.poll(hatsForUsage(), from: .person) }"),
                       "turning the switch on asks for a reading rather than raising the dot "
                           + "itself: a warning is an event of a poll landing")
         let forgetting = String(text[try XCTUnwrap(text.range(of: "func forgetWhatTheSwitchHasSeen")).lowerBound...])
@@ -720,7 +720,7 @@ final class NowhereToGoWarningTests: XCTestCase {
 
         let actions = sourceOf("AppDelegate+Actions.swift")
         let removing = String(actions[try XCTUnwrap(actions.range(of: "func remove(")).lowerBound...])
-        XCTAssertTrue(removing.contains("self.usage.poll(self.hatsForUsage())"),
+        XCTAssertTrue(removing.contains("self.usage.poll(self.hatsForUsage(), from: .person)"),
                       "removing a hat changes who is left to switch to, and the reason a dead end "
                           + "gives is built from exactly that list. relogin needs no such line: a "
                           + "settled sign-in already polls from main.swift, which is the moment "

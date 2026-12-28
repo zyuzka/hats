@@ -98,7 +98,7 @@ extension AppDelegate: HatsActions {
             redraw: { [weak self] in self?.redraw() },
             poll: { [weak self] in
                 guard let self else { return }
-                self.usage.poll(self.hatsForUsage())
+                self.usage.poll(self.hatsForUsage(), from: .person)
             },
             sayItCouldNotSave: { HatDialogs.present($0, title: "Could not save that change") }
         ).apply(id, on: on, at: Date(), in: store)
@@ -115,7 +115,7 @@ extension AppDelegate: HatsActions {
                 self.settings.forgetInTheSwitches(id)
                 self.saveSettings()
                 self.redraw()
-                self.usage.poll(self.hatsForUsage())
+                self.usage.poll(self.hatsForUsage(), from: .person)
             } catch {
                 self.redraw()
                 HatDialogs.present(error, title: "Could not remove that hat")

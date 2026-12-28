@@ -32,7 +32,7 @@ final class CodexAutoSwitchTests: XCTestCase {
     }
 
     private func outcome(_ rows: [HatRowState], policy: AutoSwitchPolicy? = nil) -> AutoSwitchOutcome {
-        CodexAutoSwitch.outcome(policy: policy ?? self.policy, rows: rows, at: now)
+        CodexAutoSwitch.outcome(policy: policy ?? self.policy, rows: rows, keychain: .answering, at: now)
     }
 
     func testThe5HourThresholdPutsOnTheHatWithRoomAndNamesTheSessionLimit() {
@@ -64,7 +64,7 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["business": [window(10080, 60)], "plus": [window(300, 10), window(10080, 30)]])
 
         XCTAssertEqual(outcome(shown, policy: low).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: low, rows: shown, at: now), .underTheThresholds)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: low, rows: shown, keychain: .answering, at: now), .underTheThresholds)
     }
 
     func testUnderTheThresholdsItHoldsAndSaysWhy() {
@@ -72,7 +72,7 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["plus": [window(300, 50), window(10080, 10)], "business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, at: now), .underTheThresholds)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, at: now), .underTheThresholds)
     }
 
     func testWhenTheOtherHatIsSpentThereIsNowhereToGo() throws {
@@ -122,15 +122,15 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown, policy: AutoSwitchPolicy()).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: AutoSwitchPolicy(), rows: shown, at: now), .off)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: AutoSwitchPolicy(), rows: shown, keychain: .answering, at: now), .off)
     }
 
     func testWithoutAReadingOfTheWornHatThereIsNoBlindSwitch() {
         let shown = rows([hat("plus"), hat("business")], ["business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, at: now), .noReading)
-        XCTAssertEqual(CodexAutoSwitch.world(of: shown, at: now).blindness, UsageBlindness())
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, at: now), .noReading)
+        XCTAssertEqual(CodexAutoSwitch.world(of: shown, keychain: .answering, at: now).blindness, UsageBlindness())
     }
 
     func testTheOrderOfTheCodexPolicyDecidesTheSpare() {
@@ -163,7 +163,7 @@ final class CodexAutoSwitchTests: XCTestCase {
 
         let claudeWorld = AutoSwitchWorld.of(snapshot: snapshot, readings: [:], missed: MissedPolls(),
                                              fresh: [], weeklyEverRead: [], from: .aPollLanded)
-        let codexWorld = CodexAutoSwitch.world(of: snapshot.codexRows, at: now)
+        let codexWorld = CodexAutoSwitch.world(of: snapshot.codexRows, keychain: .answering, at: now)
 
         XCTAssertEqual(claudeWorld.wearing, "claude")
         XCTAssertFalse(claudeWorld.eligible.contains("business"))
@@ -175,17 +175,17 @@ final class CodexAutoSwitchTests: XCTestCase {
     func testAHatAtItsThresholdWithNowhereToGoGivesTheClaudeWarning() {
         let stuck = rows([hat("plus"), hat("business")],
                          ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 97)]])
-        let warning = CodexAutoSwitch.warning(for: outcome(stuck), rows: stuck)
+        let warning = CodexAutoSwitch.warning(for: outcome(stuck), rows: stuck, holding: nil)
 
         guard case .nowhereToGoAtALimit(.session, .othersAreSpent)? = warning else {
             return XCTFail("expected a dead end at the 5-hour limit, got \(String(describing: warning))")
         }
         let fine = rows([hat("plus"), hat("business")],
                         ["plus": [window(300, 50), window(10080, 10)], "business": [window(10080, 97)]])
-        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(fine), rows: fine))
+        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(fine), rows: fine, holding: nil))
         let free = rows([hat("plus"), hat("business")],
                         ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 20)]])
-        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(free), rows: free), "it switches instead")
+        XCTAssertNil(CodexAutoSwitch.warning(for: outcome(free), rows: free, holding: nil), "it switches instead")
     }
 
     func testTheCodexDeadEndBannerNamesTheCodexHatOnTheCodexTabOnly() throws {
@@ -196,7 +196,7 @@ final class CodexAutoSwitchTests: XCTestCase {
         snapshot.codexRows = rows([hat("plus"), hat("business")],
                                   ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 97)]])
         snapshot.codexAutoSwitchWarning = CodexAutoSwitch.warning(for: outcome(snapshot.codexRows),
-                                                                  rows: snapshot.codexRows)
+                                                                  rows: snapshot.codexRows, holding: nil)
         XCTAssertNil(snapshot.deadEndBanner(on: .codex, now: now), "the Codex switch is off")
 
         snapshot.settings.codexAutoSwitch.isOn = true

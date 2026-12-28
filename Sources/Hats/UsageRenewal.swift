@@ -10,6 +10,7 @@ extension AutoSwitchWatch {
         case doesNotCarryIt
         case carriesIt
         case cannotBeRead
+        case silent
     }
 
     static func recordAfterARenewal(
@@ -59,6 +60,9 @@ extension AutoSwitchWatch {
         case .cannotBeRead:
             world.log("renew.notAttempted", ["reason": "the worn login could not be read", "slot": service])
             return .renewalFailed("the worn login could not be checked")
+        case .silent:
+            world.log("renew.notAttempted", ["reason": "the keychain is silent about the worn login", "slot": service])
+            return .credentialUnanswered
         case .doesNotCarryIt:
             return nil
         }
@@ -68,9 +72,9 @@ extension AutoSwitchWatch {
         guard let liveSlot = world.liveSlot() else { return .doesNotCarryIt }
         let live: Data?
         do {
-            live = try world.read(liveSlot)
+            live = try world.readUnlessWaiting(liveSlot)
         } catch {
-            return .cannotBeRead
+            return error.isASilentKeychain ? .silent : .cannotBeRead
         }
         guard let live else { return .doesNotCarryIt }
 

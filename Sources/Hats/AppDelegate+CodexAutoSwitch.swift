@@ -18,14 +18,30 @@ extension AppDelegate {
     func decideCodexAutoSwitch(from call: AutoSwitchCall) {
         guard !codexSwitch.isWearing else { return }
         let rows = codexRows(chromeNames: [:])
-        let policy = settings.codexAutoSwitch
         let now = Date()
-        let outcome = CodexAutoSwitch.outcome(policy: policy, rows: rows, at: now)
-        noteTheCodexWarning(CodexAutoSwitch.warning(for: outcome, rows: rows), rows: rows, at: now)
+        let keychain = codex.usage.getKeychainStanding(of: rows.map(\.id))
+        let outcome = CodexAutoSwitch.outcome(
+            policy: settings.codexAutoSwitch,
+            rows: rows,
+            keychain: keychain,
+            at: now
+        )
+        let reason = CodexAutoSwitch.reasonForHolding(
+            policy: settings.codexAutoSwitch,
+            rows: rows,
+            keychain: keychain,
+            at: now
+        )
+        let warning = CodexAutoSwitch.warning(
+            for: outcome,
+            rows: rows,
+            holding: reason
+        )
+        noteTheCodexWarning(warning, rows: rows, at: now)
         switch outcome.decision {
         case .hold:
             codexSwitch.lastNowhere.clear()
-            noteCodexHolding(CodexAutoSwitch.reasonForHolding(policy: policy, rows: rows, at: now), call: call)
+            noteCodexHolding(reason, call: call)
         case .nowhereToGo(let deadEnd):
             codexSwitch.lastHold = nil
             noteCodexNowhereToGo(deadEnd, wearing: rows.first(where: \.isWearing)?.id)

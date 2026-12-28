@@ -341,6 +341,102 @@ final class TornSwitchTests: XCTestCase {
         )
     }
 
+    func testASilentSlotCountsAsUnreadableWithoutACallAndTheOthersAreReadOnce() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.silence.noteSilence(
+            of: Slot.parked(world.b.id),
+            during: .read,
+            startedAt: Date()
+        )
+        world.keychain.reads = []
+        var readsBeforeTheQuestion: [String] = []
+        profile = { [unowned self] token in
+            if token.hasPrefix("c-") { readsBeforeTheQuestion = world.keychain.reads }
+
+            return self.identity(token.hasPrefix("a-") ? self.mailA : self.mailC)
+        }
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(questionsOnMainDuringTheSwitch, [
+            "a-access",
+            "c-access",
+        ])
+        let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
+        XCTAssertEqual(count(world.b), 0)
+        XCTAssertEqual(count(world.a), 1, "one read for both questions")
+        XCTAssertEqual(count(world.c), 1, "the login to put on is not read again for them")
+        XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
+        XCTAssertEqual(
+            lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
+            String(world.b.id.prefix(8))
+        )
+    }
+
+    private func makeWait(_ hat: Account, in world: World) {
+        world.keychain.silence.noteSilence(
+            of: Slot.parked(hat.id),
+            during: .read,
+            startedAt: Date()
+        )
+    }
+
+    func testAWaitingSlotIsReadBeforeTheNameAloneDecides() throws {
+        let world = try world(live: loginB, named: mailA)
+        makeWait(world.b, in: world)
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.a, in: world), loginA, "the name says A, the slot of B says B")
+        XCTAssertEqual(slot(world.b, in: world), loginB)
+        XCTAssertEqual(live(in: world), loginC)
+    }
+
+    func testAWaitingSlotThatFailsNowLeavesTheNameToDecide() throws {
+        let renewed = Self.login("a-renewed")
+        let world = try world(live: renewed, named: mailA)
+        makeWait(world.b, in: world)
+        world.keychain.readFailures = [
+            Slot.parked(world.b.id),
+        ]
+
+        XCTAssertTrue(try put(on: world.c, in: world))
+
+        XCTAssertEqual(slot(world.a, in: world), renewed)
+        XCTAssertEqual(
+            lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
+            String(world.b.id.prefix(8))
+        )
+    }
+
+    func testADiscoveredNameOverALoginOfAWaitingHatAddsNoHat() throws {
+        let world = try world(live: loginB, named: stranger)
+        makeWait(world.b, in: world)
+        let outcome = try world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
+
+        XCTAssertEqual(outcome, .credentialUnclaimed)
+        XCTAssertEqual(world.store.claudeHats.count, 3)
+        assertNothingWritten(world, named: stranger)
+
+        makeWait(world.b, in: world)
+        XCTAssertFalse(try world.store.canStoreTheLiveLogin(for: stranger))
+    }
+
+    func testSigningInToTheNamedHatReadsAWaitingSlotBeforeItParks() throws {
+        let newer = credential(
+            access: "b-newer",
+            expiresAt: 4_000_000_000_000,
+            refresh: "b-refresh"
+        )
+        let world = try world(live: newer, named: mailA)
+        makeWait(world.b, in: world)
+
+        try world.store.parkTheLiveLoginBeforeSigningIn(world.a)
+
+        XCTAssertEqual(slot(world.b, in: world), newer)
+        XCTAssertEqual(slot(world.a, in: world), loginA)
+    }
+
     func testAnExpiredLiveLoginGoesByTheNameWithoutAskingTheProfile() throws {
         let expired = credential(
             access: "x",

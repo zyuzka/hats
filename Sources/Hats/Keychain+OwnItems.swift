@@ -40,16 +40,20 @@ extension Keychain {
         service: String,
         account: String,
         data: Data,
-        remove: (String, String) throws -> Void = { try Keychain.delete(service: $0, account: $1) },
-        add: ([CFString: Any]) -> OSStatus = { item in withoutInteraction { SecItemAdd(item as CFDictionary, nil) } },
-        readBack: (String, String) -> OwnRead = { readOwnItem(service: $0, account: $1) },
-        rename: (String, String, String) -> OSStatus = { renameOwnItem(from: $0, to: $1, account: $2) }
+        calls: OwnItemCalls = OwnItemCalls(),
+        silence: KeychainSilence = .shared
     ) throws {
         ownItemLock.lock()
         defer { ownItemLock.unlock() }
         let staging = stagingName(for: service)
-        if readBack(service, account) == .missing,
-           let recovered = recoverStagedItem(service: service, account: account, readOwn: readBack, rename: rename),
+        var own = calls.readBack(service, account)
+        if own == .missing,
+           let recovered = recoverStagedItem(
+            service: service,
+            account: account,
+            readOwn: calls.readBack,
+            rename: calls.rename
+           ),
            recovered.renamed != errSecSuccess {
             throw KeychainError(
                 operation: "write \(service)",
@@ -57,35 +61,41 @@ extension Keychain {
                     + "the value is kept under \(staging)"
             )
         }
-        try remove(staging, account)
-        let added = add([
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: staging,
-            kSecAttrAccount: account,
-            kSecAttrLabel: staging,
-            kSecValueData: data,
-        ])
-        guard added == errSecSuccess else {
-            throw KeychainError(operation: "write \(service)", detail: message(for: added))
-        }
-        guard readBack(staging, account) == .found(data) else {
-            try? remove(staging, account)
+        if own == .missing { own = calls.readBack(service, account) }
+        func save(_ status: OSStatus, orUndo undo: () -> Void) throws {
+            guard status == errSecSuccess else {
+                throw KeychainError(operation: "write \(service)", detail: message(for: status))
+            }
+            guard calls.readBack(service, account) != .found(data) else { return }
+            undo()
             throw KeychainError(
                 operation: "write \(service)",
-                detail: "the value written under \(staging) did not read back the same; the old item is kept"
+                detail: "the value did not read back the same; the earlier state is put back"
             )
         }
-        do { try remove(service, account) } catch {
-            try? remove(staging, account)
-            throw error
-        }
-        let renamed = rename(staging, service, account)
-        guard renamed == errSecSuccess else {
-            throw KeychainError(
-                operation: "write \(service)",
-                detail: "renaming \(staging) failed: \(message(for: renamed)); the value is kept under \(staging)"
+        switch own {
+        case .found(let earlier):
+            try save(calls.update(service, account, data)) { _ = calls.update(service, account, earlier) }
+        case .missing:
+            let status = calls.add(createItem(
+                named: service,
+                account: account,
+                data: data
+            ))
+            try save(status) { try? calls.remove(service, account) }
+        case .refused:
+            try replaceThroughTheStagingItem(
+                service: service,
+                account: account,
+                data: data,
+                calls: calls
             )
         }
+        silence.noteAnswer(
+            of: service,
+            to: .write,
+            at: Date()
+        )
     }
 
     static func recoverStagedItem(
@@ -120,7 +130,7 @@ extension Keychain {
         return "\(text) (\(status))"
     }
 
-    private static func withoutInteraction(_ body: () -> OSStatus) -> OSStatus {
+    static func withoutInteraction(_ body: () -> OSStatus) -> OSStatus {
         interactionLock.lock()
         defer { interactionLock.unlock() }
         var allowed: DarwinBoolean = true
