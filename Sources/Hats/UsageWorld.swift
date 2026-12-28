@@ -1,7 +1,7 @@
 import Foundation
 
 struct UsageWorld {
-    var liveSlot: () -> String?
+    var configuration: () -> CLIConfiguration?
     var sessionSlots: () -> [String]?
     var read: (String) throws -> Data?
     var write: (String, Data) throws -> Void
@@ -28,7 +28,7 @@ struct UsageWorld {
 
     static func real(keychain: KeychainWorld, system: SystemWorld = .real) -> UsageWorld {
         UsageWorld(
-            liveSlot: { (try? CLIState.configurationRemembered(world: system))?.credentialService },
+            configuration: { try? CLIState.configurationRemembered(world: system) },
             sessionSlots: { CLIState.findCredentialServices(world: system) },
             read: keychain.read,
             write: keychain.write,

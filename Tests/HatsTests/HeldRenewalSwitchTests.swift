@@ -58,7 +58,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
         let system = keychain.world()
         let service = live
         var world = UsageWorld(
-            liveSlot: { service },
+            configuration: { FakeSlots.findConfiguration(ofTheItem: service) },
             sessionSlots: { [service] },
             read: system.read,
             write: system.write,

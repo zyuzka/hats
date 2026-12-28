@@ -32,7 +32,7 @@ extension AccountStore {
             before: target
         )
         guard !Account.sameAddress(email, target.email) else { return }
-        guard claudeHats.contains(where: { Account.sameAddress($0.email, email) }) else {
+        guard let hat = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             Journal.log("signIn.liveNotParked", [
                 "reason": "not a hat",
                 "live": Journal.fingerprint(live),
@@ -40,11 +40,10 @@ extension AccountStore {
             return
         }
 
-        try park(
-            live,
-            belongingTo: email,
-            statedIn: configuration.stateFile()
-        )
+        let outgoing = try getLoginToKeep(of: live, for: hat)
+        try requireUnchanged(live, inSlot: configuration.credentialService)
+        try requireUnchanged(outgoing)
+        try park(outgoing, statedIn: configuration.stateFile())
     }
 
     private func getOwner(

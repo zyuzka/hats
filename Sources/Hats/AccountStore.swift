@@ -80,25 +80,12 @@ final class AccountStore {
         if let reason = indexUnusable { throw reason }
     }
 
-    func capture(into id: String, using configuration: CLIConfiguration) throws {
-        try requireReadableIndex()
-        guard claudeHats.contains(where: { $0.id == id }) else {
-            throw SwitchError.unknownAccount(id)
-        }
-        guard let live = try keychain.read(configuration.credentialService) else {
-            throw SwitchError.nothingToCapture
-        }
-        guard let liveEmail = getLiveIdentity(using: configuration).email else {
-            throw SwitchError.identityUnknown
-        }
-        try capture(into: id, observing: liveEmail, credential: live, using: configuration)
-    }
-
     func capture(
         into id: String,
         observing liveEmail: String,
         credential live: Data,
-        using configuration: CLIConfiguration
+        using configuration: CLIConfiguration,
+        activating: Bool
     ) throws {
         guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
@@ -111,7 +98,8 @@ final class AccountStore {
             live,
             into: account,
             observing: liveEmail,
-            using: configuration
+            using: configuration,
+            activating: activating
         )
     }
 
@@ -119,31 +107,35 @@ final class AccountStore {
         _ live: Data,
         into account: Account,
         observing liveEmail: String,
-        using configuration: CLIConfiguration
+        using configuration: CLIConfiguration,
+        activating: Bool
     ) throws {
         let id = account.id
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
+        let login = try getLoginToKeep(of: live, for: account)
+        try requireUnchanged(live, inSlot: configuration.credentialService)
+        try requireUnchanged(login)
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
         let reading = IdentityReading.of(cliSays: liveEmail, stateFile: read)
         let identity = reading.identity
         Journal.log("capture", [
             "account": account.email,
-            "payload": Journal.fingerprint(live),
+            "payload": Journal.fingerprint(login.kept),
             "stampSays": liveEmail,
             "identity": identity?.email ?? "none",
             "identityIgnored": String(read != nil && identity == nil),
             "stateFile": stateFile.journalName,
         ])
-        _ = try writeVerified(live, to: Slot.parked(id), label: account.display)
+        try setLogin(login, label: account.display)
         noteStored(
             id,
-            payload: CredentialPayload(raw: live),
+            payload: CredentialPayload(raw: login.kept),
             identity: identity,
             disagreement: reading.disagreement
         )
         noteTheLiveLoginWasClaimed(id)
-        activeID = id
+        if activating { activeID = id }
         try recordCompletedChange("storing \(account.display)'s login")
         askWhoseTokenIsInTheSlot(
             expecting: account.email,
@@ -228,7 +220,8 @@ final class AccountStore {
     func reconcileWithLiveLogin(
         observing identity: LiveIdentity,
         claiming claim: CredentialClaim,
-        using configuration: CLIConfiguration
+        using configuration: CLIConfiguration,
+        activating: Bool
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
         let email: String
@@ -267,7 +260,8 @@ final class AccountStore {
                 live,
                 into: account,
                 observing: email,
-                using: configuration
+                using: configuration,
+                activating: activating
             )
             return .reconciled(account: email, changed: true)
         }
@@ -275,7 +269,13 @@ final class AccountStore {
         if match.hasStoredCredentials && match.identity != nil {
             let stored = try keychain.read(Slot.parked(match.id))
             if stored != live, claim.allows(account: match.email, credential: live) {
-                try capture(into: match.id, observing: email, credential: live, using: configuration)
+                try capture(
+                    into: match.id,
+                    observing: email,
+                    credential: live,
+                    using: configuration,
+                    activating: activating
+                )
                 return .reconciled(account: email, changed: true)
             }
             if stored != live {
@@ -291,8 +291,8 @@ final class AccountStore {
             } else {
                 unclaimedMismatch.clear()
             }
-            let changed = activeID != match.id
-            activeID = match.id
+            let changed = activating && activeID != match.id
+            if activating { activeID = match.id }
             if changed || hasUnsavedChanges {
                 try recordCompletedChange("the account list")
             }
@@ -307,7 +307,13 @@ final class AccountStore {
             return .credentialUnclaimed
         }
         guard !isRefusedAsAnotherHats(live, statedAs: match.email) else { return .credentialUnclaimed }
-        try capture(into: match.id, observing: email, credential: live, using: configuration)
+        try capture(
+            into: match.id,
+            observing: email,
+            credential: live,
+            using: configuration,
+            activating: activating
+        )
         return .reconciled(account: email, changed: true)
     }
 

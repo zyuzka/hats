@@ -59,9 +59,9 @@ final class PollRig {
             }.map(\.id))
         }
         watch.knownHats = { [unowned self] in self.accounts }
-        watch.hasTheShownLoginChanged = { [unowned self] in
+        watch.hasSyncedTheShownLogin = { [unowned self] in
             self.whenTheNameIsReread()
-            return false
+            return true
         }
         watch.journaling = { [unowned self] in self.lines.append(($0, $1)) }
         watch.start(hats: { [unowned self] in self.hats })

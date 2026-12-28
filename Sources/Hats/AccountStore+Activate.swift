@@ -82,61 +82,31 @@ extension AccountStore {
         return begin
     }
 
-    func park(_ outgoing: Data, belongingTo email: String, statedIn stateFile: CLIStateReading) throws {
+    func getHat(ownedBy email: String) throws -> Account {
         guard let owner = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             throw SwitchError.outgoingUnknown(email)
         }
-        if let stored = findLaterLogin(of: owner, than: outgoing) {
-            journaling("park.storedKept", [
-                "owner": owner.email,
-                "live": Journal.fingerprint(outgoing),
-                "stored": Journal.fingerprint(stored),
-            ])
-            return
-        }
+
+        return owner
+    }
+
+    func park(_ outgoing: LoginToKeep, statedIn stateFile: CLIStateReading) throws {
+        let owner = outgoing.hat
         let identity = stateFile.url
             .flatMap { CLIState.readIdentity(at: $0) }
-            .flatMap { $0.matches(email) ? $0 : nil }
+            .flatMap { $0.matches(owner.email) ? $0 : nil }
         Journal.log("park.outgoing", [
             "owner": owner.email,
-            "payload": Journal.fingerprint(outgoing),
+            "payload": Journal.fingerprint(outgoing.kept),
             "identity": identity?.email ?? "none",
             "stateFile": stateFile.journalName,
         ])
-        _ = try writeVerified(
-            outgoing,
-            to: Slot.parked(owner.id),
-            label: "\(owner.display)'s previous login"
+        try setLogin(outgoing, label: "\(owner.display)'s previous login")
+        noteStored(
+            owner.id,
+            payload: CredentialPayload(raw: outgoing.kept),
+            identity: identity
         )
-        noteStored(owner.id, payload: CredentialPayload(raw: outgoing), identity: identity)
-    }
-
-    private func findLaterLogin(of hat: Account, than outgoing: Data) -> Data? {
-        guard let stored = try? keychain.read(Slot.parked(hat.id)) else { return nil }
-        let held = renewals.findAnswer(for: CredentialPayload(raw: stored))
-        let newest = held.flatMap { CredentialRewrite.merged(stored, with: $0.login) } ?? stored
-        guard let storedEnd = CredentialPayload(raw: newest).accessExpires,
-              let outgoingEnd = CredentialPayload(raw: outgoing).accessExpires,
-              storedEnd > outgoingEnd,
-              !isAnothers(
-                  stored,
-                  storedUnder: hat,
-                  renewedAs: newest
-              ) else { return nil }
-
-        return stored
-    }
-
-    private func isAnothers(
-        _ login: Data,
-        storedUnder hat: Account,
-        renewedAs newest: Data
-    ) -> Bool {
-        let holders = getStoredLogins().stored.filter { LiveLoginMatch.isSameLogin($0.credential, login) }
-        guard holders.allSatisfy({ $0.hatID == hat.id }) else { return true }
-        guard let said = getProfileVerdict(on: newest, expecting: hat.email).identity else { return false }
-
-        return !Account.sameAddress(getOwner(named: said).email, hat.email)
     }
 
     @discardableResult

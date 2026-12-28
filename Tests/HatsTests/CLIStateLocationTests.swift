@@ -351,11 +351,28 @@ final class CLIStateLocationTests: XCTestCase {
                            + "branch exists for")
     }
 
-    func testWhitespaceAroundAConfigurationHomeIsNotPartOfTheSlotName() {
-        XCTAssertEqual(CLIState.credentialService(environment: ["CLAUDE_CONFIG_DIR": "  /tmp/alt  "]),
-                       CLIState.credentialService(environment: ["CLAUDE_CONFIG_DIR": "/tmp/alt"]),
-                       "configDir and namedFileDirectory both trim before deciding, so a padded "
-                           + "value resolves to the same directory and must resolve to the same slot")
+    func testASpaceAtTheEndOfAConfigurationHomeIsPartOfItEverywhere() {
+        let spaced = ["CLAUDE_CONFIG_DIR": "/tmp/alt "]
+        let kept = CLIState.configuration(from: spaced)
+
+        XCTAssertEqual(
+            kept,
+            spaced,
+            "the launch gets the value as it is"
+        )
+        XCTAssertEqual(
+            CLIState.credentialService(environment: kept),
+            "Claude Code-credentials-\(Self.sha256Prefix("/tmp/alt "))"
+        )
+        XCTAssertEqual(CLIState.configDir(environment: kept, home: home).path, "/tmp/alt ")
+        XCTAssertEqual(
+            CLIState.stateFilesInOrder(environment: kept, home: home).map(\.path),
+            [
+                "/tmp/alt /.config.json",
+                "/tmp/alt /.claude.json",
+            ],
+            "the file and the item are those of one folder"
+        )
     }
 
     func testAConfigurationHomeHashesIntoTheCredentialName() {
@@ -621,7 +638,7 @@ final class CLIStateLocationTests: XCTestCase {
         for value in ["/tmp/secure ", "  "] {
             let kept = CLIState.configuration(from: [
                 "CLAUDE_SECURESTORAGE_CONFIG_DIR": value,
-                "CLAUDE_CONFIG_DIR": " /tmp/alt ",
+                "CLAUDE_CONFIG_DIR": "/tmp/alt",
             ])
 
             XCTAssertEqual(kept, [

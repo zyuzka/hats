@@ -306,8 +306,12 @@ final class LoginOfAnotherHatTests: XCTestCase {
         )
         rig.slots.answer = .needsLogin
         var landings = 0
-        rig.watch.isOfTheShownLogin = { _ in landings != 0 }
-        rig.watch.hasTheShownLoginChanged = {
+        var comparisons = 0
+        rig.watch.getStanding = { _ in
+            comparisons += 1
+            return comparisons <= 2 ? .elsewhere : .same
+        }
+        rig.watch.hasSyncedTheShownLogin = {
             landings += 1
             return true
         }
@@ -434,7 +438,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             ("AppDelegate+Redraw.swift", "usage.freshInTheLastPoll.subtracting(usage.hatsWithAnothersLogin)"),
             ("AccountStore.swift", "AccountStore(renewals: .shared, "),
             ("AutoSwitchWatch.swift", "var renewals = HeldRenewals.shared"),
-            ("ShownLoginDesk.swift", "usage.hasTheShownLoginChanged = { [weak self] in"),
+            ("ShownLoginDesk.swift", "usage.hasSyncedTheShownLogin = { [weak self] in"),
             ("SwitchRefusal.swift", "redraw: { [weak self] in self?.shownLogin.readAgain() }"),
         ] {
             XCTAssertTrue(try source(file).contains(line), line)

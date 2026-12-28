@@ -27,7 +27,8 @@ extension AccountStore {
     func getSync(
         using found: FoundConfiguration,
         knowing known: ShownLogin,
-        claiming claim: CredentialClaim
+        claiming claim: CredentialClaim,
+        activating: Bool
     ) -> LiveSync {
         let shown = getShownLogin(using: found, knowing: known)
         let outcome = found.flatMap { configuration in
@@ -35,7 +36,8 @@ extension AccountStore {
                 try reconcileWithLiveLogin(
                     observing: shown.identity,
                     claiming: claim,
-                    using: configuration
+                    using: configuration,
+                    activating: activating
                 )
             }
         }

@@ -53,13 +53,13 @@ extension AccountStore {
         statedIn stateFile: CLIStateReading
     ) throws {
         let stateFileURL = try stateFile.require()
+        let outgoing = try seen.live.flatMap { live in
+            try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
+        }
         try requireUnchanged(seen)
-        if let outgoing = seen.live, let owner {
-            try park(
-                outgoing,
-                belongingTo: owner.email,
-                statedIn: stateFile
-            )
+        if let outgoing {
+            try requireUnchanged(outgoing)
+            try park(outgoing, statedIn: stateFile)
         }
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(

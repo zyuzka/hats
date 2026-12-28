@@ -26,6 +26,7 @@ enum SwitchError: LocalizedError {
     case liveSlotUnreadableDuringRollback(String, cause: String)
     case liveMoved(String)
     case storedLoginIsAnothers(String, owner: String)
+    case storedLoginUnreadable(String, cause: String)
     case storedLoginIsTheLiveOne(String, statedAs: String)
     case liveChangedDuringTheCheck, wornButNotParked(String)
 
@@ -37,6 +38,9 @@ enum SwitchError: LocalizedError {
             return "the live login moved to \(live) after you were asked, so nothing was changed"
         case .storedLoginIsAnothers(let label, let owner):
             return "\(label)'s stored login is really \(owner)'s. Nothing was changed. Log in as \(label) again."
+        case .storedLoginUnreadable(let label, let cause):
+            return "\(label)'s stored login could not be read (\(cause)), so Hats cannot tell which login to keep. "
+                + "Nothing was changed. Unlock the keychain, then try again."
         case .storedLoginIsTheLiveOne(let label, let stated):
             return "\(label)'s stored login is already live under the name \(stated), and Hats could not ask "
                 + "Anthropic whose it is. Nothing was changed. Try again online, or log in as \(label) again."

@@ -61,8 +61,7 @@ enum CLIState {
 
     static func configDir(environment: [String: String],
                           home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -73,8 +72,7 @@ enum CLIState {
 
     static func namedFileDirectory(environment: [String: String],
                                    home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -99,8 +97,7 @@ enum CLIState {
             if secureStorage.isEmpty { return "" }
             hashed = secureStorage
         } else {
-            let configured = environment[configDirVariable]?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let configured = environment[configDirVariable] ?? ""
             guard configured.hasPrefix("/") else { return "" }
             hashed = configured
         }
@@ -141,7 +138,7 @@ enum CLIState {
         for key in configKeys {
             let value = environment[key]?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !value.isEmpty { kept[key] = value }
+            if !value.isEmpty { kept[key] = key == configDirVariable ? environment[key] : value }
         }
         if let secureStorage = environment[secureStorageDirVariable], !secureStorage.isEmpty {
             kept[secureStorageDirVariable] = secureStorage
@@ -354,6 +351,8 @@ struct CLIConfiguration: Equatable {
     var credentialService: String {
         CLIState.credentialService(environment: variables)
     }
+
+    func hasTheSettings(of other: CLIConfiguration) -> Bool { variables == other.variables && home == other.home }
 
     func getEnvironment(replacingIn own: [String: String]) -> [String: String] {
         var environment = own

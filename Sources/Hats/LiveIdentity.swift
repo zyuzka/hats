@@ -127,6 +127,12 @@ enum CredentialClaim: Equatable {
         return Account.sameAddress(email, account) && blob == credential
     }
 
+    var isConfirmed: Bool {
+        guard case .confirmedByWatch = self else { return false }
+
+        return true
+    }
+
     static func forSync(duty: LoginWatchDuty) -> CredentialClaim {
         duty.isOnDuty ? .watchInProgress : .noWatch
     }

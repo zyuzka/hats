@@ -8,6 +8,8 @@ extension CLI {
 }
 
 extension AccountStore {
+    func findConfigurationOfHats() -> CLIConfiguration { CLIState.getOwnConfiguration(world: system) }
+
     @discardableResult
     func reconcileWithLiveLogin(
         observing identity: LiveIdentity,
@@ -16,7 +18,8 @@ extension AccountStore {
         try reconcileWithLiveLogin(
             observing: identity,
             claiming: claim,
-            using: findConfiguration().get()
+            using: findConfiguration().get(),
+            activating: true
         )
     }
 

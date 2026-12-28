@@ -14,6 +14,17 @@ enum CredentialRewrite {
         return stored == refreshToken
     }
 
+    static func merged(_ stored: Data, besideTheRestOf live: Data) -> Data? {
+        guard let kept = (try? JSONSerialization.jsonObject(with: stored)) as? [String: Any],
+              let login = kept[oauthKey] as? [String: Any],
+              var object = (try? JSONSerialization.jsonObject(with: live)) as? [String: Any]
+        else { return nil }
+        object[oauthKey] = login
+        guard !NSDictionary(dictionary: object).isEqual(to: kept) else { return stored }
+
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
     static func merged(_ raw: Data, with renewed: RenewedLogin) -> Data? {
         guard var object = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
         else { return nil }

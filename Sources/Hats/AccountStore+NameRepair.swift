@@ -38,16 +38,13 @@ extension AccountStore {
             throw CLIStateError.noIdentityStored(target.display)
         }
         let stateFileURL = try stateFile.require()
+        let outgoing = try live == seen.incoming ? nil : getLoginToKeep(of: live, for: target)
         try requireUnchanged(seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
         var isParked = true
-        if live != seen.incoming {
+        if let outgoing {
             do {
-                try park(
-                    live,
-                    belongingTo: target.email,
-                    statedIn: stateFile
-                )
+                try park(outgoing, statedIn: stateFile)
             } catch {
                 isParked = false
                 journaling("park.failed", [
@@ -82,7 +79,8 @@ extension AccountStore {
             live,
             into: seen.target,
             observing: seen.target.email,
-            using: seen.configuration
+            using: seen.configuration,
+            activating: true
         )
     }
 

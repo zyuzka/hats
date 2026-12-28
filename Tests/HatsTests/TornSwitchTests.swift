@@ -661,7 +661,9 @@ final class TornSwitchTests: XCTestCase {
         ]
         profile = { [unowned self] in self.identity($0.hasPrefix("a-") ? self.mailB : self.mailC) }
 
-        XCTAssertThrowsError(try put(on: world.c, in: world), "B's slot cannot be read back, so parking stops")
+        XCTAssertThrowsError(try put(on: world.c, in: world)) {
+            guard case SwitchError.storedLoginUnreadable = $0 else { return XCTFail("\($0)") }
+        }
 
         XCTAssertEqual(questionsOnMainDuringTheSwitch, [
             "a-access",
@@ -669,10 +671,8 @@ final class TornSwitchTests: XCTestCase {
         ])
         XCTAssertEqual(
             world.keychain.writes.map(\.service),
-            [
-                Slot.parked(world.b.id),
-            ],
-            "not A's, not the live one"
+            [],
+            "nobody knows which login B's slot holds, so nothing is written over it"
         )
         XCTAssertEqual(live(in: world), loginA)
         XCTAssertEqual(lines.last { $0.operation == "live.owner" }?.details["reason"], LiveLoginMatch.notAllRead)

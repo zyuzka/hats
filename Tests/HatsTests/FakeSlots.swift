@@ -27,9 +27,21 @@ final class FakeSlots {
 
     init(_ contents: [String: Data]) { self.contents = contents }
 
+    static func findConfiguration(ofTheItem slot: String) -> CLIConfiguration? {
+        [[:], ["CLAUDE_CONFIG_DIR": "/tmp/alt"]]
+            .map {
+                CLIConfiguration(
+                    variables: $0,
+                    source: .ourOwn,
+                    home: "/fake-home"
+                )
+            }
+            .first { $0.credentialService == slot }
+    }
+
     func world(now: Date, liveSlot: String? = FakeSlots.live) -> UsageWorld {
         UsageWorld(
-            liveSlot: { liveSlot },
+            configuration: { liveSlot.flatMap(Self.findConfiguration) },
             sessionSlots: { [unowned self] in
                 if let sessionSlots { return sessionSlots() }
 

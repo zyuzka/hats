@@ -263,7 +263,8 @@ final class SessionSettingsTests: XCTestCase {
                 source: .liveCLI,
                 home: home.path
             )),
-            claiming: .noWatch
+            claiming: .noWatch,
+            activating: true
         )
 
         XCTAssertEqual(sync.shown.identity, .account(wornEmail))
@@ -295,7 +296,8 @@ final class SessionSettingsTests: XCTestCase {
             let sync = store.getSync(
                 using: store.findConfiguration(),
                 knowing: known,
-                claiming: .noWatch
+                claiming: .noWatch,
+            activating: true
             )
 
             XCTAssertEqual(sync.shown, known)
@@ -399,6 +401,23 @@ final class SessionSettingsTests: XCTestCase {
             "the stated name, the second look and the line of the journal"
         )
         XCTAssertEqual(Set(asked.value), [session])
+    }
+
+    func testTheSecondCopyOfTheQuestionAboutTheNameGetsAllThreeVariables() throws {
+        let session = [
+            Self.folder: "/tmp/alt",
+            Self.secureFolder: "/tmp/secure ",
+            CLIState.customOAuthVariable: "https://oauth.example",
+        ]
+        let own = [
+            Self.folder: "/own",
+            Self.secureFolder: "/own-secure",
+        ]
+        try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", status: "exit 127"))
+
+        let environment = try getStatusEnvironment(own: own, sessions: [session])
+
+        XCTAssertEqual(environment.filter { CLIState.configKeys.contains($0.key) }, session)
     }
 
     func testWhenSessionsDisagreeTheLoginDoesNotStart() throws {
@@ -568,7 +587,8 @@ final class SessionSettingsTests: XCTestCase {
             guard let claim, let outcome = try? store.reconcileWithLiveLogin(
                 observing: store.getLiveIdentity(using: configuration),
                 claiming: claim,
-                using: configuration
+                using: configuration,
+                activating: true
             ), case .reconciled(let account, _) = outcome else { return nil }
 
             return account

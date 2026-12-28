@@ -44,6 +44,14 @@ struct CredentialPayload {
         return expires > now
     }
 
+    func isBetter(than other: CredentialPayload, at now: Date) -> Bool {
+        let canBeRenewed = refreshTokenStillGoodForARenewal(at: now) != nil
+        guard canBeRenewed == (other.refreshTokenStillGoodForARenewal(at: now) != nil) else { return canBeRenewed }
+        guard let end = accessExpires, let otherEnd = other.accessExpires else { return false }
+
+        return end > otherEnd
+    }
+
     func refreshTokenStillGoodForARenewal(at now: Date = Date()) -> String? {
         guard let token = oauth?.refreshToken, !token.isEmpty else { return nil }
         if let expires = oauth?.refreshExpires, expires <= now { return nil }

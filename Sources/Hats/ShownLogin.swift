@@ -1,6 +1,12 @@
 import Foundation
 
 enum ShownLogin: Equatable {
+    enum Standing: Equatable {
+        case same
+        case nameUnknown
+        case elsewhere
+    }
+
     case unknown
     case read(LiveIdentity, using: CLIConfiguration)
 
@@ -10,9 +16,10 @@ enum ShownLogin: Equatable {
         return identity
     }
 
-    func matches(_ liveSlot: String?) -> Bool {
-        guard case .read(let identity, let configuration) = self, identity != .unreadable else { return false }
+    func getStanding(of polled: CLIConfiguration?) -> Standing {
+        guard case .read(let identity, let configuration) = self else { return .nameUnknown }
+        if let polled, !polled.hasTheSettings(of: configuration) { return .elsewhere }
 
-        return liveSlot == nil || liveSlot == configuration.credentialService
+        return identity == .unreadable ? .nameUnknown : .same
     }
 }

@@ -28,8 +28,8 @@ final class ShownLoginDesk {
     }
 
     func attach(to usage: AutoSwitchWatch) {
-        usage.isOfTheShownLogin = { [weak self] in self?.shown.matches($0) ?? true }
-        usage.hasTheShownLoginChanged = { [weak self] in self?.hasChangedAfterASync() ?? false }
+        usage.getStanding = { [weak self] in self?.shown.getStanding(of: $0) ?? .same }
+        usage.hasSyncedTheShownLogin = { [weak self] in self?.hasSyncedAfresh() ?? false }
     }
 
     func syncWithTheCurrentConfiguration(reportingErrors: Bool) {
@@ -40,7 +40,8 @@ final class ShownLoginDesk {
         let sync = store.getSync(
             using: found,
             knowing: shown,
-            claiming: .forSync(duty: duty())
+            claiming: .forSync(duty: duty()),
+            activating: true
         )
         shown = sync.shown
         _ = findReconciled(in: sync.outcome, reportingErrors: reportingErrors)
@@ -90,12 +91,14 @@ final class ShownLoginDesk {
         reportingErrors: Bool,
         claiming claim: CredentialClaim?
     ) -> String? {
+        let current = claim?.isConfirmed == true ? store.findConfiguration() : findRemembered()
+        isTheSignInShown = (try? current.get())?.hasTheSettings(of: configuration) ?? false
         let sync = store.getSync(
             using: .success(configuration),
             knowing: shown,
-            claiming: claim ?? .forSync(duty: duty())
+            claiming: claim ?? .forSync(duty: duty()),
+            activating: isTheSignInShown
         )
-        isTheSignInShown = (try? findRemembered().get())?.variables == configuration.variables
         if isTheSignInShown { shown = sync.shown }
 
         return findReconciled(in: sync.outcome, reportingErrors: reportingErrors)
@@ -103,15 +106,16 @@ final class ShownLoginDesk {
 
     private func syncIfTheConfigurationChanged(since used: CLIConfiguration) {
         let found = store.findConfiguration()
-        if isTheSignInShown, case .success(let now) = found, now.variables == used.variables { return }
+        if isTheSignInShown, case .success(let now) = found, now.hasTheSettings(of: used) { return }
         sync(using: found, reportingErrors: false)
     }
 
-    private func hasChangedAfterASync() -> Bool {
-        let before = shown
-        sync(using: findRemembered(), reportingErrors: false)
+    private func hasSyncedAfresh() -> Bool {
+        let found = store.findConfiguration()
+        sync(using: found, reportingErrors: false)
+        guard case .success = found else { return false }
 
-        return shown != before
+        return true
     }
 
     private func findRemembered() -> FoundConfiguration {
@@ -119,8 +123,7 @@ final class ShownLoginDesk {
     }
 
     private func findReconciled(
-        in outcome: Result<ReconcileOutcome,
-        Error>,
+        in outcome: Result<ReconcileOutcome, Error>,
         reportingErrors: Bool
     ) -> String? {
         var reconciled: String?

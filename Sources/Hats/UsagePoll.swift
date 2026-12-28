@@ -28,6 +28,7 @@ extension AutoSwitchWatch {
 
     static func fetched(_ hats: Hats, world: UsageWorld) -> Batch {
         var batch = Batch()
+        batch.configuration = world.configuration()
         batch.owners = world.memory.owners
         batch.refusalsKnown = world.memory.refused.mapValues(\.number)
         batch.parkedSlots = Set(hats.filter { !$0.isWearing }.map { Slot.parked($0.id) })
@@ -45,7 +46,7 @@ extension AutoSwitchWatch {
         in batch: inout Batch,
         world: UsageWorld
     ) -> (service: String, raw: Data)? {
-        let slot = hat.isWearing ? world.liveSlot() : Slot.parked(hat.id)
+        let slot = hat.isWearing ? batch.configuration?.credentialService : Slot.parked(hat.id)
         if hat.isWearing { batch.liveSlot = slot }
         guard let service = slot else {
             batch.troubles[hat.id] = .liveSlotUnknown
