@@ -15,15 +15,15 @@ what it shipped is folded into the single entry below, and public numbering star
   the folder of Hats itself. So the menu could name another account, and a new login went to a place that no session
   read. Now `claude auth status` and `claude auth login` get the same `CLAUDE_CONFIG_DIR`,
   `CLAUDE_SECURESTORAGE_CONFIG_DIR` and `CLAUDE_CODE_CUSTOM_OAUTH_URL` as the session, and nothing else from it. The
-  login that is live there is stored before you sign in to another hat, when Hats can read it and knows its hat. A
-  login of that hat that Hats renewed itself and has not put on since stays instead, together with the logins of your
-  connected services from the live one; when Hats cannot read the login it keeps, it writes nothing and says so. When
-  you put on a hat that is live with an older login, Hats puts on the one it renewed. A sign-in is followed in the
-  folder it began in, also when sessions start or end meanwhile. After a session starts or ends, the next usage check
-  puts the name in the menu right, and usage is not booked on the hat of another folder. Before a renewal Hats looks
-  for the login in the folders of all running sessions and in its own, and does not renew a login it finds there; a
-  folder without a running session, other than its own, is not checked. When Hats cannot list the sessions, it renews
-  nothing, says so on the row, and tries again at the next check.
+  login that is live there is stored before you sign in to another hat, when Hats can read it and knows its hat. The
+  one exception is a login that Hats itself has already exchanged for a newer one: it no longer works, so the newer
+  login stays, together with the logins of your connected services from the live one. A hat that is live with such a
+  login gets the newer one when you put it on. When Hats cannot read the login stored for the hat, it writes nothing
+  and says so. A sign-in is followed in the folder it began in, also when sessions start or end meanwhile. After a
+  session starts or ends, the next usage check puts the name in the menu right, and usage is not booked on the hat of
+  another folder. Before a renewal Hats looks for the login in the folders of all running sessions and in its own, and
+  does not renew a login it finds there; a folder without a running session, other than its own, is not checked. When
+  Hats cannot list the sessions, it renews nothing, says so on the row, and tries again at the next check.
 - **A hat you do not wear no longer shows the usage of an account that Anthropic says is not its own.** When the
   login stored for a hat was another account's, Hats showed that account's usage at this hat, and auto-switch
   chose the hat again and again and was refused each time, which only the journal said. Now Hats asks Anthropic

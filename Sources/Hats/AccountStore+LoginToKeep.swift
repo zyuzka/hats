@@ -13,7 +13,7 @@ struct LoginToKeep {
 
 extension AccountStore {
     func getLoginToKeep(of live: Data, for hat: Account) throws -> LoginToKeep {
-        let stored = try getClaimedStoredLogin(of: hat, besides: live)
+        let stored = try getClaimedStoredLogin(of: hat)
         takeTheRenewalNews()
         let replacing = LoginToKeep(
             hat: hat,
@@ -21,8 +21,13 @@ extension AccountStore {
             stored: stored,
             kept: live
         )
-        guard let stored, !LiveLoginMatch.isSameLogin(stored, live),
-              let unused = try findUnusedLogin(in: stored, of: hat) else { return replacing }
+        guard let stored, hasExchanged(live) else { return replacing }
+        let found = try findStayingLogin(
+            in: stored,
+            of: hat,
+            besides: live
+        )
+        guard let staying = found else { return replacing }
         journaling("park.storedKept", [
             "owner": hat.email,
             "live": Journal.fingerprint(live),
@@ -33,8 +38,8 @@ extension AccountStore {
             hat: hat,
             live: live,
             stored: stored,
-            kept: CredentialRewrite.merged(unused.login, besideTheRestOf: live) ?? unused.login,
-            answer: unused.answer,
+            kept: CredentialRewrite.merged(staying.login, besideTheRestOf: live) ?? staying.login,
+            answer: staying.answer,
             isStoredKept: true
         )
     }
@@ -55,9 +60,9 @@ extension AccountStore {
         setRenewed([login.hat.id: answer.login])
     }
 
-    private func getClaimedStoredLogin(of hat: Account, besides live: Data) throws -> Data? {
+    private func getClaimedStoredLogin(of hat: Account) throws -> Data? {
         var stored = try getStoredLogin(of: hat)
-        while let seen = stored, seen != live,
+        while let seen = stored,
               let token = CredentialPayload(raw: seen).oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
             try claim(token, of: hat)
             stored = try getStoredLogin(of: hat)
@@ -74,17 +79,16 @@ extension AccountStore {
         }
     }
 
-    private func findUnusedLogin(
+    private func findStayingLogin(
         in stored: Data,
-        of hat: Account
+        of hat: Account,
+        besides live: Data
     ) throws -> (login: Data, answer: HeldLogin?)? {
-        let payload = CredentialPayload(raw: stored)
-        guard let held = renewals.findAnswer(for: payload) else {
-            return isUnused(payload, storedFor: hat) ? (stored, nil) : nil
+        guard let held = renewals.findAnswer(for: CredentialPayload(raw: stored)) else {
+            return LiveLoginMatch.isSameLogin(stored, live) ? nil : (stored, nil)
         }
         try claim(held.login.refreshToken, of: hat)
         guard hat.allowsARenewalFor(held.login.account),
-              !usedLogins.contains(GatewayCredential.fingerprint(held.login.refreshToken)),
               let renewed = CredentialRewrite.merged(stored, with: held.login) else { return nil }
 
         return (renewed, held)

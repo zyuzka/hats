@@ -11,7 +11,6 @@ extension AccountStore {
         guard login.isStoredKept else { return false }
         let stateFileURL = try stateFile.require()
         try requireUnchanged(seen)
-        try requireUnchanged(login)
         try park(login, statedIn: stateFile)
         let putting = LoginsBeforeTheSwitch(
             configuration: seen.configuration,

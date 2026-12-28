@@ -122,6 +122,7 @@ extension AccountStore {
             identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
             disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
+        if !outgoing.isStoredKept { noteTheLiveLoginWasClaimed(owner.id) }
     }
 
     @discardableResult

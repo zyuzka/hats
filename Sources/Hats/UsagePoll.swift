@@ -95,10 +95,7 @@ extension AutoSwitchWatch {
             in: &batch,
             world: world
         )
-        if let owner, !hat.isWearing {
-            if let refreshToken = payload.oauth?.refreshToken { world.renewals.noteUsed(refreshToken) }
-            return batch.refuse(hat.id, asTheLoginOf: owner)
-        }
+        if let owner, !hat.isWearing { return batch.refuse(hat.id, asTheLoginOf: owner) }
         if hat.isWearing, batch.ownerships[hat.id]?.isOfAnotherAccount == true { batch.mustRereadTheName = true }
         switch step {
         case .trouble(let trouble):

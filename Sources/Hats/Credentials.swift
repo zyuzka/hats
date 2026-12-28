@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct OAuthBlock: Decodable {
@@ -39,7 +40,11 @@ struct CredentialPayload {
     var renewalMark: String? {
         guard let token = oauth?.refreshToken, !token.isEmpty else { return nil }
 
-        return GatewayCredential.fingerprint(token)
+        return Self.getRenewalMark(of: token)
+    }
+
+    static func getRenewalMark(of refreshToken: String) -> String {
+        SHA256.hash(data: Data(refreshToken.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     var scopes: [String] { oauth?.scopes ?? [] }

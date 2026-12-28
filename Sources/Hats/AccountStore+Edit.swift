@@ -36,9 +36,9 @@ extension AccountStore {
         guard accounts.contains(account) else { return }
         try commit { accounts, _ in
             guard let index = accounts.firstIndex(of: account) else { return }
-            let minted = accounts[index].mintedLogin
+            let exchanged = accounts[index].exchangedLogins
             accounts[index] = account
-            accounts[index].mintedLogin = minted
+            accounts[index].exchangedLogins = exchanged
         }
     }
 }

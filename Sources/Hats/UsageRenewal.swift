@@ -35,7 +35,6 @@ extension AutoSwitchWatch {
                 in: &batch,
                 world: world
             ) {
-                world.renewals.noteUsed(login.refreshToken)
                 batch.refuse(id, asTheLoginOf: owner)
                 return
             }
@@ -75,7 +74,6 @@ extension AutoSwitchWatch {
         }
         switch step {
         case .minted(let login):
-            world.renewals.noteMinted(login, in: service)
             hold(login, nil, true)
         case .notStored(let login, _, _), .carriedByTheLiveSlot(let login, _):
             hold(login, service, false)
@@ -114,7 +112,6 @@ extension AutoSwitchWatch {
         if let refusal = Self.refusalBeforeSpending(refreshToken, in: service, world: world) {
             return .trouble(refusal)
         }
-        world.renewals.noteUsed(refreshToken)
         switch world.renew(refreshToken, scopes) {
         case .needsLogin:
             world.log("renew.refused", ["slot": service])
@@ -123,6 +120,7 @@ extension AutoSwitchWatch {
             world.log("renew.failed", ["reason": reason, "slot": service])
             return .trouble(.renewalFailed(reason))
         case .renewed(let login):
+            if login.refreshToken != refreshToken { world.renewals.noteExchanged(refreshToken, in: service) }
             return world.writer.getStep(writing: HeldLogin(login: login, sentWith: refreshToken), in: service)
         }
     }

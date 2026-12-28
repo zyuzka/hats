@@ -297,17 +297,22 @@ final class HeldRenewalSwitchTests: XCTestCase {
         XCTAssertTrue(renewals.hasClaimed("b-r1"), "the switch let go of it")
     }
 
-    func testALiveSlotWithTheTokenSentIsLeftAsItIs() throws {
+    func testALiveSlotWithTheTokenSentGetsTheAnswer() throws {
         let store = try createStore()
         keychain.writeFailures = [bSlot]
         poll(createWorld())
         keychain.writeFailures = []
         keychain.contents[live] = keychain.contents[bSlot]
 
-        XCTAssertTrue(try hasPutOnB(store), "only the name was wrong")
+        XCTAssertTrue(try hasPutOnB(store))
 
-        XCTAssertEqual(refreshToken(in: live), "b-r1")
-        XCTAssertEqual(renewals.findUnwrittenSlots(), [bSlot])
+        XCTAssertEqual(
+            refreshToken(in: live),
+            "b-r2",
+            "Hats spent the live login itself"
+        )
+        XCTAssertEqual(refreshToken(in: bSlot), "b-r2")
+        XCTAssertEqual(renewals.findUnwrittenSlots(), [])
     }
 
     private let otherSession = "Claude Code-credentials-other"
@@ -413,7 +418,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
         }
     }
 
-    func testTheKnownLiveSlotIsCheckedWhenTheSessionsCannotBeListed() throws {
+    func testTheKnownLiveSlotGetsTheAnswerWhenTheSessionsCannotBeListed() throws {
         let store = try createStore()
         keychain.writeFailures = [bSlot]
         poll(createWorld())
@@ -430,10 +435,11 @@ final class HeldRenewalSwitchTests: XCTestCase {
         ))
 
         XCTAssertEqual(
-            renewals.findUnwrittenSlots(),
-            [bSlot],
-            "the live slot carries the token that was sent"
+            refreshToken(in: live),
+            "b-r2",
+            "the live slot carried the token that was sent"
         )
+        XCTAssertEqual(renewals.findUnwrittenSlots(), [])
     }
 
     func testAnAnswerWhoseOldTokenIsInAnotherSessionDoesNotGoLiveSpent() throws {
@@ -484,6 +490,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
             expiresAt: 5000,
             refresh: "a-r0"
         )
+        renewals.noteExchanged("a-r0", in: slot)
         renewals.hold(
             HeldLogin(
                 login: RenewedLogin(

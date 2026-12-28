@@ -32,7 +32,6 @@ extension AutoSwitchWatch {
         while let held = world.renewals.findAnswer(for: current) {
             switch world.writer.getStep(writing: held, in: service) {
             case .minted(let login):
-                world.renewals.noteMinted(login, in: service)
                 world.renewals.noteStoredByAPoll(held, in: service)
                 batch.renewals[id] = login
                 guard let merged = CredentialRewrite.merged(current.raw, with: login) else {

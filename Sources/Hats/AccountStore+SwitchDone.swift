@@ -80,7 +80,6 @@ extension AccountStore {
         guard let identity = seen.target.identity else {
             throw CLIStateError.noIdentityStored(seen.target.display)
         }
-        forgetMinted(seen.incoming)
 
         try rollingBackOnFailure(
             incoming: seen.incoming,
