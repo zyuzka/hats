@@ -2,8 +2,9 @@ import Foundation
 
 extension AccountStore {
     func hasPutOn(_ seen: LoginsBeforeTheSwitch, leaving: LoginToLeave) throws -> Bool {
-        if let spent = try findSpentLogin(in: seen, leaving: leaving) {
-            return try hasPutOn(seen, over: spent, leaving: leaving)
+        if isOverAnEmptiedLogin(seen, leaving: leaving) {
+            try putOnOverTheEmptied(seen, leaving: leaving)
+            return true
         }
         let (target, expected) = (seen.target, leaving.expected)
         let stated = try getStatedOwner(of: seen.live, using: seen.configuration)
@@ -54,7 +55,7 @@ extension AccountStore {
         return true
     }
 
-    func replaceTheLive(
+    private func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
         namedAs stated: String?,

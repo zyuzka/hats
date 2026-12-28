@@ -6,7 +6,7 @@ enum CodexAutoSwitch {
         keychain: KeychainStanding,
         at now: Date
     ) -> AutoSwitchWorld {
-        let world = AutoSwitchWorld(
+        AutoSwitchWorld(
             readings: readings(of: rows, at: now),
             wearing: rows.first(where: \.isWearing)?.id,
             eligible: AutoSwitchEngine.eligible(in: rows),
@@ -16,9 +16,6 @@ enum CodexAutoSwitch {
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
             keychain: keychain
         )
-        guard let login = findEndedLogin(in: rows) else { return world }
-
-        return world.after(login).shuttingOut(findRefused(in: rows))
     }
 
     static func readings(of rows: [HatRowState], at now: Date) -> [String: UsageReading] {

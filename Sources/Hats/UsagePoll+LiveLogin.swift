@@ -3,31 +3,33 @@ import Foundation
 extension AutoSwitchWatch {
     static func noteTheLoginNobodyWears(in batch: inout Batch, world: UsageWorld) {
         guard let slot = batch.configuration?.credentialService else { return }
-        let live: Data?
         do {
-            live = try world.readForTheUsage(slot, isWearing: true)
+            batch.noteTheLiveLogin(try world.readForTheUsage(slot, isWearing: true), of: nil)
         } catch {
-            return
+            batch.liveLogin = nil
         }
-        batch.liveLogin = LiveLoginSighting(
-            hat: nil,
-            slot: slot,
-            state: .of(live, at: world.now())
-        )
     }
 
-    static func noteTheLiveLogin(
-        _ live: Data?,
-        in slot: String,
-        of hat: (id: String, isWearing: Bool),
-        in batch: inout Batch,
-        world: UsageWorld
-    ) {
-        guard hat.isWearing else { return }
-        batch.liveLogin = LiveLoginSighting(
-            hat: hat.id,
-            slot: slot,
-            state: .of(live, at: world.now())
+    func getHats(namingTheLoginIn batch: inout Batch, among hats: Hats) -> Hats {
+        guard !hats.contains(where: \.isWearing), let seen = batch.liveLogin, seen.hat == nil,
+              seen.state.isHolding else { return hats }
+        let named = getHats(afterReadingTheNameIn: seen.configuration)
+        guard let worn = named.first(where: \.isWearing)?.id else { return hats }
+        batch.liveLogin?.hat = worn
+        batch.troubles.removeValue(forKey: worn)
+        batch.refusedWhileParked.remove(worn)
+
+        return named
+    }
+}
+
+extension UsagePollBatch {
+    mutating func noteTheLiveLogin(_ live: Data?, of hat: String?) {
+        guard let configuration else { return }
+        liveLogin = LiveLoginSighting(
+            hat: hat,
+            configuration: configuration,
+            state: .of(live)
         )
     }
 }

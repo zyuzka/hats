@@ -55,7 +55,7 @@ extension HatsSnapshot {
         switch warning {
         case .nowhereToGoAtALimit(_, .othersNeedSigningIn(let first, let also)),
              .unreadableAndStranded(.othersNeedSigningIn(let first, let also)),
-             .loginEnded(_, .othersNeedSigningIn(let first, let also)):
+             .loginEnded(_, .nowhereToGo(.othersNeedSigningIn(let first, let also))):
             shutOut = (first, also)
         default:
             return true
@@ -74,8 +74,8 @@ extension HatsSnapshot {
             return away
         case .nowhereToGoAtALimit(_, let by), .unreadableAndStranded(let by):
             return by.hatsOnVacation
-        case .loginEnded(_, let by):
-            return by?.hatsOnVacation
+        case .loginEnded(_, let then):
+            return then.strandedBy?.hatsOnVacation
         case .willSwitchWhenItCan,
              .hatsWaitForTheKeychain,
              .hatsWaitForARenewedLogin,

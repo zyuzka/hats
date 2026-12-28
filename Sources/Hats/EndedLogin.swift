@@ -1,48 +1,29 @@
 import Foundation
 
-struct WornLogin: Codable, Equatable {
-    let hat: String
-    let slot: String
-    let endsAt: Date?
-
-    static func of(_ sighting: LiveLoginSighting?) -> WornLogin? {
-        guard let sighting, let hat = sighting.hat, case .good(let endsAt) = sighting.state else { return nil }
-
-        return WornLogin(hat: hat, slot: sighting.slot, endsAt: endsAt)
-    }
-}
-
-struct WornLoginSight {
-    let seen: LiveLoginSighting?
-    let worn: String?
-    let active: String?
-    let remembered: WornLogin?
-
-    func findHat() -> String? {
-        guard let seen, let id = worn ?? active else { return nil }
-        guard seen.hat == id || (seen.hat == nil && worn == nil) else { return nil }
-
-        return id
-    }
-
-    func getEnd(of hat: Account) -> Date? {
-        remembered?.hat == hat.id ? remembered?.endsAt : hat.refreshExpiresAt
-    }
-}
-
 struct EndedLogin: Equatable {
     let hat: String
     let title: String
+    var configuration: CLIConfiguration?
 
     static func find(_ sight: WornLoginSight, among hats: [Account], at now: Date) -> EndedLogin? {
-        guard let seen = sight.seen, case .spent(let said) = seen.state,
-              let id = sight.findHat(),
-              let hat = hats.first(where: { $0.id == id }) else { return nil }
-        let isOfAnotherSlot = sight.remembered?.hat == id && sight.remembered?.slot != seen.slot
-        let known = isOfAnotherSlot ? nil : sight.getEnd(of: hat)
-        guard let endedAt = said ?? known, endedAt <= now else { return nil }
+        guard let login = sight.findTheEmptied(), !login.hasLoggedOut,
+              let endedAt = login.endsAt, endedAt <= now,
+              let hat = hats.first(where: { $0.id == login.hat }) else { return nil }
 
-        return EndedLogin(hat: id, title: hat.title)
+        return EndedLogin(hat: hat.id, title: hat.title, configuration: sight.seen?.configuration)
+    }
+}
+
+enum AfterTheEnd: Equatable {
+    case switchIsOff
+    case nowhereToGo(AutoSwitchDeadEnd.StrandedBy)
+    case switchFailed(to: String, reason: String)
+    case codex
+
+    var strandedBy: AutoSwitchDeadEnd.StrandedBy? {
+        guard case .nowhereToGo(let by) = self else { return nil }
+
+        return by
     }
 }
 
@@ -60,11 +41,8 @@ struct LoginEnd: Equatable {
     }
 
     static func findSoon(_ sight: WornLoginSight, among hats: [Account], at now: Date) -> [LoginEnd] {
-        let loggedOut = sight.seen?.state.isSpent == true ? sight.findHat() : nil
-
-        return hats.compactMap { hat in
-            guard hat.id != loggedOut, hat.id == sight.worn || hat.blocker(at: now) == nil,
-                  let endsAt = sight.getEnd(of: hat), isSoon(endsAt, at: now) else { return nil }
+        hats.compactMap { hat in
+            guard let endsAt = sight.getEnd(of: hat), isSoon(endsAt, at: now) else { return nil }
 
             return LoginEnd(hat: hat.id, title: hat.title, endsAt: endsAt)
         }
@@ -74,23 +52,23 @@ struct LoginEnd: Equatable {
 struct ToldLoginEnds: Codable, Equatable {
     static let sameEndWithin: TimeInterval = 3600
 
-    private var soon: [String: Date] = [:]
+    private var soon: [String: [Date]] = [:]
     private var ended: Set<String> = []
 
-    mutating func takeUntold(_ ends: [LoginEnd]) -> [LoginEnd] {
+    mutating func takeUntold(_ ends: [LoginEnd], at now: Date) -> [LoginEnd] {
+        soon = soon.mapValues { $0.filter { $0.addingTimeInterval(Self.sameEndWithin) > now } }
+            .filter { !$0.value.isEmpty }
         let untold = ends.filter { end in
-            soon[end.hat].map { abs($0.timeIntervalSince(end.endsAt)) > Self.sameEndWithin } ?? true
+            !(soon[end.hat] ?? []).contains { abs($0.timeIntervalSince(end.endsAt)) <= Self.sameEndWithin }
         }
-        for end in untold { soon[end.hat] = end.endsAt }
+        for end in untold { soon[end.hat, default: []].append(end.endsAt) }
 
         return untold
     }
 
-    mutating func takeUntold(_ warning: AutoSwitchWarning?) -> AutoSwitchWarning? {
-        guard case .loginEnded(let login, _) = warning, ended.insert(login.hat).inserted else { return nil }
+    func hasToldTheEnd(of hat: String) -> Bool { ended.contains(hat) }
 
-        return warning
-    }
+    mutating func noteTheToldEnd(of hat: String) { ended.insert(hat) }
 
     mutating func noteTheLoginWorks(of hat: String) { ended.remove(hat) }
 

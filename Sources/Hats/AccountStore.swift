@@ -60,6 +60,8 @@ final class AccountStore {
 
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
+    var findRememberedLogin: () -> WornLogin? = { nil }
+
     func recordCompletedChange(_ what: String) throws {
         do {
             try save()

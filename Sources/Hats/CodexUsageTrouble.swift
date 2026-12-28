@@ -31,8 +31,6 @@ enum CodexUsageTrouble: Equatable {
         }
     }
 
-    var provesTheLoginEnded: Bool { self == .needsLogin || self == .loginRefused }
-
     var pausesTheHat: Bool {
         switch self {
         case .busy, .serverError, .unreachable, .loginRefused: return true

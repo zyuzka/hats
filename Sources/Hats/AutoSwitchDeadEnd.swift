@@ -19,6 +19,7 @@ enum AutoSwitchDeadEnd: Equatable {
     case atALimit(UsageLimit, StrandedBy)
     case loginEnded(EndedLogin, StrandedBy)
 
+    static let loginEndedReason = "loginEnded"
     static let othersAreOnVacationReason = "othersAreOnVacation"
     static let othersAreSpentOrOnVacationReason = "othersAreSpentOrOnVacation"
 
@@ -67,7 +68,7 @@ enum AutoSwitchDeadEnd: Equatable {
     var journalLimit: String {
         switch self {
         case .atALimit(let limit, _): return limit.rawValue
-        case .loginEnded: return AutoSwitchCause.loginEnded.rawValue
+        case .loginEnded: return Self.loginEndedReason
         case .noFreshReading, .unreadableAndOthersAreOnVacation, .unreadableAndStranded:
             return AutoSwitchCause.usageCouldNotBeRead.rawValue
         }

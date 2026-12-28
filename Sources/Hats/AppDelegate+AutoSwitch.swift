@@ -5,7 +5,7 @@ extension AppDelegate {
         let snapshot = popover.model.snapshot
         let now = Date()
         let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
-            .after(findTheEndedLogin(at: now))
+            .after(loginEnd.findEnded())
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
         let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
         if world.blindness.landedAPoll {
@@ -44,7 +44,7 @@ extension AppDelegate {
         lastAutoSwitchWarning = change.keeps
         lastAnnouncedWarning = change.remembers
         if change.redraws { redraw() }
-        tellAboutTheEndedLogin(warning, notifies: settings.autoSwitch.notifies, at: now)
+        loginEnd.tell(warning, notifies: settings.autoSwitch.notifies, isStillEnded: loginEnd.isStillGone)
         guard change.announces, let warning else { return }
         let text = warning.text(hat: snapshot.wearing?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)
@@ -56,12 +56,17 @@ extension AppDelegate {
         at now: Date,
         titles: (String) -> String
     ) {
-        guard let record = outcome.record else { return }
+        guard outcome.record != nil else { return }
         let result = shownLogin.getResultOfPuttingOn(
             id,
             reportingErrors: false,
             switching: { configuration in
-                try hasSwitched(to: id, by: record, using: configuration)
+                try store.hasSwitched(
+                    by: outcome,
+                    meters: wornMetersForTheJournal(),
+                    targetMeters: metersForTheJournal(of: id),
+                    using: configuration
+                )
             },
             settling: { result in
                 noteTheAutoSwitch(
@@ -103,6 +108,7 @@ extension AppDelegate {
             noteTheLoginMoved(record)
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
+            loginEnd.tellTheFailure(of: outcome, because: error, title: titles)
         }
     }
 

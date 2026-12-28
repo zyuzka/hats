@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.askTheSilentKeychainAgain(since: openedAt)
         }
         attachTheShownLogin()
+        store.findRememberedLogin = { [weak self] in self?.settings.wornLogin }
         login.signInSettled = { [weak self] in
             guard let self else { return }
             Journal.log("usage.pollAfterASignIn")

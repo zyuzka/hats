@@ -60,7 +60,7 @@ extension AutoSwitchWatch {
             batch.troubles[hat.id] = error.isASilentKeychain ? .credentialUnanswered : .credentialUnreadable
             return nil
         }
-        Self.noteTheLiveLogin(stored, in: service, of: hat, in: &batch, world: world)
+        if hat.isWearing { batch.noteTheLiveLogin(stored, of: hat.id) }
         guard let raw = stored else {
             batch.troubles[hat.id] = .nothingStored
             Self.releaseTheHeldRenewals(of: service, because: "the slot is empty", world: world)

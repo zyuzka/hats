@@ -248,7 +248,7 @@ enum HatsCopy {
 
     static func banner(_ record: AutoSwitchRecord, fromTitle: String, timeZone: TimeZone = .current) -> String {
         let at = UsageReading.clock(record.firedAt, timeZone: timeZone)
-        guard record.cause != .loginEnded else {
+        guard record.hasTheLoginEnded != true else {
             return "Switched automatically at \(at) — \(fromTitle)'s login ended"
         }
         guard record.cause != .usageCouldNotBeRead, let limit = record.limit else {

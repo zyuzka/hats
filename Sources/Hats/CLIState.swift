@@ -277,6 +277,14 @@ enum CLIState {
                                 home: home)
     }
 
+    static func readNames(at url: URL) -> [String]? {
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let account = root["oauthAccount"], !(account is NSNull) else { return [] }
+
+        return ((account as? [String: Any])?["emailAddress"] as? String).map { [$0] }
+    }
+
     static func readIdentity(at url: URL) -> CLIIdentity? {
         guard let data = try? Data(contentsOf: url),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

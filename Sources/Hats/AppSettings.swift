@@ -56,7 +56,7 @@ struct AppSettings: Codable, Equatable {
         gatewayPort = Self.isAUsablePort(port) ? port : 8787
         isGatewayEnabled = try c.decodeIfPresent(Bool.self, forKey: .isGatewayEnabled) ?? true
         autoSwitch = try c.decodeIfPresent(AutoSwitchPolicy.self, forKey: .autoSwitch) ?? AutoSwitchPolicy()
-        autoSwitchRecord = try c.decodeIfPresent(AutoSwitchRecord.self, forKey: .autoSwitchRecord)
+        autoSwitchRecord = try? c.decodeIfPresent(AutoSwitchRecord.self, forKey: .autoSwitchRecord)
         let resolution = try c.decodeIfPresent(ForeignProfileResolution.self, forKey: .foreignProfileResolution)
         foreignProfileResolution = resolution ?? .undecided
         let settle = try c.decodeIfPresent(Int.self, forKey: .gatewaySettleSeconds)

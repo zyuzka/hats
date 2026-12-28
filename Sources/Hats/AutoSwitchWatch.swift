@@ -36,7 +36,6 @@ final class AutoSwitchWatch {
     private(set) var weeklyEverRead: Set<String> = []
     private(set) var liveCredential: LiveCredential?
     private(set) var liveLogin: LiveLoginSighting?
-    private var isAwaitingALogin = false
     private(set) var lastPoll: LastPoll?
     private(set) var lastLiveSlot: String?
     private(set) var aliveAt: Date?
@@ -51,6 +50,7 @@ final class AutoSwitchWatch {
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var getStanding: (_ polled: CLIConfiguration?) -> ShownLogin.Standing = { _ in .same }
     var hasSyncedTheShownLogin: () -> Bool = { false }
+    var readTheName: (CLIConfiguration) -> Void = { _ in Journal.log("usage.nameNotAsked") }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var knownHats: () -> [Account] = {
         Journal.log("usage.ownersUnchecked")
@@ -187,9 +187,8 @@ final class AutoSwitchWatch {
         memory.take(batch)
         let wasRepeated = isRepeated
         isRepeated = false
-        let mustRereadTheName = batch.mustRereadTheName || hasALoginComeBack(in: batch)
         let mustSync = !wasRepeated && isStillOf(polled)
-            && (getStanding(batch.configuration) != .same || mustRereadTheName)
+            && (getStanding(batch.configuration) != .same || batch.mustRereadTheName)
         let hasSynced = mustSync && hasSyncedTheShownLogin()
         inFlight = false
         guard timer != nil else {
@@ -238,10 +237,11 @@ final class AutoSwitchWatch {
             poll(now, from: source)
             return
         }
+        let current = getHats(namingTheLoginIn: &batch, among: now)
         book(
             batch,
             polled: polled,
-            now: now,
+            now: current,
             from: source
         )
         if let pending {
@@ -410,6 +410,12 @@ final class AutoSwitchWatch {
         refusedWhileParked.contains(id) ? .distantPast : readAt[id]
     }
 
+    func getHats(afterReadingTheNameIn configuration: CLIConfiguration) -> Hats {
+        readTheName(configuration)
+
+        return provider?() ?? []
+    }
+
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
 
     static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
@@ -465,18 +471,9 @@ extension AutoSwitchWatch {
         return Self.shape(now) == Self.shape(polled)
     }
 
-    private func hasALoginComeBack(in batch: Batch) -> Bool {
-        guard isAwaitingALogin, let seen = batch.liveLogin, seen.hat == nil, seen.state.isGood else { return false }
-        isAwaitingALogin = false
-
-        return true
-    }
-
     private func noteTheLiveLogin(_ seen: LiveLoginSighting?) {
         liveLogin = seen
         if let hat = seen?.hat, ownerships[hat]?.isOfAnotherAccount == true { liveLogin?.hat = nil }
-        guard let seen, seen.state != .unknown else { return }
-        isAwaitingALogin = seen.state.isSpent
     }
 
     private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {

@@ -1,7 +1,7 @@
 import Foundation
 
 extension HatsCopy {
-    static let theLoginEndedAloud = "its login ended"
+    static func loginEndedAloud(of hat: String) -> String { "\(hat)'s login ended" }
 
     static func switchedBecauseTheLoginEnded(from hat: String) -> String {
         "\(hat)'s login ended. Log in to \(hat) again before you wear it."
@@ -15,20 +15,28 @@ extension HatsCopy {
 
     static func loginEnded(
         of hat: String,
-        strandedBy by: AutoSwitchDeadEnd.StrandedBy?,
+        then: AfterTheEnd,
         now: Date,
         timeZone: TimeZone = .current
     ) -> (String, String) {
-        let title = "Log in to \(hat) again"
-        guard let by else {
-            return (title, "\(hat)'s login ended. Auto-switch is off, so Hats put on no other hat.")
+        let ended = loginEndedAloud(of: hat)
+        let body: String
+        switch then {
+        case .switchIsOff:
+            body = "\(ended). Auto-switch is off, so Hats put on no other hat."
+        case .nowhereToGo(let by):
+            body = getNowhereToGo(
+                after: ended,
+                strandedBy: by,
+                now: now,
+                timeZone: timeZone
+            )
+        case .switchFailed(let next, let reason):
+            body = "\(ended), and Hats could not put on \(next): \(reason)"
+        case .codex:
+            body = "\(ended). Hats does not change the Codex hat for this. You can put on another one yourself."
         }
 
-        return (title, getNowhereToGo(
-            after: "\(hat)'s login ended",
-            strandedBy: by,
-            now: now,
-            timeZone: timeZone
-        ))
+        return ("Log in to \(hat) again", body)
     }
 }

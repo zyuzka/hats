@@ -1,151 +1,7 @@
 import XCTest
 @testable import Hats
 
-final class WornLoginEndedTests: ShownLoginCase {
-    private var c: Account!
-    private var watch: AutoSwitchWatch!
-    private var settings = AppSettings()
-    private let day: TimeInterval = 24 * 3600
-    private let utc = TimeZone(identifier: "UTC")!
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        system.askStatusUsing = { [names, asked] configuration in
-            let slot = configuration.credentialService
-            asked.mutate { $0.append(slot) }
-
-            return names.value[slot].map { loggedIn(as: $0) }
-                ?? CLI.Status(loggedIn: false, email: nil, orgName: nil, subscriptionType: nil, authMethod: nil)
-        }
-        c = try store.add(email: "c@b.com", browser: .safari)
-        settings.autoSwitch.isOn = true
-        settings.autoSwitch.order = [b.id, c.id]
-        watch = createWatch()
-        desk.attach(to: watch)
-    }
-
-    override func tearDown() {
-        watch?.stop()
-        super.tearDown()
-    }
-
-    private func login(
-        _ name: String,
-        endsIn seconds: TimeInterval?,
-        accessEndsIn: TimeInterval = 3600,
-        services: [String] = []
-    ) throws -> Data {
-        let data = credential(
-            access: name,
-            expiresAt: milliseconds(Date().addingTimeInterval(accessEndsIn)).rounded(),
-            refresh: "r-\(name)",
-            refreshExpiresAt: seconds.map { milliseconds(Date().addingTimeInterval($0)).rounded() }
-        )
-        guard !services.isEmpty else { return data }
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        object["mcpOAuth"] = Dictionary(uniqueKeysWithValues: services.map { ($0, ["accessToken": "s"]) })
-
-        return try JSONSerialization.data(withJSONObject: object)
-    }
-
-    private func emptied(services: [String] = []) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
-            "claudeAiOauth": ["accessToken": "", "refreshToken": "", "expiresAt": 0],
-            "mcpOAuth": Dictionary(uniqueKeysWithValues: services.map { ($0, ["accessToken": "s"]) }),
-        ])
-    }
-
-    private func park(_ hat: Account, _ login: Data) {
-        keychain.contents[Slot.parked(hat.id)] = login
-        store.noteStored(hat.id, payload: CredentialPayload(raw: login), identity: nil)
-    }
-
-    private func wearA(endsIn seconds: TimeInterval?) throws {
-        names.mutate { $0[own] = a.email }
-        keychain.contents[own] = try login("live-a", endsIn: seconds)
-        park(a, try login("stored-a", endsIn: seconds, accessEndsIn: -60))
-        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
-        XCTAssertEqual(store.activeID, a.id)
-        land()
-    }
-
-    private func erase(services: [String] = []) throws {
-        keychain.contents[own] = try emptied(services: services)
-        names.mutate { $0[own] = nil }
-    }
-
-    private func openTheMenu() {
-        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
-    }
-
-    private func land() {
-        poll(watch)
-        settings.noteTheLiveLogin(watch.liveLogin)
-    }
-
-    private var sight: WornLoginSight {
-        WornLoginSight(
-            seen: watch.liveLogin,
-            worn: getHats().first(where: \.isWearing)?.id,
-            active: store.activeID,
-            remembered: settings.wornLogin
-        )
-    }
-
-    private var snapshot: HatsSnapshot {
-        var snapshot = HatsSnapshot(settings: settings)
-        snapshot.rows = ClaudeDoors.claudeRows(store.accounts, live: desk.shown.identity.email) { hat, isWearing in
-            HatRowState(
-                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
-                isWearing: isWearing,
-                usage: watch.readings[hat.id],
-                usageTrouble: watch.troubles[hat.id]
-            )
-        }
-
-        return snapshot
-    }
-
-    private func getWorld() -> AutoSwitchWorld {
-        AutoSwitchWorld.of(snapshot: snapshot, watch: watch, from: .aPollLanded)
-            .after(EndedLogin.find(sight, among: store.claudeHats, at: Date()))
-    }
-
-    private func decide() -> (outcome: AutoSwitchOutcome, warning: AutoSwitchWarning?) {
-        let world = getWorld()
-        let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: Date())
-        let warning = AutoSwitchWarning.of(
-            decision: outcome.decision,
-            holding: AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world),
-            blindness: world.blindness,
-            onVacation: world.onVacation
-        ) ?? .whileTheSwitchIsOff(settings.autoSwitch, world: world)
-
-        return (outcome, warning)
-    }
-
-    private func switchToB() throws -> Bool {
-        try store.hasSwitched(
-            to: b.id,
-            afterTheEndOf: a.id,
-            meters: .unavailable,
-            targetMeters: .unavailable,
-            using: try store.findConfiguration().get()
-        )
-    }
-
-    private func wearByHand(_ hat: Account) throws -> Bool {
-        try store.hasSwitched(to: hat.id, over: nil, meters: .unavailable, targetMeters: .unavailable)
-    }
-
-    private func token(in slot: String) -> String? {
-        keychain.contents[slot].flatMap { CredentialPayload(raw: $0).accessToken }
-    }
-
-    private func text(_ warning: AutoSwitchWarning?) throws -> (String, String) {
-        try XCTUnwrap(warning).text(hat: "nobody", now: Date(), timeZone: utc)
-    }
-
+final class WornLoginEndedTests: WornLoginCase {
     func testTheEndedLoginIsReplacedByTheNextHatAndItsStoredLoginStays() throws {
         try wearA(endsIn: -60)
         try erase(services: ["server"])
@@ -193,30 +49,27 @@ final class WornLoginEndedTests: ShownLoginCase {
         XCTAssertTrue(try switchToB())
         XCTAssertEqual(token(in: own), "stored-b@b.com")
 
-        try setUpAgainAfterARestart()
-        XCTAssertEqual(decide().outcome.wearsHat, b.id, "the memory of the worn login is in the settings file")
     }
 
-    private func setUpAgainAfterARestart() throws {
-        watch.stop()
-        try wearAAgain()
-        settings = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        store = createStore()
-        desk = createDesk()
-        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
-        watch = createWatch()
-        desk.attach(to: watch)
-        land()
-    }
-
-    private func wearAAgain() throws {
-        watch = createWatch()
-        desk.attach(to: watch)
+    func testTheMemoryOfTheWornLoginSurvivesARestart() throws {
         try wearA(endsIn: -60)
-        park(a, try login("stored-a", endsIn: nil))
-        try store.recordCompletedChange("the hats of the test")
         try erase()
-        watch.stop()
+        try restart()
+        land()
+
+        XCTAssertEqual(decide().outcome.wearsHat, b.id)
+        XCTAssertTrue(try carryOut(decide().outcome))
+    }
+
+    func testAnEndReadFromTokensThatAlreadyFailIsRemembered() throws {
+        try wearA(endsIn: -60)
+        settings.wornLogin = nil
+        keychain.contents[own] = try login("live-a", endsIn: -60, accessEndsIn: -30)
+        land()
+        try erase()
+        land()
+
+        XCTAssertEqual(decide().outcome.wearsHat, b.id)
     }
 
     func testWithNowhereToGoThePersonIsToldOnceToLogInAgainAndWhy() throws {
@@ -226,19 +79,21 @@ final class WornLoginEndedTests: ShownLoginCase {
         try store.setVacation(b.id, on: true, at: away)
         land()
 
-        let (outcome, warning) = decide()
-        XCTAssertNil(outcome.wearsHat)
-        let said = try text(settings.takeUntold(warning))
-        XCTAssertEqual(said.0, "Log in to a@b.com again")
-        XCTAssertEqual(said.1, "a@b.com's login ended, and c@b.com has room but needs login.")
+        XCTAssertNil(decide().outcome.wearsHat)
+        tell()
+        XCTAssertEqual(said.last?.0, "Log in to a@b.com again")
+        XCTAssertEqual(said.last?.1, "a@b.com's login ended, and c@b.com has room but needs login.")
         try store.setVacation(c.id, on: true, at: away)
         XCTAssertEqual(
-            try text(decide().warning).1,
+            decide().warning?.text(hat: "nobody", now: now, timeZone: utc).1,
             "a@b.com's login ended, and the other hats are on vacation. End a vacation in Settings → Hats."
         )
-        XCTAssertNil(settings.takeUntold(decide().warning), "another reason is not another event")
-        settings = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        XCTAssertNil(settings.takeUntold(decide().warning), "a restart is not another event")
+        tell()
+        XCTAssertEqual(said.count, 1, "another reason is not another event")
+        try restart()
+        land()
+        tell()
+        XCTAssertEqual(said.count, 1, "a restart is not another event")
     }
 
     func testSpentHatsLeaveNowhereToGo() {
@@ -268,7 +123,7 @@ final class WornLoginEndedTests: ShownLoginCase {
         var shown = snapshot
         shown.autoSwitchWarning = decide().warning
 
-        guard case .loginEnded(_, .othersAreOnVacation(let away)) = shown.warningAboutTheWornHat else {
+        guard case .loginEnded(_, .nowhereToGo(.othersAreOnVacation(let away))) = shown.warningAboutTheWornHat else {
             return XCTFail("\(String(describing: shown.warningAboutTheWornHat))")
         }
         XCTAssertEqual(away.map(\.id), [b.id, c.id])
@@ -295,16 +150,14 @@ final class WornLoginEndedTests: ShownLoginCase {
         try erase()
         land()
 
-        let (outcome, warning) = decide()
-
-        XCTAssertEqual(outcome.decision, .hold)
-        let said = try text(settings.takeUntold(warning))
-        XCTAssertEqual(said.0, "Log in to a@b.com again")
-        XCTAssertEqual(said.1, "a@b.com's login ended. Auto-switch is off, so Hats put on no other hat.")
+        XCTAssertEqual(decide().outcome.decision, .hold)
+        tell()
+        XCTAssertEqual(said.last?.0, "Log in to a@b.com again")
+        XCTAssertEqual(said.last?.1, "a@b.com's login ended. Auto-switch is off, so Hats put on no other hat.")
     }
 
     func testALogoutBeforeTheEndSwitchesNothingAndSaysNothing() throws {
-        for end in [3600, nil] as [TimeInterval?] {
+        for end in [30 * day, nil] as [TimeInterval?] {
             try wearA(endsIn: end)
             try erase()
             for opensTheMenu in [false, true] {
@@ -312,16 +165,16 @@ final class WornLoginEndedTests: ShownLoginCase {
                 land()
                 XCTAssertEqual(decide().outcome.decision, .hold)
                 XCTAssertNil(decide().warning)
-                XCTAssertEqual(LoginEnd.findSoon(sight, among: store.claudeHats, at: Date()), [])
             }
         }
+        XCTAssertTrue(said.isEmpty)
     }
 
     func testTheEndIsNotProvenByASilentAnUnreadableOrAnotherSlot() throws {
         try wearA(endsIn: -60)
         try erase()
         land()
-        XCTAssertNotNil(EndedLogin.find(sight, among: store.claudeHats, at: Date()))
+        XCTAssertNotNil(flow.findEnded())
 
         keychain.readFailures = [own]
         land()
@@ -334,13 +187,20 @@ final class WornLoginEndedTests: ShownLoginCase {
         XCTAssertEqual(watch.liveLogin?.state, .unknown)
         XCTAssertEqual(decide().outcome.decision, .hold)
 
-        let elsewhere = WornLoginSight(
-            seen: LiveLoginSighting(hat: nil, slot: other, state: .spent(endedAt: nil)),
-            worn: nil,
-            active: a.id,
-            remembered: settings.wornLogin
-        )
-        XCTAssertNil(EndedLogin.find(elsewhere, among: store.claudeHats, at: Date()))
+        keychain.contents[own] = try emptied()
+        land()
+        let seen = try XCTUnwrap(watch.liveLogin)
+        let sight = { [a, settings] (configuration: CLIConfiguration) in
+            WornLoginSight(
+                seen: LiveLoginSighting(hat: nil, configuration: configuration, state: .emptied),
+                worn: nil,
+                active: a?.id,
+                remembered: settings.wornLogin
+            )
+        }
+        let elsewhere = CLIConfiguration(variables: alt, source: .liveCLI, home: home.path)
+        XCTAssertNil(EndedLogin.find(sight(elsewhere), among: store.claudeHats, at: now))
+        XCTAssertNotNil(EndedLogin.find(sight(seen.configuration), among: store.claudeHats, at: now))
     }
 
     func testAGoodLoginThatAppearsAfterTheDecisionCancelsTheSwitch() throws {
@@ -378,11 +238,6 @@ final class WornLoginEndedTests: ShownLoginCase {
         XCTAssertNil(decide().warning)
         XCTAssertThrowsError(try switchToB())
         XCTAssertEqual(token(in: own), "live-a")
-
-        keychain.contents[own] = try login("live-a", endsIn: -60, accessEndsIn: -30)
-        land()
-        XCTAssertEqual(decide().outcome.wearsHat, b.id, "the tokens are there, and none of them works")
-        XCTAssertTrue(try switchToB())
     }
 
     func testAHandLeavesAnEmptiedLogin() throws {
@@ -421,23 +276,25 @@ final class WornLoginEndedTests: ShownLoginCase {
         let live = keychain.contents[own]
 
         XCTAssertThrowsError(try wearByHand(b)) {
-            guard case SwitchError.outgoingUnknown("x@b.com") = $0 else { return XCTFail("\($0)") }
+            guard case SwitchError.servicesOfNobodyKnown = $0 else { return XCTFail("\($0)") }
         }
         XCTAssertEqual(keychain.contents[own], live)
     }
 
-    func testAHatWithoutAStoredLoginKeepsItsServicesAndIsNotCalledStored() throws {
+    func testServicesWithoutAStoredLoginToKeepThemStopTheSwitch() throws {
         try wearA(endsIn: -60)
         keychain.contents[Slot.parked(a.id)] = nil
-        let before = store.claudeHats.first { $0.id == a.id }?.refreshExpiresAt
         try erase(services: ["server"])
         land()
 
-        XCTAssertTrue(try switchToB())
+        XCTAssertThrowsError(try switchToB()) {
+            guard case SwitchError.servicesHaveNoPlace = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertNil(keychain.contents[Slot.parked(a.id)])
 
-        let kept = CredentialPayload(raw: try XCTUnwrap(keychain.contents[Slot.parked(a.id)]))
-        XCTAssertEqual(kept.mcpKeys, ["server"])
-        XCTAssertEqual(store.claudeHats.first { $0.id == a.id }?.refreshExpiresAt, before)
+        try erase()
+        XCTAssertTrue(try switchToB())
+        XCTAssertNil(keychain.contents[Slot.parked(a.id)], "without services nothing is stored for the outgoing hat")
     }
 
     func testALoginInTheTerminalEndsTheWarningWithoutTheMenu() throws {
@@ -446,7 +303,8 @@ final class WornLoginEndedTests: ShownLoginCase {
         try erase()
         openTheMenu()
         land()
-        XCTAssertNotNil(settings.takeUntold(decide().warning))
+        tell()
+        XCTAssertEqual(said.count, 1)
 
         keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
         names.mutate { $0[own] = a.email }
@@ -461,36 +319,39 @@ final class WornLoginEndedTests: ShownLoginCase {
         land()
         try erase()
         land()
-        XCTAssertNotNil(settings.takeUntold(decide().warning), "the next end is another event")
+        tell()
+        XCTAssertEqual(said.count, 2, "the next end is another event")
     }
 
     func testAnEndWithinADayIsToldOnceForEachLoginAndSurvivesARestart() throws {
-        try wearA(endsIn: 30 * day)
         park(b, try login("stored-b", endsIn: day - 60))
         park(c, try login("stored-c", endsIn: day + 60))
-        let now = Date()
+        try wearA(endsIn: 30 * day)
+        XCTAssertEqual(said.map(\.0), ["b@b.com's login ends soon"])
+        try restart()
+        park(b, try login("stored-b", endsIn: day - 58))
+        land()
+        XCTAssertEqual(said.count, 1, "a renewal moves the date by seconds")
 
-        let ends = LoginEnd.findSoon(sight, among: store.claudeHats, at: now)
-        XCTAssertEqual(ends.map(\.hat), [b.id])
-        XCTAssertEqual(settings.takeUntold(ends).count, 1)
-        settings = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        XCTAssertEqual(settings.takeUntold(ends), [])
-
-        let renewed = ends.map { LoginEnd(hat: $0.hat, title: $0.title, endsAt: $0.endsAt.addingTimeInterval(2)) }
-        XCTAssertEqual(settings.takeUntold(renewed), [], "a renewal moves the date by a second")
-        let next = ends.map { LoginEnd(hat: $0.hat, title: $0.title, endsAt: $0.endsAt.addingTimeInterval(30 * day)) }
-        XCTAssertEqual(settings.takeUntold(next), next)
+        now = now.addingTimeInterval(29 * day + 60)
+        park(b, try login("stored-b", endsIn: 29.5 * day))
+        settings.autoSwitch.notifies = false
+        flow.noteAPoll()
+        XCTAssertEqual(said.count, 1, "the person turned the notifications off")
+        settings.autoSwitch.notifies = true
+        flow.noteAPoll()
+        XCTAssertEqual(said.dropFirst().map(\.0).sorted(), ["a@b.com's login ends soon", "b@b.com's login ends soon"])
     }
 
     func testTheEndOfTheWornHatIsReadFromItsLiveLogin() throws {
         try wearA(endsIn: 3600)
-        park(a, try login("stored-a", endsIn: 30 * day))
-        XCTAssertEqual(LoginEnd.findSoon(sight, among: store.claudeHats, at: Date()).map(\.hat), [a.id])
+        XCTAssertEqual(said.map(\.0), ["a@b.com's login ends soon"])
 
+        settings.toldLoginEnds = nil
+        said = []
         keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
-        park(a, try login("stored-a", endsIn: 3600))
         land()
-        XCTAssertEqual(LoginEnd.findSoon(sight, among: store.claudeHats, at: Date()), [])
+        XCTAssertTrue(said.isEmpty, "the stored login of A still ends within the hour")
     }
 
     func testTheTextOfTheSoonEndNamesTheHatAndTheTime() {
@@ -511,135 +372,70 @@ final class WornLoginEndedTests: ShownLoginCase {
         XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: broken).gatewayPort, 9000)
     }
 
-    private func source(_ name: String) throws -> String {
-        try String(
-            contentsOf: URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Sources/Hats/\(name).swift"),
-            encoding: .utf8
-        )
+    func testANewLoginBeforeTheNoticeSilencesIt() throws {
+        settings.autoSwitch.isOn = false
+        try wearA(endsIn: -60)
+        try erase()
+        land()
+        let warning = decide().warning
+        keychain.contents[own] = try login("fresh-a", endsIn: 30 * day)
+        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
+        keychain.readFailures = [own]
+        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
+        XCTAssertTrue(said.isEmpty)
+
+        keychain.readFailures = []
+        try erase()
+        flow.tell(warning, notifies: false, isStillEnded: flow.isStillGone)
+        XCTAssertTrue(said.isEmpty)
+        flow.tell(warning, notifies: true, isStillEnded: flow.isStillGone)
+        XCTAssertEqual(said.count, 1, "what was not told is told later")
     }
 
-    func testTheAppUsesTheEndInItsDecisionAndNotices() throws {
+    func testAFailedSwitchAfterAnEndAsksToLogInAgainOnce() throws {
+        try wearA(endsIn: -60)
+        try erase()
+        land()
+        keychain.writeFailures = [own]
+        for _ in 0..<2 {
+            let outcome = decide().outcome
+            do {
+                _ = try carryOut(outcome)
+                XCTFail("the keychain refused the write")
+            } catch {
+                flow.tellTheFailure(of: outcome, because: error) { [b] in $0 == b?.id ? "B" : $0 }
+            }
+        }
+
+        XCTAssertEqual(said.map(\.0), ["Log in to a@b.com again"])
+        XCTAssertTrue(said[0].1.hasPrefix("a@b.com's login ended, and Hats could not put on B: "))
+    }
+
+    func testAnEmptiedLoginWithANameKeepsTheStoredOneAtEveryDoor() throws {
+        try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        try wearA(endsIn: 3600)
+        for isSigningIn in [true, false] {
+            park(a, try login("stored-a", endsIn: 3600))
+            keychain.contents[own] = try emptied()
+
+            if isSigningIn { _ = try store.beginLogin(b.id) } else { try store.capture(into: a.id) }
+
+            XCTAssertEqual(token(in: Slot.parked(a.id)), "stored-a")
+        }
+    }
+
+    func testTheAppCallsTheFlow() throws {
         let claude = try source("AppDelegate+AutoSwitch")
-        XCTAssertTrue(claude.contains(".after(findTheEndedLogin(at: now))"))
+        XCTAssertTrue(claude.contains(".after(loginEnd.findEnded())"))
         XCTAssertTrue(claude.contains("?? .whileTheSwitchIsOff(settings.autoSwitch, world: world)"))
-        XCTAssertTrue(claude.contains("tellAboutTheEndedLogin(warning, notifies: settings.autoSwitch.notifies"))
-        XCTAssertTrue(claude.contains("try hasSwitched(to: id, by: record, using: configuration)"))
-        XCTAssertTrue(try source("AppDelegate+Redraw").contains("        noteTheWornLogin()\n"))
+        XCTAssertTrue(claude.contains("loginEnd.tell(warning, "))
+        XCTAssertTrue(claude.contains("loginEnd.tellTheFailure(of: outcome, "))
+        XCTAssertTrue(claude.contains("try store.hasSwitched(\n                    by: outcome,"))
+        XCTAssertTrue(try source("AppDelegate+Redraw").contains("        loginEnd.noteAPoll()\n"))
+        XCTAssertTrue(try source("main").contains("store.findRememberedLogin = "))
         let codex = try source("AppDelegate+CodexAutoSwitch")
-        XCTAssertTrue(codex.contains("?? CodexAutoSwitch.findWarningWhileOff(settings.codexAutoSwitch, rows: rows)"))
-        XCTAssertTrue(codex.contains("tellAboutTheEndedLogin(warning, notifies: settings.codexAutoSwitch.notifies"))
-        XCTAssertTrue(codex.contains("noteTheCodexLoginsThatWork(rows)"))
-        XCTAssertTrue(try source("AppDelegate+CodexAutoChoice").contains("!isTheCodexLoginStillEnded(record)"))
-    }
-}
-
-final class CodexWornLoginEndedTests: XCTestCase {
-    private let now = CodexFixture.now
-    private let policy = AutoSwitchPolicy(isOn: true)
-
-    private func rows(_ troubles: [String: CodexUsageTrouble], seen: [String: Int] = [:]) -> [HatRowState] {
-        var book = CodexUsageBook()
-        for (id, percent) in seen {
-            let window = CodexUsageWindow(minutes: 300, percent: percent, resetsAt: now.addingTimeInterval(3600))
-            book.note(
-                CodexUsageSighting(
-                    reading: CodexUsageReading(windows: [window], plan: nil),
-                    at: now.addingTimeInterval(-1),
-                    source: .wham
-                ),
-                for: id
-            )
-        }
-        for (id, trouble) in troubles {
-            book.record(.failed(trouble), for: id, sentAt: now, every: 60, isWorn: id == "a")
-        }
-        let hats = ["a", "b"].map { id in
-            var hat = Account(id: id, email: "\(id)@example.com")
-            hat.tool = .codex
-            hat.hasStoredCredentials = true
-            hat.codexOwner = CodexOwner(userID: "user-\(id)", accountID: "acct-\(id)")
-            return hat
-        }
-
-        return ClaudeDoors.codexRows(hats, worn: "a", usage: book, now: now)
-    }
-
-    private func outcome(_ rows: [HatRowState]) -> AutoSwitchOutcome {
-        CodexAutoSwitch.outcome(policy: policy, rows: rows, keychain: .answering, at: now)
-    }
-
-    func testADeadLoginOfTheWornHatPutsOnTheNextOne() {
-        for trouble in [CodexUsageTrouble.needsLogin, .loginRefused] {
-            let outcome = outcome(rows(["a": trouble], seen: ["b": 10]))
-            XCTAssertEqual(outcome.wearsHat, "b", "\(trouble)")
-            XCTAssertEqual(outcome.record?.cause, .loginEnded)
-        }
-        for trouble in [
-            CodexUsageTrouble.unreachable, .refused(403), .loginUnreadable, .notStored, .awaitingRenewal, .busy,
-        ] {
-            XCTAssertEqual(outcome(rows(["a": trouble], seen: ["b": 10])).decision, .hold, "\(trouble)")
-        }
-    }
-
-    func testWithTheOtherHatRefusedTooThereIsNoSwitchBackAndForth() throws {
-        let shown = rows(["a": .loginRefused, "b": .loginRefused])
-
-        let outcome = outcome(shown)
-
-        XCTAssertNil(outcome.wearsHat)
-        let warning = try XCTUnwrap(CodexAutoSwitch.warning(for: outcome, rows: shown, holding: nil))
-        XCTAssertEqual(
-            warning.text(hat: "nobody", now: now).1,
-            "a@example.com's login ended, and b@example.com has room but login refused — needs logging in again."
-        )
-    }
-
-    func testWithTheSwitchOffTheSameWarningIsGiven() {
-        let shown = rows(["a": .needsLogin], seen: ["b": 10])
-
-        XCTAssertNil(CodexAutoSwitch.findWarningWhileOff(policy, rows: shown))
-        XCTAssertEqual(
-            CodexAutoSwitch.findWarningWhileOff(AutoSwitchPolicy(isOn: false), rows: shown),
-            .loginEnded(EndedLogin(hat: "a", title: "a@example.com"), nil)
-        )
-    }
-
-    func testTheNextCodexHatGoesOnOverALoginThatIsDead() throws {
-        let home = CodexFixture.home()
-        defer { try? FileManager.default.removeItem(at: home.url) }
-        let keychain = FakeKeychain()
-        let next = CodexFixture.login(CodexFixture.personal, refresh: "next")
-        let dead = CodexFixture.login(CodexFixture.work, refresh: "", expiresAt: now.addingTimeInterval(-60))
-        let (work, personal) = (
-            CodexFixture.ticket("a", CodexFixture.work),
-            CodexFixture.ticket("b", CodexFixture.personal)
-        )
-        try dead.write(to: home.auth)
-        keychain.contents[Slot.codexParked(personal.id)] = next
-        let desk = CodexDesk(world: FakeCodexServer().world(home: home, keychain: keychain))
-        desk.noteWorn(work.id)
-        XCTAssertEqual(CodexUsageStep.of(dead, at: now), .trouble(.needsLogin))
-        XCTAssertTrue(CodexAutoSwitch.isStillEnded(dead, seen: nil, at: now))
-
-        var result: CodexAutoWear?
-        desk.wear(
-            deciding: { CodexAutoPick(target: personal, insteadOf: work.id, among: [work, personal]) },
-            then: { result = $0 }
-        )
-
-        guard case .worn? = result else { return XCTFail("\(String(describing: result))") }
-        XCTAssertEqual(try Data(contentsOf: home.auth), next)
-    }
-
-    func testANewLiveLoginCancelsTheSwitch() {
-        let live = CodexFixture.login(CodexFixture.work, refresh: "one")
-        let seen = CodexUsageStep.of(live, at: now).getLogin(isWorn: true)
-
-        XCTAssertTrue(CodexAutoSwitch.isStillEnded(live, seen: seen, at: now))
-        let fresh = CodexFixture.login(CodexFixture.work, refresh: "two")
-        XCTAssertFalse(CodexAutoSwitch.isStillEnded(fresh, seen: seen, at: now))
-        XCTAssertFalse(CodexAutoSwitch.isStillEnded(nil, seen: seen, at: now))
+        XCTAssertTrue(codex.contains("CodexAutoSwitch.findEndedLogin(in: rows, book: codex.usage.book)"))
+        XCTAssertTrue(codex.contains("loginEnd.noteTheCodexLogins(codex.usage.book)"))
+        XCTAssertTrue(codex.contains("isStillEnded: isTheCodexLoginStillEnded"))
     }
 }

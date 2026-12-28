@@ -16,7 +16,6 @@ extension AppDelegate {
             keychain: codex.usage.getKeychainStanding(of: rows.map(\.id)),
             at: Date()
         )
-        if let record = outcome.record, !isTheCodexLoginStillEnded(record) { return nil }
 
         return createCodexAutoChoice(from: outcome, rows: rows, whenTheHatIsGone: nil)
     }
@@ -27,8 +26,8 @@ extension AppDelegate {
         whenTheHatIsGone: ((AutoSwitchRecord) -> Void)?
     ) -> CodexAutoChoice? {
         switch outcome.decision {
-        case .fire, .fireBlind, .fireAfterTheEnd: break
-        case .hold, .nowhereToGo: return nil
+        case .fire, .fireBlind: break
+        case .hold, .nowhereToGo, .fireAfterTheEnd: return nil
         }
         guard let record = outcome.record,
               codexSwitch.failures.allows(from: record.from, to: record.to) else { return nil }

@@ -34,15 +34,6 @@ extension AutoSwitchWorld {
 
         return world
     }
-
-    func shuttingOut(_ dead: [ShutOutHat]) -> AutoSwitchWorld {
-        let ids = Set(dead.map(\.id))
-        var world = self
-        world.eligible = eligible.filter { !ids.contains($0) }
-        world.blocked = blocked.filter { !ids.contains($0.id) } + dead
-
-        return world
-    }
 }
 
 extension AutoSwitchRecord {
@@ -53,18 +44,18 @@ extension AutoSwitchRecord {
             to: id,
             limit: nil,
             resetsAt: nil,
-            cause: .loginEnded
+            hasTheLoginEnded: true
         )
     }
 
-    var offersToSwitchBack: Bool { cause != .loginEnded }
+    var offersToSwitchBack: Bool { hasTheLoginEnded != true }
 }
 
 extension AutoSwitchWarning {
     static func whileTheSwitchIsOff(_ policy: AutoSwitchPolicy, world: AutoSwitchWorld) -> AutoSwitchWarning? {
         guard !policy.isOn, world.blindness.landedAPoll, let login = world.endedLogin else { return nil }
 
-        return .loginEnded(login, nil)
+        return .loginEnded(login, .switchIsOff)
     }
 
     var isAboutAnEndedLogin: Bool {

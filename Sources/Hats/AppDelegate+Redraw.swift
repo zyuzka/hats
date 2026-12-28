@@ -120,7 +120,7 @@ extension AppDelegate {
 
     func redrawAndDecide() {
         CodexServiceStaleLogin.shared.recheckIfNeeded()
-        noteTheWornLogin()
+        loginEnd.noteAPoll()
         withOneLookAtTheProcessTable {
             redraw()
             releaseTheRetiredListenerIfNothingNeedsIt()

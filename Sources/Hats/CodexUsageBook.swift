@@ -81,6 +81,7 @@ struct CodexUsageBook: Equatable {
     private(set) var busy: Set<String> = []
     private(set) var logins = SeenLogins()
     private(set) var refusedLogins: Set<String> = []
+    private(set) var refusals: [String: CodexRefusals] = [:]
     private(set) var deadLogins: [String: Date] = [:]
     private var troubleBeforeTheSilence: [String: CodexUsageTrouble] = [:]
 
@@ -90,6 +91,7 @@ struct CodexUsageBook: Equatable {
         sightings[id] = sighting
         troubles.removeValue(forKey: id)
         refusedLogins.remove(id)
+        refusals.removeValue(forKey: id)
         deadLogins.removeValue(forKey: id)
 
         return .taken
@@ -113,6 +115,7 @@ struct CodexUsageBook: Equatable {
                 troubleBeforeTheSilence[id] = earlier
             }
             troubles[id] = trouble
+            refusals[id] = getRefusals(of: id, after: trouble)
             if trouble == .busy { busy.insert(id) }
             if trouble == .loginRefused { refusedLogins.insert(id) }
             if !isWorn || !trouble.provesADeadLogin {
@@ -136,7 +139,10 @@ struct CodexUsageBook: Equatable {
         let earlier = troubleBeforeTheSilence.removeValue(forKey: id)
         if troubles[id] == .loginUnanswered { troubles[id] = earlier }
         if logins.isNew(login, for: id) { pause.succeeded(id) }
-        if logins.hasANewToken(login, for: id) { refusedLogins.remove(id) }
+        if logins.hasANewToken(login, for: id) {
+            refusedLogins.remove(id)
+            refusals.removeValue(forKey: id)
+        }
         logins.note(login, for: id)
     }
 
@@ -180,5 +186,6 @@ struct CodexUsageBook: Equatable {
         logins.keep(ids)
         refusedLogins = refusedLogins.intersection(ids)
         deadLogins = deadLogins.kept(for: ids)
+        refusals = refusals.kept(for: ids)
     }
 }

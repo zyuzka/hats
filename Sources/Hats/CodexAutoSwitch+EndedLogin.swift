@@ -1,53 +1,45 @@
 import Foundation
 
 extension CodexAutoSwitch {
-    static func findEndedLogin(in rows: [HatRowState]) -> EndedLogin? {
-        guard let worn = rows.first(where: \.isWearing), hasEnded(worn) else { return nil }
+    static func findEndedLogin(in rows: [HatRowState], book: CodexUsageBook) -> EndedLogin? {
+        guard let worn = rows.first(where: \.isWearing), book.hasTheLoginEnded(of: worn.id) else { return nil }
 
         return EndedLogin(hat: worn.id, title: worn.title)
     }
 
-    static func findRefused(in rows: [HatRowState]) -> [ShutOutHat] {
-        rows.filter { !$0.isWearing && !$0.isSkippedByTheSwitch && $0.isSwitchable && hasEnded($0) }.map { row in
-            ShutOutHat(
-                id: row.id,
-                title: row.title,
-                blocker: HatsCopy.loginRefused,
-                loginAction: row.loginAction
-            )
-        }
-    }
-
-    static func findWarningWhileOff(_ policy: AutoSwitchPolicy, rows: [HatRowState]) -> AutoSwitchWarning? {
-        guard !policy.isOn else { return nil }
-
-        return findEndedLogin(in: rows).map { .loginEnded($0, nil) }
-    }
-
-    private static func hasEnded(_ row: HatRowState) -> Bool {
-        guard case .codex(let trouble, _) = row.usageTrouble else { return false }
-
-        return trouble.provesTheLoginEnded
-    }
-
-    static func isStillEnded(_ live: Data?, seen: SeenLogin?, at now: Date) -> Bool {
+    static func isStillEnded(_ live: Data, of hat: String, in book: CodexUsageBook, at now: Date) -> Bool {
         let step = CodexUsageStep.of(live, at: now)
-        if step == .trouble(.needsLogin) { return true }
-        guard let login = step.getLogin(isWorn: true) else { return false }
+        if book.troubles[hat] == .needsLogin { return step == .trouble(.needsLogin) }
+        guard let refused = book.refusals[hat], refused.isAnEnd else { return false }
 
-        return login.fingerprint == seen?.fingerprint
+        return step.getLogin(isWorn: true)?.fingerprint == refused.fingerprint
     }
 }
 
-extension AppDelegate {
-    func isTheCodexLoginStillEnded(_ record: AutoSwitchRecord) -> Bool {
-        guard record.cause == .loginEnded else { return true }
-        guard let live = try? codex.desk.world.home.readLive() else { return false }
+struct CodexRefusals: Equatable {
+    static let beforeAnEnd = 2
 
-        return CodexAutoSwitch.isStillEnded(
-            live,
-            seen: codex.usage.book.logins.getLogin(of: record.from),
-            at: codex.desk.world.now()
-        )
+    let fingerprint: String
+    var count = 1
+
+    var isAnEnd: Bool { count >= Self.beforeAnEnd }
+}
+
+extension CodexUsageBook {
+    func hasTheLoginEnded(of id: String) -> Bool {
+        troubles[id] == .needsLogin || refusals[id]?.isAnEnd == true
+    }
+
+    func getRefusals(of id: String, after trouble: CodexUsageTrouble) -> CodexRefusals? {
+        let earlier = refusals[id]
+        guard trouble == .loginRefused, let login = logins.getLogin(of: id) else {
+            return earlier?.isAnEnd == true ? earlier : nil
+        }
+        guard var next = earlier, next.fingerprint == login.fingerprint else {
+            return CodexRefusals(fingerprint: login.fingerprint)
+        }
+        next.count += 1
+
+        return next
     }
 }
