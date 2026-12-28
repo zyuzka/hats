@@ -6,63 +6,60 @@ struct ClaudeCopyProbe {
     let skippedNotes: SkippedCopyNotes
 
     func findSearch(
-        of paths: [String],
-        lastResort: String?,
-        choice: Int
+        in groups: [[InstalledCLI]],
+        choice: Int,
+        hung: inout [String: SkippedCopy]
     ) -> ClaudeCopySearch {
         let known = InstalledCLIs.getKnownPaths(home: world.home())
-        let first = paths.filter { $0 != lastResort }
-        let turns = [
-            first.filter { known.contains($0) },
-            first.filter { !known.contains($0) },
-            paths.filter { $0 == lastResort },
-        ]
+        let turns = groups.flatMap { group in
+            [
+                group.filter { known.contains($0.links[0]) },
+                group.filter { !known.contains($0.links[0]) },
+            ]
+        }
         var search = ClaudeCopySearch()
         for turn in turns where search.best == nil {
-            for path in turn {
-                ask(
-                    path,
-                    choice: choice,
-                    into: &search
-                )
-            }
+            for cli in turn { ask(cli, choice: choice, hung: &hung, into: &search) }
         }
+        search.best?.skipped = search.skipped + search.passedOver
 
         return search
     }
 
     private func ask(
-        _ path: String,
+        _ cli: InstalledCLI,
         choice: Int,
+        hung: inout [String: SkippedCopy],
         into search: inout ClaudeCopySearch
     ) {
-        switch findVersion(of: path) {
-        case .failure(let refusal):
-            let copy = SkippedCopy(path: path, reason: refusal.text)
-            search.skipped.append(copy)
-            skippedNotes.write(copy)
-        case .success(let version):
-            skippedNotes.forget(path)
-            search.add(ClaudeCopy(
-                path: path,
-                version: version,
-                choice: choice
-            ))
+        if let copy = hung[cli.file] { return search.skipped.append(copy) }
+        var failed: SkippedCopy?
+        for link in cli.links {
+            let line = createLine(
+                ClaudeCopy.versionArguments,
+                path: link,
+                seconds: limits.version
+            )
+            switch world.getVersionAnswer(to: line) {
+            case .said(let text):
+                cli.links.filter { $0 != failed?.path }.forEach(skippedNotes.forget)
+                failed.map(skippedNotes.write)
+                return search.add(ClaudeCopy(
+                    path: link,
+                    file: cli.file,
+                    version: ClaudeCopy.findVersion(in: text) ?? [],
+                    choice: choice,
+                    passedOver: failed
+                ))
+            case .refused(let copy, let cause):
+                failed = copy.createEntry(following: failed)
+                if cause == .timedOut { hung[cli.file] = failed }
+            }
+            if failed?.couldNotStart == false { break }
         }
-    }
-
-    private func findVersion(of path: String) -> Result<[Int], GroupRunRefusal> {
-        if let trouble = world.findOwnerTrouble(path) { return .failure(GroupRunRefusal(text: trouble)) }
-        let outcome = world.run(createLine(
-            ClaudeCopy.versionArguments,
-            path: path,
-            seconds: limits.version
-        ))
-        guard outcome.end == .exited(0) else {
-            return .failure(GroupRunRefusal(text: outcome.trouble ?? "no answer"))
-        }
-
-        return .success(ClaudeCopy.findVersion(in: outcome.stdoutText ?? "") ?? [])
+        guard let failed else { return }
+        search.skipped.append(failed)
+        skippedNotes.write(failed)
     }
 
     func getOutcome(of arguments: [String], from copy: ClaudeCopy) -> PluginCommandOutcome {

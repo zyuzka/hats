@@ -27,13 +27,16 @@ enum SessionHandoffTargets {
         case .success(let found): folder = found
         }
         guard world.isDirectory(folder) else { return .failure(.noConfigFolder(folder)) }
+        var look = SessionHandoffLook()
         guard let chosen = findCLI(
             sessions: sessions,
             world: world,
             own: own,
-            variables: inForce.configuration
+            variables: inForce.configuration,
+            look: &look
         ) else {
-            return .failure(.noCLI)
+            let refused = look.skipped.getOnePerFile(world.isSameFile)
+            return .failure(refused.isEmpty ? .noCLI : .cliRefused(refused))
         }
 
         return .success(SessionHandoffTarget(
@@ -92,7 +95,8 @@ enum SessionHandoffTargets {
         sessions: [LiveCLISession],
         world: PluginWorld,
         own: [String: String],
-        variables: [String: String]
+        variables: [String: String],
+        look: inout SessionHandoffLook
     ) -> SessionHandoffCLI? {
         var fromSessions: [SessionHandoffCLI] = []
         for session in sessions {
@@ -108,7 +112,7 @@ enum SessionHandoffTargets {
             ))
         }
         let ownPath = own[LiveCLISessions.pathVariable].map { ":" + $0 } ?? ""
-        let installed = world.installedCLIs().map { path in
+        let installed = world.installedCLIs().flatMap(\.links).map { path in
             SessionHandoffCLI(
                 path: path,
                 session: nil,
@@ -120,31 +124,6 @@ enum SessionHandoffTargets {
             )
         }
 
-        return findNewest(fromSessions, in: world) ?? findNewest(installed, in: world)
-    }
-
-    static func findNewest(_ candidates: [SessionHandoffCLI], in world: PluginWorld) -> SessionHandoffCLI? {
-        var best: (cli: SessionHandoffCLI, version: [Int])?
-        for candidate in candidates {
-            let outcome = world.run(PluginCommandLine(
-                executable: candidate.path,
-                arguments: ["--version"],
-                environment: candidate.environment,
-                seconds: commandSeconds
-            ))
-            guard outcome.end == .exited(0), let version = getVersion(outcome.stdoutText ?? "") else { continue }
-            if let held = best, !held.version.lexicographicallyPrecedes(version) { continue }
-            best = (candidate, version)
-        }
-
-        return best?.cli
-    }
-
-    static func getVersion(_ text: String) -> [Int]? {
-        guard let token = text.split(whereSeparator: \.isWhitespace).first else { return nil }
-        let parts = token.split(separator: ".").map { Int($0) }
-        guard parts.count >= 2, !parts.contains(nil) else { return nil }
-
-        return parts.compactMap { $0 }
+        return findNewest(fromSessions, in: world, look: &look) ?? findNewest(installed, in: world, look: &look)
     }
 }

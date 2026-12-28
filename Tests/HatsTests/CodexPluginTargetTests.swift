@@ -80,6 +80,40 @@ final class CodexPluginTargetTests: XCTestCase {
         XCTAssertEqual(lines, [["path": "/opt/homebrew/bin/codex", "reason": "timed out"]])
     }
 
+    func testTheOnlyCodexThatHungIsNotStartedForTheListAndTheRowSaysWhy() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex"]
+        fake.answers["/opt/homebrew/bin/codex --version"] = PluginCommandOutcome(end: .timedOut)
+
+        guard case .unknown(let reason) = CodexPluginSteps.findFace(in: fake.world()) else {
+            return XCTFail("a codex that hangs is not a missing one")
+        }
+
+        XCTAssertTrue(reason.contains("/opt/homebrew/bin/codex: timed out"), reason)
+        XCTAssertEqual(fake.commands.filter { $0.hasPrefix("/opt/homebrew/bin/codex") },
+                       ["/opt/homebrew/bin/codex --version"])
+        guard case .refused(let refusal, _) = CodexPluginSteps.getPreparation(.install, own: "1.0.0", in: fake.world())
+        else { return XCTFail("nothing can be installed through a codex that hangs") }
+        XCTAssertEqual(refusal, reason)
+        XCTAssertEqual(fake.changingRuns, [])
+    }
+
+    func testACodexThatExitedWithAnErrorIsTheFallbackBeforeOneThatHung() {
+        let fake = FakePluginWorld()
+        fake.executables = ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"]
+        fake.answers["/opt/homebrew/bin/codex --version"] = PluginCommandOutcome(end: .timedOut)
+        fake.answers["/usr/local/bin/codex --version"] = FakePluginWorld.printed("", code: 1)
+
+        let target = CodexPluginTargets.find(in: fake.world())
+        _ = CodexPluginSteps.findFace(in: fake.world())
+
+        XCTAssertEqual(target?.cli, "/usr/local/bin/codex")
+        XCTAssertNil(target?.hung)
+        XCTAssertTrue(fake.commands.contains(
+            FakePluginWorld.key("/usr/local/bin/codex", CodexPluginSteps.listArguments)
+        ), "an exit with an error may be about --version alone, so the list is still asked")
+    }
+
     func testACodexAnotherUserCanChangeIsNeverStarted() {
         let fake = FakePluginWorld()
         fake.addCodex("/opt/homebrew/bin/codex")

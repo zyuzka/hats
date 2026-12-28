@@ -13,7 +13,11 @@ extension LoginFlow {
                 showing: model
             )
         } catch {
-            let failed = SkippedCopy(path: command.executable, reason: error.localizedDescription)
+            let failed = SkippedCopy(
+                path: command.executable,
+                reason: error.localizedDescription,
+                couldNotStart: true
+            )
             try startAgain(
                 command,
                 after: tried,
@@ -36,7 +40,7 @@ extension LoginFlow {
             throw SwitchError.cliDoesNotStart(everyFailure)
         }
         journaling("signIn.startedAgain", [
-            "after": "\(failed.path): \(failed.reason)",
+            "after": failed.text,
             "path": copy.path,
         ])
         model.transcript = SignInTranscript()

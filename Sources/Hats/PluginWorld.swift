@@ -15,7 +15,7 @@ enum PluginFileRead: Equatable {
 struct PluginWorld {
     var run: (PluginCommandLine) -> PluginCommandOutcome
     var liveSessions: () -> [LiveCLISession]?
-    var installedCLIs: () -> [String]
+    var installedCLIs: () -> [InstalledCLI]
     var readFile: (String) -> PluginFileRead
     var isDirectory: (String) -> Bool
     var isExecutableFile: (String) -> Bool
@@ -35,7 +35,8 @@ struct PluginWorld {
             InstalledCLIs.find(
                 home: NSHomeDirectory(),
                 environment: ProcessInfo.processInfo.environment,
-                isExecutable: PluginFiles.isExecutableFile
+                isExecutable: PluginFiles.isExecutableFile,
+                isSameFile: PluginFiles.isSameFile
             )
         },
         readFile: { PluginFiles.getContents(of: $0) },

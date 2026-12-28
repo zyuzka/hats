@@ -37,6 +37,41 @@ final class PluginFilesTests: XCTestCase {
 
     private func path(_ name: String) -> String { folder.appendingPathComponent(name).path }
 
+    func testOneClaudeIsFoundOnceWithEachOfItsLinks() throws {
+        for name in ["real", "other"] { try Data().write(to: URL(fileURLWithPath: path(name))) }
+        let links = [(".local/bin", "real"), ("second/bin", "other"), ("node/bin", "real")].map { place, name in
+            (folder: path(place), file: path(name))
+        }
+        for link in links {
+            try FileManager.default.createDirectory(atPath: link.folder, withIntermediateDirectories: true)
+            try FileManager.default.createSymbolicLink(atPath: link.folder + "/claude", withDestinationPath: link.file)
+        }
+        let spellings = links.flatMap { [$0.folder, $0.folder + "/", "/" + $0.folder, $0.folder + "/."] }
+
+        let found = InstalledCLIs.find(
+            home: folder.path,
+            environment: ["PATH": spellings.joined(separator: ":")],
+            isExecutable: { $0.contains(self.folder.lastPathComponent) && FileManager.default.fileExists(atPath: $0) },
+            isSameFile: PluginFiles.isSameFile
+        )
+
+        XCTAssertEqual(found.map(\.links), [
+            [links[0].folder + "/claude", links[2].folder + "/claude"],
+            [links[1].folder + "/claude"],
+        ])
+    }
+
+    func testTwoNamesOfOneInodeAreOneClaude() throws {
+        for name in ["a", "b"] {
+            try FileManager.default.createDirectory(atPath: path(name), withIntermediateDirectories: true)
+        }
+        try Data().write(to: URL(fileURLWithPath: path("a/claude")))
+        try FileManager.default.linkItem(atPath: path("a/claude"), toPath: path("b/claude"))
+        let links = [path("a/claude"), path("b/claude")]
+
+        XCTAssertEqual(InstalledCLI.createList(of: links, isSameFile: PluginFiles.isSameFile).map(\.links), [links])
+    }
+
     func testAMissingFileIsMissing() {
         XCTAssertEqual(PluginFiles.getContents(of: path("settings.json")), .missing)
     }

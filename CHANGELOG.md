@@ -94,11 +94,17 @@ what it shipped is folded into the single entry below, and public numbering star
   auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
   newest one that answers, and chooses again when that copy stops starting, without a restart. Hats also looks
   in `~/.claude/local`, and takes a copy from `PATH` only when none in the known folders answers. A copy that
-  another user of the Mac owns or can change is never started. When no copy starts, the sign-in names each
-  file with its reason and asks you to reinstall Claude Code, and no empty Sign in window stays open. A
+  another user of the Mac owns or can change is never started, for the plugin commands too. A copy that starts
+  but cannot say who is logged in, or whose answer is cut off, gives way to the next one; each request tries two
+  copies at most, and the next request goes on from there. Several links to one `claude` count as one copy: the
+  next link is tried only when the one before could not start, for example because `node` is beside the other
+  link only. When no copy starts, the sign-in and the Claude plugin row name each
+  file with its reason, for every link tried, and ask you to reinstall Claude Code, and no empty Sign in window stays open. A
   `claude` that does not answer no longer freezes Hats for good: each question has a time limit. The log says which copy was chosen
-  (`claudeCopy.chosen`) and which was left out and why (`claudeCopy.skipped`). The Codex plugin row skips a
-  `codex` that does not answer, or that another user can change, in the same way (`codexCopy.skipped`).
+  (`claudeCopy.chosen`), which was left out and why (`claudeCopy.skipped`), which one started but failed, or was
+  deleted (`claudeCopy.commandFailed`), and that all of them failed (`claudeCopy.allFailed`). The Codex plugin
+  row skips a `codex` that does not answer, or that another user can change, in the same way
+  (`codexCopy.skipped`); when the only `codex` hangs, the row says so without a second wait.
 - **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
   link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
   link in one step, and it also refuses anything that is not a regular file.

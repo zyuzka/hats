@@ -6,9 +6,11 @@ struct ClaudeCopy: Equatable {
     ]
 
     let path: String
+    let file: String
     let version: [Int]
     var choice: Int
     var skipped: [SkippedCopy] = []
+    var passedOver: SkippedCopy?
 
     static func createEnvironment(for path: String, from own: [String: String]) -> [String: String] {
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
@@ -28,10 +30,17 @@ struct ClaudeCopy: Equatable {
 }
 
 struct ClaudeCopySearch {
+    var installed: [InstalledCLI] = []
     var best: ClaudeCopy?
     var skipped: [SkippedCopy] = []
+    var passedOver: [SkippedCopy] = []
+
+    func findSkipped(_ cli: InstalledCLI) -> SkippedCopy? {
+        skipped.first { cli.links.contains($0.path) }
+    }
 
     mutating func add(_ copy: ClaudeCopy) {
+        if let link = copy.passedOver { passedOver.append(link) }
         if let best, !best.version.lexicographicallyPrecedes(copy.version) { return }
         best = copy
     }

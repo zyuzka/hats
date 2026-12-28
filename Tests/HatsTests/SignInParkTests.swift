@@ -45,7 +45,7 @@ final class SignInParkTests: XCTestCase {
         let keychain = FakeKeychain(contents)
         let system = FakeSystem(home: home.path)
         system.status = status
-        system.copyForSignIn = { _ in ClaudeCopy(path: "/nonexistent/claude", version: [2, 1], choice: 1) }
+        system.copyForSignIn = { _ in ClaudeCopy(path: "/nonexistent/claude", file: "/nonexistent/claude", version: [2, 1], choice: 1) }
         let store = AccountStore(osAccount: "signin-park-test",
                                  keychain: keychain.world(),
                                  system: system.world(),

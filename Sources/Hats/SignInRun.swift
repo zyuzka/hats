@@ -39,7 +39,11 @@ final class SignInRun {
         guard isEndedWithoutRunning, let end, let askedPath else { return nil }
         let outcome = PluginCommandOutcome(end: end, stderr: Data(transcript.textWithoutAddresses.utf8))
 
-        return SkippedCopy(path: askedPath, reason: outcome.trouble ?? "no answer")
+        return SkippedCopy(
+            path: askedPath,
+            reason: outcome.trouble ?? "no answer",
+            couldNotStart: end.couldNotStart
+        )
     }
 
     var changed: (SignInTranscript) -> Void = { _ in Journal.log("signIn.outputIgnored") }

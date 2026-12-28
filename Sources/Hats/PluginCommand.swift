@@ -20,7 +20,15 @@ enum PluginCommandEnd: Equatable {
 
     var asksForAnotherCopy: Bool {
         switch self {
-        case .notStarted, .timedOut, .signalled: return true
+        case .timedOut, .signalled: return true
+        case .notStarted, .exited: return couldNotStart
+        }
+    }
+
+    var couldNotStart: Bool {
+        switch self {
+        case .notStarted: return true
+        case .timedOut, .signalled: return false
         case .exited(let code): return Self.codesOfACommandThatDidNotRun.contains(code)
         }
     }

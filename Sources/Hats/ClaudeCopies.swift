@@ -1,18 +1,20 @@
 import Foundation
 
+typealias AnswerTest = (Data) -> Bool
+
 final class ClaudeCopies {
     static let real = ClaudeCopies(world: .real)
 
     private let world: PluginWorld
     private let limits: ClaudeCopyLimits
-    private let journal: (String, [String: String]) -> Void
     private let probe: ClaudeCopyProbe
     private let lock = NSLock()
-    private let failure = RememberedFor<SwitchError>()
-    private var chosen: ClaudeCopy?
+    private let refusal = RememberedFor<Void>()
+    private var failures: ClaudeCopyFailures
+    private var latest = ClaudeCopySearch()
+    private var isChoiceSpent = false
     private var choices = 0
-    private var lastPath = NoteOnChange()
-    private var lastFailedCommand = NoteOnChange()
+    private var notes: ClaudeCopyNotes
 
     init(
         world: PluginWorld,
@@ -21,7 +23,8 @@ final class ClaudeCopies {
     ) {
         self.world = world
         self.limits = limits
-        self.journal = journal
+        notes = ClaudeCopyNotes(journal: journal)
+        failures = ClaudeCopyFailures(kept: limits.failureKept)
         probe = ClaudeCopyProbe(
             world: world,
             limits: limits,
@@ -33,128 +36,184 @@ final class ClaudeCopies {
         lock.lock()
         defer { lock.unlock() }
 
-        return chosen
+        return latest.best
     }
 
     func forgetTheFailure() {
         lock.lock()
         defer { lock.unlock() }
         choices += 1
-        chosen?.choice = choices
-        failure.forget()
+        latest.best?.choice = choices
+        isChoiceSpent = false
+        refusal.forget()
+        failures.removeAll()
     }
 
     func findForSignIn(after tried: [SkippedCopy]) throws -> ClaudeCopy {
         lock.lock()
         defer { lock.unlock() }
         choices += 1
-        let untried = world.installedCLIs().filter { path in !tried.contains { $0.path == path } }
-        let search = probe.findSearch(
-            of: untried,
-            lastResort: nil,
-            choice: choices
+        failures.removeAll()
+        let installed = world.installedCLIs()
+        var hung: [String: SkippedCopy] = [:]
+        var search = probe.findSearch(
+            in: [
+                installed.compactMap { $0.findUntried(after: tried) },
+            ],
+            choice: choices,
+            hung: &hung
         )
-        if search.best == nil, !tried.isEmpty { throw SwitchError.cliDoesNotStart(tried + search.skipped) }
+        search.installed = installed
+        if search.best == nil, !tried.isEmpty {
+            throw SwitchError.cliDoesNotStart((tried + search.skipped).getOnePerFile(world.isSameFile))
+        }
+        guard let copy = choose(from: search, because: "a sign-in looks for a copy again") else {
+            throw search.skipped.isEmpty ? SwitchError.cliNotFound : .cliDoesNotStart(search.skipped)
+        }
 
-        return try findChoice(in: search, because: "a sign-in looks for a copy again")
+        return copy
     }
 
-    func findOutcome(of arguments: [String]) -> PluginCommandOutcome? {
-        guard let copy = try? findChosen() else { return nil }
+    func findOutcome(of arguments: [String], isReadable: AnswerTest) -> PluginCommandOutcome? {
+        var hung: [String: SkippedCopy] = [:]
+        guard let copy = findChosen(hung: &hung) else { return nil }
         let first = probe.getOutcome(of: arguments, from: copy)
-        guard first.end.asksForAnotherCopy else {
-            noteAnAnswer(of: copy)
-            return first
+        guard let failed = findFailure(in: first, of: copy, isReadable: isReadable) else { return first }
+        guard let next = findReplacement(
+            for: copy,
+            failed: failed,
+            arguments: arguments,
+            hung: &hung
+        ) else {
+            return nil
         }
-        let failed = SkippedCopy(path: copy.path, reason: first.trouble ?? "no answer")
-        guard let next = try? findReplacement(for: copy, because: "\(failed.path): \(failed.reason)") else { return nil }
         let second = probe.getOutcome(of: arguments, from: next)
-        guard second.end.asksForAnotherCopy else {
-            noteAnAnswer(of: next)
-            return second
-        }
+        guard let failedToo = findFailure(in: second, of: next, isReadable: isReadable) else { return second }
         giveUp(
             on: next,
-            arguments: arguments,
-            outcome: second
+            failed: failedToo,
+            arguments: arguments
         )
 
-        return second
+        return nil
+    }
+
+    private func findFailure(
+        in outcome: PluginCommandOutcome,
+        of copy: ClaudeCopy,
+        isReadable: AnswerTest
+    ) -> SkippedCopy? {
+        let isCutOff = outcome.end == .exited(0) && outcome.isTruncated && !isReadable(outcome.stdout)
+        guard outcome.end.asksForAnotherCopy || isCutOff else {
+            noteAnAnswer(of: copy)
+            return nil
+        }
+
+        return SkippedCopy(
+            path: copy.path,
+            reason: outcome.trouble ?? "no answer",
+            couldNotStart: outcome.end.couldNotStart
+        )
+        .createEntry(following: copy.passedOver)
     }
 
     private func noteAnAnswer(of copy: ClaudeCopy) {
         lock.lock()
         defer { lock.unlock() }
-        if chosen?.path == copy.path { failure.forget() }
-        lastFailedCommand.clear()
+        failures.remove(copy.file)
+        failures.isRoundOpen = false
+        refusal.forget()
+        notes.forgetTheFailures()
     }
 
-    private func findChosen() throws -> ClaudeCopy {
+    private func findChosen(hung: inout [String: SkippedCopy]) -> ClaudeCopy? {
         lock.lock()
         defer { lock.unlock() }
-        if let refusal = failure.value(within: limits.failureKept) { throw refusal }
-        if let chosen { return chosen }
+        guard refusal.value(within: limits.failureKept) == nil else { return nil }
+        if let chosen = latest.best, !isChoiceSpent { return chosen }
+        let failed = latest.best.flatMap { failures.find($0.file) }
 
-        return try findNewest(insteadOf: nil, because: "no copy was chosen before")
+        return findNewest(
+            insteadOf: nil,
+            because: failed?.text ?? "no copy was chosen before",
+            hung: &hung
+        )
     }
 
-    private func findReplacement(for failed: ClaudeCopy, because reason: String) throws -> ClaudeCopy {
+    private func findReplacement(
+        for copy: ClaudeCopy,
+        failed: SkippedCopy,
+        arguments: [String],
+        hung: inout [String: SkippedCopy]
+    ) -> ClaudeCopy? {
         lock.lock()
         defer { lock.unlock() }
-        if let refusal = failure.value(within: limits.failureKept) { throw refusal }
-        if let chosen, chosen.choice != failed.choice { return chosen }
+        guard refusal.value(within: limits.failureKept) == nil else { return nil }
+        if let chosen = latest.best, chosen.choice != copy.choice, !isChoiceSpent { return chosen }
+        failures.add(failed, file: copy.file)
+        let next = findNewest(
+            insteadOf: copy.file,
+            because: failed.text,
+            hung: &hung
+        )
+        if next == nil { notes.write(failed, of: arguments) }
 
-        return try findNewest(insteadOf: failed.path, because: reason)
+        return next
     }
 
     private func giveUp(
         on copy: ClaudeCopy,
-        arguments: [String],
-        outcome: PluginCommandOutcome
+        failed: SkippedCopy,
+        arguments: [String]
     ) {
         lock.lock()
         defer { lock.unlock() }
-        guard chosen?.choice == copy.choice else { return }
-        let failed = SkippedCopy(path: copy.path, reason: outcome.trouble ?? "no answer")
-        failure.keep(.cliDoesNotStart([
-            failed,
-        ]))
-        guard lastFailedCommand.shouldWrite(failed.path + failed.reason) else { return }
-        journal("claudeCopy.commandFailed", [
-            "command": arguments.joined(separator: " "),
-            "path": failed.path,
-            "reason": failed.reason,
-        ])
+        guard refusal.value(within: limits.failureKept) == nil, latest.best?.choice == copy.choice else { return }
+        failures.add(failed, file: copy.file)
+        isChoiceSpent = true
+        notes.write(failed, of: arguments)
+        let refused = latest.installed.compactMap(findRefusal)
+        failures.isRoundOpen = refused.count < latest.installed.count
+        guard !failures.isRoundOpen else { return }
+        refusal.keep(())
+        notes.write(everyFailure: refused, of: arguments)
     }
 
-    private func findNewest(insteadOf failedPath: String?, because reason: String) throws -> ClaudeCopy {
+    private func findRefusal(of cli: InstalledCLI) -> SkippedCopy? {
+        let mark = failures.find(cli.file)
+        guard let refused = latest.findSkipped(cli)?.createEntry(following: mark) ?? mark else { return nil }
+
+        return cli.findUntried(after: [refused]) == nil ? refused : nil
+    }
+
+    private func findNewest(
+        insteadOf justFailed: String?,
+        because reason: String,
+        hung: inout [String: SkippedCopy]
+    ) -> ClaudeCopy? {
         choices += 1
-        let search = probe.findSearch(
-            of: world.installedCLIs(),
-            lastResort: failedPath,
-            choice: choices
+        let installed = world.installedCLIs()
+        failures.dropOutdated(installed: installed, except: justFailed)
+        var search = probe.findSearch(
+            in: failures.getGroups(of: installed, justFailed: justFailed),
+            choice: choices,
+            hung: &hung
         )
+        search.installed = installed
 
-        return try findChoice(in: search, because: reason)
+        return choose(from: search, because: reason)
     }
 
-    private func findChoice(in search: ClaudeCopySearch, because reason: String) throws -> ClaudeCopy {
-        chosen = search.best
-        chosen?.skipped = search.skipped
-        guard let best = chosen else {
-            lastPath.clear()
-            let refusal = search.skipped.isEmpty ? SwitchError.cliNotFound : .cliDoesNotStart(search.skipped)
-            failure.keep(refusal)
-            throw refusal
+    private func choose(from search: ClaudeCopySearch, because reason: String) -> ClaudeCopy? {
+        latest = search
+        isChoiceSpent = false
+        guard let best = search.best else {
+            notes.forgetTheChoice()
+            refusal.keep(())
+            return nil
         }
-        failure.forget()
-        if lastPath.shouldWrite(best.path) {
-            journal("claudeCopy.chosen", [
-                "path": best.path,
-                "reason": reason,
-                "version": best.version.isEmpty ? "unknown" : best.version.map(String.init).joined(separator: "."),
-            ])
-        }
+        refusal.forget()
+        notes.write(choice: best, because: reason)
 
         return best
     }

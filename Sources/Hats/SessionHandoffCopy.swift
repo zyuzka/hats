@@ -24,6 +24,9 @@ enum SessionHandoffCopy {
             return "Claude Code was not found: no running session named it, and none answered in /opt/homebrew/bin, "
                 + "/usr/local/bin, ~/.local/bin, ~/.claude/local or on the PATH Hats was started with. Install "
                 + "Claude Code, or start a session, then try again."
+        case .cliRefused(let copies):
+            return "Claude Code is on this Mac, but Hats could not use any copy of it:\n"
+                + copies.map(\.text).joined(separator: "\n") + "\nReinstall Claude Code, then try again."
         case .pythonMissing(let place):
             return "The plugin runs python3, and none was found in \(place). Install Python 3 — the Xcode Command "
                 + "Line Tools bring one: xcode-select --install — then try again."

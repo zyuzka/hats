@@ -11,6 +11,7 @@ final class FakePluginWorld {
 
     var sessions: [LiveCLISession]? = []
     var installed = [cli]
+    var otherLinks: [String: [String]] = [:]
     var files: [String: PluginFileRead] = [:]
     var directories: Set<String> = [configFolder]
     var executables: Set<String> = []
@@ -86,7 +87,9 @@ final class FakePluginWorld {
                 return self.answers[key] ?? PluginCommandOutcome(end: .notStarted("the fake has no answer for \(key)"))
             },
             liveSessions: { [self] in self.sessions },
-            installedCLIs: { [self] in self.installed },
+            installedCLIs: { [self] in
+                self.installed.map { InstalledCLI(file: $0, links: [$0] + (self.otherLinks[$0] ?? [])) }
+            },
             readFile: { [self] path in self.files[path] ?? .missing },
             isDirectory: { [self] path in self.directories.contains(path) },
             isExecutableFile: { [self] path in self.executables.contains(path) },
