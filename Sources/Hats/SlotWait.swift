@@ -59,11 +59,12 @@ struct SlotWait {
 struct KeychainStanding: Equatable {
     let isLiveSlotSilent: Bool
     let waitingHats: Set<String>
+    var hatsWithAnUnstoredLogin: Set<String> = []
 
     func getReachable(_ eligible: [String], wearing: String?) -> [String] {
         guard !isLiveSlotSilent, !(wearing.map(waitingHats.contains) ?? false) else { return [] }
 
-        return eligible.filter { !waitingHats.contains($0) }
+        return eligible.filter { !waitingHats.contains($0) && !hatsWithAnUnstoredLogin.contains($0) }
     }
 
     static let answering = KeychainStanding(isLiveSlotSilent: false, waitingHats: [])

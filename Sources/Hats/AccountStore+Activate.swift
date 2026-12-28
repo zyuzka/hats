@@ -33,7 +33,14 @@ extension AccountStore {
         }
         let liveSlot = configuration.credentialService
         let liveBefore = try keychain.read(liveSlot)
-        let incoming = try storeTheHeldRenewal(over: parked, beside: liveBefore, for: target)
+        var claimed: [String] = []
+        defer { claimed.forEach(renewals.endTheClaim) }
+        let incoming = try getLoginToPutOn(
+            parked,
+            over: liveSlot,
+            for: target,
+            claiming: &claimed
+        )
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,

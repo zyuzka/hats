@@ -1,142 +1,127 @@
 import Foundation
 
-struct HeldRenewals: Equatable {
-    private struct Answer: Equatable {
+struct HeldLogin: Equatable {
+    let login: RenewedLogin
+    let sentWith: String
+}
+
+final class HeldRenewals {
+    static let shared = HeldRenewals()
+
+    private struct Answer {
         let login: RenewedLogin
         var waiting: Set<String>
+        var unwritten: Set<String>
         var isStored: Bool
     }
 
+    private let lock = NSLock()
     private var answers: [String: Answer] = [:]
+    private var claimed: Set<String> = []
 
-    func findAnswer(to refreshToken: String) -> RenewedLogin? { answers[refreshToken]?.login }
+    var isEmpty: Bool { withLock { answers.isEmpty && claimed.isEmpty } }
 
-    func findTokenAnswered(in service: String, by accessToken: String?) -> String? {
-        answers.first { $0.value.waiting.contains(service) && $0.value.login.accessToken == accessToken }?.key
+    func hasClaimed(_ refreshToken: String) -> Bool { withLock { claimed.insert(refreshToken).inserted } }
+
+    func endTheClaim(of refreshToken: String) { withLock { _ = claimed.remove(refreshToken) } }
+
+    func findAnswer(for payload: CredentialPayload) -> HeldLogin? {
+        guard let sent = payload.oauth?.refreshToken, !sent.isEmpty else { return nil }
+
+        return withLock {
+            guard let login = answers[sent]?.login, login.accessToken != payload.accessToken else { return nil }
+
+            return HeldLogin(login: login, sentWith: sent)
+        }
     }
 
-    mutating func hold(
-        _ login: RenewedLogin,
-        sentWith refreshToken: String,
-        for services: Set<String>,
+    func findAnswer(storedIn service: String, with accessToken: String?) -> HeldLogin? {
+        withLock {
+            answers.first { $0.value.waiting.contains(service) && $0.value.login.accessToken == accessToken }
+                .map { HeldLogin(login: $0.value.login, sentWith: $0.key) }
+        }
+    }
+
+    func findUnwrittenSlots() -> Set<String> {
+        withLock { answers.values.reduce(into: Set()) { $0.formUnion($1.unwritten) } }
+    }
+
+    func findSlotsLostAtTheQuit() -> [String] {
+        withLock {
+            answers.values.reduce(into: Set()) { lost, answer in
+                lost.formUnion(answer.isStored || !answer.unwritten.isEmpty ? answer.unwritten : answer.waiting)
+            }.sorted()
+        }
+    }
+
+    func hold(
+        _ held: HeldLogin,
+        waiting: Set<String>,
+        unwritten: Set<String>,
         isStored: Bool
     ) {
-        guard !services.isEmpty else { return }
-        answers[refreshToken] = Answer(login: login, waiting: services, isStored: isStored)
+        let waiting = waiting.union(unwritten)
+        guard !waiting.isEmpty else { return }
+        withLock {
+            answers[held.sentWith] = Answer(
+                login: held.login,
+                waiting: waiting,
+                unwritten: unwritten,
+                isStored: isStored
+            )
+        }
     }
 
-    mutating func noteStored(_ refreshToken: String, in service: String) {
-        guard var answer = answers[refreshToken] else { return }
-        answer.isStored = true
-        answer.waiting.remove(service)
-        answers[refreshToken] = answer.waiting.isEmpty ? nil : answer
+    func noteUnwritten(_ held: HeldLogin, in service: String) {
+        withLock {
+            answers[held.sentWith]?.waiting.insert(service)
+            answers[held.sentWith]?.unwritten.insert(service)
+        }
     }
 
-    mutating func release(_ service: String) -> [String] { release(from: [service]) }
-
-    mutating func keep(_ services: Set<String>) -> [String] {
-        release(from: answers.values.reduce(into: Set()) { $0.formUnion($1.waiting) }.subtracting(services))
+    func noteStoredByASwitch(_ held: HeldLogin, in service: String) {
+        withLock {
+            answers[held.sentWith]?.isStored = true
+            answers[held.sentWith]?.unwritten.remove(service)
+        }
     }
 
-    private mutating func release(from over: Set<String>) -> [String] {
+    func noteStoredByAPoll(_ held: HeldLogin, in service: String) {
+        withLock {
+            guard var answer = answers[held.sentWith] else { return }
+            answer.isStored = true
+            answer.unwritten.remove(service)
+            answer.waiting.remove(service)
+            answers[held.sentWith] = answer.waiting.isEmpty ? nil : answer
+        }
+    }
+
+    func setReleased(_ service: String) -> [String] { withLock { setReleased([service]) } }
+
+    func setKept(only services: Set<String>) -> [String] {
+        withLock {
+            setReleased(answers.values.reduce(into: Set()) { $0.formUnion($1.waiting) }.subtracting(services))
+        }
+    }
+
+    private func setReleased(_ over: Set<String>) -> [String] {
         var lost: [String] = []
         for (token, held) in answers {
             var answer = held
             let released = answer.waiting.intersection(over)
             answer.waiting.subtract(released)
+            answer.unwritten.subtract(released)
             answers[token] = answer.waiting.isEmpty ? nil : answer
             if answer.waiting.isEmpty, !answer.isStored { lost += released.sorted() }
         }
 
         return lost
     }
-}
 
-extension AutoSwitchWatch {
-    enum HeldStep: Equatable {
-        case goOn(Data)
-        case trouble(UsageTrouble)
-    }
+    private func withLock<Result>(_ body: () -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
 
-    static func hold(
-        _ answer: (login: RenewedLogin, sentWith: String),
-        for services: Set<String>,
-        isStored: Bool,
-        in batch: inout Batch,
-        world: UsageWorld
-    ) {
-        guard !services.isEmpty else { return }
-        batch.held.hold(answer.login, sentWith: answer.sentWith, for: services, isStored: isStored)
-        world.log("renew.held", [
-            "login": GatewayCredential.fingerprint(answer.login.accessToken),
-            "slots": services.sorted().joined(separator: " "),
-            "stored": String(isStored),
-        ])
-    }
-
-    static func releaseTheHeldRenewals(
-        of service: String,
-        because reason: String,
-        in batch: inout Batch,
-        world: UsageWorld
-    ) {
-        for slot in batch.held.release(service) {
-            world.log("renew.heldDropped", ["reason": reason, "slot": slot])
-        }
-    }
-
-    static func writeTheHeldRenewals(
-        over raw: Data,
-        in service: String,
-        for id: String,
-        in batch: inout Batch,
-        world: UsageWorld
-    ) -> HeldStep {
-        var current = raw
-        let accessToken = CredentialPayload(raw: raw).accessToken
-        if let sent = batch.held.findTokenAnswered(in: service, by: accessToken) {
-            batch.renewals[id] = batch.held.findAnswer(to: sent)
-            batch.held.noteStored(sent, in: service)
-            world.log("renew.heldFoundStored", ["slot": service])
-        }
-        while let (sent, login) = Self.findHeldAnswer(for: current, among: batch.held) {
-            switch Self.stored(login, sentWith: sent, in: service, world: world) {
-            case .minted:
-                batch.held.noteStored(sent, in: service)
-                batch.renewals[id] = login
-                guard let merged = CredentialRewrite.merged(current, with: login) else { return .goOn(current) }
-                current = merged
-            case .notStored(_, let trouble):
-                return .trouble(trouble)
-            case .slotMoved(_, let trouble), .trouble(let trouble):
-                Self.releaseTheHeldRenewals(
-                    of: service,
-                    because: "the slot cannot take it",
-                    in: &batch,
-                    world: world
-                )
-                return .trouble(trouble)
-            }
-        }
-        Self.releaseTheHeldRenewals(
-            of: service,
-            because: "the slot carries another login",
-            in: &batch,
-            world: world
-        )
-
-        return .goOn(current)
-    }
-
-    static func findHeldAnswer(
-        for raw: Data,
-        among held: HeldRenewals
-    ) -> (sentWith: String, login: RenewedLogin)? {
-        let payload = CredentialPayload(raw: raw)
-        guard let sent = payload.oauth?.refreshToken, !sent.isEmpty,
-              let login = held.findAnswer(to: sent), login.accessToken != payload.accessToken
-        else { return nil }
-
-        return (sent, login)
+        return body()
     }
 }

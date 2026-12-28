@@ -29,7 +29,7 @@ struct UsagePollBatch {
     var mustRereadTheName = false
     var refusalsKnown: [String: Int] = [:]
     var parkedSlots: Set<String> = []
-    var held = HeldRenewals()
+    var refreshTokens: [String: String] = [:]
 
     mutating func refuse(_ id: String, asTheLoginOf owner: String) {
         renewals.removeValue(forKey: id)

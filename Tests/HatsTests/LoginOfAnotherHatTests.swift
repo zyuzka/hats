@@ -323,11 +323,11 @@ final class LoginOfAnotherHatTests: XCTestCase {
     func testARefusedAutoSwitchMarksTheHatAndTheNextPollChoosesAnother() {
         let rig = createRigThatWantsB()
 
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .marked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
 
         assertNeedsLogin(rig, "b", owner: "c@example.com")
         XCTAssertTrue(rig.lines.contains { $0.operation == "usage.trouble" && $0.details["hat"] == "b" })
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .markedAgain)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .markedAgain)
         rig.poll(after: 1, from: .outOfBand)
         XCTAssertEqual(rig.outcome().wearsHat, "c")
     }
@@ -335,10 +335,10 @@ final class LoginOfAnotherHatTests: XCTestCase {
     func testOnlyThatRefusalMarksTheHat() {
         let rig = createRigThatWantsB()
 
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: SwitchError.liveChangedDuringTheCheck), .notMarked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: SwitchError.liveChangedDuringTheCheck), .notMarked)
         XCTAssertFalse(rig.lines.contains { $0.operation == "usage.refusalNotMarked" })
         for id in ["nobody", "a"] {
-            XCTAssertEqual(rig.watch.markTheRefusal(of: id, after: refusal), .notMarked)
+            XCTAssertEqual(rig.watch.setRefusal(of: id, after: refusal), .notMarked)
             XCTAssertEqual(rig.lines.last?.operation, "usage.refusalNotMarked")
             XCTAssertEqual(rig.lines.last?.details["hat"], id)
         }
@@ -358,7 +358,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             let flow = SwitchRefusalFlow(
                 mark: {
                     steps.append("mark")
-                    return mark ?? rig.watch.markTheRefusal(of: $0, after: $1)
+                    return mark ?? rig.watch.setRefusal(of: $0, after: $1)
                 },
                 redraw: { steps.append("redraw") },
                 poll: { steps.append("poll") }
@@ -375,9 +375,11 @@ final class LoginOfAnotherHatTests: XCTestCase {
             ("AppDelegate+AutoSwitch.swift", "createRefusalFlow(polling: .outOfBand).take(error, of: id)"),
             ("AppDelegate+HandWear.swift", "createRefusalFlow(polling: .person).take(error, of: id)"),
             ("main.swift", "usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }"),
+            ("main.swift", "usage.noteTheRenewalsLostAtTheQuit()"),
+            ("AppDelegate+Redraw.swift", "weekly.forget(anothers)"),
+            ("AccountStore.swift", "AccountStore(renewals: .shared, "),
+            ("AutoSwitchWatch.swift", "var renewals = HeldRenewals.shared"),
             ("main.swift", "usage.onAnothersLiveLogin = { [weak self] in self?.syncWithWorld(reportingErrors: false) }"),
-            ("main.swift", "store.heldRenewals = { [weak self] in self?.usage.memory.held ?? HeldRenewals() }"),
-            ("main.swift", "store.onHeldRenewalStored = { [weak self] in self?.usage.noteHeldRenewalStored($0, in: $1) }"),
         ] {
             XCTAssertTrue(try source(file).contains(line), line)
         }
@@ -394,7 +396,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
                 guard token == "token-b" else { return }
                 rig.whenAsked = { _ in }
                 DispatchQueue.main.sync {
-                    XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: self.refusal), .marked)
+                    XCTAssertEqual(rig.watch.setRefusal(of: "b", after: self.refusal), .marked)
                 }
             }
 
@@ -410,7 +412,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testTheMarkStaysWhileTheTokenIsTheSameAndNobodyAnswers() {
         let rig = createRigThatWantsB()
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .marked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
         let asked = rig.asks(for: "b")
 
         rig.poll()
@@ -424,7 +426,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testAnAnswerThatTheLoginIsItsOwnEndsTheMark() {
         let rig = createRigThatWantsB()
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .marked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
         rig.slots.profiles["token-b"] = says("b")
 
         rig.poll()
@@ -439,13 +441,13 @@ final class LoginOfAnotherHatTests: XCTestCase {
         let rig = createRig()
         rig.poll()
 
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .marked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
         rig.poll()
         XCTAssertEqual(questions(rig, about: "token-b"), 2)
         XCTAssertNil(rig.watch.troubles["b"])
         XCTAssertEqual(percent(rig, "b"), 10)
 
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .markedAgain)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .markedAgain)
         assertNeedsLogin(rig, "b", owner: "c@example.com")
         rig.slots.profiles["token-b"] = nil
         rig.poll()
@@ -454,7 +456,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testANewLoginEndsTheMark() {
         let rig = createRigThatWantsB()
-        XCTAssertEqual(rig.watch.markTheRefusal(of: "b", after: refusal), .marked)
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: refusal), .marked)
         rig.poll()
 
         rig.store("new-b", of: "b")
@@ -512,7 +514,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             XCTAssertEqual(stored(in: rig, of: "b")?.accessToken, "minted", name)
             XCTAssertEqual(percent(rig, "b"), 44, name)
             XCTAssertNil(rig.watch.troubles["b"], name)
-            XCTAssertEqual(rig.watch.memory.held, HeldRenewals(), name)
+            XCTAssertTrue(rig.watch.renewals.isEmpty, name)
         }
     }
 
@@ -561,7 +563,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             }
             breakReads(of: service, in: rig, afterTheWrite: afterTheWrite)
             rig.poll()
-            XCTAssertNotNil(rig.watch.memory.held.findAnswer(to: "refresh-b"), name)
+            XCTAssertEqual(rig.watch.renewals.findUnwrittenSlots(), [Slot.parked("b")], name)
             XCTAssertEqual(rig.slots.writes.count, writesBefore, name)
             XCTAssertEqual(recorded, [], name)
 
@@ -575,7 +577,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             XCTAssertEqual(logged("renew.notStored", in: rig).count, 1, name)
             XCTAssertEqual(logged("renew.heldFoundStored", in: rig).count, writesBefore, name)
             XCTAssertEqual(logged("renew.heldDropped", in: rig), [], name)
-            XCTAssertEqual(rig.watch.memory.held, HeldRenewals(), name)
+            XCTAssertTrue(rig.watch.renewals.isEmpty, name)
         }
     }
 
@@ -610,7 +612,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
                 "slot": Slot.parked("b"),
             ]])
             XCTAssertEqual(rig.slots.writes.count, 1)
-            XCTAssertEqual(rig.watch.memory.held, HeldRenewals())
+            XCTAssertTrue(rig.watch.renewals.isEmpty)
         }
     }
 
@@ -668,7 +670,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             XCTAssertEqual(percent(rig, "b"), 44, "\(order)")
             assertNeedsLogin(rig, "c", owner: "b@example.com")
             XCTAssertEqual(recorded, ["b"], "\(order)")
-            XCTAssertEqual(rig.watch.memory.held, HeldRenewals(), "\(order)")
+            XCTAssertTrue(rig.watch.renewals.isEmpty, "\(order)")
             XCTAssertEqual(logged("renew.heldDropped", in: rig), [], "\(order)")
         }
     }
@@ -693,13 +695,13 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(stored(in: rig, of: "c")?.refreshToken, "r-2")
         rig.slots.readFailures = [Slot.parked("b")]
         rig.poll()
-        XCTAssertNotNil(rig.watch.memory.held.findAnswer(to: "refresh-c"))
+        XCTAssertEqual(rig.watch.renewals.findUnwrittenSlots(), [Slot.parked("b")])
         rig.slots.readFailures = []
         rig.poll()
 
         XCTAssertEqual(stored(in: rig, of: "b")?.refreshToken, "r-2")
         XCTAssertEqual(rig.slots.renewals.count, 1)
-        XCTAssertEqual(rig.watch.memory.held, HeldRenewals())
+        XCTAssertTrue(rig.watch.renewals.isEmpty)
     }
 
     func testAnAnswerThatCannotBeWrittenIsNotHeld() {
@@ -708,10 +710,116 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.poll()
 
         XCTAssertEqual(rig.watch.troubles["b"], .renewalFailed("the credential could not be rewritten"))
-        XCTAssertEqual(rig.watch.memory.held, HeldRenewals())
+        XCTAssertTrue(rig.watch.renewals.isEmpty)
         rig.slots.answer = minted("minted", refresh: "r-2", by: rig)
         rig.poll()
         XCTAssertEqual(percent(rig, "b"), 44)
+    }
+
+    func testAnOrdinaryRenewalIsNotSaidToBeHeld() {
+        let rig = createRigWithARenewal()
+
+        rig.poll()
+
+        XCTAssertEqual(percent(rig, "b"), 44)
+        XCTAssertEqual(logged("renew.held", in: rig), [])
+    }
+
+    func testASlotThatReallyCarriesTheTokenIsNamedAndIsNoTargetUntilItIsWritten() {
+        let rig = createRig()
+        rig.store("token-c", of: "b")
+        rig.poll()
+        for id in ["b", "c"] {
+            rig.slots.contents[Slot.parked(id)] = credential(
+                access: "token-c",
+                expiresAt: milliseconds(rig.now.addingTimeInterval(-60)),
+                refresh: "refresh-c"
+            )
+        }
+        rig.slots.answer = minted("minted", refresh: "r-2", by: rig)
+        rig.slots.profiles["minted"] = says("c")
+
+        rig.poll()
+
+        XCTAssertEqual(logged("renew.held", in: rig).map { $0["slots"] }, [Slot.parked("b")])
+        XCTAssertEqual(rig.watch.renewals.findUnwrittenSlots(), [Slot.parked("b")])
+    }
+
+    func testAHatWhoseRenewedLoginIsNotStoredIsNoTarget() {
+        let rig = createRig()
+        rig.answers["token-a"] = rig.used(99)
+        rig.poll()
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+        rig.store("old", of: "b", expired: true)
+        rig.slots.answer = minted("minted", refresh: "r-2", by: rig)
+        rig.slots.profiles["minted"] = says("b")
+        rig.answers["minted"] = rig.used(10)
+        rig.slots.writeFailures = [Slot.parked("b")]
+
+        rig.poll()
+
+        XCTAssertEqual(percent(rig, "b"), 10, "its earlier number is kept, and still it is passed over")
+        XCTAssertEqual(rig.outcome().wearsHat, "c")
+        rig.slots.writeFailures = []
+        rig.poll()
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+    }
+
+    func testARereadNameHandsTheWaitsOfTheDiscardedPollToTheRepeat() {
+        let rig = createRig()
+        rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+        rig.store("fresh-b", of: "a")
+        rig.slots.profiles["fresh-b"] = says("b")
+        rig.answers["fresh-b"] = .errored(429)
+        rig.answers["token-c"] = .errored(429)
+        var live = "a@example.com"
+        rig.findHats = { [unowned rig] in ClaudeDoors.hatsForUsage(rig.accounts, live: live) }
+        rig.whenTheNameIsReread = { live = "b@example.com" }
+
+        rig.poll()
+
+        XCTAssertEqual(rig.asked.filter { $0 == "fresh-b" }.count, 1, "the worn login waits under its new hat")
+        XCTAssertEqual(rig.asks(for: "c"), 1)
+        XCTAssertEqual(rig.watch.troubles["c"], .fetchFailed("http 429"))
+        XCTAssertEqual(rig.watch.troubles["b"], .fetchFailed("http 429"))
+        XCTAssertEqual(percent(rig, "a"), 10)
+    }
+
+    func testTheWeekOfAHatWithTheLoginOfAnotherIsForgotten() {
+        let rig = createRig()
+        rig.store("token-c", of: "b")
+        rig.poll()
+        XCTAssertEqual(rig.watch.hatsWithAnothersLogin, ["b"])
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("week-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var record = WeeklyRecord(url: url)
+        let week = UsageReading(session: nil, weekly: UsageWindow(used: 40, limit: 100, resetsAt: nil))
+        _ = record.noteAPoll(["b": week, "c": week], fresh: ["b", "c"], liveIDs: ["b", "c"])
+
+        record.forget(rig.watch.hatsWithAnothersLogin)
+        XCTAssertEqual(record.noteAPoll([:], fresh: [], liveIDs: ["b", "c"]), .written)
+
+        XCTAssertEqual(Array(WeeklyRecord(url: url).memory.hats.keys), ["c"], "also after a restart")
+        rig.store("new-b", of: "b")
+        rig.slots.profiles["new-b"] = nil
+        rig.poll()
+        XCTAssertEqual(rig.watch.hatsWithAnothersLogin, [])
+    }
+
+    func testARenewedLoginLostAtTheQuitIsWritten() {
+        let rig = createRigWithARenewal()
+        rig.watch.noteTheRenewalsLostAtTheQuit()
+        XCTAssertTrue(rig.lines.isEmpty)
+        rig.slots.writeFailures = [Slot.parked("b")]
+        rig.poll()
+
+        rig.watch.noteTheRenewalsLostAtTheQuit()
+
+        XCTAssertEqual(rig.lines.last?.operation, "renew.heldDropped")
+        XCTAssertEqual(rig.lines.last?.details, [
+            "reason": "Hats quit before it was stored",
+            "slot": Slot.parked("b"),
+        ])
     }
 
     func testAHeldRenewalLeavesWithItsHat() {
@@ -722,7 +830,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.accounts.remove(at: 1)
         rig.poll()
 
-        XCTAssertEqual(rig.watch.memory.held, HeldRenewals())
+        XCTAssertTrue(rig.watch.renewals.isEmpty)
         XCTAssertEqual(rig.lines.filter { $0.operation == "renew.heldDropped" }.map(\.details), [[
             "reason": "the hat is gone",
             "slot": Slot.parked("b"),

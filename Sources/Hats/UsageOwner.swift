@@ -1,7 +1,7 @@
 import Foundation
 
 extension UsagePollBatch {
-    func respecting(_ memory: LoginMemory) -> UsagePollBatch {
+    func getBatch(respecting memory: LoginMemory) -> UsagePollBatch {
         var batch = self
         for (id, login) in logins where !login.isWorn && !provenOwn.contains(id) {
             guard let owner = memory.getOwnerNamedByTheSwitch(for: id, holding: login),
@@ -11,6 +11,28 @@ extension UsagePollBatch {
         }
 
         return batch
+    }
+
+    func getOutcomes(movedFrom before: String?, to now: String?) -> UsagePollBatch {
+        var moved = UsagePollBatch()
+        moved.readings = readings
+        moved.troubles = troubles
+        moved.renewals = renewals
+        moved.waiting = waiting
+        moved.logins = logins
+        guard let before, before != now else { return moved }
+        moved.readings[before] = nil
+        moved.troubles[before] = nil
+        moved.logins[before] = nil
+        moved.waiting.remove(before)
+        guard let now else { return moved }
+        moved.readings[now] = readings[before]
+        moved.troubles[now] = troubles[before]
+        moved.logins[now] = logins[before]
+        moved.renewals[now] = nil
+        if waiting.contains(before) { moved.waiting.insert(now) } else { moved.waiting.remove(now) }
+
+        return moved
     }
 }
 

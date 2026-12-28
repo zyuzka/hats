@@ -29,11 +29,10 @@ extension AutoSwitchWatch {
     static func fetched(_ hats: Hats, world: UsageWorld) -> Batch {
         var batch = Batch()
         batch.owners = world.memory.owners
-        batch.held = world.memory.held
         batch.refusalsKnown = world.memory.refused.mapValues(\.number)
         batch.parkedSlots = Set(hats.filter { !$0.isWearing }.map { Slot.parked($0.id) })
         for hat in hats.filter(\.isWearing) + hats.filter({ !$0.isWearing }) {
-            guard let slot = Self.readTheSlot(of: hat, in: &batch, world: world) else { continue }
+            guard let slot = Self.findSlot(of: hat, in: &batch, world: world) else { continue }
             Self.ask(for: hat, with: slot, in: &batch, world: world)
             if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
@@ -41,7 +40,7 @@ extension AutoSwitchWatch {
         return batch
     }
 
-    private static func readTheSlot(
+    private static func findSlot(
         of hat: (id: String, isWearing: Bool),
         in batch: inout Batch,
         world: UsageWorld
@@ -61,12 +60,14 @@ extension AutoSwitchWatch {
         }
         guard let raw = stored else {
             batch.troubles[hat.id] = .nothingStored
-            Self.releaseTheHeldRenewals(of: service, because: "the slot is empty", in: &batch, world: world)
+            Self.releaseTheHeldRenewals(of: service, because: "the slot is empty", world: world)
             return nil
         }
         guard !hat.isWearing else { return (service, raw) }
-        switch Self.writeTheHeldRenewals(over: raw, in: service, for: hat.id, in: &batch, world: world) {
+        batch.refreshTokens[service] = CredentialPayload(raw: raw).oauth?.refreshToken ?? ""
+        switch Self.setHeldRenewals(over: raw, in: service, for: hat.id, in: &batch, world: world) {
         case .goOn(let current):
+            batch.refreshTokens[service] = CredentialPayload(raw: current).oauth?.refreshToken ?? ""
             return (service, current)
         case .trouble(let trouble):
             batch.logins[hat.id] = SeenLogin(token: CredentialPayload(raw: raw).accessToken, isWorn: false)

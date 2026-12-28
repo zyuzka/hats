@@ -6,6 +6,12 @@ enum LoginOwnership: Equatable {
     case stranger(String)
     case unanswered(String)
 
+    var isAnothers: Bool {
+        guard case .anothers = self else { return false }
+
+        return true
+    }
+
     var isOfAnotherAccount: Bool {
         switch self {
         case .anothers, .stranger: return true
@@ -75,7 +81,6 @@ struct LoginMemory {
     var hats: [Account] = []
     var owners = LoginOwners()
     var refused: [String: RefusedLogin] = [:]
-    var held = HeldRenewals()
 
     func getOwnerNamedByTheSwitch(for id: String, holding login: SeenLogin) -> String? {
         guard let refusal = refused[id], refusal.isInForce, refusal.fingerprint == login.fingerprint else { return nil }
@@ -83,7 +88,7 @@ struct LoginMemory {
         return refusal.owner
     }
 
-    mutating func refuse(_ id: String, holding fingerprint: String, asTheLoginOf owner: String) -> RefusalMark {
+    mutating func setRefused(_ id: String, holding fingerprint: String, asTheLoginOf owner: String) -> RefusalMark {
         let earlier = refused[id]
         refused[id] = RefusedLogin(
             fingerprint: fingerprint,
@@ -97,7 +102,6 @@ struct LoginMemory {
 
     mutating func take(_ batch: UsagePollBatch) {
         owners = batch.owners
-        held = batch.held
         for (id, refusal) in refused {
             if batch.provenOwn.contains(id) {
                 refused[id]?.isInForce = false
@@ -107,11 +111,9 @@ struct LoginMemory {
         }
     }
 
-    mutating func keepOnly(_ logins: SeenLogins, among ids: Set<String>) -> [String] {
+    mutating func keepOnly(_ logins: SeenLogins) {
         let fingerprints = logins.fingerprints
         owners.keep(Set(fingerprints.values))
         refused = refused.filter { fingerprints[$0.key] == $0.value.fingerprint }
-
-        return held.keep(Set(ids.map(Slot.parked)))
     }
 }

@@ -29,6 +29,7 @@ final class PollRig {
         for id in ids { store("token-\(id)", of: id) }
         policy.order = ids
         watch.silence = slots.silence
+        watch.renewals = HeldRenewals()
         watch.clock = { [unowned self] in self.now }
         watch.makeWorld = { [unowned self] _ in
             var world = self.slots.world(now: self.now)

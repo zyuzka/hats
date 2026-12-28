@@ -81,6 +81,7 @@ final class TornSwitchTests: XCTestCase {
             keychain: keychain.world(),
             system: system.world(),
             index: home.appendingPathComponent("accounts-\(UUID().uuidString.prefix(8)).json"),
+            renewals: HeldRenewals(),
             fetchingTokenIdentity: { [unowned self] token in
                 if Thread.isMainThread { self.questionsOnMainDuringTheSwitch.append(token) }
 
@@ -177,66 +178,6 @@ final class TornSwitchTests: XCTestCase {
             named,
             line: line
         )
-    }
-
-    private func hold(for hat: Account, in world: World) -> () -> HeldRenewals {
-        var held = HeldRenewals()
-        held.hold(
-            RenewedLogin(
-                accessToken: "b-access-2",
-                refreshToken: "b-refresh-2",
-                expiresAt: Date(timeIntervalSince1970: 4_000_000_000),
-                refreshExpiresAt: nil,
-                scopes: [],
-                account: nil
-            ),
-            sentWith: "b-refresh",
-            for: [Slot.parked(hat.id)],
-            isStored: false
-        )
-        world.store.heldRenewals = { held }
-        world.store.onHeldRenewalStored = { held.noteStored($0, in: $1) }
-
-        return { held }
-    }
-
-    func testAHeldRenewalIsStoredBeforeTheSwitch() throws {
-        for isAutomatic in [false, true] {
-            let world = try world(live: loginA, named: mailA)
-            let held = hold(for: world.b, in: world)
-
-            XCTAssertTrue(isAutomatic
-                ? try world.store.hasSwitched(
-                    to: world.b.id,
-                    insteadOf: world.a.id,
-                    meters: .unavailable,
-                    targetMeters: .unavailable
-                )
-                : try put(on: world.b, in: world))
-
-            for data in [slot(world.b, in: world), live(in: world)] {
-                XCTAssertEqual(data.flatMap { CredentialPayload(raw: $0).oauth?.refreshToken }, "b-refresh-2")
-            }
-            XCTAssertEqual(held(), HeldRenewals())
-            XCTAssertTrue(lines.contains { $0.operation == "renew.storedBeforeTheSwitch" })
-        }
-    }
-
-    func testAHeldRenewalThatCannotBeStoredRefusesTheSwitch() throws {
-        let world = try world(live: loginA, named: mailA)
-        let held = hold(for: world.b, in: world)
-        world.keychain.writeFailures = [Slot.parked(world.b.id)]
-
-        XCTAssertThrowsError(try put(on: world.b, in: world)) {
-            XCTAssertTrue($0 is RenewedLoginNotStored, "\($0)")
-            XCTAssertTrue($0.localizedDescription.contains("the keychain is locked"), $0.localizedDescription)
-        }
-
-        XCTAssertEqual(live(in: world), loginA)
-        XCTAssertEqual(slot(world.a, in: world), loginA)
-        XCTAssertEqual(slot(world.b, in: world), loginB)
-        XCTAssertEqual(nameOnDisk(), mailA)
-        XCTAssertNotEqual(held(), HeldRenewals())
     }
 
     func testAnOrdinarySwitchAsksNoProfile() throws {

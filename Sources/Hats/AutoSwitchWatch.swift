@@ -42,6 +42,7 @@ final class AutoSwitchWatch {
     var wakeDelay: TimeInterval = AutoSwitchWatch.afterAWake
     var clock: () -> Date = Date.init
     var silence = KeychainSilence.shared
+    var renewals = HeldRenewals.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var knownHats: () -> [Account] = {
@@ -117,12 +118,14 @@ final class AutoSwitchWatch {
         let logins = logins
         memory.hats = knownHats()
         let memory = memory
+        let renewals = renewals
         let slotWait = SlotWait(silence: silence, interval: interval)
         let personAskedAt = personAskedAt
         self.personAskedAt = nil
         queue.async { [weak self, allowed] in
             var world = makeWorld(osAccount)
             world.memory = memory
+            world.renewals = renewals
             world.mayAsk = { allowed.contains($0) || logins.isNew($1, for: $0) }
             Self.setTheWait(
                 slotWait,
@@ -163,12 +166,12 @@ final class AutoSwitchWatch {
     }
 
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
-        let batch = batch.respecting(memory)
+        let batch = batch.getBatch(respecting: memory)
         let taken = batch.renewals.isEmpty ? [] : onRenewals(batch.renewals)
         let renewed = taken.subtracting(batch.refusedWhileParked)
         if !renewed.isEmpty { onAuthObservation([], renewed) }
         memory.take(batch)
-        rereadTheNameIfTheLiveLoginIsAnothers(batch, polled: polled)
+        let isTheNameReread = hasRereadTheName(after: batch, polled: polled)
         inFlight = false
         guard timer != nil else {
             pending = nil
@@ -177,16 +180,11 @@ final class AutoSwitchWatch {
         if let now = provider?(), Self.shape(now) != Self.shape(polled) {
             Journal.log("usage.pollDiscarded", ["reason": "the hats moved while it ran"])
             pending = nil
+            if isTheNameReread { noteWhatTheDiscardedPollMet(batch, polled: polled, now: now) }
             poll(now, from: source)
             return
         }
-        noteTheLogins(of: batch)
-        Self.noteOutcomes(
-            into: &backoff,
-            batch: batch,
-            every: interval,
-            at: pollStartedAt ?? clock()
-        )
+        noteTheOutcomes(of: batch)
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
@@ -235,10 +233,32 @@ final class AutoSwitchWatch {
         }
     }
 
+    private func noteTheOutcomes(of batch: Batch) {
+        noteTheLogins(of: batch)
+        Self.noteOutcomes(
+            into: &backoff,
+            batch: batch,
+            every: interval,
+            at: pollStartedAt ?? clock()
+        )
+    }
+
+    private func noteWhatTheDiscardedPollMet(_ batch: Batch, polled: Hats, now: Hats) {
+        let met = batch.getOutcomes(
+            movedFrom: polled.first(where: \.isWearing)?.id,
+            to: now.first(where: \.isWearing)?.id
+        )
+        noteTheOutcomes(of: met)
+        troublesOfTheHats.merge(met.troubles.filter { $0.value != .credentialUnanswered }) { _, new in new }
+    }
+
     private func noteTheLogins(of batch: Batch) {
         for (id, login) in batch.logins {
             if logins.isNew(login, for: id) { backoff.succeeded(id) }
-            if logins.hasANewToken(login, for: id) { refusedWhileParked.remove(id) }
+            if logins.hasANewToken(login, for: id) {
+                refusedWhileParked.remove(id)
+                ownerships.removeValue(forKey: id)
+            }
             logins.note(login, for: id)
         }
     }
@@ -296,7 +316,7 @@ final class AutoSwitchWatch {
 }
 
 extension AutoSwitchWatch {
-    func markTheRefusal(of id: String, after error: Error) -> RefusalMark {
+    func setRefusal(of id: String, after error: Error) -> RefusalMark {
         guard case SwitchError.storedLoginIsAnothers(_, let owner) = error else { return .notMarked }
         guard let login = logins.getLogin(of: id), login.hasAToken, !login.isWorn else {
             journaling("usage.refusalNotMarked", [
@@ -305,7 +325,7 @@ extension AutoSwitchWatch {
             ])
             return .notMarked
         }
-        let mark = memory.refuse(id, holding: login.fingerprint, asTheLoginOf: owner)
+        let mark = memory.setRefused(id, holding: login.fingerprint, asTheLoginOf: owner)
         let before = troubles
         troublesOfTheHats[id] = .anothersLogin(owner)
         troubles[id] = .anothersLogin(owner)
@@ -319,21 +339,27 @@ extension AutoSwitchWatch {
         return mark
     }
 
-    func noteHeldRenewalStored(_ refreshToken: String, in slot: String) {
-        memory.held.noteStored(refreshToken, in: slot)
+    var hatsWithAnothersLogin: Set<String> {
+        let owned = ownerships.filter { $0.value.isAnothers }.keys
+        let refused = troubles.filter(\.value.isAboutAnothersLogin).keys
+
+        return Set(owned).union(refused)
     }
 
     private func forgetWhatNoHatHolds(among ids: Set<String>) {
-        for slot in memory.keepOnly(logins, among: ids) {
+        memory.keepOnly(logins)
+        for slot in renewals.setKept(only: Set(ids.map(Slot.parked))) {
             journaling("renew.heldDropped", ["reason": "the hat is gone", "slot": slot])
         }
     }
 
-    private func rereadTheNameIfTheLiveLoginIsAnothers(_ batch: Batch, polled: Hats) {
+    private func hasRereadTheName(after batch: Batch, polled: Hats) -> Bool {
         guard batch.mustRereadTheName, timer != nil,
               let now = provider?(), Self.shape(now) == Self.shape(polled)
-        else { return }
+        else { return false }
         onAnothersLiveLogin()
+
+        return true
     }
 
     private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {

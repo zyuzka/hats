@@ -21,7 +21,7 @@ struct SwitchRefusalFlow {
 extension AppDelegate {
     func createRefusalFlow(polling source: PollSource) -> SwitchRefusalFlow {
         SwitchRefusalFlow(
-            mark: { [weak self] in self?.usage.markTheRefusal(of: $0, after: $1) ?? .notMarked },
+            mark: { [weak self] in self?.usage.setRefusal(of: $0, after: $1) ?? .notMarked },
             redraw: { [weak self] in self?.redrawAfterTheLiveSlotMayHaveMoved() },
             poll: { [weak self] in
                 guard let self else { return }

@@ -13,6 +13,11 @@ struct UsageWorld {
     var mustWait: (String) -> Bool
     var knownLive: LiveRead?
     var memory = LoginMemory()
+    var renewals = HeldRenewals()
+
+    var writer: RenewalWriter {
+        RenewalWriter(liveSlot: liveSlot, read: read, write: write, mustWait: mustWait, log: log)
+    }
 
     static func real(keychain: KeychainWorld) -> UsageWorld {
         UsageWorld(

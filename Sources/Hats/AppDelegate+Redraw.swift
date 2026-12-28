@@ -95,7 +95,10 @@ extension AppDelegate {
 
     func rememberTheWeek() {
         let liveIDs = WeeklyRecord.findLiveIDs(store.accounts.map(\.id), indexIsUnusable: store.indexUnusable != nil)
-        switch weekly.noteAPoll(usage.readings, fresh: usage.freshInTheLastPoll, liveIDs: liveIDs) {
+        let anothers = usage.hatsWithAnothersLogin
+        weekly.forget(anothers)
+        let fresh = usage.freshInTheLastPoll.subtracting(anothers)
+        switch weekly.noteAPoll(usage.readings, fresh: fresh, liveIDs: liveIDs) {
         case .failed(let reason):
             guard lastWeeklyFailure.shouldWrite(reason) else { return }
             Journal.log("weekly.notSaved", ["reason": reason])
