@@ -462,6 +462,15 @@ by the switch until you clear the mark; you can still put it on yourself from th
 that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
 shown in pink in the menu and in Settings.
 
+A Claude login lives for about a month and then needs a new one. A day before the end you get one
+notification for each hat. When the login of the worn hat has ended, the switch puts on the next hat by
+the same rules and names the hat whose login ended. With no hat to put on, or with the switch off, one
+notification asks you to log in again. The end is proven by the end date of the login: if you log out
+yourself before that date, nothing changes; if that date passes while you are still logged out, it counts
+as the end. While the access token still works, the hat stays on. For Codex the sign is a worn login that the
+server refuses, or that has expired and cannot be renewed; there is no warning a day before. "Notify me when it
+changes" also turns these notifications off.
+
 <details>
 <summary><strong>Troubleshooting:</strong> <code>claude</code> reports a connection error, and <code>echo $ANTHROPIC_BASE_URL</code> prints <code>http://127.0.0.1:8787</code></summary>
 

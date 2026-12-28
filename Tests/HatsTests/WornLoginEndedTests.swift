@@ -259,6 +259,21 @@ final class WornLoginEndedTests: ShownLoginCase {
         )
     }
 
+    func testTheEndedHatIsNotNamedAmongTheHatsOnVacation() throws {
+        for hat in [a, b, c].compactMap({ $0 }) { try store.setVacation(hat.id, on: true, at: Date()) }
+        try wearA(endsIn: -60)
+        try erase()
+        openTheMenu()
+        land()
+        var shown = snapshot
+        shown.autoSwitchWarning = decide().warning
+
+        guard case .loginEnded(_, .othersAreOnVacation(let away)) = shown.warningAboutTheWornHat else {
+            return XCTFail("\(String(describing: shown.warningAboutTheWornHat))")
+        }
+        XCTAssertEqual(away.map(\.id), [b.id, c.id])
+    }
+
     func testTheWarningIsShownInTheMenuWithTheLoginOfTheEndedHat() throws {
         settings.autoSwitch.isOn = false
         try wearA(endsIn: -60)
@@ -589,6 +604,33 @@ final class CodexWornLoginEndedTests: XCTestCase {
             CodexAutoSwitch.findWarningWhileOff(AutoSwitchPolicy(isOn: false), rows: shown),
             .loginEnded(EndedLogin(hat: "a", title: "a@example.com"), nil)
         )
+    }
+
+    func testTheNextCodexHatGoesOnOverALoginThatIsDead() throws {
+        let home = CodexFixture.home()
+        defer { try? FileManager.default.removeItem(at: home.url) }
+        let keychain = FakeKeychain()
+        let next = CodexFixture.login(CodexFixture.personal, refresh: "next")
+        let dead = CodexFixture.login(CodexFixture.work, refresh: "", expiresAt: now.addingTimeInterval(-60))
+        let (work, personal) = (
+            CodexFixture.ticket("a", CodexFixture.work),
+            CodexFixture.ticket("b", CodexFixture.personal)
+        )
+        try dead.write(to: home.auth)
+        keychain.contents[Slot.codexParked(personal.id)] = next
+        let desk = CodexDesk(world: FakeCodexServer().world(home: home, keychain: keychain))
+        desk.noteWorn(work.id)
+        XCTAssertEqual(CodexUsageStep.of(dead, at: now), .trouble(.needsLogin))
+        XCTAssertTrue(CodexAutoSwitch.isStillEnded(dead, seen: nil, at: now))
+
+        var result: CodexAutoWear?
+        desk.wear(
+            deciding: { CodexAutoPick(target: personal, insteadOf: work.id, among: [work, personal]) },
+            then: { result = $0 }
+        )
+
+        guard case .worn? = result else { return XCTFail("\(String(describing: result))") }
+        XCTAssertEqual(try Data(contentsOf: home.auth), next)
     }
 
     func testANewLiveLoginCancelsTheSwitch() {
