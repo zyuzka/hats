@@ -31,7 +31,7 @@ from handoff_marks import (
     get_taken_kind,
 )
 from handoff_proc import get_pid_state, get_verdict
-from handoff_render import get_joined, get_list_line, get_list_text
+from handoff_render import find_left_out, get_joined, get_kept, get_list_line, get_list_text
 from handoff_requests import get_user_request_line
 from handoff_text import cap_utf16, get_shown, get_topic, get_units
 
@@ -233,11 +233,15 @@ def find_marks(shown, markers):
 def find_model_marks(blocks, found):
     marks = [None] * len(found)
     dropped = 0
+    left_out = find_left_out(blocks)
     for index, mark in enumerate(found):
         if not mark:
             continue
+        if index + 1 in left_out:
+            dropped += 1
+            continue
         marks[index] = f"{MARK_INDENT}{get_facts(mark, MARK_WORDS)}. {LIST_ASK}"
-        if get_units(get_joined(blocks, marks)) > OUTPUT_LIMIT:
+        if get_units(get_joined(*get_kept(blocks, left_out, marks))) > OUTPUT_LIMIT:
             marks[index] = None
             dropped += 1
 

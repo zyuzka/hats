@@ -211,39 +211,28 @@ def get_list_blocks(markers):
 
 def get_list_text(blocks, marks=None):
     """The list for the model within OUTPUT_LIMIT; a note marked as holding a possible secret goes whole or not
-    at all, and the head names the ones left out."""
-    text = get_joined(blocks, marks)
-    if get_units(text) <= OUTPUT_LIMIT or not any(is_marked(block) for block in blocks[1:]):
-        return cap_utf16(text, OUTPUT_LIMIT)
+    at all, and the head names the ones left out. marks are lines that find_model_marks found room for."""
+    kept = get_kept(blocks, find_left_out(blocks), marks)
+
+    return cap_utf16(get_joined(*kept), OUTPUT_LIMIT)
+
+
+def find_left_out(blocks):
     left_out = []
     while True:
-        head = [get_list_head(True, left_out)]
-        found = find_marked_over_limit(
-            head,
-            blocks,
-            marks,
-            left_out,
-        )
+        found = find_marked_over_limit(blocks, left_out)
         if found is None:
-            kept = get_kept(
-                head,
-                blocks,
-                marks,
-                left_out,
-            )
-
-            return cap_utf16(get_joined(*kept), OUTPUT_LIMIT)
+            return left_out
         left_out = sorted([*left_out, found])
 
 
 def get_kept(
-    head,
     blocks,
-    marks,
     left_out,
+    marks=None,
     last=None,
 ):
-    kept, kept_marks = [head], []
+    kept, kept_marks = [[get_list_head(True, left_out)] if left_out else blocks[0]], []
     for index, block in enumerate(blocks[1:last], 1):
         if index not in left_out:
             kept.append(block)
@@ -252,20 +241,14 @@ def get_kept(
     return kept, kept_marks
 
 
-def find_marked_over_limit(
-    head,
-    blocks,
-    marks,
-    left_out,
-):
+def find_marked_over_limit(blocks, left_out):
     for index, block in enumerate(blocks[1:], 1):
         if index in left_out or not is_marked(block):
             continue
         kept = get_kept(
-            head,
             blocks,
-            marks,
             left_out,
+            None,
             index + 1,
         )
         if get_units(get_joined(*kept)) > OUTPUT_LIMIT:

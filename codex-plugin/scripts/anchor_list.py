@@ -4,8 +4,8 @@
 Runs on SessionStart with the source startup (the matcher in hooks.json; the source is checked here too).
 Codex fires it with the user's first message, not when the window opens (measured 2026-11-20, Codex
 0.170.0). The list is built only by the Claude plugin of Hats, the one that writes the anchors: this hook
-runs its `handoff.py list --cwd <cwd>` and passes its output on as it is — systemMessage, which Codex shows
-as `↳ Hook · <text>`, and hookSpecificOutput.additionalContext, which reaches the model.
+runs its `handoff.py list --cwd <cwd> --withhold` and passes its output on as it is — systemMessage, which
+Codex shows as `↳ Hook · <text>`, and hookSpecificOutput.additionalContext, which reaches the model.
 
 Where handoff.py is: <config>/plugins/installed_plugins.json, entry "hats@hats", the first install of scope
 user or of a project whose folder is the session's folder; <config> is $CLAUDE_CONFIG_DIR when it is an
@@ -21,7 +21,11 @@ list keeps to 3.5 seconds after its own start-up); past that the group is killed
 unread. The child gets the environment without HANDOFF_PROCESS and HANDOFF_TEST*, so nothing there
 stretches its budget. HANDOFF_OFF=1 silences the hook before anything runs.
 
-It never fails a turn: whatever goes wrong, it prints nothing, exits 0 and writes one journal line
+--withhold asks for a list with possible secrets withheld. A Claude plugin that does not withhold them does
+not know the flag and refuses it with exit code 2: then the model gets nothing, the user gets one line that
+asks to update that plugin, and the journal says old-claude-plugin. The flag decides, not a version number.
+
+It never fails a turn: whatever else goes wrong, it prints nothing, exits 0 and writes one journal line
 (hats_codex.journal) — bad-input, handoff-off, no-claude-plugin, foreign-plugin, claude-plugin-off,
 hooks-off, refused-path,
 no-list-command (a Claude plugin older than `list`), list-failed, timeout, bad-output, no-output,
@@ -51,6 +55,10 @@ CHILD_DROPPED = ("HANDOFF_PROCESS",)
 CHILD_DROPPED_PREFIX = "HANDOFF_TEST"
 FILE_LIMIT = 1024 * 1024
 OUTPUT_KEYS = {"systemMessage", "hookSpecificOutput"}
+OLD_CLAUDE_PLUGIN = "old-claude-plugin"
+USER_LINES = {
+    OLD_CLAUDE_PLUGIN: "Hats handoff: update the Hats plugin for Claude Code to see the notes from closed sessions here",
+}
 
 
 class Refused(Exception):
@@ -158,7 +166,7 @@ def get_ms(began):
 def run_list(script, cwd):
     began = time.monotonic()
     proc = subprocess.Popen(
-        [sys.executable, "-I", script, "list", "--cwd", cwd],
+        [sys.executable, "-I", script, "list", "--cwd", cwd, "--withhold"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -178,6 +186,8 @@ def run_list(script, cwd):
         raise Refused("timeout", ms=get_ms(began))
     if proc.returncode == 2 and b"invalid choice" in err:
         raise Refused("no-list-command")
+    if proc.returncode == 2 and b"unrecognized arguments: --withhold" in err:
+        raise Refused(OLD_CLAUDE_PLUGIN)
     if proc.returncode != 0:
         raise Refused("list-failed", code=proc.returncode, stderr=err.decode("utf-8", "replace")[-300:])
     return out, get_ms(began)
@@ -231,22 +241,35 @@ def run(data):
     if not out.strip():
         raise Refused("no-output")
     value = check_output(out)
-    return out, {"user": "systemMessage" in value, "model": "hookSpecificOutput" in value, "ms": ms}
+    return out, "shown", {"user": "systemMessage" in value, "model": "hookSpecificOutput" in value, "ms": ms}
+
+
+def get_refused_output(outcome):
+    if outcome not in USER_LINES:
+        return b""
+
+    return json.dumps({"systemMessage": USER_LINES[outcome]}).encode("utf-8") + b"\n"
+
+
+def find_answer(text):
+    try:
+        data = json.loads(text or "{}")
+        if not isinstance(data, dict):
+            raise Refused("bad-input")
+        hats.set_journal_session(data.get("session_id"))
+        return run(data)
+    except Refused as refused:
+        return get_refused_output(refused.outcome), refused.outcome, refused.details
 
 
 def main():
     try:
-        data = json.loads(sys.stdin.read() or "{}")
-        if not isinstance(data, dict):
-            raise Refused("bad-input")
-        hats.set_journal_session(data.get("session_id"))
-        answer = run(data)
+        answer = find_answer(sys.stdin.read())
         if answer is not None:
-            sys.stdout.buffer.write(answer[0])
+            out, outcome, details = answer
+            sys.stdout.buffer.write(out)
             sys.stdout.buffer.flush()
-            hats.journal(SCRIPT, EVENT, "shown", **answer[1])
-    except Refused as refused:
-        hats.journal(SCRIPT, EVENT, refused.outcome, **refused.details)
+            hats.journal(SCRIPT, EVENT, outcome, **details)
     except Exception as error:
         hats.journal(SCRIPT, EVENT, "failed", error=type(error).__name__)
     return 0
