@@ -952,8 +952,9 @@ python3 -I -c 'import sys; print(" ".join("(цит. %s:1 «1»)" % sys.argv[1] f
 out=$(timeout 60 env HOME="$work" python3 -I "$HOOK" check --cwd "$proj" "$proj/n.md" 2>&1; echo "rc=$?")
 lacks "тридцать цитат в большой файл — проверка не висит" "rc=124" "$out"
 has "тридцать цитат в большой файл — ответ проверки, а не падение" "big.txt:1: \"1\"" "$out"
-# How the work grows, not how long it takes: a line eight times longer asks a linear search for about 8 times
-# the processor time and a quadratic one for about 64. The least of seven runs, long and short in turn.
+# How the work grows, not how long it takes: for a line eight times longer the check needs 2 to 3 times the
+# processor time (most of it does not depend on the line), with a quadratic search about 60 times. The least of
+# seven runs, long and short in turn.
 growth=$(timeout 60 python3 -I -B - "$work/loose" "$proj" <<'EOF' 2>&1
 import os
 import sys
@@ -977,7 +978,7 @@ for _ in range(7):
             sys.exit("claims=%d problems=%d" % (claims, len(problems)))
         least[size] = min(spent, least.get(size, spent))
 times = least[8000] / least[1000]
-print("linear" if times < 24 else "a line 8 times longer took %.0f times the work" % times)
+print("linear" if times < 12 else "a line 8 times longer took %.0f times the work" % times)
 EOF
 )
 same "тридцать цитат в большой файл — работа растёт не быстрее строки" "linear" "${growth:-no answer within 60 s}"
