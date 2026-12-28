@@ -18,7 +18,13 @@ enum CLI {
         using known: CLIConfiguration?,
         world: SystemWorld
     ) -> Status? {
-        findStatus(from: copies, using: known ?? (try? CLIState.configurationRemembered(world: world)))
+        do {
+            return findStatus(from: copies, using: try known ?? CLIState.configurationRemembered(world: world))
+        } catch CLIStateError.liveSessionsUnreadable {
+            return nil
+        } catch {
+            return findStatus(from: copies, using: nil)
+        }
     }
 
     static func findStatus(from copies: ClaudeCopies, using configuration: CLIConfiguration?) -> Status? {

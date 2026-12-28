@@ -230,21 +230,17 @@ enum CLIState {
 
     static func configurationRemembered(world: SystemWorld) throws -> CLIConfiguration {
         try configuration(
-            liveConfigurations: liveConfigurationsRemembered(world: world),
+            liveConfigurations: remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(world: world),
             own: world.ownEnvironment(),
             home: world.home()
         )
     }
 
-    static func credentialServicesRemembered(world: SystemWorld) -> [String]? {
-        guard let live = liveConfigurationsRemembered(world: world) else { return nil }
-        let inUse = live.isEmpty ? [configuration(from: world.ownEnvironment())] : live
+    static func credentialServicesNow(world: SystemWorld) -> [String]? {
+        guard let live = sweptNow(world: world) else { return nil }
+        let inUse = live + [configuration(from: world.ownEnvironment())]
 
         return Set(inUse.map { credentialService(environment: $0) }).sorted()
-    }
-
-    private static func liveConfigurationsRemembered(world: SystemWorld) -> [[String: String]]? {
-        remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(world: world)
     }
 
     private static func getDisagreement(_ configurations: [[String: String]], home: String) -> CLIStateError {
@@ -350,11 +346,16 @@ struct CLIConfiguration: Equatable {
     }
 
     func getEnvironment(replacingIn own: [String: String]) -> [String: String] {
-        guard source == .liveCLI else { return own }
+        var environment = own
+        if source == .liveCLI {
+            environment = own
+                .filter { !CLIState.configKeys.contains($0.key) }
+                .merging(variables) { _, session in session }
+        }
+        let folder = variables[CLIState.configDirVariable] ?? ""
+        if !folder.hasPrefix("/") { environment.removeValue(forKey: CLIState.configDirVariable) }
 
-        return own
-            .filter { !CLIState.configKeys.contains($0.key) }
-            .merging(variables) { _, session in session }
+        return environment
     }
 
     func stateFile(exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) })

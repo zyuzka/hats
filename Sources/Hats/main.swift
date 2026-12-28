@@ -90,12 +90,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.askTheSilentKeychainAgain(since: openedAt)
         }
         login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
-        login.syncWithWorld = { [weak self] reporting, claim in
-            self?.syncWithWorld(reportingErrors: reporting, claiming: claim)
+        login.syncWithWorld = { [weak self] reporting, claim, configuration in
+            self?.syncWithWorld(reportingErrors: reporting, claiming: claim, using: configuration)
         }
         login.lastTrouble = { [weak self] in self?.lastSyncFailure }
         login.signInSettled = { [weak self] in
             guard let self else { return }
+            syncWithWorld(reportingErrors: false)
             Journal.log("usage.pollAfterASignIn")
             usage.poll(hatsForUsage(), from: .person)
         }

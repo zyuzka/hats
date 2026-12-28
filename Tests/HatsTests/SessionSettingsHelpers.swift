@@ -6,6 +6,14 @@ extension CLI {
 }
 
 extension AccountStore {
+    @discardableResult
+    func reconcileWithLiveLogin(
+        observing identity: LiveIdentity,
+        claiming claim: CredentialClaim
+    ) throws -> ReconcileOutcome {
+        try reconcileWithLiveLogin(observing: identity, claiming: claim, using: nil)
+    }
+
     func beginLogin(_ id: String) throws -> SignInCommand {
         try beginLogin(id, using: CLIState.configurationNow(world: system))
     }

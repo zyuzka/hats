@@ -19,27 +19,32 @@ final class LoginWatchReaderTests: XCTestCase {
         }
     }
 
+    private let configuration = CLIConfiguration(
+        variables: [CLIState.configDirVariable: "/tmp/probe"],
+        source: .liveCLI,
+        home: "/fake-home"
+    )
+
     private func world(_ w: Where) -> LoginWatchWorld {
         LoginWatchWorld(
-            identity: { w.note("identity"); return .loggedOut },
+            identity: { _ in w.note("identity"); return .loggedOut },
             slot: { named in w.note("slot")
-                XCTAssertEqual(named, "Claude Code-credentials-probe")
+                XCTAssertEqual(named, self.configuration.credentialService)
                 return .empty },
-            resolvedSlot: { w.note("resolvedSlot"); return nil },
             isDone: { w.note("isDone"); return false },
             signInRunning: { w.note("signInRunning"); return nil },
             loginInFlight: { w.note("loginInFlight"); return false }
         )
     }
 
-    private static let readers = ["identity", "slot", "resolvedSlot", "isDone", "signInRunning", "loginInFlight"]
+    private static let readers = ["identity", "slot", "isDone", "signInRunning", "loginInFlight"]
 
     func testEveryReadOfTheWorldLeavesTheMainThread() {
         let w = Where()
         let reader = LoginWatchReader.of(world: world(w))
         let applied = expectation(description: "reading applied")
 
-        reader.read(inSlot: "Claude Code-credentials-probe") { _ in applied.fulfill() }
+        reader.read(using: configuration) { _ in applied.fulfill() }
         wait(for: [applied], timeout: 5)
 
         for name in Self.readers {
@@ -54,7 +59,7 @@ final class LoginWatchReaderTests: XCTestCase {
         let applied = expectation(description: "reading applied")
         var appliedOnMain: Bool?
 
-        reader.read(inSlot: "Claude Code-credentials-probe") { _ in
+        reader.read(using: configuration) { _ in
             appliedOnMain = Thread.isMainThread
             applied.fulfill()
         }
@@ -70,7 +75,7 @@ final class LoginWatchReaderTests: XCTestCase {
         let applied = expectation(description: "reading applied")
         var seen: LoginWatchReading?
 
-        reader.read(inSlot: "Claude Code-credentials-probe") { reading in
+        reader.read(using: configuration) { reading in
             seen = reading
             applied.fulfill()
         }

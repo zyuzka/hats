@@ -13,6 +13,7 @@ final class SessionSettingsTests: XCTestCase {
     private let keychain = FakeKeychain()
     private var files: ClaudeCopyFiles!
     private var home = URL(fileURLWithPath: "/")
+    private let running = Locked<[[String: String]]>([])
 
     override func setUpWithError() throws {
         let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""
@@ -34,17 +35,24 @@ final class SessionSettingsTests: XCTestCase {
     }
 
     private func createSystem(own: [String: String] = [:], sessions: [[String: String]]) -> FakeSystem {
+        running.value = sessions
         let system = FakeSystem(home: home.path)
         system.variables = own.merging(["PATH": "/usr/bin:/bin", "KEPT": "of-hats"]) { value, _ in value }
         system.trusts = { _ in true }
-        system.table = { arguments in
-            sessions.indices.map { index in
+        system.table = { [running] arguments in
+            running.value.indices.map { index in
                 arguments.contains("pid=,comm=")
                     ? "\(100 + index) /usr/local/bin/claude\n"
                     : "\(100 + index) 01:00 claude\n"
             }.joined()
         }
-        system.environmentOf = { .read(sessions[Int($0) - 100].merging(["ANTHROPIC_API_KEY": "of-the-session"]) { value, _ in value }) }
+        system.environmentOf = { [running] in
+            let sessions = running.value
+            let index = Int($0) - 100
+            guard sessions.indices.contains(index) else { return .processGone }
+
+            return .read(sessions[index].merging(["ANTHROPIC_API_KEY": "of-the-session"]) { value, _ in value })
+        }
         files.ownEnvironment = system.variables
         let copies = files.createCopies()
         system.copyForSignIn = { try copies.findForSignIn(after: $0) }
@@ -145,6 +153,23 @@ final class SessionSettingsTests: XCTestCase {
         XCTAssertEqual(environment[Self.folder], "/own")
     }
 
+    func testAFolderThatIsNotAFullPathIsNotPassed() throws {
+        for (own, sessions) in [([Self.folder: "/own"], [[Self.folder: "relative"]]), ([Self.folder: "relative"], [])] {
+            try check(own: own, sessions: sessions, expecting: [:])
+        }
+    }
+
+    func testWithoutTheListOfSessionsTheNameIsUnknown() throws {
+        try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        let system = createSystem(own: [Self.folder: "/own"], sessions: [])
+        system.table = { _ in nil }
+        let world = system.world()
+
+        XCTAssertNil(CLI.getStatus(from: files.createCopies(), using: nil, world: world))
+        let known = CLIConfiguration(variables: alt, source: .liveCLI, home: home.path)
+        XCTAssertNotNil(CLI.getStatus(from: files.createCopies(), using: known, world: world))
+    }
+
     func testTheNameIsAskedWithTheConfigurationTheCallerKnows() throws {
         let system = createSystem(sessions: [other])
         let known = CLIConfiguration(variables: alt, source: .liveCLI, home: home.path)
@@ -178,12 +203,11 @@ final class SessionSettingsTests: XCTestCase {
         let hat = try store.add(email: targetEmail, browser: .safari)
         let watched = Locked<[String]>([])
         let watchWorld = LoginWatchWorld(
-            identity: { .loggedOut },
+            identity: { _ in .loggedOut },
             slot: { slot in
                 watched.mutate { $0.append(slot) }
                 return .empty
             },
-            resolvedSlot: { nil },
             isDone: { false },
             signInRunning: { true },
             loginInFlight: { true }
@@ -247,6 +271,90 @@ final class SessionSettingsTests: XCTestCase {
         )
     }
 
+    func testTheSecondLookAtADoubtfulOwnerUsesTheConfigurationOfTheLogin() throws {
+        let system = createSystem(sessions: [])
+        system.askStatusUsing = { [alt, wornEmail] in loggedIn(as: $0?.variables == alt ? wornEmail : "own-folder@b.com") }
+        let store = createStore(system)
+        let worn = try store.add(email: wornEmail, browser: nil)
+        let target = try store.add(email: targetEmail, browser: .safari)
+        let configuration = CLIConfiguration(variables: alt, source: .liveCLI, home: home.path)
+        let live = credential(access: "live-of-a", expiresAt: 1_800_000_000_000, refresh: "live-r")
+        keychain.contents = [configuration.credentialService: live]
+
+        XCTAssertNoThrow(try store.parkTheLiveLoginBeforeSigningIn(target, using: configuration))
+
+        XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], live)
+    }
+
+    private func checkTheLoginIsNoticed(
+        startedIn started: [String: String],
+        sessions: [[String: String]],
+        then later: [[String: String]],
+        line: UInt = #line
+    ) throws {
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+        let system = createSystem(sessions: sessions)
+        let hasSignedIn = Locked(false)
+        system.askStatusUsing = { [wornEmail, targetEmail] in
+            guard $0?.variables == started else { return loggedIn(as: "elsewhere@b.com") }
+            return loggedIn(as: hasSignedIn.value ? targetEmail : wornEmail)
+        }
+        let store = createStore(system)
+        let hat = try store.add(email: targetEmail, browser: .safari)
+        let folder = CLIState.namedFileDirectory(environment: started, home: home.path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent(".claude.json"))
+        let flow = LoginFlow(store: store, window: window)
+        flow.journaling = { _, _ in }
+        flow.syncWithWorld = { _, claim, configuration in
+            guard let claim, let outcome = try? store.reconcileWithLiveLogin(
+                observing: store.getLiveIdentity(using: configuration),
+                claiming: claim,
+                using: configuration
+            ), case .reconciled(let account, _) = outcome else { return nil }
+
+            return account
+        }
+        var isSettled = false
+        flow.signInSettled = { isSettled = true }
+
+        try flow.begin(hat.id, expecting: hat.email)
+        let new = credential(access: "new", expiresAt: 1_800_000_000_000, refresh: "new-r")
+        running.value = later
+        forgetTheSessions()
+        keychain.contents[CLIState.credentialService(environment: started)] = new
+        hasSignedIn.value = true
+        wait { isSettled }
+
+        XCTAssertEqual(keychain.contents[Slot.parked(hat.id)], new, line: line)
+        flow.generations.standDown(flow.generations.dutyHolder)
+        flow.cancelTheSignIn()
+        wait { !self.window.isOpen }
+    }
+
+    func testALoginIsNoticedAfterItsSessionEnded() throws {
+        let session = [Self.folder: home.appendingPathComponent("alt").path]
+
+        try checkTheLoginIsNoticed(startedIn: session, sessions: [session], then: [])
+    }
+
+    func testALoginBegunWithoutSessionsIsNoticedWhenASessionInAnotherFolderStarts() throws {
+        try checkTheLoginIsNoticed(startedIn: [:], sessions: [], then: [alt])
+    }
+
+    func testTheAppReconcilesASignInWithTheConfigurationOfTheSignIn() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats")
+        let sync = try String(contentsOf: sources.appendingPathComponent("AppDelegate+Sync.swift"), encoding: .utf8)
+        let main = try String(contentsOf: sources.appendingPathComponent("main.swift"), encoding: .utf8)
+
+        XCTAssertTrue(sync.contains("store.getLiveIdentity(using: configuration)"))
+        XCTAssertTrue(sync.contains("claiming: claim,\n                using: configuration"))
+        XCTAssertTrue(main.contains("claiming: claim, using: configuration)"),
+                      "the delegate needs a menu bar, so its part of the sign-in is held here in the source")
+    }
+
     func testALiveLoginOfTheSessionThatCannotBeReadLetsTheLoginGo() throws {
         try files.add("local", ClaudeCopyFiles.working("2.1.354"))
         let system = createSystem(sessions: [alt])
@@ -264,27 +372,31 @@ final class SessionSettingsTests: XCTestCase {
         let own = [Self.folder: "/own"]
         for (sessions, expected) in [
             ([], [own]),
-            ([alt], [alt]),
-            ([alt, other], [alt, other]),
+            ([alt], [alt, own]),
+            ([alt, other], [alt, other, own]),
         ] {
             forgetTheSessions()
             XCTAssertEqual(
-                CLIState.credentialServicesRemembered(world: createSystem(own: own, sessions: sessions).world()),
+                CLIState.credentialServicesNow(world: createSystem(own: own, sessions: sessions).world()),
                 expected.map { CLIState.credentialService(environment: $0) }.sorted()
             )
         }
         forgetTheSessions()
         let unread = createSystem(own: own, sessions: [])
         unread.table = { _ in nil }
-        XCTAssertNil(CLIState.credentialServicesRemembered(world: unread.world()))
+        XCTAssertNil(CLIState.credentialServicesNow(world: unread.world()))
     }
 
-    func testTheRealUsageWorldTakesTheItemsOfTheRememberedSessions() {
-        XCTAssertThrowsError(try CLIState.configurationNow(world: createSystem(sessions: [alt, other]).world()))
+    func testARenewalListsTheSessionsAnewEachTime() {
+        let world = UsageWorld.real(keychain: keychain.world(), system: createSystem(sessions: [alt]).world())
+        for sessions in [[alt], [other]] {
+            running.value = sessions
 
-        XCTAssertEqual(
-            UsageWorld.real(keychain: keychain.world()).sessionSlots(),
-            [alt, other].map { CLIState.credentialService(environment: $0) }.sorted()
-        )
+            XCTAssertEqual(
+                world.sessionSlots(),
+                (sessions + [[:]]).map { CLIState.credentialService(environment: $0) }.sorted(),
+                "a list remembered from before would miss the session that has just started"
+            )
+        }
     }
 }

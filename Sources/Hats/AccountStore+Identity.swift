@@ -25,7 +25,8 @@ extension AccountStore {
         inSlot liveSlot: String,
         statedAs stated: String,
         among logins: StoredLogins,
-        at moment: String
+        at moment: String,
+        using configuration: CLIConfiguration?
     ) throws -> LiveLoginOwner {
         var match = getMatch(
             for: live,
@@ -48,7 +49,7 @@ extension AccountStore {
                 )
             }
             try requireUnchanged(live, inSlot: liveSlot)
-            if let now = liveEmail(), !Account.sameAddress(now, stated) {
+            if let now = getLiveIdentity(using: configuration).email, !Account.sameAddress(now, stated) {
                 throw SwitchError.liveChangedDuringTheCheck
             }
             line["reason"] = doubt

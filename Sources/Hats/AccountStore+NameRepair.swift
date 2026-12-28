@@ -25,7 +25,8 @@ extension AccountStore {
             inSlot: seen.liveSlot,
             statedAs: stated,
             among: logins,
-            at: "activate"
+            at: "activate",
+            using: nil
         )
     }
 

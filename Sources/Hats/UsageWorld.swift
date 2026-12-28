@@ -13,10 +13,10 @@ struct UsageWorld {
     var mustWait: (String) -> Bool
     var knownLive: LiveRead?
 
-    static func real(keychain: KeychainWorld) -> UsageWorld {
+    static func real(keychain: KeychainWorld, system: SystemWorld = .real) -> UsageWorld {
         UsageWorld(
-            liveSlot: { (try? CLIState.configurationRemembered(world: .real))?.credentialService },
-            sessionSlots: { CLIState.credentialServicesRemembered(world: .real) },
+            liveSlot: { (try? CLIState.configurationRemembered(world: system))?.credentialService },
+            sessionSlots: { CLIState.credentialServicesNow(world: system) },
             read: keychain.read,
             write: keychain.write,
             renew: { TokenRenewal.renew(refreshToken: $0, scopes: $1) },

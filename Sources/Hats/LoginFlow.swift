@@ -11,7 +11,7 @@ final class LoginFlow {
     var generations = WatchGeneration()
 
     var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
-    var syncWithWorld: (Bool, CredentialClaim?) -> String? = { _, _ in nil }
+    var syncWithWorld: (Bool, CredentialClaim?, CLIConfiguration?) -> String? = { _, _, _ in nil }
     var lastTrouble: () -> String? = { nil }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
     var sayItDidNotStart: (Error) -> Void = { HatDialogs.present($0, title: "Could not start that login") }
@@ -70,9 +70,7 @@ final class LoginFlow {
 
     private func startAndWatch(_ id: String, expecting: String?) throws {
         let configuration = try CLIState.configurationNow(world: store.system)
-        let liveSlot = configuration.credentialService
-        let pinned = configuration.source == .liveCLI
-        let credentialBefore = store.liveSlotNow(inSlot: liveSlot)
+        let credentialBefore = store.liveSlotNow(inSlot: configuration.credentialService)
         let command = try store.beginLogin(id, using: configuration)
         let identityBefore = store.getLiveIdentity(using: configuration)
         let current = try store.system.currentCopy() ?? store.system.copyForSignIn([])
@@ -89,8 +87,7 @@ final class LoginFlow {
             expecting: expecting,
             identityBefore: identityBefore,
             credentialBefore: credentialBefore,
-            inSlot: liveSlot,
-            pinned: pinned
+            using: configuration
         )
     }
 

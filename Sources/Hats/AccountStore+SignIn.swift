@@ -27,7 +27,7 @@ extension AccountStore {
         }
         let email = try getOwner(
             of: live,
-            inSlot: configuration.credentialService,
+            using: configuration,
             statedAs: stated,
             before: target
         )
@@ -49,7 +49,7 @@ extension AccountStore {
 
     private func getOwner(
         of live: Data,
-        inSlot liveSlot: String,
+        using configuration: CLIConfiguration,
         statedAs stated: String,
         before target: Account
     ) throws -> String {
@@ -65,10 +65,11 @@ extension AccountStore {
 
         return try getOwner(
             of: live,
-            inSlot: liveSlot,
+            inSlot: configuration.credentialService,
             statedAs: stated,
             among: getStoredLogins(),
-            at: "signIn"
+            at: "signIn",
+            using: configuration
         ).email
     }
 }

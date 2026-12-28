@@ -16,17 +16,15 @@ final class LoginWatchRun {
     let duty: WatchDutyControl
     private let watch: LoginWatch
     private let deadline: Date
-    private let pinned: Bool
+    private let configuration: CLIConfiguration
+    private let credentialBefore: LiveSlotNow
 
     var observedTheLogin = false
     var windowClosedAt: Date?
     private var sawTheSignInRunning = false
-    private var watchedSlot: String
-    private var watchedBefore: LiveSlotNow
-    private var awaitingABaseline = false
 
     var liveLoginMoved: (LiveIdentity) -> Void = { _ in Journal.log("login.moveIgnored") }
-    var syncWithWorld: (Bool, CredentialClaim?) -> String? = { _, _ in nil }
+    var syncWithWorld: (Bool, CredentialClaim?, CLIConfiguration?) -> String? = { _, _, _ in nil }
     var lastTrouble: () -> String? = { nil }
     var closeTheLoginWindow: () -> Void = { Journal.log("login.closeIgnored") }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
@@ -39,9 +37,8 @@ final class LoginWatchRun {
         watch: LoginWatch,
         deadline: Date,
         expecting: String?,
-        inSlot liveSlot: String,
-        credentialBefore: LiveSlotNow,
-        pinned: Bool
+        using configuration: CLIConfiguration,
+        credentialBefore: LiveSlotNow
     ) {
         self.reader = reader
         self.world = world
@@ -50,9 +47,8 @@ final class LoginWatchRun {
         self.watch = watch
         self.deadline = deadline
         self.expecting = expecting
-        self.watchedSlot = liveSlot
-        self.watchedBefore = credentialBefore
-        self.pinned = pinned
+        self.configuration = configuration
+        self.credentialBefore = credentialBefore
     }
 
     func start() { schedule() }
@@ -71,26 +67,15 @@ final class LoginWatchRun {
 
     private func tick() {
         guard isStillOurs() else { return }
-        reader.read(inSlot: watchedSlot) { [self] reading in
+        reader.read(using: configuration) { [self] reading in
             guard isStillOurs() else { return }
             apply(reading)
         }
     }
 
     private func apply(_ reading: LoginWatchReading) {
-        liveLoginMoved(reading.identity)
-        if !pinned, let named = reading.resolvedSlot, named != watchedSlot {
-            Journal.log("login.slotResolvedLate", ["was": watchedSlot, "now": named])
-            watchedSlot = named
-            awaitingABaseline = true
-            return schedule()
-        }
-        if awaitingABaseline {
-            watchedBefore = reading.slot
-            awaitingABaseline = false
-            return schedule()
-        }
-        let credentialMoved = LiveSlotNow.hasChanged(from: watchedBefore, to: reading.slot)
+        if !observedTheLogin { liveLoginMoved(reading.identity) }
+        let credentialMoved = LiveSlotNow.hasChanged(from: credentialBefore, to: reading.slot)
         let completed = watch.hasCompleted(identityNow: reading.identity, credentialMoved: credentialMoved)
 
         if !observedTheLogin, completed || windowClosedAt != nil {
@@ -100,7 +85,7 @@ final class LoginWatchRun {
                 completed: completed,
                 credentialMoved: credentialMoved
             )
-            let reconciled = syncWithWorld(false, claim)
+            let reconciled = syncWithWorld(false, claim, configuration)
             if completed, let reconciled, watch.hasSettled(onReconciled: reconciled) {
                 observedTheLogin = true
                 signInSettled()

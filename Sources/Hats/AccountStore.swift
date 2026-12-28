@@ -223,10 +223,11 @@ final class AccountStore {
     @discardableResult
     func reconcileWithLiveLogin(
         observing identity: LiveIdentity,
-        claiming claim: CredentialClaim
+        claiming claim: CredentialClaim,
+        using known: CLIConfiguration?
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
+        let configuration = try known ?? CLIState.configurationNow(world: system)
         let email: String
         switch identity {
         case .unreadable:

@@ -4,7 +4,7 @@ import XCTest
 final class UsageTroubleTests: XCTestCase {
     private let all: [UsageTrouble] = [.nothingStored, .credentialUnreadable, .credentialUnanswered, .noTokenStored,
                                        .tokenExpired, .parkedNeedsLogin, .renewalFailed("http 500"),
-                                       .fetchFailed("refused 401")]
+                                       .fetchFailed("refused 401"), .sessionsUnread]
 
     func testAnExpiredTokenSaysWhoWillFixItAndWhen() {
         let line = UsageTrouble.tokenExpired.onTheRow

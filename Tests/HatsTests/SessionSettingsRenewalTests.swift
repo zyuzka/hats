@@ -63,6 +63,34 @@ final class SessionSettingsRenewalTests: XCTestCase {
         XCTAssertTrue(silent.renewals.isEmpty)
     }
 
+    func testOneAnswerOfSeveralItemsOutranksTheOthers() {
+        let rows: [(first: String, second: String, expected: AutoSwitchWatch.LiveSlotStanding)] = [
+            ("silent", "carries", .carriesIt),
+            ("carries", "silent", .carriesIt),
+            ("locked", "carries", .carriesIt),
+            ("carries", "locked", .carriesIt),
+            ("silent", "locked", .cannotBeRead),
+            ("locked", "silent", .cannotBeRead),
+            ("silent", "free", .silent),
+            ("free", "free", .doesNotCarryIt),
+        ]
+        for row in rows {
+            let slots = FakeSlots([
+                "carries": credential(expiresAt: nil, refresh: "r-1"),
+                "free": credential(expiresAt: nil, refresh: "r-9"),
+            ])
+            slots.silentReads = ["silent"]
+            slots.readFailures = ["locked"]
+            slots.sessionSlots = { [row.first, row.second] }
+
+            XCTAssertEqual(
+                AutoSwitchWatch.standingOfTheLiveSlot("r-1", world: slots.world(now: now)),
+                row.expected,
+                "\(row.first) + \(row.second)"
+            )
+        }
+    }
+
     func testWithoutTheListOfSessionsNothingIsSpentAndTheNextPollAsksAgain() {
         let slots = createSlots()
         slots.sessionSlots = { nil }

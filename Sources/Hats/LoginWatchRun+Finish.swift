@@ -23,6 +23,6 @@ extension LoginWatchRun {
                 : "the watch ran out of time",
             "lastTrouble": lastTrouble() ?? "none",
         ])
-        _ = syncWithWorld(false, nil)
+        _ = syncWithWorld(false, nil, nil)
     }
 }

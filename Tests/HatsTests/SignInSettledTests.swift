@@ -4,9 +4,8 @@ import XCTest
 final class SignInSettledTests: XCTestCase {
     private func world() -> LoginWatchWorld {
         LoginWatchWorld(
-            identity: { .account("a@b.com") },
+            identity: { _ in .account("a@b.com") },
             slot: { _ in .holding(Data("the new credential".utf8)) },
-            resolvedSlot: { nil },
             isDone: { true },
             signInRunning: { false },
             loginInFlight: { false }
@@ -27,16 +26,15 @@ final class SignInSettledTests: XCTestCase {
             watch: LoginWatch(expecting: "a@b.com", identityBefore: .loggedOut),
             deadline: Date().addingTimeInterval(60),
             expecting: "a@b.com",
-            inSlot: "Claude Code-credentials",
-            credentialBefore: .empty,
-            pinned: true
+            using: CLIConfiguration(variables: [:], source: .ourOwn, home: "/fake-home"),
+            credentialBefore: .empty
         )
     }
 
     func testASettledSignInIsAnnouncedSoFreshLimitsCanBeRead() {
         let announced = expectation(description: "the settled sign-in was announced")
         let watch = run(world())
-        watch.syncWithWorld = { _, _ in "a@b.com" }
+        watch.syncWithWorld = { _, _, _ in "a@b.com" }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()
@@ -48,7 +46,7 @@ final class SignInSettledTests: XCTestCase {
         let announced = expectation(description: "announced")
         announced.isInverted = true
         let watch = run(world())
-        watch.syncWithWorld = { _, _ in "someone.else@b.com" }
+        watch.syncWithWorld = { _, _, _ in "someone.else@b.com" }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()
