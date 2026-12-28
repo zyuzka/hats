@@ -3,25 +3,22 @@ import Foundation
 struct LoginWatchReading {
     let identity: LiveIdentity
     let slot: LiveSlotNow
-    let resolvedSlot: String?
     let isDone: Bool
     let signInRunning: Bool?
     let loginInFlight: Bool
 }
 
 struct LoginWatchWorld {
-    var identity: () -> LiveIdentity
+    var identity: (CLIConfiguration) -> LiveIdentity
     var slot: (String) -> LiveSlotNow
-    var resolvedSlot: () -> String?
     var isDone: () -> Bool
     var signInRunning: () -> Bool?
     var loginInFlight: () -> Bool
 
-    func read(inSlot liveSlot: String) -> LoginWatchReading {
+    func read(using configuration: CLIConfiguration) -> LoginWatchReading {
         LoginWatchReading(
-            identity: identity(),
-            slot: slot(liveSlot),
-            resolvedSlot: resolvedSlot(),
+            identity: identity(configuration),
+            slot: slot(configuration.credentialService),
             isDone: isDone(),
             signInRunning: signInRunning(),
             loginInFlight: loginInFlight()
@@ -30,9 +27,8 @@ struct LoginWatchWorld {
 
     static func of(store: AccountStore, signIn: SignInInFlight) -> LoginWatchWorld {
         LoginWatchWorld(
-            identity: { store.liveIdentity() },
+            identity: { store.getLiveIdentity(using: $0) },
             slot: { store.liveSlotNow(inSlot: $0) },
-            resolvedSlot: { (try? CLIState.configurationRemembered(world: .real))?.credentialService },
             isDone: { signIn.run?.hasSignedIn ?? false },
             signInRunning: { signIn.run?.isRunning },
             loginInFlight: { signIn.isInFlight }
@@ -51,9 +47,9 @@ struct LoginWatchReader {
         )
     }
 
-    func read(inSlot liveSlot: String, then apply: @escaping (LoginWatchReading) -> Void) {
+    func read(using configuration: CLIConfiguration, then apply: @escaping (LoginWatchReading) -> Void) {
         queue.async {
-            let reading = world.read(inSlot: liveSlot)
+            let reading = world.read(using: configuration)
             DispatchQueue.main.async { apply(reading) }
         }
     }

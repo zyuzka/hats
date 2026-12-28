@@ -125,12 +125,14 @@ final class SignInParkTests: XCTestCase {
         XCTAssertTrue(keychain.writes.isEmpty)
     }
 
-    func testALiveSlotOfAnotherConfigurationIsNotParkedUnderTheOwnerOurStatusNames() throws {
+    func testALiveSlotOfTheSessionsConfigurationIsParkedUnderTheOwnerItsStatusNames() throws {
         let otherDir = home.appendingPathComponent("other-config").path
         let sessionsSlot = CLIState.credentialService(environment: [CLIState.configDirVariable: otherDir])
         let keychain = FakeKeychain([sessionsSlot: liveLogin])
         let system = FakeSystem(home: home.path)
-        system.status = loggedIn(as: wornEmail)
+        system.askStatusUsing = { [wornEmail] in
+            loggedIn(as: $0.credentialService == sessionsSlot ? wornEmail : "own-folder@b.com")
+        }
         system.table = { arguments in
             arguments.contains("pid=,comm=")
                 ? "111 /usr/local/bin/claude\n"
@@ -150,10 +152,9 @@ final class SignInParkTests: XCTestCase {
 
         XCTAssertNoThrow(try store.parkTheLiveLoginBeforeSigningIn(target))
 
-        XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], staleCopy,
-                       "claude auth status answers for this app's own configuration while the slot "
-                           + "was chosen by the running sessions' one, so the owner it names may not own "
-                           + "the token — found by the codex review on 2026-10-15")
+        XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], liveLogin,
+                       "claude auth status is asked with the settings that chose the slot, so the owner it "
+                           + "names owns the token, and the sign-in is about to overwrite that very slot")
     }
 
     func testAParkThatCannotBeWrittenStopsTheSignInAndLeavesTheOldCopy() throws {

@@ -134,7 +134,8 @@ final class ClaudeDoorsSnapshotTests: ClaudeCodexPairCase {
             var read: [String] = []
             var renewed: [String] = []
             let world = UsageWorld(
-                liveSlot: { pair.liveSlot },
+                configuration: { FakeSlots.findConfiguration(ofTheItem: pair.liveSlot) },
+                sessionSlots: { [pair.liveSlot] },
                 read: { read.append($0)
                     return pair.keychain.contents[$0]
                 },

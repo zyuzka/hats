@@ -5,7 +5,8 @@ extension AccountStore {
         to id: String,
         insteadOf worn: String,
         meters: MeterReading,
-        targetMeters: MeterReading
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
     ) throws -> Bool {
         guard let hat = claudeHats.first(where: { $0.id == worn }) else { throw SwitchError.unknownAccount(worn) }
 
@@ -13,7 +14,8 @@ extension AccountStore {
             to: id,
             over: hat.email,
             meters: meters,
-            targetMeters: targetMeters
+            targetMeters: targetMeters,
+            using: configuration
         )
     }
 
@@ -21,46 +23,55 @@ extension AccountStore {
         to id: String,
         over expected: String?,
         meters: MeterReading,
-        targetMeters: MeterReading
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
     ) throws -> Bool {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
+
+        return try withOperation {
+            try hasSwitchedInAnOperation(
+                to: id,
+                over: expected,
+                meters: (meters, targetMeters),
+                using: configuration
+            )
+        }
+    }
+
+    private func hasSwitchedInAnOperation(
+        to id: String,
+        over expected: String?,
+        meters: (worn: MeterReading, target: MeterReading),
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
         guard let parked = try keychain.read(Slot.parked(id)) else {
             throw SwitchError.notCaptured(target.display)
         }
-        let liveSlot = configuration.credentialService
-        let liveBefore = try keychain.read(liveSlot)
-        var claimed: [String] = []
-        defer { claimed.forEach(renewals.endTheClaim) }
+        let liveBefore = try keychain.read(configuration.credentialService)
         let incoming = try getLoginToPutOn(
             parked,
-            over: liveSlot,
-            for: target,
-            claiming: &claimed
+            over: configuration.credentialService,
+            for: target
         )
         Journal.log("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
             liveBefore: liveBefore,
-            meters: meters,
-            targetMeters: targetMeters
+            meters: meters.worn,
+            targetMeters: meters.target
         ))
 
         let seen = LoginsBeforeTheSwitch(
-            liveSlot: liveSlot,
+            configuration: configuration,
             live: liveBefore,
             target: target,
             incoming: incoming
         )
 
-        return try hasPutOn(
-            seen,
-            over: expected,
-            using: configuration
-        )
+        return try hasPutOn(seen, over: expected)
     }
 
     func beginningOfTheSwitch(
@@ -85,25 +96,32 @@ extension AccountStore {
         return begin
     }
 
-    func park(_ outgoing: Data, belongingTo email: String, statedIn stateFile: CLIStateReading) throws {
+    func getHat(ownedBy email: String) throws -> Account {
         guard let owner = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             throw SwitchError.outgoingUnknown(email)
         }
+
+        return owner
+    }
+
+    func park(_ outgoing: LoginToKeep, statedIn stateFile: CLIStateReading) throws {
+        let owner = outgoing.hat
         let identity = stateFile.url
             .flatMap { CLIState.readIdentity(at: $0) }
-            .flatMap { $0.matches(email) ? $0 : nil }
+            .flatMap { $0.matches(owner.email) ? $0 : nil }
         Journal.log("park.outgoing", [
             "owner": owner.email,
-            "payload": Journal.fingerprint(outgoing),
+            "payload": Journal.fingerprint(outgoing.kept),
             "identity": identity?.email ?? "none",
             "stateFile": stateFile.journalName,
         ])
-        _ = try writeVerified(
-            outgoing,
-            to: Slot.parked(owner.id),
-            label: "\(owner.display)'s previous login"
+        try setLogin(outgoing, label: "\(owner.display)'s previous login")
+        noteStored(
+            owner.id,
+            payload: CredentialPayload(raw: outgoing.kept),
+            identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
+            disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
-        noteStored(owner.id, payload: CredentialPayload(raw: outgoing), identity: identity)
     }
 
     @discardableResult

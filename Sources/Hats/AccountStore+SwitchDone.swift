@@ -1,13 +1,9 @@
 import Foundation
 
 extension AccountStore {
-    func hasPutOn(
-        _ seen: LoginsBeforeTheSwitch,
-        over expected: String?,
-        using configuration: CLIConfiguration
-    ) throws -> Bool {
+    func hasPutOn(_ seen: LoginsBeforeTheSwitch, over expected: String?) throws -> Bool {
         let target = seen.target
-        let stated = try getStatedOwner(of: seen.live)
+        let stated = try getStatedOwner(of: seen.live, using: seen.configuration)
         let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
         if !isNamedAsTarget {
             try requireStillLive(
@@ -16,7 +12,7 @@ extension AccountStore {
                 ownedBy: nil
             )
         }
-        let stateFile = configuration.stateFile()
+        let stateFile = seen.configuration.stateFile()
         let logins = getStoredLogins(knowing: [target.id: seen.incoming])
         let owner = try getOwner(
             ofTheLiveLoginIn: seen,
@@ -24,20 +20,19 @@ extension AccountStore {
             among: logins
         )
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }
-        if let ownedByTarget, isNamedAsTarget {
-            try storeTheLoginAlreadyLive(
-                seen,
-                provenBy: ownedByTarget.source,
-                using: configuration
+        if ownedByTarget == nil || !isNamedAsTarget {
+            try requireStillLive(
+                expected,
+                stated: stated,
+                ownedBy: owner
             )
-            return false
         }
-        try requireStillLive(
-            expected,
-            stated: stated,
-            ownedBy: owner
-        )
-        if ownedByTarget != nil {
+        if let ownedByTarget {
+            guard try !hasPutOnTheStored(seen, statedIn: stateFile) else { return true }
+            guard !isNamedAsTarget else {
+                try storeTheLoginAlreadyLive(seen, provenBy: ownedByTarget.source)
+                return false
+            }
             try putTheNameRight(seen, in: stateFile)
             return true
         }
@@ -49,6 +44,7 @@ extension AccountStore {
         try replaceTheLive(
             seen,
             ownedBy: owner,
+            namedAs: stated,
             statedIn: stateFile
         )
 
@@ -58,22 +54,25 @@ extension AccountStore {
     private func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
+        namedAs stated: String?,
         statedIn stateFile: CLIStateReading
     ) throws {
         let stateFileURL = try stateFile.require()
+        let outgoing = try seen.live.flatMap { live in
+            try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
+        }
+        try requireStillNamed(stated, using: seen.configuration)
         try requireUnchanged(seen)
-        if let outgoing = seen.live, let owner {
-            try park(
-                outgoing,
-                belongingTo: owner.email,
-                statedIn: stateFile
-            )
+        if let outgoing {
+            try requireUnchanged(outgoing)
+            try park(outgoing, statedIn: stateFile)
         }
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(
             seen.target.id,
             target: seen.target,
-            liveAfter: seen.incoming
+            liveAfter: seen.incoming,
+            using: seen.configuration
         )
     }
 
@@ -97,11 +96,16 @@ extension AccountStore {
         }
     }
 
-    func noteTheSwitchDone(_ id: String, target: Account, liveAfter: Data) throws {
+    func noteTheSwitchDone(
+        _ id: String,
+        target: Account,
+        liveAfter: Data,
+        using configuration: CLIConfiguration
+    ) throws {
         Journal.log("activate.done", [
             "target": target.email,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": liveEmail() ?? "-",
+            "stampSays": getLiveIdentity(using: configuration).email ?? "-",
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,

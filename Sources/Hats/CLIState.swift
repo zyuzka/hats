@@ -61,8 +61,7 @@ enum CLIState {
 
     static func configDir(environment: [String: String],
                           home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -73,8 +72,7 @@ enum CLIState {
 
     static func namedFileDirectory(environment: [String: String],
                                    home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -96,12 +94,10 @@ enum CLIState {
     static func credentialHashSuffix(environment: [String: String]) -> String {
         let hashed: String
         if let secureStorage = environment[secureStorageDirVariable] {
-            let named = secureStorage.trimmingCharacters(in: .whitespacesAndNewlines)
-            if named.isEmpty { return "" }
-            hashed = named
+            if secureStorage.isEmpty { return "" }
+            hashed = secureStorage
         } else {
-            let configured = environment[configDirVariable]?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let configured = environment[configDirVariable] ?? ""
             guard configured.hasPrefix("/") else { return "" }
             hashed = configured
         }
@@ -142,7 +138,10 @@ enum CLIState {
         for key in configKeys {
             let value = environment[key]?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !value.isEmpty { kept[key] = value }
+            if !value.isEmpty { kept[key] = key == configDirVariable ? environment[key] : value }
+        }
+        if let secureStorage = environment[secureStorageDirVariable], !secureStorage.isEmpty {
+            kept[secureStorageDirVariable] = secureStorage
         }
         let isHashedByTheFolder = kept[configDirVariable]?.hasPrefix("/") ?? false
         if isHashedByTheFolder, environment[secureStorageDirVariable] != nil, kept[secureStorageDirVariable] == nil {
@@ -182,6 +181,14 @@ enum CLIState {
         return (configuration(from: own), .ourOwn)
     }
 
+    static func getOwnConfiguration(world: SystemWorld) -> CLIConfiguration {
+        CLIConfiguration(
+            variables: configuration(from: world.ownEnvironment()),
+            source: .ourOwn,
+            home: world.home()
+        )
+    }
+
     static var configurationTTL: TimeInterval = 30
 
     private static let remembered = RememberedCLIConfigurations()
@@ -192,7 +199,7 @@ enum CLIState {
 
     static func swept(_ sessions: [Session]?, world: SystemWorld = .real) -> [[String: String]]? {
         guard let sessions else { return nil }
-        guard let found = configurations(of: sessions.map(\.pid),
+        guard let found = configurations(of: sessions.map(\.pid).filter { !world.isStartedByHats($0) },
                                          trusting: world.isTheRealCLI,
                                          reading: { world.processEnvironment($0, configKeys) })
         else { return nil }
@@ -200,10 +207,13 @@ enum CLIState {
         return found
     }
 
-    private static func sweptNow(world: SystemWorld = .real) -> [[String: String]]? {
+    private static func sweptNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) -> [[String: String]]? {
         swept(
             SessionDiscovery.everySessionThatHoldsAPort(
-                readingTheProcessTable: { world.processTable($0, ProcessTable.budget) },
+                readingTheProcessTable: { world.processTable($0, budget) },
                 readingTheEnvironment: world.processEnvironment
             ),
             world: world
@@ -222,8 +232,11 @@ enum CLIState {
         )
     }
 
-    static func configurationNow(world: SystemWorld = .real) throws -> CLIConfiguration {
-        try configuration(liveConfigurations: sweptNow(world: world),
+    static func configurationNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) throws -> CLIConfiguration {
+        try configuration(liveConfigurations: sweptNow(world: world, within: budget),
                           own: world.ownEnvironment(),
                           home: world.home())
     }
@@ -234,6 +247,13 @@ enum CLIState {
             own: world.ownEnvironment(),
             home: world.home()
         )
+    }
+
+    static func findCredentialServices(world: SystemWorld) -> [String]? {
+        guard let live = sweptNow(world: world) else { return nil }
+        let inUse = live + [configuration(from: world.ownEnvironment())]
+
+        return Set(inUse.map { credentialService(environment: $0) }).sorted()
     }
 
     private static func getDisagreement(_ configurations: [[String: String]], home: String) -> CLIStateError {
@@ -336,6 +356,21 @@ struct CLIConfiguration: Equatable {
 
     var credentialService: String {
         CLIState.credentialService(environment: variables)
+    }
+
+    func hasTheSettings(of other: CLIConfiguration) -> Bool { variables == other.variables && home == other.home }
+
+    func getEnvironment(replacingIn own: [String: String]) -> [String: String] {
+        var environment = own
+        if source == .liveCLI {
+            environment = own
+                .filter { !CLIState.configKeys.contains($0.key) }
+                .merging(variables) { _, session in session }
+        }
+        let folder = variables[CLIState.configDirVariable] ?? ""
+        if !folder.hasPrefix("/") { environment.removeValue(forKey: CLIState.configDirVariable) }
+
+        return environment
     }
 
     func stateFile(exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) })

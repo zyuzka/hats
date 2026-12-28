@@ -21,14 +21,32 @@ final class FakeSlots {
     var answer: Renewal = .failed("no answer staged")
     var movesTo: [String: Data] = [:]
     var swallowsWrites = false
+    var sessionSlots: (() -> [String]?)?
     var logged: [(operation: String, details: [String: String])] = []
     private var readCounts: [String: Int] = [:]
 
     init(_ contents: [String: Data]) { self.contents = contents }
 
+    static func findConfiguration(ofTheItem slot: String) -> CLIConfiguration? {
+        [[:], ["CLAUDE_CONFIG_DIR": "/tmp/alt"]]
+            .map {
+                CLIConfiguration(
+                    variables: $0,
+                    source: .ourOwn,
+                    home: "/fake-home"
+                )
+            }
+            .first { $0.credentialService == slot }
+    }
+
     func world(now: Date, liveSlot: String? = FakeSlots.live) -> UsageWorld {
         UsageWorld(
-            liveSlot: { liveSlot },
+            configuration: { liveSlot.flatMap(Self.findConfiguration) },
+            sessionSlots: { [unowned self] in
+                if let sessionSlots { return sessionSlots() }
+
+                return liveSlot.map { [$0] }
+            },
             read: { [unowned self] service in
                 self.reads.append(service)
                 if self.silentReads.contains(service), self.answersBeforeTheSilence[service, default: 0] <= 0 {

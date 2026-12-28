@@ -295,6 +295,64 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(rig.asks(for: "b"), 2, "once for the live slot, once for the parked one: no second poll")
     }
 
+    func testWhatAPollOfAnotherSlotMetReachesItsRepeat() {
+        let rig = createRig(["a", "b", "c", "d"])
+        rig.answers["token-b"] = .errored(429)
+        rig.answers["token-c"] = .refused(401)
+        rig.store(
+            "token-d",
+            of: "d",
+            expired: true
+        )
+        rig.slots.answer = .needsLogin
+        var landings = 0
+        var comparisons = 0
+        rig.watch.getStanding = { _ in
+            comparisons += 1
+            return comparisons <= 2 ? .elsewhere : .same
+        }
+        rig.watch.hasSyncedTheShownLogin = {
+            landings += 1
+            return true
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(landings, 1)
+        XCTAssertEqual(
+            rig.asks(for: "a"),
+            2,
+            "the repeat asks for the worn hat"
+        )
+        XCTAssertEqual(
+            rig.asks(for: "b"),
+            1,
+            "the wait reached the repeat"
+        )
+        XCTAssertEqual(rig.slots.renewals.count, 1)
+        XCTAssertTrue(rig.watch.deadWhileParked.contains("d"))
+        XCTAssertTrue(rig.watch.refusedWhileParked.contains("c"))
+    }
+
+    func testARenewalThatASwitchHoldsRaisesNoWaitAndIsNoDeadLogin() {
+        let rig = createRig()
+        rig.store(
+            "token-b",
+            of: "b",
+            expired: true
+        )
+        XCTAssertTrue(rig.watch.renewals.hasClaimed("refresh-b"))
+
+        for _ in 1...2 { rig.poll() }
+
+        XCTAssertEqual(rig.watch.troubles["b"], .renewalSkipped("a switch is using this login"))
+        XCTAssertEqual(rig.watch.backoff, RenewalBackoff())
+        XCTAssertFalse(rig.watch.deadWhileParked.contains("b"))
+        rig.watch.renewals.endTheClaim(of: "refresh-b")
+        rig.poll()
+        XCTAssertEqual(rig.slots.renewals.count, 1)
+    }
+
     func testANameThatMovedDuringThePollIsNotReadAgain() {
         let rig = createRig()
         rig.store("token-b", of: "a")
@@ -380,7 +438,8 @@ final class LoginOfAnotherHatTests: XCTestCase {
             ("AppDelegate+Redraw.swift", "usage.freshInTheLastPoll.subtracting(usage.hatsWithAnothersLogin)"),
             ("AccountStore.swift", "AccountStore(renewals: .shared, "),
             ("AutoSwitchWatch.swift", "var renewals = HeldRenewals.shared"),
-            ("main.swift", "usage.onAnothersLiveLogin = { [weak self] in self?.syncWithWorld(reportingErrors: false) }"),
+            ("ShownLoginDesk.swift", "usage.hasSyncedTheShownLogin = { [weak self] in"),
+            ("SwitchRefusal.swift", "redraw: { [weak self] in self?.shownLogin.readAgain() }"),
         ] {
             XCTAssertTrue(try source(file).contains(line), line)
         }

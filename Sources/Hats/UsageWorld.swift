@@ -1,7 +1,8 @@
 import Foundation
 
 struct UsageWorld {
-    var liveSlot: () -> String?
+    var configuration: () -> CLIConfiguration?
+    var sessionSlots: () -> [String]?
     var read: (String) throws -> Data?
     var write: (String, Data) throws -> Void
     var renew: (String, [String]) -> Renewal
@@ -16,12 +17,19 @@ struct UsageWorld {
     var renewals = HeldRenewals()
 
     var writer: RenewalWriter {
-        RenewalWriter(liveSlot: liveSlot, read: read, write: write, mustWait: mustWait, log: log)
+        RenewalWriter(
+            sessionSlots: sessionSlots,
+            read: read,
+            write: write,
+            mustWait: mustWait,
+            log: log
+        )
     }
 
-    static func real(keychain: KeychainWorld) -> UsageWorld {
+    static func real(keychain: KeychainWorld, system: SystemWorld = .real) -> UsageWorld {
         UsageWorld(
-            liveSlot: { (try? CLIState.configurationRemembered(world: .real))?.credentialService },
+            configuration: { try? CLIState.configurationRemembered(world: system) },
+            sessionSlots: { CLIState.findCredentialServices(world: system) },
             read: keychain.read,
             write: keychain.write,
             renew: { TokenRenewal.renew(refreshToken: $0, scopes: $1) },

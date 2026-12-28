@@ -14,6 +14,7 @@ extension AutoSwitchWatch {
         case carriesIt
         case cannotBeRead
         case silent
+        case sessionsUnread
     }
 
     static func recordAfterARenewal(
@@ -56,7 +57,7 @@ extension AutoSwitchWatch {
         let token = renewal.refreshToken
         guard world.renewals.hasClaimed(token) else {
             world.log("renew.notAttempted", ["reason": "a switch is using this login", "slot": service])
-            return .trouble(.renewalFailed("a switch is using this login"))
+            return .trouble(.renewalSkipped("a switch is using this login"))
         }
         defer { world.renewals.endTheClaim(of: token) }
         let step = Self.renewed(token, scopes: renewal.scopes, in: service, world: world)
@@ -119,6 +120,7 @@ extension AutoSwitchWatch {
             world.log("renew.failed", ["reason": reason, "slot": service])
             return .trouble(.renewalFailed(reason))
         case .renewed(let login):
+            if login.refreshToken != refreshToken { world.renewals.noteExchanged(refreshToken, in: service) }
             return world.writer.getStep(writing: HeldLogin(login: login, sentWith: refreshToken), in: service)
         }
     }
@@ -129,13 +131,16 @@ extension AutoSwitchWatch {
         switch Self.standingOfTheLiveSlot(refreshToken, world: world) {
         case .carriesIt:
             world.log("renew.notAttempted", ["reason": "the hat is worn", "slot": service])
-            return .renewalFailed("the hat is worn, so the CLI renews this login itself")
+            return .renewalSkipped("the hat is worn, so the CLI renews this login itself")
         case .cannotBeRead:
             world.log("renew.notAttempted", ["reason": "the worn login could not be read", "slot": service])
-            return .renewalFailed("the worn login could not be checked")
+            return .renewalSkipped("the worn login could not be checked")
         case .silent:
             world.log("renew.notAttempted", ["reason": "the keychain is silent about the worn login", "slot": service])
             return .credentialUnanswered
+        case .sessionsUnread:
+            world.log("renew.notAttempted", ["reason": "the running sessions could not be listed", "slot": service])
+            return .sessionsUnread
         case .doesNotCarryIt:
             return nil
         }

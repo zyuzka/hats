@@ -68,25 +68,38 @@ extension AppDelegate {
         puttingBack takenAway: WhatTheWearTookAway,
         then done: (Bool) -> Void
     ) {
-        do {
-            let hasChanged = try store.hasSwitched(
-                to: id,
-                over: expected,
-                meters: wornMetersForTheJournal(),
-                targetMeters: metersForTheJournal(of: id)
-            )
-            done(hasChanged)
-            settings.autoSwitchRecord = nil
-            saveSettings()
-            changing = nil
-            syncWithWorld()
+        let result = shownLogin.getResultOfPuttingOn(
+            id,
+            reportingErrors: true,
+            switching: { configuration in
+                try store.hasSwitched(
+                    to: id,
+                    over: expected,
+                    meters: wornMetersForTheJournal(),
+                    targetMeters: metersForTheJournal(of: id),
+                    using: configuration
+                )
+            },
+            settling: { result in
+                switch result {
+                case .success(let hasChanged):
+                    done(hasChanged)
+                    settings.autoSwitchRecord = nil
+                    saveSettings()
+                case .failure(let error):
+                    done(HandWear.hasChanged(after: error))
+                    putBackWhatTheWearTookAway(takenAway)
+                }
+                changing = nil
+            },
+            refusing: { error in createRefusalFlow(polling: .person).take(error, of: id) }
+        )
+        switch result {
+        case .success:
             usage.poll(hatsForUsage(), from: .person)
-        } catch {
-            done(HandWear.hasChanged(after: error))
-            putBackWhatTheWearTookAway(takenAway)
-            changing = nil
-            createRefusalFlow(polling: .person).take(error, of: id)
-            if case SwitchError.liveMoved = error, expected != nil { return }
+        case .failure(SwitchError.liveMoved) where expected != nil:
+            break
+        case .failure(let error):
             HatDialogs.present(error)
         }
     }

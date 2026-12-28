@@ -1,5 +1,14 @@
 import Foundation
 
+struct TokenWait: Equatable {
+    let fingerprint: String
+    let until: Date
+
+    func isHoldingBack(_ login: SeenLogin, at now: Date) -> Bool {
+        login.fingerprint == fingerprint && now < until
+    }
+}
+
 struct RenewalBackoff: Equatable {
     static let longestWaitInPolls = 12
     static let longestWaitOfTheWornHat: TimeInterval = 10 * 60

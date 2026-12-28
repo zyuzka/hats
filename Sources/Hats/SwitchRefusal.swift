@@ -22,7 +22,7 @@ extension AppDelegate {
     func createRefusalFlow(polling source: PollSource) -> SwitchRefusalFlow {
         SwitchRefusalFlow(
             mark: { [weak self] in self?.usage.setRefusal(of: $0, after: $1) ?? .notMarked },
-            redraw: { [weak self] in self?.redrawAfterTheLiveSlotMayHaveMoved() },
+            redraw: { [weak self] in self?.shownLogin.readAgain() },
             poll: { [weak self] in
                 guard let self else { return }
                 self.usage.poll(self.hatsForUsage(), from: source)

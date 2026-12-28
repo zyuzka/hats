@@ -269,8 +269,11 @@ final class ActivateSmokeTests: XCTestCase {
         let body = source[start..<end]
 
         XCTAssertTrue(body.contains("settings.autoSwitchRecord = nil\n        saveSettings()"))
-        XCTAssertTrue(body.contains("syncWithWorld(reportingErrors: false)"))
         XCTAssertFalse(body.contains("usage.poll"), "the keychain may still hold the earlier login")
-        XCTAssertEqual(source.components(separatedBy: "noteTheLoginMoved(record)").count, 3, "both outcomes end there")
+        XCTAssertEqual(
+            source.components(separatedBy: "noteTheLoginMoved(record)").count,
+            2,
+            "both outcomes end there"
+        )
     }
 }

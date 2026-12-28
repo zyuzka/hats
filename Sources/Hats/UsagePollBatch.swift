@@ -8,6 +8,7 @@ struct LiveCredential: Equatable {
 struct LastPoll: Equatable {
     let at: Date
     let liveSlot: String?
+    let configuration: CLIConfiguration?
 }
 
 struct UsagePollBatch {
@@ -19,6 +20,7 @@ struct UsagePollBatch {
     var waiting: Set<String> = []
     var renewals: [String: RenewedLogin] = [:]
     var liveCredential: LiveCredential?
+    var configuration: CLIConfiguration?
     var liveSlot: String?
     var logins: [String: SeenLogin] = [:]
     var owners = LoginOwners()
@@ -47,6 +49,28 @@ struct UsagePollBatch {
             if isWearing { refused.insert(id) } else { refusedWhileParked.insert(id) }
         }
         if outcome.needsAWait { waiting.insert(id) }
+    }
+
+    mutating func dropTheLiveLogin(of hat: String?) {
+        liveSlot = nil
+        liveCredential = nil
+        guard let hat else { return }
+        readings.removeValue(forKey: hat)
+        readAt.removeValue(forKey: hat)
+        troubles.removeValue(forKey: hat)
+        ownerships.removeValue(forKey: hat)
+        refused.remove(hat)
+        if !waiting.contains(hat) { logins.removeValue(forKey: hat) }
+    }
+
+    mutating func keepOnly(_ hats: Set<String>) {
+        readings = readings.kept(for: hats)
+        readAt = readAt.kept(for: hats)
+        troubles = troubles.kept(for: hats)
+        ownerships = ownerships.kept(for: hats)
+        logins = logins.kept(for: hats.union(waiting))
+        refused.formIntersection(hats)
+        refusedWhileParked.formIntersection(hats)
     }
 
     mutating func setLiveCredential(

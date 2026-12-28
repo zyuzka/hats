@@ -191,9 +191,9 @@ export const findWhy = (usage, kind, now) => {
 
 const getHashSuffix = async env => {
   const secure = env.CLAUDE_SECURESTORAGE_CONFIG_DIR
-  const config = typeof env.CLAUDE_CONFIG_DIR === 'string' ? env.CLAUDE_CONFIG_DIR.trim() : ''
+  const config = typeof env.CLAUDE_CONFIG_DIR === 'string' ? env.CLAUDE_CONFIG_DIR : ''
   let named = null
-  if (typeof secure === 'string') named = secure.trim() === '' ? null : secure.trim()
+  if (typeof secure === 'string') named = secure === '' ? null : secure
   if (typeof secure !== 'string' && config.startsWith('/')) named = config
   if (named === null) return ''
 

@@ -9,14 +9,12 @@ enum CLI {
         let authMethod: String?
     }
 
-    static func status() -> Status? { findStatus(from: .real) }
-
-    static func findStatus(from copies: ClaudeCopies) -> Status? {
+    static func findStatus(from copies: ClaudeCopies, using configuration: CLIConfiguration) -> Status? {
         let arguments = [
             "auth",
             "status",
         ]
-        let outcome = copies.findOutcome(of: arguments) { readStatus($0) != nil }
+        let outcome = copies.findOutcome(of: arguments, using: configuration) { readStatus($0) != nil }
         guard let outcome, outcome.end == .exited(0) else { return nil }
 
         return readStatus(outcome.stdout)

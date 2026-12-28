@@ -6,12 +6,14 @@ final class FakeSystem {
     var variables: [String: String] = [:]
     var status: CLI.Status?
     var askStatus: (() -> CLI.Status?)?
+    var askStatusUsing: ((CLIConfiguration) -> CLI.Status?)?
     var currentCopy: () -> ClaudeCopy? = { nil }
     var signInsNoted = 0
     var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
     var table: ([String]) -> String? = { _ in "" }
     var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
     var trusts: (Int32) -> Bool? = { _ in false }
+    var startedByHats: (Int32) -> Bool = { _ in false }
 
     var processTables: [[String]] = []
     var budgets: [TimeInterval] = []
@@ -42,8 +44,10 @@ final class FakeSystem {
 
                 return self.trusts(pid)
             },
-            cliStatus: { [self] in
+            isStartedByHats: { [self] in self.startedByHats($0) },
+            cliStatus: { [self] configuration in
                 self.statusAsked += 1
+                if let askStatusUsing { return askStatusUsing(configuration) }
 
                 return self.askStatus?() ?? self.status
             },

@@ -8,11 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let settingsWindow = SettingsWindow()
     let usage = AutoSwitchWatch(wakes: NSWorkspace.shared.notificationCenter)
     lazy var login = LoginFlow(store: store)
+    lazy var shownLogin = ShownLoginDesk(store: store)
     lazy var codex = CodexHats(world: .real(keychain: store.keychain))
 
     var statusItem: NSStatusItem!
     var blink: MarkBlink?
-    var liveIdentity: LiveIdentity = .unreadable
     var settings = AppSettings.loaded()
     var settingsNotSaved: String?
     var weekly = WeeklyRecord()
@@ -23,7 +23,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let contextChannel = ContextThresholdsChannel(launchedAt: Date())
     lazy var codexCompact = CodexCompactLimitSync(whenOverridesChange: { [weak self] in self?.redraw() })
     let codexContinue = CodexContinueRun()
-    var lastSyncFailure: String?
     var lastAutoSwitchHold: AutoSwitchHold?
     var lastAutoSwitchNowhere = NoteOnChange()
     var lastAutoSwitchWarning: AutoSwitchWarning?
@@ -84,16 +83,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.store.lastLiveRead = nil
             self?.withOneLookAtTheProcessTable {
                 self?.releaseTheRetiredListenerIfNothingNeedsIt()
-                self?.syncWithWorld(reportingErrors: false)
+                self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: false)
                 self?.decideEverySwitch(from: .thePopoverOpened)
             }
             self?.askTheSilentKeychainAgain(since: openedAt)
         }
-        login.liveLoginMoved = { [weak self] identity in self?.redraw(ifTheLiveLoginMoved: identity) }
-        login.syncWithWorld = { [weak self] reporting, claim in
-            self?.syncWithWorld(reportingErrors: reporting, claiming: claim)
-        }
-        login.lastTrouble = { [weak self] in self?.lastSyncFailure }
+        attachTheShownLogin()
         login.signInSettled = { [weak self] in
             guard let self else { return }
             Journal.log("usage.pollAfterASignIn")
@@ -109,7 +104,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.redrawAndDecide()
         }
         usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }
-        usage.onAnothersLiveLogin = { [weak self] in self?.syncWithWorld(reportingErrors: false) }
         usage.start(hats: { [weak self] in self?.hatsForUsage() ?? [] })
         sessionWindows.onChange = { [weak self] in self?.showTheContextRows() }
         CodexServiceStaleLogin.shared.onChange = { [weak self] in
@@ -122,7 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DockPresence.watch()
 
         redraw()
-        DispatchQueue.main.async { [weak self] in self?.syncWithWorld() }
+        DispatchQueue.main.async { [weak self] in
+            self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: true)
+        }
         offerThePluginUpdateOnce()
     }
 
@@ -130,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage.stop()
         noteTheLostCodexAnswers()
         usage.noteTheRenewalsLostAtTheQuit()
+        store.takeTheRenewalNews()
         blink?.stop()
         stopEveryGateway()
     }
@@ -142,17 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .popover:
             popover.toggle(relativeTo: button)
         }
-    }
-
-    func redraw(ifTheLiveLoginMoved identity: LiveIdentity) {
-        guard !popover.isShown, identity.isASettledChange(from: liveIdentity) else { return }
-        liveIdentity = identity
-        redraw()
-    }
-
-    func redrawAfterTheLiveSlotMayHaveMoved() {
-        liveIdentity = store.liveIdentity()
-        redraw()
     }
 }
 

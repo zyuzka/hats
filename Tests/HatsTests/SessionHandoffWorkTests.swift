@@ -47,6 +47,10 @@ final class SessionHandoffWorkTests: XCTestCase {
         for word in ["handoff", "Handoff", "plugin", "Plugin", "uninstall"] {
             XCTAssertFalse(body.contains(word), "applicationWillTerminate mentions \(word)")
         }
+        XCTAssertTrue(
+            body.contains("store.takeTheRenewalNews()"),
+            "an exchange whose poll has not landed is recorded before the quit"
+        )
     }
 
     func testTheRealWorldRunsCommandsThroughTheGroupRunner() throws {

@@ -9,6 +9,8 @@ enum LoginBlocker: Equatable {
 }
 
 struct Account: Codable, Identifiable, Equatable {
+    static let exchangedLoginsKept = 200
+
     let id: String
     var email: String
     var browser: BrowserChoice?
@@ -23,6 +25,7 @@ struct Account: Codable, Identifiable, Equatable {
     var lastActivatedAt: Date?
     var lastLoginAt: Date?
     var authRefusedAt: Date?
+    var exchangedLogins: [String]?
     var vacationSince: Date?
     var codexOwner: CodexOwner?
     var codexPlan: String?
@@ -83,6 +86,14 @@ struct Account: Codable, Identifiable, Equatable {
         }
 
         return renewed
+    }
+
+    func afterExchanging(_ marks: [String]) -> Account {
+        var exchanged = self
+        let earlier = (exchangedLogins ?? []).filter { !marks.contains($0) }
+        exchanged.exchangedLogins = (earlier + marks).suffix(Self.exchangedLoginsKept)
+
+        return exchanged
     }
 
     var isExpired: Bool { isExpired(at: Date()) }

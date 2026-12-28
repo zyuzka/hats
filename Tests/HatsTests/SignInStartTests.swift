@@ -1,7 +1,7 @@
 import XCTest
 @testable import Hats
 
-private final class FakeSignInWindow: SignInWindowFace {
+final class FakeSignInWindow: SignInWindowFace {
     private(set) var isOpen = false
     private(set) var model: SignInModel?
     var wasClosedByAPerson: () -> Void = {}

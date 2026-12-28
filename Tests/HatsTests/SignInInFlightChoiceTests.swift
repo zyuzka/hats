@@ -28,9 +28,8 @@ final class SignInInFlightChoiceTests: XCTestCase {
 final class AbandoningASignInTests: XCTestCase {
     private func flow(inFlight: Bool) -> LoginFlow {
         let world = LoginWatchWorld(
-            identity: { .loggedOut },
+            identity: { _ in .loggedOut },
             slot: { _ in .empty },
-            resolvedSlot: { nil },
             isDone: { false },
             signInRunning: { inFlight },
             loginInFlight: { inFlight }

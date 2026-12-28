@@ -12,17 +12,19 @@ extension AppDelegate: HatsActions {
                 ) else { return }
                 if wanted.tool == .codex { return self.addCodexHat(wanted) }
                 do {
-                    let live = self.store.liveEmail()
+                    let configuration = try self.store.findConfiguration().get()
+                    let live = self.store.getLiveIdentity(using: configuration).email
                     let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
-                    let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)
+                    let canStoreIt = try isLiveNow
+                        && self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)
                     var hat = try self.store.add(email: wanted.email, browser: wanted.browser)
                     if let name = wanted.name {
                         hat.name = name
                         try self.store.update(hat)
                     }
                     if canStoreIt {
-                        try self.store.capture(into: hat.id)
-                        self.syncWithWorld()
+                        try self.store.capture(into: hat.id, using: configuration)
+                        self.shownLogin.sync(using: .success(configuration), reportingErrors: true)
                         HatDialogs.inform("Already signed in", "\(hat.title) is the account in use right now, "
                             + "so its credentials were stored as they are. No login was needed.")
                         return
@@ -30,7 +32,7 @@ extension AppDelegate: HatsActions {
                     try self.login.begin(hat.id, expecting: hat.email)
                     self.redraw()
                 } catch {
-                    self.redrawAfterTheLiveSlotMayHaveMoved()
+                    self.shownLogin.readAgain()
                     HatDialogs.present(error, title: "Could not add that hat")
                 }
             }

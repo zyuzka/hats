@@ -2,20 +2,6 @@ import XCTest
 @testable import Hats
 
 final class LiveIdentityTests: XCTestCase {
-    func testOnlyAnAccountReadingThatDiffersFromTheScreenIsWorthRedrawing() {
-        XCTAssertTrue(LiveIdentity.account("b@x.co").isASettledChange(from: .account("a@x.co")))
-        XCTAssertTrue(LiveIdentity.account("b@x.co").isASettledChange(from: .unreadable))
-        XCTAssertTrue(LiveIdentity.account("b@x.co").isASettledChange(from: .loggedOut))
-        XCTAssertFalse(LiveIdentity.account("a@x.co").isASettledChange(from: .account("a@x.co")))
-        XCTAssertFalse(LiveIdentity.account("A@X.co").isASettledChange(from: .account("a@x.co")))
-    }
-
-    func testATransientUnreadableOrLoggedOutReadingIsNotDrawnOverAnAccount() {
-        XCTAssertFalse(LiveIdentity.unreadable.isASettledChange(from: .account("a@x.co")))
-        XCTAssertFalse(LiveIdentity.loggedOut.isASettledChange(from: .account("a@x.co")))
-        XCTAssertFalse(LiveIdentity.unreadable.isASettledChange(from: .loggedOut))
-    }
-
     private func status(loggedIn: Bool, email: String?) -> CLI.Status {
         CLI.Status(loggedIn: loggedIn, email: email, orgName: nil,
                    subscriptionType: nil, authMethod: nil)

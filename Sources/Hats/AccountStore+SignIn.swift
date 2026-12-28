@@ -1,13 +1,11 @@
 import Foundation
 
 extension AccountStore {
-    func parkTheLiveLoginBeforeSigningIn(_ target: Account) throws {
-        let configuration = try CLIState.configurationNow(world: system)
-        let askedSlot = CLIState.credentialService(environment: CLIState.configuration(from: system.ownEnvironment()))
-        guard configuration.credentialService == askedSlot else {
-            Journal.log("signIn.liveNotParked", ["reason": "sessions use another configuration"])
-            return
-        }
+    func parkTheLiveLoginBeforeSigningIn(_ target: Account, using configuration: CLIConfiguration) throws {
+        try withOperation { try parkInAnOperation(before: target, using: configuration) }
+    }
+
+    private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:
@@ -19,7 +17,7 @@ extension AccountStore {
             live = data
         }
         let stated: String
-        switch liveIdentity() {
+        switch getLiveIdentity(using: configuration) {
         case .loggedOut:
             return
         case .unreadable:
@@ -33,12 +31,12 @@ extension AccountStore {
         }
         let email = try getOwner(
             of: live,
-            inSlot: configuration.credentialService,
+            using: configuration,
             statedAs: stated,
             before: target
         )
         guard !Account.sameAddress(email, target.email) else { return }
-        guard claudeHats.contains(where: { Account.sameAddress($0.email, email) }) else {
+        guard let hat = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             Journal.log("signIn.liveNotParked", [
                 "reason": "not a hat",
                 "live": Journal.fingerprint(live),
@@ -46,16 +44,15 @@ extension AccountStore {
             return
         }
 
-        try park(
-            live,
-            belongingTo: email,
-            statedIn: configuration.stateFile()
-        )
+        let outgoing = try getLoginToKeep(of: live, for: hat)
+        try requireUnchanged(live, inSlot: configuration.credentialService)
+        try requireUnchanged(outgoing)
+        try park(outgoing, statedIn: configuration.stateFile())
     }
 
     private func getOwner(
         of live: Data,
-        inSlot liveSlot: String,
+        using configuration: CLIConfiguration,
         statedAs stated: String,
         before target: Account
     ) throws -> String {
@@ -71,7 +68,7 @@ extension AccountStore {
 
         return try getOwner(
             of: live,
-            inSlot: liveSlot,
+            using: configuration,
             statedAs: stated,
             among: getStoredLogins(),
             at: "signIn"

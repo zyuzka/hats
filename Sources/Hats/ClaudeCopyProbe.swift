@@ -38,6 +38,7 @@ struct ClaudeCopyProbe {
             let line = createLine(
                 ClaudeCopy.versionArguments,
                 path: link,
+                environment: world.ownEnvironment(),
                 seconds: limits.version
             )
             switch world.getVersionAnswer(to: line) {
@@ -62,12 +63,17 @@ struct ClaudeCopyProbe {
         skippedNotes.write(failed)
     }
 
-    func getOutcome(of arguments: [String], from copy: ClaudeCopy) -> PluginCommandOutcome {
+    func getOutcome(
+        of arguments: [String],
+        from copy: ClaudeCopy,
+        using configuration: CLIConfiguration
+    ) -> PluginCommandOutcome {
         if let trouble = world.findOwnerTrouble(copy.path) { return PluginCommandOutcome(end: .notStarted(trouble)) }
 
         return world.run(createLine(
             arguments,
             path: copy.path,
+            environment: configuration.getEnvironment(replacingIn: world.ownEnvironment()),
             seconds: limits.command
         ))
     }
@@ -75,12 +81,13 @@ struct ClaudeCopyProbe {
     private func createLine(
         _ arguments: [String],
         path: String,
+        environment: [String: String],
         seconds: TimeInterval
     ) -> PluginCommandLine {
         PluginCommandLine(
             executable: path,
             arguments: arguments,
-            environment: ClaudeCopy.createEnvironment(for: path, from: world.ownEnvironment()),
+            environment: ClaudeCopy.createEnvironment(for: path, from: environment),
             seconds: seconds
         )
     }

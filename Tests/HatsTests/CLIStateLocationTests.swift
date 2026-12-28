@@ -351,11 +351,28 @@ final class CLIStateLocationTests: XCTestCase {
                            + "branch exists for")
     }
 
-    func testWhitespaceAroundAConfigurationHomeIsNotPartOfTheSlotName() {
-        XCTAssertEqual(CLIState.credentialService(environment: ["CLAUDE_CONFIG_DIR": "  /tmp/alt  "]),
-                       CLIState.credentialService(environment: ["CLAUDE_CONFIG_DIR": "/tmp/alt"]),
-                       "configDir and namedFileDirectory both trim before deciding, so a padded "
-                           + "value resolves to the same directory and must resolve to the same slot")
+    func testASpaceAtTheEndOfAConfigurationHomeIsPartOfItEverywhere() {
+        let spaced = ["CLAUDE_CONFIG_DIR": "/tmp/alt "]
+        let kept = CLIState.configuration(from: spaced)
+
+        XCTAssertEqual(
+            kept,
+            spaced,
+            "the launch gets the value as it is"
+        )
+        XCTAssertEqual(
+            CLIState.credentialService(environment: kept),
+            "Claude Code-credentials-\(Self.sha256Prefix("/tmp/alt "))"
+        )
+        XCTAssertEqual(CLIState.configDir(environment: kept, home: home).path, "/tmp/alt ")
+        XCTAssertEqual(
+            CLIState.stateFilesInOrder(environment: kept, home: home).map(\.path),
+            [
+                "/tmp/alt /.config.json",
+                "/tmp/alt /.claude.json",
+            ],
+            "the file and the item are those of one folder"
+        )
     }
 
     func testAConfigurationHomeHashesIntoTheCredentialName() {
@@ -617,8 +634,27 @@ final class CLIStateLocationTests: XCTestCase {
                            + "in the item without a hash, whatever CLAUDE_CONFIG_DIR says")
     }
 
+    func testTheSecureStorageValueIsHashedAndKeptAsItIs() {
+        for value in ["/tmp/secure ", "  "] {
+            let kept = CLIState.configuration(from: [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": value,
+                "CLAUDE_CONFIG_DIR": "/tmp/alt",
+            ])
+
+            XCTAssertEqual(kept, [
+                "CLAUDE_SECURESTORAGE_CONFIG_DIR": value,
+                "CLAUDE_CONFIG_DIR": "/tmp/alt",
+            ])
+            XCTAssertEqual(
+                CLIState.credentialService(environment: kept),
+                "Claude Code-credentials-\(Self.sha256Prefix(value))",
+                "Claude Code hashes the value it was given, spaces at the ends included"
+            )
+        }
+    }
+
     func testAnEmptySecureStorageVariableAloneIsTheSameConfigurationAsNone() {
-        for alone in ["", "  "] {
+        for alone in [""] {
             XCTAssertEqual(
                 CLIState.configuration(from: [
                     "CLAUDE_SECURESTORAGE_CONFIG_DIR": alone,
@@ -647,7 +683,7 @@ final class CLIStateLocationTests: XCTestCase {
         let text = try String(contentsOf: source, encoding: .utf8)
 
         let writerTakesAFreshSweep = try NSRegularExpression(
-            pattern: #"configurationNow\([^)]*\)[^{]*\{\s*try configuration\("#
+            pattern: #"func configurationNow\([^)]*\)[^{]*\{\s*try configuration\("#
                 + #"\s*liveConfigurations: sweptNow\("#
         )
         XCTAssertEqual(
@@ -674,25 +710,26 @@ final class CLIStateLocationTests: XCTestCase {
             .map { try String(contentsOf: sources.appendingPathComponent($0), encoding: .utf8) }
             .joined(separator: "\n")
         let writersSweepingForThemselves = try NSRegularExpression(
-            pattern: #"(hasSwitched|capture|reconcileWithLiveLogin)[\s\S]{0,400}?"#
-                + #"CLIState\.configurationNow\(world: system\)"#
+            pattern: #"func findConfiguration\([^)]*\)[\s\S]{0,100}?"#
+                + #"CLIState\.configurationNow\(world: system, within: budget\)"#
         )
         XCTAssertEqual(
             writersSweepingForThemselves.numberOfMatches(
                 in: storeText, range: NSRange(storeText.startIndex..., in: storeText)
             ),
-            3,
-            "all three public entries of the store WRITE - each resolves which keychain slot and "
-                + "which account file to write from the configuration it takes - so each takes its "
-                + "own sweep. reconcileWithLiveLogin was moved to the remembered sweep while it goes "
-                + "on writing through capture, which is a writer served an answer up to thirty "
-                + "seconds older than itself"
+            1,
+            "the store sweeps in one place, afresh, for whoever starts an operation. hasSwitched, capture "
+                + "and reconcileWithLiveLogin write, and they are given that configuration: a sweep of "
+                + "their own would let the name and the slot come from two folders"
         )
+
+        XCTAssertFalse(storeText.contains("configurationRemembered"),
+                       "the store writes, so nothing in it may take an answer up to thirty seconds old")
 
         let freshSweep = try NSRegularExpression(
             pattern: #"sweptNow\([^)]*\)[^{]*\{\s*swept\(\s*"#
                 + #"SessionDiscovery\.everySessionThatHoldsAPort\("#
-                + #"[\s\S]{0,200}?ProcessTable\.budget[\s\S]{0,200}?\),\s*world: world\s*\)"#
+                + #"[\s\S]{0,200}?world\.processTable\(\$0, budget\)[\s\S]{0,200}?\),\s*world: world\s*\)"#
         )
         XCTAssertEqual(freshSweep.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text)), 1,
                        "and the fresh sweep must not be routed through the memory either. Matched by "

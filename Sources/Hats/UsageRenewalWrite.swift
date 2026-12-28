@@ -3,7 +3,7 @@ import Foundation
 struct RenewalWriter {
     typealias Step = AutoSwitchWatch.RenewalStep
 
-    let liveSlot: () -> String?
+    let sessionSlots: () -> [String]?
     let read: (String) throws -> Data?
     let write: (String, Data) throws -> Void
     let mustWait: (String) -> Bool
@@ -36,11 +36,22 @@ struct RenewalWriter {
     }
 
     func getStandingOfTheLiveSlot(_ refreshToken: String) -> AutoSwitchWatch.LiveSlotStanding {
-        guard let liveSlot = liveSlot() else { return .doesNotCarryIt }
+        guard let slots = sessionSlots() else { return .sessionsUnread }
+        var standings: [AutoSwitchWatch.LiveSlotStanding] = []
+        for slot in slots {
+            let standing = getStanding(of: refreshToken, in: slot)
+            guard standing != .carriesIt else { return .carriesIt }
+            standings.append(standing)
+        }
+
+        return [.cannotBeRead, .silent].first { standings.contains($0) } ?? .doesNotCarryIt
+    }
+
+    private func getStanding(of refreshToken: String, in slot: String) -> AutoSwitchWatch.LiveSlotStanding {
         let live: Data?
         do {
-            guard !mustWait(liveSlot) else { throw SlotStillWaiting() }
-            live = try read(liveSlot)
+            guard !mustWait(slot) else { throw SlotStillWaiting() }
+            live = try read(slot)
         } catch {
             return error.isASilentKeychain ? .silent : .cannotBeRead
         }
@@ -63,6 +74,12 @@ struct RenewalWriter {
         case .silent:
             log("renew.storedUnchecked", [
                 "reason": "the keychain is silent about the worn login",
+                "slot": service,
+            ])
+            return nil
+        case .sessionsUnread:
+            log("renew.storedUnchecked", [
+                "reason": "the running sessions could not be listed",
                 "slot": service,
             ])
             return nil

@@ -29,12 +29,13 @@ extension AccountStore {
     func getLoginToPutOn(
         _ incoming: Data,
         over liveSlot: String,
-        for target: Account,
-        claiming claimed: inout [String]
+        for target: Account
     ) throws -> Data {
         let slot = Slot.parked(target.id)
         let writer = RenewalWriter(
-            liveSlot: { liveSlot },
+            sessionSlots: { [system] in
+                Set(CLIState.findCredentialServices(world: system) ?? []).union([liveSlot]).sorted()
+            },
             read: keychain.read,
             write: keychain.write,
             mustWait: { _ in false },
@@ -42,7 +43,11 @@ extension AccountStore {
         )
         var current = CredentialPayload(raw: incoming)
         while true {
-            current = try getClaimedLogin(current, in: slot, of: target, claiming: &claimed)
+            current = try getClaimedLogin(
+                current,
+                in: slot,
+                of: target
+            )
             guard let held = renewals.findAnswer(for: current) else { return current.raw }
             switch writer.getStep(writing: held, in: slot) {
             case .minted(let login):
@@ -50,7 +55,16 @@ extension AccountStore {
                 setRenewed([target.id: login])
                 guard let merged = CredentialRewrite.merged(current.raw, with: login) else { return current.raw }
                 current = CredentialPayload(raw: merged)
-            case .carriedByTheLiveSlot:
+            case .carriedByTheLiveSlot(_, let trouble):
+                guard let live = try keychain.read(liveSlot),
+                      CredentialRewrite.matches(held.sentWith, in: live)
+                else {
+                    throw RenewedLoginNotStored(
+                        hat: target.display,
+                        after: trouble,
+                        detail: nil
+                    )
+                }
                 return current.raw
             case .notStored(_, let trouble, let detail):
                 throw RenewedLoginNotStored(hat: target.display, after: trouble, detail: detail)
@@ -63,13 +77,11 @@ extension AccountStore {
     private func getClaimedLogin(
         _ seen: CredentialPayload,
         in slot: String,
-        of target: Account,
-        claiming claimed: inout [String]
+        of target: Account
     ) throws -> CredentialPayload {
         var current = seen
-        while let token = current.oauth?.refreshToken, !token.isEmpty, !claimed.contains(token) {
-            guard renewals.hasClaimed(token) else { throw LoginBeingRenewed(hat: target.display) }
-            claimed.append(token)
+        while let token = current.oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
+            try claim(token, of: target)
             guard let now = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
             if now != current.raw { current = CredentialPayload(raw: now) }
         }

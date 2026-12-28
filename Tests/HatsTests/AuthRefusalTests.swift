@@ -142,9 +142,16 @@ final class AuthRefusalTests: XCTestCase {
                           + "this app learns the live credential belongs to a hat")
         XCTAssertTrue(try body(of: "func capture(\n", in: source).contains("storeLive("),
                       "capture hands the login on to the one function that stores a live login")
-        XCTAssertTrue(try body(of: "func storeLive(\n", in: source)
-            .contains("noteTheLiveLoginWasClaimed"),
-                      "and every reconcile path reaches that one capture, so the clearing stays in "
-                          + "exactly one place")
+        let capture = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/Hats/AccountStore+Capture.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(
+            try body(of: "func storeInAnOperation(\n", in: capture)
+                .contains("if !login.isStoredKept { noteTheLiveLoginWasClaimed(id) }"),
+            "and every reconcile path reaches that one place, which clears it for the login it stores"
+        )
     }
 }

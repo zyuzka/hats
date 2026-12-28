@@ -29,8 +29,7 @@ extension AccountStore {
         return true
     }
 
-    func canStoreTheLiveLogin(for email: String) throws -> Bool {
-        let configuration = try CLIState.configurationNow(world: system)
+    func canStoreTheLiveLogin(for email: String, using configuration: CLIConfiguration) throws -> Bool {
         guard let live = try keychain.read(configuration.credentialService) else { return false }
 
         return getOtherHolder(of: live, statedAs: email) == nil

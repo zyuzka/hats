@@ -5,8 +5,7 @@ extension LoginFlow {
         expecting: String?,
         identityBefore: LiveIdentity,
         credentialBefore: LiveSlotNow,
-        inSlot liveSlot: String,
-        pinned: Bool
+        using configuration: CLIConfiguration
     ) {
         let run = LoginWatchRun(
             reader: reader,
@@ -21,15 +20,18 @@ extension LoginFlow {
             watch: LoginWatch(expecting: expecting, identityBefore: identityBefore),
             deadline: Date().addingTimeInterval(15 * 60),
             expecting: expecting,
-            inSlot: liveSlot,
-            credentialBefore: credentialBefore,
-            pinned: pinned
+            using: configuration,
+            credentialBefore: credentialBefore
         )
-        run.liveLoginMoved = { [weak self] identity in self?.liveLoginMoved(identity) }
-        run.syncWithWorld = { [weak self] reporting, claim in
+        run.syncWithWorld = { [weak self] reporting, claim, configuration in
             guard let self else { return nil }
-            return syncWithWorld(reporting, claim)
+            return syncWithWorld(
+                reporting,
+                claim,
+                configuration
+            )
         }
+        run.configurationLeft = { [weak self] configuration in self?.configurationLeft(configuration) }
         run.lastTrouble = { [weak self] in
             guard let self else { return nil }
             return lastTrouble()

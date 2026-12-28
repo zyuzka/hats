@@ -2,6 +2,7 @@ import Foundation
 
 enum CredentialRewrite {
     static let oauthKey = "claudeAiOauth"
+    static let servicesKey = "mcpOAuth"
 
     static func millisecondsSinceEpoch(_ date: Date) -> Int? {
         Int(exactly: (date.timeIntervalSince1970 * 1000).rounded())
@@ -12,6 +13,18 @@ enum CredentialRewrite {
             return false
         }
         return stored == refreshToken
+    }
+
+    static func merged(_ stored: Data, besideTheRestOf live: Data) -> Data? {
+        guard let kept = (try? JSONSerialization.jsonObject(with: stored)) as? [String: Any],
+              let login = kept[oauthKey] as? [String: Any],
+              var object = (try? JSONSerialization.jsonObject(with: live)) as? [String: Any]
+        else { return nil }
+        object[oauthKey] = login
+        if object[servicesKey] == nil { object[servicesKey] = kept[servicesKey] }
+        guard !NSDictionary(dictionary: object).isEqual(to: kept) else { return stored }
+
+        return try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     }
 
     static func merged(_ raw: Data, with renewed: RenewedLogin) -> Data? {

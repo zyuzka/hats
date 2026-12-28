@@ -369,6 +369,8 @@ final class HatsCopyTests: XCTestCase {
                        "latest check failed — renewal http 500",
                        "a renewal that failed on a blip keeps the previous number too, so the same "
                            + "warning has to stand over it")
+        XCTAssertEqual(HatsCopy.staleReading(.sessionsUnread),
+                       "latest check failed — the running Claude Code sessions could not be listed")
         XCTAssertNil(HatsCopy.staleReading(nil))
 
         for invalidating: UsageTrouble in [.credentialUnreadable, .nothingStored, .noTokenStored,

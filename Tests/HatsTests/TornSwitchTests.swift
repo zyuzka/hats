@@ -651,7 +651,9 @@ final class TornSwitchTests: XCTestCase {
         ]
         profile = { [unowned self] in self.identity($0.hasPrefix("a-") ? self.mailB : self.mailC) }
 
-        XCTAssertThrowsError(try put(on: world.c, in: world), "B's slot cannot be read back, so parking stops")
+        XCTAssertThrowsError(try put(on: world.c, in: world)) {
+            guard case SwitchError.storedLoginUnreadable = $0 else { return XCTFail("\($0)") }
+        }
 
         XCTAssertEqual(questionsOnMainDuringTheSwitch, [
             "a-access",
@@ -659,10 +661,8 @@ final class TornSwitchTests: XCTestCase {
         ])
         XCTAssertEqual(
             world.keychain.writes.map(\.service),
-            [
-                Slot.parked(world.b.id),
-            ],
-            "not A's, not the live one"
+            [],
+            "nobody knows which login B's slot holds, so nothing is written over it"
         )
         XCTAssertEqual(live(in: world), loginA)
         XCTAssertEqual(lines.last { $0.operation == "live.owner" }?.details["reason"], LiveLoginMatch.notAllRead)
@@ -773,7 +773,11 @@ final class TornSwitchTests: XCTestCase {
         )
 
         let seen = LoginsBeforeTheSwitch(
-            liveSlot: liveSlot,
+            configuration: CLIConfiguration(
+                variables: [:],
+                source: .ourOwn,
+                home: home.path
+            ),
             live: Self.login("b-seen-earlier"),
             target: try XCTUnwrap(world.store.claudeHats.first { $0.id == world.b.id }),
             incoming: loginB
@@ -842,10 +846,12 @@ final class TornSwitchTests: XCTestCase {
             encoding: .utf8
         )
         let marks = try [
-            "let canStoreIt = try isLiveNow && self.store.canStoreTheLiveLogin(for: wanted.email)",
+            "let configuration = try self.store.findConfiguration().get()",
+            "self.store.getLiveIdentity(using: configuration)",
+            "self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
             "self.store.add(",
             "if canStoreIt {",
-            "self.store.capture(into: hat.id)",
+            "self.store.capture(into: hat.id, using: configuration)",
             "self.login.begin(hat.id",
         ].map { try XCTUnwrap(source.range(of: $0), $0).lowerBound }
 

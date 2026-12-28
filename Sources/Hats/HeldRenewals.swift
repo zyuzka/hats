@@ -18,12 +18,25 @@ final class HeldRenewals {
     private let lock = NSLock()
     private var answers: [String: Answer] = [:]
     private var claimed: Set<String> = []
+    private var exchanged: [String: [String]] = [:]
 
     var isEmpty: Bool { withLock { answers.isEmpty && claimed.isEmpty } }
 
     func hasClaimed(_ refreshToken: String) -> Bool { withLock { claimed.insert(refreshToken).inserted } }
 
     func endTheClaim(of refreshToken: String) { withLock { _ = claimed.remove(refreshToken) } }
+
+    func noteExchanged(_ refreshToken: String, in service: String) {
+        withLock { exchanged[service, default: []].append(refreshToken) }
+    }
+
+    func takeExchanged() -> [String: [String]] {
+        withLock {
+            defer { exchanged = [:] }
+
+            return exchanged
+        }
+    }
 
     func findAnswer(for payload: CredentialPayload) -> HeldLogin? {
         guard let sent = payload.oauth?.refreshToken, !sent.isEmpty else { return nil }
