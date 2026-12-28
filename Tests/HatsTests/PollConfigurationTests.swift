@@ -222,7 +222,12 @@ final class PollConfigurationTests: ShownLoginCase {
     }
 
     func testARefusalMetInAnotherFolderIsNotThatOfTheWornHat() {
-        for answer in [UsageFetch.refused(401), .errored(429)] {
+        for (answer, isScanRead) in [
+            (UsageFetch.refused(401), true),
+            (.errored(429), true),
+            (.refused(401), false),
+            (.errored(429), false),
+        ] {
             setTwoFolders()
             setSessions([alt])
             desk.syncWithTheCurrentConfiguration(reportingErrors: true)
@@ -232,6 +237,7 @@ final class PollConfigurationTests: ShownLoginCase {
             }
             defer { watch.stop() }
             watch.getStanding = { _ in .elsewhere }
+            watch.hasSyncedTheShownLogin = { isScanRead }
             var refused: Set<String> = []
             watch.onAuthObservation = { hats, _ in refused.formUnion(hats) }
 
@@ -245,8 +251,30 @@ final class PollConfigurationTests: ShownLoginCase {
             XCTAssertNil(watch.troubles[b.id], "\(answer)")
             XCTAssertNil(watch.readings[b.id], "\(answer)")
             XCTAssertNil(watch.lastPoll?.liveSlot)
+            XCTAssertEqual(polls, isScanRead ? 2 : 1)
             XCTAssertFalse(watch.backoff.allows(b.id, at: Date()), "this token waits, whoever wears it: \(answer)")
         }
+    }
+
+    func testHatsThatMoveDuringTheRepeatTooStartNoThirdPoll() {
+        let rig = PollRig(["a", "b", "c"])
+        for id in ["a", "b", "c"] { rig.answers["token-\(id)"] = rig.used(10) }
+        var worlds = 0
+        let makeWorld = rig.watch.makeWorld
+        rig.watch.makeWorld = { [unowned rig] account in
+            worlds += 1
+            if worlds < 5 { DispatchQueue.main.async { rig.putOn(rig.worn == "a" ? "b" : "a") } }
+            let world = makeWorld(account)
+            Thread.sleep(forTimeInterval: 0.05)
+
+            return world
+        }
+
+        rig.poll()
+
+        XCTAssertEqual(worlds, 2)
+        XCTAssertNil(rig.watch.readings["b"], "worn when the repeat began, and taken off since")
+        XCTAssertNotNil(rig.watch.readings["c"])
     }
 
     func testWhatIsShownIsComparedWithThePollByItsConfiguration() throws {
