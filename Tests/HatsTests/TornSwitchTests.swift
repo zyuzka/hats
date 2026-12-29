@@ -580,6 +580,24 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: stranger)
     }
 
+    func testOneFailedReadOfTheOwnerNeverGivesItsLoginToAnotherHat() throws {
+        for failing in 1...8 {
+            let world = try world(live: loginB, named: stranger)
+            let empty = try world.store.add(email: stranger, browser: nil)
+            var reads = 0
+            world.keychain.failsRead = { service in
+                guard service == Slot.parked(world.b.id) else { return false }
+                reads += 1
+
+                return reads == failing
+            }
+
+            _ = try? world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
+
+            XCTAssertNil(slot(empty, in: world), "read \(failing) of the hat that owns the login failed")
+        }
+    }
+
     func testAnUnreadableSlotDoesNotKeepANewAccountOut() throws {
         for isKnown in [
             false,

@@ -74,6 +74,7 @@ extension AccountStore {
 
     func requireStillStored(_ logins: StoredLogins, isBeforeAWrite: Bool) throws {
         guard let operation else { return }
+        if !isBeforeAWrite { operation.noteUnread(logins) }
         for hat in claudeHats where !logins.skipped.contains(hat.id) {
             let slot = Slot.parked(hat.id)
             let isNeeded = operation.needed.contains(slot)
@@ -81,6 +82,7 @@ extension AccountStore {
                 guard !isNeeded else { throw failure }
                 continue
             }
+            if isBeforeAWrite { try operation.requireReadInTime(slot) }
             try requireStillStored(
                 logins.findLogin(of: hat.id),
                 in: slot,
@@ -96,7 +98,7 @@ extension AccountStore {
     ) throws {
         guard let operation else { return }
         if let before = operation.findStored(in: slot), before != login {
-            guard allowingARenewal, login != nil, let before, hasExchanged(before, in: slot) else {
+            guard allowingARenewal, let login, let before, isRenewed(before, by: login, in: slot) else {
                 throw SwitchError.liveChangedDuringTheCheck
             }
         }

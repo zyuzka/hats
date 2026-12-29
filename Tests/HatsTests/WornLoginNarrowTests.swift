@@ -110,6 +110,28 @@ final class WornLoginNarrowTests: WornLoginCase {
         XCTAssertTrue(keychain.writes.isEmpty)
     }
 
+    func testALoginMadeWhileTheTargetIsReadIsNeverWrittenOver() throws {
+        for moment in 1...8 {
+            keychain.whenRead = { _ in }
+            try wearA(endsIn: -60)
+            try erase()
+            openTheMenu()
+            land()
+            let made = try login("made-in-the-terminal", endsIn: 3600)
+            var reads = 0
+            keychain.whenRead = { [unowned self] service in
+                guard service == Slot.parked(b.id) else { return }
+                reads += 1
+                if reads == moment { keychain.contents[own] = made }
+            }
+
+            _ = try? wearByHand(b)
+
+            guard reads >= moment else { continue }
+            XCTAssertEqual(token(in: own), "made-in-the-terminal", "at read \(moment) of the target")
+        }
+    }
+
     func testServicesWhoseOwnerIsNotProvenStopTheSwitch() throws {
         for isByHand in [false, true] {
             try wearA(endsIn: -60)

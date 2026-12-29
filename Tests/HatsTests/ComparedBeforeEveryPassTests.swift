@@ -51,6 +51,26 @@ final class ComparedBeforeEveryPassTests: OffMainCase {
         XCTAssertEqual(token(of: a), "newer-a")
     }
 
+    func testAStoredLoginThatWasNotReadBeforeTheQuestionIsNotWrittenOver() throws {
+        var reads = 0
+        keychain.failsRead = { [unowned self] service in
+            guard service == Slot.parked(a.id) else { return false }
+            reads += 1
+
+            return reads == 1
+        }
+        claude.hold()
+        let putting = putOn(b)
+        waitForTheQuestion(claude)
+
+        keychain.contents[Slot.parked(a.id)] = login("newer-a")
+        finish(putting)
+
+        XCTAssertGreaterThan(reads, 1)
+        assertRefused(putting) { if case .liveChangedDuringTheCheck = $0 { true } else { false } }
+        XCTAssertEqual(token(of: a), "newer-a")
+    }
+
     private func holdARenewedLogin(of hat: Account, isExchanged: Bool = true) {
         if isExchanged { renewals.noteExchanged("r-\(hat.email)", in: Slot.parked(hat.id)) }
         renewals.hold(
@@ -103,6 +123,13 @@ final class ComparedBeforeEveryPassTests: OffMainCase {
 
     func testAPollThatRenewsAnotherHatAVacationAndANameDoNotStopTheChange() throws {
         let changes: [(String, () throws -> Void)] = [
+            ("a renewal that keeps its key", { [unowned self] in
+                keychain.contents[Slot.parked(c.id)] = credential(
+                    access: "renewed-c",
+                    expiresAt: 2_000_000_000_000,
+                    refresh: "r-stored-c"
+                )
+            }),
             ("a renewal", { [unowned self] in
                 renewals.noteExchanged("r-stored-c", in: Slot.parked(c.id))
                 keychain.contents[Slot.parked(c.id)] = login("renewed-c")

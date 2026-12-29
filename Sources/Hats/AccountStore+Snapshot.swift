@@ -81,8 +81,15 @@ extension AccountStore {
         try operation.requireTheSameHats(claudeHats)
         let stored = getStoredLogins(needing: operation.needed)
         try requireStillStored(stored, isBeforeAWrite: isBeforeAWrite)
+        guard !isBeforeAWrite || isStillLive(now.live, in: configuration) else {
+            throw SwitchError.liveChangedDuringTheCheck
+        }
 
         return ComparedLogins(name: name, live: now.live ?? .unreadable, stored: stored)
+    }
+
+    private func isStillLive(_ live: LiveSlotNow?, in configuration: CLIConfiguration) -> Bool {
+        live == nil || liveSlotNow(inSlot: configuration.credentialService) == live
     }
 
     func getLive(in compared: ComparedLogins) throws -> Data? {

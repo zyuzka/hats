@@ -13,6 +13,8 @@ final class LoginOperation {
     private var used: Set<String> = []
     private var sessionSlots: [String]??
     private var stored: [String: Data?] = [:]
+    private var unreadBeforeTheQuestion: Set<String> = []
+    private var unreadInThisPass: Set<String> = []
     private var lines: Set<String> = []
     private var asked = 0
 
@@ -76,7 +78,15 @@ final class LoginOperation {
 
     func noteStored(_ login: Data?, in slot: String) { stored[slot] = .some(login) }
 
+    func noteUnread(_ logins: StoredLogins) { unreadInThisPass = Set(logins.failures.keys.map(Slot.parked)) }
+
+    func requireReadInTime(_ slot: String) throws {
+        let isLate = unreadInThisPass.contains(slot) || (needed.contains(slot) && unreadBeforeTheQuestion.contains(slot))
+        guard !isLate else { throw SwitchError.liveChangedDuringTheCheck }
+    }
+
     func noteStoredBeforeTheQuestion(_ logins: StoredLogins) {
+        unreadBeforeTheQuestion.formUnion(logins.failures.keys.map(Slot.parked))
         let unknown = Set(logins.failures.keys).union(logins.skipped)
         for hat in hatsBefore where !unknown.contains(hat) && !needed.contains(Slot.parked(hat)) {
             noteStored(logins.findLogin(of: hat), in: Slot.parked(hat))
