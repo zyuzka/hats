@@ -5,6 +5,33 @@ extension AccountStore {
         LoginOperation(among: claudeHats, requiring: mustStillHold)
     }
 
+    func takeATurn(
+        requiring mustStillHold: @escaping () throws -> Void = { return },
+        _ turn: @escaping (LoginOperation, _ done: @escaping () -> Void) -> Void
+    ) {
+        var earlier: LoginOperation?
+        turns.take { [self] done in
+            if let earlier { end(earlier) }
+            let operation = createOperation(requiring: mustStillHold)
+            earlier = operation
+            turn(operation, done)
+        }
+    }
+
+    func ask<Answer>(
+        in operation: LoginOperation,
+        _ question: @escaping () -> Answer,
+        then use: @escaping (Answer) -> Void
+    ) {
+        let hats = operation.hatsBefore
+        turns.ask { [self] in
+            (getStoredLogins(of: hats), question())
+        } then: { stored, answer in
+            operation.noteStoredBeforeTheQuestion(stored)
+            use(answer)
+        }
+    }
+
     func withOperation<Value>(_ body: () throws -> Value) rethrows -> Value {
         guard operation == nil else { return try body() }
         let started = createOperation { return }

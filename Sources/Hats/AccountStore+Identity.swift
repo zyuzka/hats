@@ -22,7 +22,6 @@ extension AccountStore {
 
     func getOwner(
         of live: Data,
-        using configuration: CLIConfiguration,
         statedAs stated: String,
         among logins: StoredLogins,
         at moment: String
@@ -47,8 +46,6 @@ extension AccountStore {
                     among: logins
                 )
             }
-            try requireUnchanged(live, inSlot: configuration.credentialService)
-            try requireTheSnapshot(using: configuration)
             line["reason"] = match.doubt ?? "asked before"
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))

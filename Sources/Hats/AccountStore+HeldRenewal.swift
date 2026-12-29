@@ -55,6 +55,7 @@ extension AccountStore {
                 setRenewed([target.id: login])
                 guard let merged = CredentialRewrite.merged(current.raw, with: login) else { return current.raw }
                 current = CredentialPayload(raw: merged)
+                operation?.noteStored(merged, in: slot)
             case .carriedByTheLiveSlot(_, let trouble):
                 guard let live = try keychain.read(liveSlot),
                       CredentialRewrite.matches(held.sentWith, in: live)
@@ -83,6 +84,7 @@ extension AccountStore {
         while let token = current.oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
             try claim(token, of: target)
             guard let now = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
+            try requireStillStored(now, in: slot)
             if now != current.raw { current = CredentialPayload(raw: now) }
         }
 

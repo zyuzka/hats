@@ -7,18 +7,16 @@ extension AccountStore {
     ) throws -> Bool {
         let target = seen.target
         guard let live = seen.live, target.identity != nil else { return false }
-        let login = try getLoginToKeep(of: live, for: target)
+        let login = try getLoginToKeep(
+            of: live,
+            for: target,
+            among: seen.logins
+        )
         guard login.isStoredKept else { return false }
         let stateFileURL = try stateFile.require()
-        try requireTheSnapshotBeforeAWrite(of: seen)
+        try requireNothingHasMoved(from: seen)
         try park(login, statedIn: stateFile)
-        let putting = LoginsBeforeTheSwitch(
-            configuration: seen.configuration,
-            live: live,
-            target: target,
-            incoming: login.kept
-        )
-        try putLive(putting, statedIn: stateFileURL)
+        try putLive(seen.createCopy(putting: login.kept), statedIn: stateFileURL)
         try noteTheSwitchDone(
             target.id,
             target: target,

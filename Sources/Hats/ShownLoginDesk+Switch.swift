@@ -25,8 +25,7 @@ extension ShownLoginDesk {
     }
 
     private func takeATurn(toPutOn wanted: HatToPutOn) {
-        store.turns.take { [self] end in
-            let operation = store.createOperation(requiring: wanted.requireStillWanted)
+        store.takeATurn(requiring: wanted.requireStillWanted) { [self] operation, end in
             do {
                 try store.begin(operation, toPutOn: wanted.hat)
             } catch {
@@ -38,7 +37,7 @@ extension ShownLoginDesk {
                     then: end
                 )
             }
-            store.turns.ask { [store] in store.lookBeforeAWrite() } then: { [self] look in
+            store.ask(in: operation) { [store] in store.lookBeforeAWrite() } then: { [self] look in
                 if let name = look.name { operation.take(.name(name)) }
                 let found = look.found
                 store.perform(operation) {
@@ -63,7 +62,7 @@ extension ShownLoginDesk {
     ) {
         defer { end() }
         switches.removeFirst()
-        if let configuration, isWorn(after: result),
+        if let configuration, HandWear.isWorn(after: result),
            let email = store.claudeHats.first(where: { $0.id == wanted.hat })?.email {
             shown = .read(.account(email), using: configuration)
         }
@@ -79,11 +78,5 @@ extension ShownLoginDesk {
             wanted.refusing(error)
             wanted.done(result)
         }
-    }
-
-    private func isWorn(after result: Result<Bool, Error>) -> Bool {
-        guard case .failure(let error) = result else { return true }
-
-        return error is WornButNotSaved
     }
 }

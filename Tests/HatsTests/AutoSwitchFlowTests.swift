@@ -86,6 +86,15 @@ final class AutoSwitchFlowTests: OffMainCase {
         XCTAssertEqual(liveToken, "stored-c")
     }
 
+    func testAHatRemovedMeanwhileLeadsToANewDecisionAtOnce() {
+        start { do { try store.remove(c.id) } catch { XCTFail("\(error)") } }
+
+        assertOvertaken()
+        runTheMainLoop(until: { hasPutOn == 1 })
+        XCTAssertEqual(results.count, 2)
+        XCTAssertEqual(liveToken, "stored-\(b.email)")
+    }
+
     func testTurningTheSwitchOffStopsTheChange() {
         start { policy.isOn = false }
 

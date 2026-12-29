@@ -5,7 +5,7 @@ final class ShownLoginDesk {
 
     let store: AccountStore
     private(set) var duty: () -> LoginWatchDuty = { .none }
-    var isTheSignInShown = false
+    var storedSignIn: StatedName?
     private var waitingSync: SyncToRun?
     var switches: [Bool] = []
     var shown: ShownLogin = .unknown
@@ -66,15 +66,15 @@ final class ShownLoginDesk {
             done: done
         )
         waitingSync = sync
-        store.turns.take { [self] end in
-            waitingSync = nil
-            run(sync, then: end)
+        store.takeATurn { [self] operation, end in
+            if waitingSync === sync { waitingSync = nil }
+            run(sync, in: operation, then: end)
         }
     }
 
     func readAgain(then done: @escaping () -> Void) {
-        store.turns.take { [self] end in
-            look(writes: false) { [store] in store.look() } then: { [self] look in
+        store.takeATurn { [self] operation, end in
+            look(in: operation, writes: false) { [store] in store.look() } then: { [self] look in
                 shown = store.getShownLogin(from: look, knowing: shown)
                 if case .failure(let error) = look.found { note(error.localizedDescription, shownToTheUser: false) }
                 redraw()
@@ -84,9 +84,12 @@ final class ShownLoginDesk {
         }
     }
 
-    private func run(_ sync: SyncToRun, then end: @escaping () -> Void) {
-        let operation = store.createOperation { return }
-        look { [store] in store.look(within: sync.budget) } then: { [self] look in
+    private func run(
+        _ sync: SyncToRun,
+        in operation: LoginOperation,
+        then end: @escaping () -> Void
+    ) {
+        look(in: operation) { [store] in store.look(within: sync.budget) } then: { [self] look in
             finish(
                 look,
                 reportingErrors: sync.reportsErrors,

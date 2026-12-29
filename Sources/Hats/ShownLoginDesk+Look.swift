@@ -2,12 +2,13 @@ import Foundation
 
 extension ShownLoginDesk {
     func look(
+        in operation: LoginOperation,
         writes: Bool = true,
         looks: Int = 1,
         with question: @escaping () -> ClaudeLook,
         then use: @escaping (ClaudeLook) -> Void
     ) {
-        store.turns.ask { [store] in
+        store.ask(in: operation) { [store] in
             let look = question()
 
             return (look, writes || Self.isStillTrue(look, in: store))
@@ -17,6 +18,7 @@ extension ShownLoginDesk {
                 return use(ClaudeLook(found: .failure(SwitchError.liveChangedDuringTheCheck), name: nil))
             }
             self.look(
+                in: operation,
                 writes: writes,
                 looks: looks + 1,
                 with: question,

@@ -5,6 +5,10 @@ typealias FoundConfiguration = Result<CLIConfiguration, Error>
 struct LiveSync {
     let shown: ShownLogin
     let outcome: Result<ReconcileOutcome, Error>
+
+    var hasStoredTheLiveLogin: Bool { (try? outcome.get())?.hasObservedTheLiveLogin ?? false }
+
+    var isLeftUnclaimed: Bool { (try? outcome.get()) == .credentialUnclaimed }
 }
 
 extension AccountStore {
@@ -32,8 +36,6 @@ extension AccountStore {
 
                 return try within(operation) {
                     try reconcileWithLiveLogin(
-                        observing: name.identity,
-                        knowing: name.facts.live ?? .unreadable,
                         claiming: claim,
                         using: configuration,
                         activating: activating

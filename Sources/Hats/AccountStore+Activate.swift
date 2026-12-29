@@ -47,19 +47,18 @@ extension AccountStore {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let parked = try keychain.read(Slot.parked(id)) else {
+        operation?.needed.insert(Slot.parked(id))
+        let compared = try getComparedLogins(leaving, using: configuration)
+        guard let parked = try getStoredLogin(of: target, among: compared.stored) else {
             throw SwitchError.notCaptured(target.display)
         }
-        try operation?.requireStored(parked, in: Slot.parked(id))
-        let liveBefore = try keychain.read(configuration.credentialService)
+        let liveBefore = try getLive(in: compared)
         try requireStillEmptied(liveBefore, leaving: leaving)
-        try requireNothingMovedDuringTheQuestions(leaving, using: configuration)
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
             for: target
         )
-        operation?.noteStored(incoming, in: Slot.parked(id))
         journalOnce("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
@@ -72,7 +71,8 @@ extension AccountStore {
             configuration: configuration,
             live: liveBefore,
             target: target,
-            incoming: incoming
+            incoming: incoming,
+            logins: compared.stored.createCopy(with: incoming, of: id)
         )
 
         return try hasPutOn(seen, leaving: leaving)
@@ -83,22 +83,23 @@ extension AccountStore {
         guard let target = claudeHats.first(where: { $0.id == id }) else { throw SwitchError.unknownAccount(id) }
         let slot = Slot.parked(id)
         guard let parked = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
-        let claimed = try within(operation) {
-            try getClaimedLogin(
+        operation.needed.insert(slot)
+        operation.noteStored(parked, in: slot)
+        try within(operation) {
+            _ = try getClaimedLogin(
                 CredentialPayload(raw: parked),
                 in: slot,
                 of: target
             )
         }
-        operation.noteStored(claimed.raw, in: slot)
     }
 
-    private func requireNothingMovedDuringTheQuestions(
+    private func getComparedLogins(
         _ leaving: LoginToLeave,
         using configuration: CLIConfiguration
-    ) throws {
+    ) throws -> ComparedLogins {
         do {
-            try requireTheSnapshot(using: configuration)
+            return try getComparedLogins(using: configuration)
         } catch SwitchError.liveChangedDuringTheCheck where leaving.ended != nil {
             throw SwitchError.liveMoved("another login")
         }

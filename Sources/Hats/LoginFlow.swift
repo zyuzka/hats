@@ -122,15 +122,20 @@ final class LoginFlow {
         replacements += 1
         let replacement = replacements
         replacementInHand = replacement
-        let start = SignInStart(
-            command: attempt.command,
-            tried: attempt.tried,
-            model: model,
-            mustStillHold: attempt.mustStillHold,
-            isWanted: { [weak self] in self?.replacementInHand == replacement },
-            done: { [weak self] in self?.goOn(after: $0, replacement: replacement) }
-        )
-        startAgain(start, failed: failed)
+        store.turns.take { [self] end in
+            let start = SignInStart(
+                command: attempt.command,
+                tried: attempt.tried,
+                model: model,
+                mustStillHold: attempt.mustStillHold,
+                isWanted: { [weak self] in self?.replacementInHand == replacement },
+                done: { [weak self] in
+                    self?.goOn(after: $0, replacement: replacement)
+                    end()
+                }
+            )
+            startAgain(start, failed: failed)
+        }
     }
 
     private func goOn(after result: Result<Void, Error>, replacement: Int) {

@@ -366,7 +366,7 @@ final class TornSwitchTests: XCTestCase {
         let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
         XCTAssertEqual(count(world.b), 0)
         XCTAssertEqual(count(world.a), 2, "one read by each of the two attempts")
-        XCTAssertEqual(count(world.c), 4, "one read by each of the three attempts, and one after the claim of its token")
+        XCTAssertEqual(count(world.c), 3, "one read by each of the two attempts, and one after the claim of its token")
         XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
         XCTAssertEqual(
             lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
@@ -780,7 +780,8 @@ final class TornSwitchTests: XCTestCase {
             ),
             live: Self.login("b-seen-earlier"),
             target: try XCTUnwrap(world.store.claudeHats.first { $0.id == world.b.id }),
-            incoming: loginB
+            incoming: loginB,
+            logins: world.store.getStoredLogins()
         )
 
         XCTAssertThrowsError(try world.store.atOnce { try world.store.putTheNameRight(seen, in: stateFile) }) {
@@ -847,8 +848,8 @@ final class TornSwitchTests: XCTestCase {
         )
         let marks = try [
             "store.lookBeforeAWrite()",
-            "store.getAnsweredName(using: configuration)",
-            "store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
+            "store.getComparedLogins(using: configuration, needingTheName: true)",
+            "store.canStoreTheLiveLogin(for: wanted.email, in: compared)",
             "store.add(",
             "guard canStoreIt else { return .needsALogin(hat) }",
             "store.capture(into: hat.id, using: configuration)",

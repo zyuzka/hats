@@ -12,11 +12,10 @@ struct HatAddition {
     func add(_ wanted: NewHat, then done: @escaping (Result<Ending, Error>) -> Void) {
         guard login.canStartALogin() else { return done(.failure(SignInStarting())) }
         login.isStarting = true
-        store.turns.take { end in
-            let operation = store.createOperation {
-                guard !login.isAbandoned else { throw SignInNoLongerWanted() }
-            }
-            store.turns.ask { store.lookBeforeAWrite() } then: { look in
+        store.takeATurn(requiring: {
+            guard !login.isAbandoned else { throw SignInNoLongerWanted() }
+        }, { operation, end in
+            store.ask(in: operation) { store.lookBeforeAWrite() } then: { look in
                 if let name = look.name { operation.take(.name(name)) }
                 store.perform(operation) {
                     try getEnding(for: wanted, using: look.found.get())
@@ -27,15 +26,14 @@ struct HatAddition {
                     login.resumeAfterTheAbandoned()
                 }
             }
-        }
+        })
     }
 
     private func getEnding(for wanted: NewHat, using configuration: CLIConfiguration) throws -> Ending {
-        try store.requireTheSnapshot(using: configuration, needingTheName: true)
-        let live = try store.getAnsweredName(using: configuration).email
-        let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
+        let compared = try store.getComparedLogins(using: configuration, needingTheName: true)
+        let isLiveNow = compared.name.identity.email.map { Account.sameAddress($0, wanted.email) } ?? false
         let canStoreIt = try isLiveNow
-            && store.canStoreTheLiveLogin(for: wanted.email, using: configuration)
+            && store.canStoreTheLiveLogin(for: wanted.email, in: compared)
         var hat = try store.add(email: wanted.email, browser: wanted.browser)
         if let name = wanted.name {
             hat.name = name

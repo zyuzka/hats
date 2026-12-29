@@ -4,18 +4,21 @@ final class LoginOperation {
     static let mostQuestions = 4
 
     var claimed: [String] = []
+    let hatsBefore: [String]
+    var needed: Set<String> = []
     private var hats: Set<String>
     private let mustStillHold: () throws -> Void
     private var names: [StatedName] = []
     private var profiles: [String: ProfileFetch] = [:]
     private var used: Set<String> = []
     private var sessionSlots: [String]??
-    private var storedBefore: [String: Data] = [:]
+    private var stored: [String: Data?] = [:]
     private var lines: Set<String> = []
     private var asked = 0
 
     init(among hats: [Account], requiring mustStillHold: @escaping () throws -> Void) {
-        self.hats = Set(hats.map(\.id))
+        hatsBefore = hats.map(\.id)
+        self.hats = Set(hatsBefore)
         self.mustStillHold = mustStillHold
     }
 
@@ -53,8 +56,11 @@ final class LoginOperation {
 
     func requireStillWanted() throws { try mustStillHold() }
 
-    func requireNothingMissed(among now: [Account]) throws {
+    func requireTheSameHats(_ now: [Account]) throws {
         guard Set(now.map(\.id)) == hats else { throw SwitchError.hatsChangedDuringTheCheck }
+    }
+
+    func requireEveryAnswerIsUsed() throws {
         guard used.isSuperset(of: profiles.keys) else { throw SwitchError.liveChangedDuringTheCheck }
     }
 
@@ -66,11 +72,16 @@ final class LoginOperation {
         return sessionSlots
     }
 
-    func requireStored(_ login: Data, in slot: String) throws {
-        guard storedBefore[slot] ?? login == login else { throw SwitchError.liveChangedDuringTheCheck }
-    }
+    func findStored(in slot: String) -> Data?? { stored[slot] }
 
-    func noteStored(_ login: Data, in slot: String) { storedBefore[slot] = login }
+    func noteStored(_ login: Data?, in slot: String) { stored[slot] = .some(login) }
+
+    func noteStoredBeforeTheQuestion(_ logins: StoredLogins) {
+        let unknown = Set(logins.failures.keys).union(logins.skipped)
+        for hat in hatsBefore where !unknown.contains(hat) && !needed.contains(Slot.parked(hat)) {
+            noteStored(logins.findLogin(of: hat), in: Slot.parked(hat))
+        }
+    }
 
     func isNew(_ operation: String, _ details: [String: String]) -> Bool {
         lines.insert(([operation] + details.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })

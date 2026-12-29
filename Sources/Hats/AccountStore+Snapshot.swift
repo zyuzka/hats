@@ -45,46 +45,63 @@ extension AccountStore {
         return name.isStillTrue(by: now, needingTheName: needingTheName)
     }
 
-    func requireStillTrue(_ name: StatedName, needingTheName: Bool = false) throws {
-        let isStillTrue = isStillTrue(
-            name,
-            readingTheLogin: name.facts.live != nil,
-            needingTheName: needingTheName
-        )
-        guard isStillTrue else { throw SwitchError.liveChangedDuringTheCheck }
-    }
-
-    func requireTheSnapshot(using configuration: CLIConfiguration, needingTheName: Bool = false) throws {
-        guard let operation else { throw ClaudeQuestion.name(configuration) }
-        try requireStillTrue(try operation.getName(in: configuration), needingTheName: needingTheName)
-        try operation.requireStillWanted()
-    }
-
-    func requireTheSnapshotBeforeAWrite(
-        of live: Data?,
+    func getComparedLogins(
         using configuration: CLIConfiguration,
-        stored: [SeenSlot]
-    ) throws {
-        try requireTheSnapshot(using: configuration)
-        try operation?.requireNothingMissed(among: claudeHats)
-        try requireUnchanged(live, inSlot: configuration.credentialService)
-        for seen in stored { try requireUnchanged(seen.login, inSlot: seen.slot) }
+        needingTheName: Bool = false
+    ) throws -> ComparedLogins {
+        try getComparedLogins(
+            using: configuration,
+            needingTheName: needingTheName,
+            isBeforeAWrite: false
+        )
     }
 
-    func requireUnchanged(_ login: Data?, inSlot slot: String) throws {
-        guard try keychain.read(slot) == login else { throw SwitchError.liveChangedDuringTheCheck }
+    func requireNothingHasMoved(from live: Data?, using configuration: CLIConfiguration) throws {
+        let now = try getComparedLogins(
+            using: configuration,
+            needingTheName: false,
+            isBeforeAWrite: true
+        )
+        guard now.live == LiveSlotNow(live) else { throw SwitchError.liveChangedDuringTheCheck }
+        try operation?.requireEveryAnswerIsUsed()
+    }
+
+    private func getComparedLogins(
+        using configuration: CLIConfiguration,
+        needingTheName: Bool,
+        isBeforeAWrite: Bool
+    ) throws -> ComparedLogins {
+        guard let operation else { throw ClaudeQuestion.name(configuration) }
+        let name = try operation.getName(in: configuration)
+        try operation.requireStillWanted()
+        let now = getFacts(in: configuration, readingTheLogin: name.facts.live != nil)
+        guard now.live == name.facts.live, name.isStillTrue(by: now, needingTheName: needingTheName) else {
+            throw SwitchError.liveChangedDuringTheCheck
+        }
+        try operation.requireTheSameHats(claudeHats)
+        let stored = getStoredLogins(needing: operation.needed)
+        try requireStillStored(stored, isBeforeAWrite: isBeforeAWrite)
+
+        return ComparedLogins(name: name, live: now.live ?? .unreadable, stored: stored)
+    }
+
+    func getLive(in compared: ComparedLogins) throws -> Data? {
+        switch compared.live {
+        case .holding(let live): return live
+        case .empty: return nil
+        case .unreadable:
+            _ = try keychain.read(compared.name.configuration.credentialService)
+            throw SwitchError.liveChangedDuringTheCheck
+        }
     }
 }
 
-struct SeenSlot {
-    let slot: String
-    let login: Data?
+struct ComparedLogins {
+    let name: StatedName
+    let live: LiveSlotNow
+    let stored: StoredLogins
 }
 
-extension LoginToKeep {
-    var seen: SeenSlot { SeenSlot(slot: slot, login: stored) }
-}
-
-extension LoginsBeforeTheSwitch {
-    var seenTarget: SeenSlot { SeenSlot(slot: Slot.parked(target.id), login: incoming) }
+private extension LiveSlotNow {
+    init(_ login: Data?) { self = login.map { .holding($0) } ?? .empty }
 }

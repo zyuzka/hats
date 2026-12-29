@@ -30,6 +30,10 @@ final class HeldRenewals {
         withLock { exchanged[service, default: []].append(refreshToken) }
     }
 
+    func hasExchanged(_ refreshToken: String, in service: String) -> Bool {
+        withLock { exchanged[service]?.contains(refreshToken) == true }
+    }
+
     func takeExchanged() -> [String: [String]] {
         withLock {
             defer { exchanged = [:] }

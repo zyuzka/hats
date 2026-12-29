@@ -12,8 +12,12 @@ struct LoginToKeep {
 }
 
 extension AccountStore {
-    func getLoginToKeep(of live: Data, for hat: Account) throws -> LoginToKeep {
-        let stored = try getClaimedStoredLogin(of: hat)
+    func getLoginToKeep(
+        of live: Data,
+        for hat: Account,
+        among logins: StoredLogins
+    ) throws -> LoginToKeep {
+        let stored = try getClaimedStoredLogin(of: hat, among: logins)
         takeTheRenewalNews()
         let replacing = LoginToKeep(
             hat: hat,
@@ -51,28 +55,21 @@ extension AccountStore {
             to: login.slot,
             label: label
         )
+        operation?.noteStored(login.kept, in: login.slot)
         guard let answer = login.answer else { return }
         renewals.noteStoredByASwitch(answer, in: login.slot)
         setRenewed([login.hat.id: answer.login])
     }
 
-    func getClaimedStoredLogin(of hat: Account) throws -> Data? {
-        var stored = try getStoredLogin(of: hat)
+    func getClaimedStoredLogin(of hat: Account, among logins: StoredLogins) throws -> Data? {
+        var stored = try getStoredLogin(of: hat, among: logins)
         while let seen = stored,
               let token = CredentialPayload(raw: seen).oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
             try claim(token, of: hat)
-            stored = try getStoredLogin(of: hat)
+            stored = try readStoredLogin(of: hat)
         }
 
         return stored
-    }
-
-    private func getStoredLogin(of hat: Account) throws -> Data? {
-        do {
-            return try keychain.read(Slot.parked(hat.id))
-        } catch {
-            throw SwitchError.storedLoginUnreadable(hat.display, cause: error.localizedDescription)
-        }
     }
 
     private func findStayingLogin(

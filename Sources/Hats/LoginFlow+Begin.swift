@@ -22,8 +22,14 @@ extension LoginFlow {
     ) {
         guard !isStarting else { return done(.failure(SignInStarting())) }
         isStarting = true
-        store.turns.take { [self] end in
-            startAndWatch(id, expecting: expecting) { [self] result in
+        store.takeATurn(requiring: { [self] in
+            guard !isAbandoned else { throw SignInNoLongerWanted() }
+        }, { [self] operation, end in
+            startAndWatch(
+                id,
+                in: operation,
+                expecting: expecting
+            ) { [self] result in
                 isStarting = false
                 end()
                 switch result {
@@ -37,18 +43,16 @@ extension LoginFlow {
                 }
                 resumeAfterTheAbandoned()
             }
-        }
+        })
     }
 
     private func startAndWatch(
         _ id: String,
+        in operation: LoginOperation,
         expecting: String?,
         then done: @escaping Started
     ) {
-        let operation = store.createOperation { [self] in
-            guard !isAbandoned else { throw SignInNoLongerWanted() }
-        }
-        store.turns.ask { [store] in
+        store.ask(in: operation) { [store] in
             Result { try Self.look(for: id, in: store) }
         } then: { [self] result in
             guard !isAbandoned else { return done(.failure(SignInNoLongerWanted())) }
@@ -105,6 +109,7 @@ extension LoginFlow {
                     after: copy.skipped,
                     expecting: expecting,
                     knowing: look,
+                    in: operation,
                     then: done
                 )
             }
@@ -116,13 +121,18 @@ extension LoginFlow {
         after skipped: [SkippedCopy],
         expecting: String?,
         knowing look: SignInLook,
+        in operation: LoginOperation,
         then done: @escaping Started
     ) {
+        let browser = store.claudeHats.first { $0.id == look.hat }?.browser
         let requireStillTrue = { [store] in
-            guard store.claudeHats.contains(where: { $0.id == look.hat }) else {
+            guard let hat = store.claudeHats.first(where: { $0.id == look.hat }) else {
                 throw SwitchError.unknownAccount(look.hat)
             }
-            try store.requireStillTrue(look.name)
+            guard hat.browser == browser else {
+                throw HatChangedMeanwhile(hat: hat.display, what: "got another browser")
+            }
+            try store.within(operation) { _ = try store.getComparedLogins(using: look.configuration) }
         }
         openTheSignIn(
             command,

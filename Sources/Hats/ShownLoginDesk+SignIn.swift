@@ -8,15 +8,14 @@ extension ShownLoginDesk {
         then done: @escaping (String?) -> Void
     ) {
         let asked = getClaimNow() ?? .forSync(duty: duty())
-        store.turns.take { [self] end in
-            let operation = store.createOperation { return }
+        store.takeATurn { [self] operation, end in
             let current = Kept<FoundConfiguration>()
-            look { [store] in
+            look(in: operation) { [store] in
                 current.value = asked.isConfirmed ? store.findConfiguration() : Self.findRemembered(in: store)
 
                 return store.look(at: .success(configuration))
             } then: { [self] look in
-                isTheSignInShown = (try? current.value?.get())?.hasTheSettings(of: configuration) ?? false
+                let isShown = (try? current.value?.get())?.hasTheSettings(of: configuration) ?? false
                 let sync = store.getSync(
                     from: look,
                     knowing: shown,
@@ -24,7 +23,8 @@ extension ShownLoginDesk {
                     activating: false,
                     in: operation
                 )
-                if isTheSignInShown { shown = sync.shown }
+                storedSignIn = isShown && sync.hasStoredTheLiveLogin ? look.name : nil
+                if storedSignIn != nil { shown = sync.shown }
                 done(findReconciled(in: sync.outcome, reportingErrors: reportingErrors))
                 end()
             }
@@ -36,40 +36,28 @@ extension ShownLoginDesk {
         then done: @escaping () -> Void
     ) {
         let claim = CredentialClaim.forSync(duty: duty())
-        store.turns.take { [self] end in
-            let isShown = isTheSignInShown
-            let operation = store.createOperation { return }
-            look { [store] in
+        store.takeATurn { [self] operation, end in
+            let stored = storedSignIn
+            look(in: operation) { [store] in
                 let found = store.findConfiguration()
-                guard isShown, case .success(let now) = found, now.hasTheSettings(of: used) else {
-                    return store.look(at: found)
-                }
+                guard let stored, case .success(let now) = found, now.hasTheSettings(of: used),
+                      store.isStillTrue(stored, readingTheLogin: true, needingTheName: true)
+                else { return store.look(at: found) }
 
-                return ClaudeLook(found: found, name: nil)
+                return ClaudeLook(found: .success(stored.configuration), name: stored)
             } then: { [self] look in
-                if look.name == nil, case .success = look.found {
-                    makeTheShownHatActive()
-                } else {
-                    finish(
-                        look,
-                        reportingErrors: false,
-                        claiming: getClaim(asked: claim, now: nil),
-                        in: operation
-                    )
-                }
+                let sync = store.getSync(
+                    from: look,
+                    knowing: shown,
+                    claiming: getClaim(asked: claim, now: nil),
+                    activating: true,
+                    in: operation
+                )
+                if !sync.isLeftUnclaimed { shown = sync.shown }
+                _ = findReconciled(in: sync.outcome, reportingErrors: false)
                 done()
                 end()
             }
-        }
-    }
-
-    private func makeTheShownHatActive() {
-        guard let hat = store.claudeHats.first(where: { ClaudeDoors.isWorn($0, live: shown.identity.email) }),
-              hat.id != store.activeID else { return }
-        do {
-            try store.setActive(hat.id, recording: "the account list")
-        } catch {
-            note(error.localizedDescription, shownToTheUser: false)
         }
     }
 

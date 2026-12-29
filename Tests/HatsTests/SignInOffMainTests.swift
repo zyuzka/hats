@@ -328,4 +328,119 @@ final class SignInOffMainTests: OffMainCase {
         try setLive(a, token: "live-a")
         try assertNoOtherCopyStarts(after: { try store.remove(b.id) }, "the hat was removed")
     }
+
+    func testAnotherCopyIsNotStartedForAHatThatGotAnotherBrowser() throws {
+        try assertNoOtherCopyStarts(after: {
+            var edited = try XCTUnwrap(store.claudeHats.first { $0.id == b.id })
+            edited.browser = .chromeProfile("Profile 1")
+            try store.update(edited)
+        }, "another browser")
+    }
+
+    func testASignInWhoseLiveLoginCannotBeReadAfterTheComparisonDoesNotStart() throws {
+        keychain.whenRead = { [unowned self] slot in
+            guard Thread.isMainThread, slot == own else { return }
+            keychain.readFailures = [own]
+        }
+
+        XCTAssertThrowsError(try flow.begin(b.id, expecting: b.email))
+
+        XCTAssertFalse(window.isOpen, "A was compared and not stored")
+        XCTAssertFalse(flow.inFlight.isInFlight)
+        XCTAssertTrue(keychain.writes.isEmpty)
+    }
+
+    func testASignInStopsWhenTheOwnerOfTheLiveLoginIsRemovedMeanwhile() throws {
+        try setLive(c, token: "live-unknown")
+        owners.value = ["live-unknown": says(c)]
+        anthropic.hold()
+        var answer: Result<Void, Error>?
+        flow.begin(b.id, expecting: b.email) { answer = $0 }
+        waitForTheQuestion(anthropic)
+
+        try store.remove(c.id)
+        anthropic.open()
+        runTheMainLoop(until: { answer != nil })
+
+        XCTAssertThrowsError(try answer?.get()) {
+            guard case SwitchError.hatsChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertFalse(window.isOpen)
+    }
+
+    func testAHatIsNotAddedToAListThatHasMoved() throws {
+        for (what, isLive) in [("it takes the live login", true), ("it needs a login", false)] {
+            let extra = try store.add(email: "extra@b.com", browser: .safari)
+            keychain.contents[own] = login("live-d")
+            try setName(isLive ? "d@b.com" : a.email)
+            claude.hold()
+            let answer = add("d@b.com")
+            waitForTheQuestion(claude)
+
+            try store.remove(extra.id)
+            claude.open()
+            runTheMainLoop(until: { answer() != nil })
+
+            XCTAssertThrowsError(try answer()?.get(), what) {
+                guard case SwitchError.hatsChangedDuringTheCheck = $0 else { return XCTFail("\(what): \($0)") }
+            }
+            XCTAssertNil(store.accounts.first { $0.email == "d@b.com" }, what)
+            XCTAssertNil(createStore().accounts.first { $0.email == "d@b.com" }, "\(what), on the disk")
+            XCTAssertTrue(keychain.writes.isEmpty, what)
+        }
+    }
+
+    func testALoginThatWasNotStoredMakesItsHatNeitherActiveNorShown() throws {
+        claude.hold()
+        var hasBegun = false
+        flow.begin(b.id, expecting: b.email) { [unowned self] _ in
+            hasBegun = true
+            claude.hold()
+        }
+        waitForTheQuestion(claude)
+        let configuration = store.findConfigurationOfHats()
+        var isLeft = false
+        flow.syncWithWorld(false, { nil }, configuration) { [unowned self] _ in
+            flow.configurationLeft(configuration) { isLeft = true }
+        }
+        claude.open()
+        runTheMainLoop(until: { hasBegun })
+
+        try setLive(b, token: "live-b")
+        claude.open()
+        runTheMainLoop(until: { isLeft })
+
+        XCTAssertEqual(token(of: b), "stored-\(b.email)")
+        XCTAssertEqual(store.activeID, a.id)
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
+    }
+
+    func testALoginInTheTerminalAfterASignInDoesNotLeaveTheSignedInHatActive() throws {
+        try setLive(b, token: "live-b")
+        let configuration = store.findConfigurationOfHats()
+        let confirmed = CredentialClaim.confirmedByWatch(email: b.email, credential: login("live-b"))
+        var stored: String?
+        flow.syncWithWorld(false, { confirmed }, configuration) { stored = $0 ?? "-" }
+        runTheMainLoop(until: { stored != nil })
+        XCTAssertEqual(stored, b.email)
+        XCTAssertEqual(store.activeID, a.id)
+        let tables = Gate()
+        defer { tables.open() }
+        let table = system.table
+        system.table = {
+            tables.pass()
+            return table($0)
+        }
+        tables.hold()
+        var isLeft = false
+        flow.configurationLeft(configuration) { isLeft = true }
+        waitForTheQuestion(tables)
+
+        try setLive(c, token: "stored-c")
+        tables.open()
+        runTheMainLoop(until: { isLeft })
+
+        XCTAssertEqual(store.activeID, c.id)
+        XCTAssertEqual(desk.shown.identity, .account(c.email))
+    }
 }

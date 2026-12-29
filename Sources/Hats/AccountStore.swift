@@ -90,6 +90,7 @@ final class AccountStore {
         into id: String,
         observing liveEmail: String,
         credential live: Data,
+        among logins: StoredLogins,
         using configuration: CLIConfiguration,
         activating: Bool
     ) throws {
@@ -99,11 +100,16 @@ final class AccountStore {
         guard Account.sameAddress(liveEmail, account.email) else {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
-        try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
+        try requireNotStoredUnderAnotherHat(
+            live,
+            statedAs: account.email,
+            among: logins
+        )
         try storeLive(
             live,
             into: account,
             observing: liveEmail,
+            among: logins,
             using: configuration,
             activating: activating
         )
@@ -201,15 +207,14 @@ final class AccountStore {
 
     @discardableResult
     func reconcileWithLiveLogin(
-        observing identity: LiveIdentity,
-        knowing now: LiveSlotNow,
         claiming claim: CredentialClaim,
         using configuration: CLIConfiguration,
         activating: Bool
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
+        let compared = try getComparedLogins(using: configuration)
         let email: String
-        switch identity {
+        switch compared.name.identity {
         case .unreadable:
             return .identityUnreadable
         case .loggedOut:
@@ -219,8 +224,8 @@ final class AccountStore {
         }
 
         let live: Data
-        lastLiveRead = LiveRead(now, inSlot: configuration.credentialService)
-        switch LiveSlotReading(now) {
+        lastLiveRead = LiveRead(compared.live, inSlot: configuration.credentialService)
+        switch LiveSlotReading(compared.live) {
         case .unsettled(let outcome):
             return outcome
         case .credential(let data):
@@ -237,17 +242,19 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
-            guard !isRefusedAsAnotherHats(live, statedAs: email) else { return .credentialUnclaimed }
-            try requireTheSnapshotBeforeAWrite(
-                of: live,
-                using: configuration,
-                stored: []
+            let isRefused = isRefusedAsAnotherHats(
+                live,
+                statedAs: email,
+                among: compared.stored
             )
+            guard !isRefused else { return .credentialUnclaimed }
+            try requireNothingHasMoved(from: live, using: configuration)
             let account = try add(email: email, browser: nil)
             try storeLive(
                 live,
                 into: account,
                 observing: email,
+                among: compared.stored,
                 using: configuration,
                 activating: activating
             )
@@ -255,12 +262,13 @@ final class AccountStore {
         }
 
         if match.hasStoredCredentials && match.identity != nil {
-            let stored = try keychain.read(Slot.parked(match.id))
+            let stored = try getStoredLogin(of: match, among: compared.stored)
             if stored != live, claim.allows(account: match.email, credential: live) {
                 try capture(
                     into: match.id,
                     observing: email,
                     credential: live,
+                    among: compared.stored,
                     using: configuration,
                     activating: activating
                 )
@@ -280,8 +288,9 @@ final class AccountStore {
                 unclaimedMismatch.clear()
             }
             let changed = activating && activeID != match.id
-            if activating { activeID = match.id }
             if changed || hasUnsavedChanges {
+                try requireNothingHasMoved(from: live, using: configuration)
+                if activating { activeID = match.id }
                 try recordCompletedChange("the account list")
             }
             return .reconciled(account: email, changed: changed)
@@ -294,11 +303,17 @@ final class AccountStore {
             ])
             return .credentialUnclaimed
         }
-        guard !isRefusedAsAnotherHats(live, statedAs: match.email) else { return .credentialUnclaimed }
+        let isRefused = isRefusedAsAnotherHats(
+            live,
+            statedAs: match.email,
+            among: compared.stored
+        )
+        guard !isRefused else { return .credentialUnclaimed }
         try capture(
             into: match.id,
             observing: email,
             credential: live,
+            among: compared.stored,
             using: configuration,
             activating: activating
         )

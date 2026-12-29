@@ -30,10 +30,11 @@ final class MovedDuringTheQuestionTests: OffMainCase {
         return putting
     }
 
-    func testTheAnswerCountsAlsoWhenTheOtherHolderIsRemovedMeanwhile() throws {
+    func testTheAnswerCountsAlsoWhenAPollRenewsTheLoginOfTheOtherHolderMeanwhile() throws {
         let putting = try putOnTheLoginOfAnother()
 
-        try store.remove(b.id)
+        renewals.noteExchanged("r-shared", in: Slot.parked(b.id))
+        keychain.contents[Slot.parked(b.id)] = login("renewed-b")
         finish(putting)
 
         assertRefusedAsAnothers(putting)
@@ -76,11 +77,7 @@ final class MovedDuringTheQuestionTests: OffMainCase {
         operation.take(.profile(says(c), accessToken: "asked-about"))
         let live = keychain.contents[own]
         let write = { [unowned self] in
-            try store.requireTheSnapshotBeforeAWrite(
-                of: live,
-                using: configuration,
-                stored: []
-            )
+            try store.requireNothingHasMoved(from: live, using: configuration)
         }
 
         try store.within(operation) {

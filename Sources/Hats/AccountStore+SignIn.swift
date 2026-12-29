@@ -6,9 +6,9 @@ extension AccountStore {
     }
 
     private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {
-        try requireTheSnapshot(using: configuration)
+        let compared = try getComparedLogins(using: configuration)
         let live: Data
-        switch liveSlotNow(inSlot: configuration.credentialService) {
+        switch compared.live {
         case .empty:
             return
         case .unreadable:
@@ -18,7 +18,7 @@ extension AccountStore {
             live = data
         }
         let stated: String
-        switch try getAnsweredName(using: configuration) {
+        switch compared.name.identity {
         case .loggedOut:
             return
         case .unreadable:
@@ -32,9 +32,9 @@ extension AccountStore {
         }
         let email = try getOwner(
             of: live,
-            using: configuration,
             statedAs: stated,
-            before: target
+            before: target,
+            among: compared.stored
         )
         guard !Account.sameAddress(email, target.email) else { return }
         guard let hat = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
@@ -45,26 +45,26 @@ extension AccountStore {
             return
         }
 
-        let outgoing = try getLoginToKeep(of: live, for: hat)
-        try requireTheSnapshotBeforeAWrite(
+        let outgoing = try getLoginToKeep(
             of: live,
-            using: configuration,
-            stored: [outgoing.seen]
+            for: hat,
+            among: compared.stored
         )
+        try requireNothingHasMoved(from: live, using: configuration)
         try park(outgoing, statedIn: configuration.stateFile())
     }
 
     private func getOwner(
         of live: Data,
-        using configuration: CLIConfiguration,
         statedAs stated: String,
-        before target: Account
+        before target: Account,
+        among logins: StoredLogins
     ) throws -> String {
         if Account.sameAddress(stated, target.email) {
             let holder = getMatchWithNoSlotSkipped(
                 for: live,
                 statedAs: stated,
-                among: getStoredLogins()
+                among: logins
             ).onlyHolder
 
             return claudeHats.first { $0.id == holder }?.email ?? stated
@@ -72,9 +72,8 @@ extension AccountStore {
 
         return try getOwner(
             of: live,
-            using: configuration,
             statedAs: stated,
-            among: getStoredLogins(),
+            among: logins,
             at: "signIn"
         ).email
     }

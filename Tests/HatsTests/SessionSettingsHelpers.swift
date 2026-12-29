@@ -39,8 +39,6 @@ extension AccountStore {
 
         return try within(operation) {
             try reconcileWithLiveLogin(
-                observing: identity,
-                knowing: facts.live ?? .unreadable,
                 claiming: claim,
                 using: configuration,
                 activating: activating
@@ -124,6 +122,10 @@ extension AccountStore {
 
     func canStoreTheLiveLogin(for email: String) throws -> Bool {
         try canStoreTheLiveLogin(for: email, using: findConfiguration().get())
+    }
+
+    func canStoreTheLiveLogin(for email: String, using configuration: CLIConfiguration) throws -> Bool {
+        try atOnce { try canStoreTheLiveLogin(for: email, in: getComparedLogins(using: configuration)) }
     }
 
     func beginLogin(_ id: String) throws -> SignInCommand {

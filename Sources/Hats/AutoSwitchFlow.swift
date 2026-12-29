@@ -1,7 +1,9 @@
 import Foundation
 
 struct AutoSwitchOvertaken: LocalizedError {
-    var errorDescription: String? { "the reason for the change was gone when Hats had checked the logins" }
+    var errorDescription: String? {
+        "the reason for the change or the list of hats was no longer the same when Hats had checked the logins"
+    }
 }
 
 final class AutoSwitchChange {
@@ -39,7 +41,13 @@ struct AutoSwitchFlow {
             isByHand: false,
             reportingErrors: false,
             requireStillWanted: change.requireStillWanted,
-            switching: { try switching(change.outcome, $0) },
+            switching: { configuration in
+                do {
+                    return try switching(change.outcome, configuration)
+                } catch SwitchError.hatsChangedDuringTheCheck {
+                    throw AutoSwitchOvertaken()
+                }
+            },
             settling: { settled($0, change.outcome) },
             refusing: { error in
                 guard !(error is AutoSwitchOvertaken) else { return }
