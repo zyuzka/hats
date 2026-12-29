@@ -357,6 +357,7 @@ final class CodexDeskQuietTests: XCTestCase {
         }
         XCTAssertEqual(target, personal.id)
         XCTAssertEqual(liveRefresh, "p-1", "the new login stayed on the disk")
+        XCTAssertEqual(rolling.world.home.permissions(), 0o600, "nobody else may read it")
         XCTAssertEqual(state.login?.hatID, personal.id, "the gateway still sends with the login that left the file")
     }
 }

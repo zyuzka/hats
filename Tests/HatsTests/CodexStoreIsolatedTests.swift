@@ -94,9 +94,19 @@ final class CodexStoreIsolatedTests: XCTestCase {
         ))
         XCTAssertEqual(store.codexActiveID, second.id)
 
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.work, refresh: "r"))
+        XCTAssertEqual(store.codexActiveID, first.id, "Codex itself went back while the list cannot be saved")
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.personal, refresh: "r"))
+
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-        try store.noteCodexWorn(second.id)
-        XCTAssertEqual(store.codexActiveID, second.id)
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.personal, refresh: "r"))
+        let read = AccountStore(
+            osAccount: "isolated",
+            keychain: keychain.world(),
+            index: index,
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        XCTAssertEqual(read.codexActiveID, second.id, "saved at the next look, without another switch")
     }
 
     func testWearingAnUnknownCodexHatChangesNothing() throws {

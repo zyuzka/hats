@@ -406,7 +406,7 @@ final class AccountStore {
         try persist(orRestore: before)
     }
 
-    func keepInMemory(codexWorn id: String) {
+    func keepInMemory(codexWorn id: String?) {
         codexActiveID = id
         hasUnsavedChanges = true
     }

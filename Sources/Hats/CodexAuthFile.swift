@@ -38,11 +38,17 @@ extension CodexHome {
     private func hasKeptTheNewLogin(_ incoming: Data, insteadOf before: Data?) throws -> Bool {
         do {
             try rollBack(to: before, ours: incoming, cause: "the file read back differently")
-        } catch CodexError.rollbackFailed where (try? Data(contentsOf: auth)) == incoming {
+        } catch CodexError.rollbackFailed where (try? Data(contentsOf: auth)) == incoming && isPrivateAgain() {
             return true
         }
 
         return false
+    }
+
+    private func isPrivateAgain() -> Bool {
+        if permissions() != 0o600 { _ = lchmod(auth.path, 0o600) }
+
+        return permissions() == 0o600
     }
 
     func rollBack(to before: Data?, ours: Data, cause: String) throws {
