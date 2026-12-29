@@ -54,7 +54,9 @@ final class HandWornClickTests: XCTestCase {
     }
 
     private var rows: [HatRowState] {
-        [("a", numbers), ("b", (5, 5))].map { id, numbers in
+        let used: [(String, Numbers)] = [("a", numbers), ("b", (5, 5))]
+
+        return used.map { id, numbers in
             HatRowState(
                 hat: hat(id),
                 isWearing: id == worn,
