@@ -131,10 +131,14 @@ export async function findDenial($, state) {
   return DENY_TEXT
 }
 
+const forgetDeadline = round => {
+  round.deadline = null
+  round.minutes = null
+}
+
 async function cancelWait($, state) {
   state.drain.isWaiting = false
-  state.drain.deadline = null
-  state.drain.minutes = null
+  forgetDeadline(state.drain)
   setStage(state, { stage: 'warned', reason: WAIT_CANCELLED })
   await queueStage($, state)
 }
@@ -146,6 +150,7 @@ export async function settleRound($, job) {
   const isBelow = lowest === null || reading.percent < lowest
   const isStillDue = !isBelow && isSaveDue(state.arm, reading)
   if (state.drain.isWaiting && !isStillDue) await cancelWait($, state)
+  if (!isStillDue) forgetDeadline(state.drain)
   if (!isBelow) return
   noteWindowBelow(state, lowest)
   state.drain = null
@@ -155,8 +160,10 @@ export function holdWindow(state, job) {
   const { reading, now } = job
   if (isWaiting(state)) return
   const round = state.drain ?? createRound()
-  round.minutes = reading.thresholds.drainMinutes
-  round.deadline = now + round.minutes * MINUTE_MS
+  if (round.deadline === null) {
+    round.minutes = reading.thresholds.drainMinutes
+    round.deadline = now + round.minutes * MINUTE_MS
+  }
   round.isWaiting = true
   state.drain = round
   state.arm.warn = false

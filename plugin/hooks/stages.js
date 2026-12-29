@@ -7,6 +7,7 @@ import {
 } from './thresholds.js'
 import {
   findStageFile,
+  isWindowOff,
   queueStage,
   setStage,
   tellUser,
@@ -50,6 +51,7 @@ const isWindowRequest = state => state.request === null || state.request.isWindo
 
 const isRetryDue = (state, reason) =>
   isWindowRequest(state) &&
+  !isWindowOff(state) &&
   RETRY_REASONS.includes(reason) &&
   state.arm.failures < SAVE_RETRIES
 
@@ -93,9 +95,6 @@ export async function fireWarning($, job) {
 export async function restoreStage($, state) {
   const saved = await findStageFile($, state.id)
   if (saved === null) return
-  state.warnRound = saved.warnRound
-  state.saveRound = saved.saveRound
-  state.limits = saved.limits
   setLoaded(state, saved)
   if (saved.stage !== 'requested' && saved.stage !== 'waiting') return
   setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })

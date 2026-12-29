@@ -1,4 +1,5 @@
 import {
+  CLEAR_PAUSE_MS,
   DEFAULTS,
   FILE_LIMIT,
   HATS_FOLDER,
@@ -12,11 +13,13 @@ import {
   WINDOW_ON_LINE,
   WINDOW_UNCHECKED_LINE,
   createStageRecord,
+  findKept,
   findRounds,
   findThresholds,
   findWindowCheck,
   getHighest,
   getPercent,
+  getStamp,
   getWindowOffLine,
   getSha256,
   isSessionId,
@@ -28,6 +31,7 @@ import {
 } from './limit-rules.js'
 
 let writes = Promise.resolve()
+let lastClear = null
 
 export const setStage = (state, stage) => {
   state.stage = stage.stage
@@ -35,11 +39,63 @@ export const setStage = (state, stage) => {
   state.marker = stage.marker ?? null
 }
 
-export function queueStage($, state) {
-  const record = { ...state, limits: getLimitsRecord(state.limits ?? createLimits()) }
-  writes = writes.then(() => writeStage($, record)).catch(() => {})
+const getArmMark = arm => `${arm?.seenBelowLowest === true}|${arm?.save === true}`
+
+const queueWrite = write => {
+  writes = writes.then(write).catch(() => {})
 
   return writes
+}
+
+export function queueStage($, state) {
+  const record = {
+    ...state,
+    arm: { ...state.arm },
+    clearedAt: lastClear?.id === state.id ? lastClear.at : null,
+    limits: getLimitsRecord(state.limits ?? createLimits()),
+  }
+  state.armOnFile = getArmMark(state.arm)
+
+  return queueWrite(() => writeStage($, record))
+}
+
+export const setArmOnFile = state => {
+  state.armOnFile = getArmMark(state.arm)
+}
+
+export async function queueArm($, state) {
+  if (state.armOnFile !== null && state.armOnFile !== getArmMark(state.arm)) await queueStage($, state)
+}
+
+export const isPausedAfterClear = (now, id) => lastClear !== null && lastClear.id === id && now - lastClear.at < CLEAR_PAUSE_MS
+
+export const forgetLastClear = () => {
+  lastClear = null
+}
+
+export const takeLastClear = (id, at) => {
+  if (at !== null && lastClear?.id !== id) lastClear = { id, at }
+}
+
+async function writeClear($, clear) {
+  const { id, at, cwd } = clear
+  const root = await getStateRoot($)
+  if (root === null || !isSessionId(id)) return
+  const folder = `${root}/${STAGE_FOLDER}`
+  const file = `${folder}/${id}.json`
+  const text = await findSmallText($, file)
+  if (text === null || findRounds(text, id) === null) {
+    await writeStage($, { id, cwd, stage: null, reason: null, marker: null, warnRound: 0, saveRound: 0, percent: null, thresholds: DEFAULTS, clearedAt: at })
+    return
+  }
+  if (!(await isWritablePlace($, { folder, file }))) return
+  await $.fs.write(file, `${JSON.stringify({ ...JSON.parse(text), cleared_at: getStamp(at) }, null, 1)}\n`)
+}
+
+export function noteLastClear($, clear) {
+  lastClear = { id: clear.id, at: clear.at }
+
+  return queueWrite(() => writeClear($, clear))
 }
 
 export function tellUser($, text) {
@@ -169,8 +225,10 @@ async function noteWindowCheck($, state, job) {
 async function checkWindow($, state) {
   const thresholds = await findCurrentThresholds($)
   const top = thresholds === null ? null : getHighest(thresholds)
-  if (top === null) return { usage: await findUsage($), thresholds }
-  state.window.isDue = false
+  if (top === null) {
+    state.window.isDue = true
+    return { usage: await findUsage($), thresholds }
+  }
   const asked = await findBreakdownUsage($)
   const usage = asked.isAnswered ? asked.usage : await findUsage($)
   const check = findWindowCheck(usage?.context, thresholds)
@@ -178,6 +236,30 @@ async function checkWindow($, state) {
   if (!isKept) await noteWindowCheck($, state, { check, top })
 
   return { usage, thresholds }
+}
+
+function startCheck($, state) {
+  const { window } = state
+  window.isDue = false
+  const check = Promise.resolve(window.running)
+    .catch(() => {})
+    .then(() => checkWindow($, state))
+  const setEnded = () => {
+    if (window.running === check) window.running = null
+  }
+  window.running = check
+  check.then(setEnded, () => {
+    window.isDue = true
+    setEnded()
+  })
+
+  return check
+}
+
+async function findChecked($, state) {
+  if (state.window.isDue) return startCheck($, state)
+
+  return state.window.running ?? { usage: await findUsage($), thresholds: undefined }
 }
 
 export const isWindowOff = state => state?.window?.verdict === WINDOW.off
@@ -193,7 +275,7 @@ export const markTurnStart = state => {
 }
 
 export async function findReading($, state) {
-  const checked = state.window.isDue ? await checkWindow($, state) : { usage: await findUsage($), thresholds: undefined }
+  const checked = await findChecked($, state)
   if (isWindowOff(state)) return null
   const percent = getPercent(checked.usage)
   if (percent === null) return null
@@ -208,7 +290,10 @@ export async function findStageFile($, id) {
   const text = await findSmallText($, `${root}/${STAGE_FOLDER}/${id}.json`)
   const rounds = text === null ? null : findRounds(text, id)
 
-  return rounds === null ? null : { ...rounds, limits: findLimits(JSON.parse(text).limits) }
+  if (rounds === null) return null
+  const data = JSON.parse(text)
+
+  return { ...rounds, ...findKept(data), limits: findLimits(data.limits) }
 }
 
 export async function isWritablePlace($, place) {

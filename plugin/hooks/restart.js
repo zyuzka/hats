@@ -1,14 +1,14 @@
 import { isSaveDue } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isPausedAfterClear,
   isWindowOff,
+  setArmOnFile,
+  takeLastClear,
   tellUser,
 } from './files.js'
 import { isDrainCall } from './drain.js'
-import {
-  TASK_NOTICE,
-  isPausedAfterClear,
-} from './clear-chain.js'
+import { TASK_NOTICE } from './clear-chain.js'
 
 const RESTART_ONLY_TOOLS = [
   'CronCreate',
@@ -60,17 +60,29 @@ export const noteSaveReached = (state, job) => {
 
 const isStoppedSaved = state => state.stage === 'interrupted' && state.stoppedSaveRound === state.saveRound
 
-const isNoteSaved = state => SAVED_STAGES.includes(state.stage ?? state.loaded?.stage ?? null) || isStoppedSaved(state)
+export const isNoteSaved = state => !state.arm.save && (SAVED_STAGES.includes(state.stage) || isStoppedSaved(state))
 
 async function findLastReading($, state) {
   const thresholds = (await findCurrentThresholds($)) ?? state.seen?.thresholds ?? null
 
-  return { thresholds, percent: state.seen?.percent ?? state.percent ?? state.loaded?.percent ?? null }
+  return { thresholds, percent: state.seen?.percent ?? state.percent ?? null }
 }
 
 export const setLoaded = (state, saved) => {
+  state.warnRound = saved.warnRound
+  state.saveRound = saved.saveRound
+  state.limits = saved.limits
   state.saveReached = saved.saveReached
-  state.loaded = { stage: saved.stage, percent: saved.percent }
+  state.stage = saved.stage ?? null
+  state.reason = saved.reason
+  state.marker = saved.marker
+  state.percent = saved.percent
+  state.thresholds = saved.thresholds
+  state.drainMinutes = saved.drainMinutes
+  state.arm.seenBelowLowest = saved.isSeenBelow
+  state.arm.save = saved.isSaveOwed
+  takeLastClear(state.id, saved.clearedAt)
+  setArmOnFile(state)
 }
 
 export async function findRestart($, job) {

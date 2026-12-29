@@ -13,6 +13,7 @@ import {
   findStageFile,
   markTurnStart,
   markWindowDue,
+  queueArm,
   queueStage,
   tellUser,
 } from './files.js'
@@ -127,7 +128,7 @@ const createSession = id => ({
   stoppedSaveRound: null,
   isRestartOn: false,
   seen: null,
-  loaded: null,
+  armOnFile: null,
   window: createWindowCheck(),
 })
 
@@ -139,12 +140,7 @@ const findState = async $ => {
   const saved = await findStageFile($, id)
   if (session !== old) return session
   session = fresh
-  if (saved !== null) {
-    fresh.warnRound = saved.warnRound
-    fresh.saveRound = saved.saveRound
-    fresh.limits = saved.limits
-    setLoaded(fresh, saved)
-  }
+  if (saved !== null) setLoaded(fresh, saved)
   if (old !== null) await endChain($, { state: old, reason: REASONS.sessionChanged })
   if (old !== null) await endClearBeforeRun($, KEPT.sessionChanged)
 
@@ -181,6 +177,7 @@ const updateArm = async ($, state) => {
   if (reading !== null) setArm(state.arm, reading)
   if (reading !== null) await settleRound($, { state, reading })
   if (reading !== null) await noteReached($, state, reading)
+  if (reading !== null) await queueArm($, state)
   await findRestart($, { state, reading })
 
   return reading

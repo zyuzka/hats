@@ -1989,7 +1989,7 @@ describe('the window check in a session', () => {
     expect(scene.world.logs).toEqual([OFF_367K])
   })
 
-  test('a request with clear after it, and the window falls to 400k before the anchor turn ends: saved, and /clear does not run', async ($, on) => {
+  test('a request with clear after it, and the window falls to 400k before the anchor turn ends: interrupted, and /clear does not run', async ($, on) => {
     const scene = await createWindowScene($, on, { file: { ...FILE_80_90, after_save: 'clear' } })
     await runTurn(scene, { start: 50, end: 95 })
     scene.world.breakdown = WINDOW_400K
@@ -1997,7 +1997,7 @@ describe('the window check in a session', () => {
     await scene.runAnchorTurn({ steps: getFullSave(scene) })
 
     expect(scene.world.runs).toEqual(ANCHOR_RUN)
-    expect(scene.world.getStage()).toMatchObject({ stage: 'saved' })
+    expect(scene.world.getStage()).toMatchObject({ stage: 'interrupted', reason: 'context thresholds are off in this session' })
     expect(scene.world.logs).toEqual([
       'context 95% — this session restarts after saving; new work waits for the next session.',
       REQUEST_95,

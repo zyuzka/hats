@@ -1,8 +1,9 @@
 import {
-  CLEAR_PAUSE_MS,
   CONTINUE_DROPPED,
   DRAFT_AFTER_LINE,
+  HOOK_FAILED_DROP,
   KEPT,
+  NOT_CONTINUED_LINE,
   REASONS,
   findStepsReason,
   getClearRefusal,
@@ -18,7 +19,9 @@ import {
 import { getContinueText } from './continue-text.js'
 import {
   findStageFile,
+  forgetLastClear,
   isWindowOff,
+  noteLastClear,
   queueStage,
   setStage,
   tellUser,
@@ -35,6 +38,7 @@ import {
   waitForSnapshot,
 } from './clear-check.js'
 
+const NOT_SUBMITTED = 'the prompt was not submitted'
 const NOT_WAITING = 'hats: no clear of this plugin is waiting to go on'
 export const TASK_NOTICE = 'task-notification'
 const NOTICE_BLOCK = /<task-notification>[\s\S]*?<\/task-notification>/g
@@ -42,7 +46,6 @@ const NOTICE_BLOCK = /<task-notification>[\s\S]*?<\/task-notification>/g
 let chain = null
 let foreign = null
 let tasks = new Map()
-let lastClear = null
 let lastToolEndAt = 0
 let lastMainToolEndAt = 0
 
@@ -110,13 +113,12 @@ export async function passAgentCall($, e, next) {
 
 export const forgetClear = () => {
   chain = null
+  forgetLastClear()
 }
 
 export const isClearOpen = () => chain !== null
 
 export const isClearBeforeRun = () => chain !== null && isBeforeClear(chain)
-
-export const isPausedAfterClear = (now, id) => lastClear !== null && lastClear.id === id && now - lastClear.at < CLEAR_PAUSE_MS
 
 export const markChainFailed = () => {
   if (chain !== null) chain.hasHookFailed = true
@@ -177,10 +179,14 @@ async function tellCleared($, current) {
   tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(current.facts.notePath))
 }
 
+function noteOwnClear($, current, at) {
+  return noteLastClear($, { id: current.newId, at, cwd: current.state.cwd })
+}
+
 async function tellAfterFailure($, current) {
   const id = await $.session.id().catch(() => null)
   current.newId = typeof id === 'string' && id !== current.request.sessionId ? id : null
-  if (current.newId !== null) lastClear = { at: current.ranAt ?? (await $.clock.now()), id: current.newId }
+  if (current.newId !== null) await noteOwnClear($, current, current.ranAt ?? (await $.clock.now()))
   await tellCleared($, current)
 }
 
@@ -192,9 +198,9 @@ async function onClearDone($, current) {
     await keep($, current, KEPT.notCleared)
     return
   }
-  lastClear = { at: await $.clock.now(), id }
   current.stage = 'clearing'
   current.newId = id
+  await noteOwnClear($, current, await $.clock.now())
   await tellCleared($, current)
 }
 
@@ -261,6 +267,17 @@ async function findRunReason($, current) {
   return reason
 }
 
+const TOLD_DROPS = [
+  CONTINUE_DROPPED,
+  HOOK_FAILED_DROP,
+]
+
+function endContinuation($, current, drop) {
+  finish(current)
+  if (drop === null || TOLD_DROPS.includes(drop)) return
+  tellUser($, NOT_CONTINUED_LINE)
+}
+
 async function goOn($, current) {
   const isBack = await waitForHanded($, getHanded(current))
   if (current.stage !== 'clearing') return
@@ -279,7 +296,7 @@ async function goOn($, current) {
   current.stage = 'continuing'
   current.text = getContinueText(current.request.percent, current.tasks)
   $.prompt.submit({ text: current.text, asUser: true })
-    .then(() => finish(current), () => finish(current))
+    .then(out => endContinuation($, current, out?.drop ?? null), () => endContinuation($, current, NOT_SUBMITTED))
     .catch(() => {})
 }
 
@@ -303,8 +320,8 @@ export async function runOwnClear($, e, next) {
     await keep($, current, KEPT.notCleared)
     return out
   }
-  lastClear = { at: current.ranAt, id }
   current.newId = id
+  await noteOwnClear($, current, current.ranAt)
   await goOn($, current)
 
   return out

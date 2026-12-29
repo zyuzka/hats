@@ -41,7 +41,8 @@ export const KEPT = {
   windowOff: 'context thresholds are off in this session',
 }
 export const CONTINUE_DROPPED = 'hats: other input came after /clear, so the session does not go on by itself'
-export const HOOK_FAILED_DROP = 'hats: a plugin hook failed, so the session does not go on by itself'
+export const HOOK_FAILED_DROP =
+  'hats: a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"'
 export const REASONS = {
   off: 'handoff is off',
   noMarker: 'no marker this turn',
@@ -130,7 +131,7 @@ export const WINDOW = {
   unchecked: 'unchecked',
 }
 
-export const createWindowCheck = () => ({ verdict: null, isDue: true, isFresh: false })
+export const createWindowCheck = () => ({ verdict: null, isDue: true, isFresh: false, running: null })
 
 export const getHighest = thresholds => thresholds.save ?? thresholds.warn
 
@@ -254,6 +255,8 @@ export const getKeptLine = (percent, reason) =>
 export const getNotBackLine = path => `cleared, but the note did not come back to this session; it is at ${path}.`
 
 export const DRAFT_AFTER_LINE = 'cleared; the note is in context — send your message.'
+
+export const NOT_CONTINUED_LINE = 'cleared; the note is in context, but the session did not go on by itself — type "continue".'
 
 export const getPauseLine = (percent, save) =>
   `context ${percent}% (anchor threshold ${save}%): not anchoring within 10 minutes of the last automatic clear. Say "anchor" to save.`
@@ -547,7 +550,43 @@ export const createStageRecord = (state, now) => ({
   at: getStamp(now),
   limits: state.limits ?? { five_hour: null, seven_day: null },
   save_reached: state.saveReached === true,
+  seen_below: state.arm?.seenBelowLowest === true,
+  save_armed: state.arm?.save === true,
+  cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
 })
+
+const UNSAVED_STAGES = [
+  'warned',
+  'waiting',
+]
+
+const isSaveOwed = data =>
+  typeof data.save_armed === 'boolean'
+    ? data.save_armed
+    : UNSAVED_STAGES.includes(data.stage) && isWholeIn(data.save_percent, SAVE_RANGE)
+
+const findText = value => (typeof value === 'string' ? value : null)
+
+const findThreshold = (value, range) => (isWholeIn(value, range) ? value : null)
+
+export const findKept = data => {
+  const clearedAt = getStampSeconds(data.cleared_at)
+
+  return {
+    reason: findText(data.reason),
+    marker: findText(data.marker),
+    thresholds: {
+      ...DEFAULTS,
+      warn: findThreshold(data.warn_percent, WARN_RANGE),
+      save: findThreshold(data.save_percent, SAVE_RANGE),
+      after: ACTIONS.includes(data.after_save) ? data.after_save : DEFAULTS.after,
+    },
+    drainMinutes: isDrainMinutes(data.drain_minutes) ? data.drain_minutes : null,
+    isSeenBelow: data.seen_below === true || isSaveOwed(data),
+    isSaveOwed: isSaveOwed(data),
+    clearedAt: clearedAt === null ? null : clearedAt * 1000,
+  }
+}
 
 export const findRounds = (text, id) => {
   let data

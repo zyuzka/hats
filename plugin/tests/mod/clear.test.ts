@@ -196,7 +196,7 @@ describe('clearing after an anchor on the threshold', () => {
     expect(getContinuations(scene).map((prompt: any) => prompt.origin)).toEqual([
       { kind: 'plugin', name: 'hats', asUser: true },
     ])
-    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
+    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
   })
 
   test('the stage goes saved, then cleared, in the old session file', async ($, on) => {
@@ -1270,7 +1270,7 @@ describe('after the own /clear', () => {
     expect(getContinuations(scene)).toEqual([])
   })
 
-  test('the plugin prompt dropped beneath: nothing more', async ($, on) => {
+  test('the plugin prompt dropped beneath: a line with what to type', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.onClear = async () => {
       scene.world.dropNextPrompt = 'Esc'
@@ -1282,6 +1282,7 @@ describe('after the own /clear', () => {
       RESTART_56,
       REQUEST_56,
       CLEARING,
+      'cleared; the note is in context, but the session did not go on by itself — type "continue".',
     ])
     expect(scene.world.getStage()).toMatchObject({ stage: 'cleared' })
   })
@@ -1443,7 +1444,7 @@ describe('after the own /clear', () => {
       REQUEST_56,
       CLEARING,
     ])
-    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
+    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
   })
 
   test('the next turns of the new session repeat nothing', async ($, on) => {
@@ -1457,7 +1458,7 @@ describe('after the own /clear', () => {
 
     expect(scene.world.runs).toEqual(ANCHOR_AND_CLEAR)
     expect(scene.world.logs.length).toBe(3)
-    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
+    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
   })
 })
 
