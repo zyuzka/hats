@@ -306,6 +306,18 @@ final class ContextThresholdNoticesTests: XCTestCase {
         XCTAssertEqual(bodies, [HatsCopy.getAnchorNoticeBody(save: 55, drainMinutes: nil)])
     }
 
+    func testAnInterruptedRoundWithoutAPercentIsRememberedToo() {
+        let notices = createNotices()
+        notices.noteARead(read([]), windows: [])
+
+        notices.noteARead(read([stage(.interrupted, warn: 1, save: 1, percent: nil)]), windows: [])
+        notices.noteARead(read([stage(.saved, warn: 1, save: 1)]), windows: [])
+        XCTAssertEqual(bodies, [], "the note of the person is not an anchor of the session")
+        notices.noteARead(read([stage(.requested, warn: 1, save: 2)]), windows: [])
+
+        XCTAssertEqual(bodies, [HatsCopy.getAnchorNoticeBody(save: 55, drainMinutes: nil)])
+    }
+
     func testTheNextRoundOfEachThresholdIsASecondNotice() {
         let notices = createNotices()
         notices.noteARead(read([]), windows: [])
