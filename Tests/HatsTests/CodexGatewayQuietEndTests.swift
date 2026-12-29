@@ -84,10 +84,14 @@ final class CodexGatewayQuietEndTests: CodexGatewayTestCase {
         let readAll = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             var buffer = [UInt8](repeating: 0, count: 16 * 1024)
+            let portion = body.utf8.count / 12
             var total = 0
+            var nextPause = portion
             while total < body.utf8.count, case let got = recv(socket, &buffer, buffer.count, 0), got > 0 {
                 total += got
-                Thread.sleep(forTimeInterval: 0.02)
+                guard total >= nextPause else { continue }
+                nextPause += portion
+                Thread.sleep(forTimeInterval: 0.4)
             }
             readAll.signal()
         }
