@@ -63,7 +63,8 @@ extension AutoSwitchWorld {
                 from: call
             ),
             roomSeenAt: roomSeenAt,
-            keychain: snapshot.keychain
+            keychain: snapshot.keychain,
+            titles: AutoSwitchEngine.getTitles(in: snapshot.rows)
         )
     }
 }
@@ -127,7 +128,7 @@ extension AutoSwitchPolicy {
         readings: [String: UsageReading],
         fresh: Set<String>
     ) -> [String] {
-        candidates(after: wearing, among: eligible)
+        getCandidatesWithLimits(after: wearing, among: eligible, readings: readings)
             .filter { fresh.contains($0) && readings[$0] != nil }
     }
 

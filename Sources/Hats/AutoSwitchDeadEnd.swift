@@ -23,12 +23,15 @@ enum AutoSwitchDeadEnd: Equatable {
     static let othersAreOnVacationReason = "othersAreOnVacation"
     static let othersAreSpentOrOnVacationReason = "othersAreSpentOrOnVacation"
 
-    enum StrandedBy: Equatable {
+    static let othersHaveNoLimitsReason = "othersHaveNoLimits"
+
+    indirect enum StrandedBy: Equatable {
         case noOtherHat
         case othersNeedSigningIn(ShutOutHat, alsoShutOut: [ShutOutHat])
         case othersAreSpent(freesUpAt: Date?)
         case othersAreSpentOrOnVacation(freesUpAt: Date?, onVacation: [HatOnVacation])
         case othersAreOnVacation([HatOnVacation])
+        case othersHaveNoLimits([HatWithoutLimits], besides: StrandedBy)
 
         func isTheSameReasonAs(_ other: StrandedBy) -> Bool {
             switch (self, other) {
@@ -42,6 +45,8 @@ enum AutoSwitchDeadEnd: Equatable {
                 return HatsCopy.getAlsoOnVacation(mine) == HatsCopy.getAlsoOnVacation(theirs)
             case (.othersAreOnVacation(let mine), .othersAreOnVacation(let theirs)):
                 return HatsCopy.getOthersOnVacation(mine) == HatsCopy.getOthersOnVacation(theirs)
+            case (.othersHaveNoLimits(let mine, let besideMine), .othersHaveNoLimits(let theirs, let besideTheirs)):
+                return mine == theirs && besideMine.isTheSameReasonAs(besideTheirs)
             default:
                 return self == other
             }
@@ -50,6 +55,7 @@ enum AutoSwitchDeadEnd: Equatable {
         var hatsOnVacation: [HatOnVacation]? {
             switch self {
             case .othersAreOnVacation(let away), .othersAreSpentOrOnVacation(_, let away): return away
+            case .othersHaveNoLimits(_, let besides): return besides.hatsOnVacation
             case .noOtherHat, .othersNeedSigningIn, .othersAreSpent: return nil
             }
         }
@@ -61,6 +67,9 @@ enum AutoSwitchDeadEnd: Equatable {
             case .othersAreSpent: return "othersAreSpent"
             case .othersAreSpentOrOnVacation: return AutoSwitchDeadEnd.othersAreSpentOrOnVacationReason
             case .othersAreOnVacation: return AutoSwitchDeadEnd.othersAreOnVacationReason
+            case .othersHaveNoLimits(_, .noOtherHat): return AutoSwitchDeadEnd.othersHaveNoLimitsReason
+            case .othersHaveNoLimits(_, let besides):
+                return "\(besides.journalReason),\(AutoSwitchDeadEnd.othersHaveNoLimitsReason)"
             }
         }
     }
@@ -138,11 +147,11 @@ extension AutoSwitchPolicy {
         at now: Date
     ) -> AutoSwitchDeadEnd.StrandedBy {
         let shutOut = blocked.filter { $0.id != wearing }
-        let withRoom = shutOut.filter { room(for: $0.id, readings: readings) != .spent }
+        let withRoom = shutOut.filter { [.free, .unknown].contains(room(for: $0.id, readings: readings)) }
         if let first = withRoom.first {
             return .othersNeedSigningIn(first, alsoShutOut: Array(withRoom.dropFirst()))
         }
-        let others = candidates(after: wearing, among: eligible)
+        let others = getCandidatesWithLimits(after: wearing, among: eligible, readings: readings)
         guard !others.isEmpty || !shutOut.isEmpty else {
             return onVacation.isEmpty ? .noOtherHat : .othersAreOnVacation(onVacation)
         }

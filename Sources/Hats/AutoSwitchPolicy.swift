@@ -39,6 +39,8 @@ struct AutoSwitchPolicy: Codable, Equatable {
 
     func room(for id: String, readings: [String: UsageReading]) -> HatRoom {
         guard let reading = readings[id] else { return .unknown }
+        guard !reading.isWithoutLimits else { return .withoutLimits }
+
         return crossedLimits(in: reading).isEmpty ? .free : .spent
     }
 
@@ -84,6 +86,7 @@ enum HatRoom: Equatable {
     case free
     case unknown
     case spent
+    case withoutLimits
 }
 
 enum AutoSwitchHold: String, Equatable {
@@ -165,7 +168,7 @@ extension AutoSwitchPolicy {
         ) {
             return .nowhereToGo(.unreadableAndOthersAreOnVacation(away))
         }
-        guard !candidates(after: wearing, among: eligible).isEmpty else {
+        guard !getCandidatesWithLimits(after: wearing, among: eligible, readings: known).isEmpty else {
             let by = strandedBy(
                 after: wearing,
                 among: eligible,

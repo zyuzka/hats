@@ -46,7 +46,8 @@ struct HatRowState: Identifiable, Equatable {
         self.usageTrouble = usageTrouble
         self.roomSeenAt = roomSeenAt
         self.roseWhileParked = roseWhileParked
-        let week = usageTrouble?.isAboutAnothersLogin == true ? nil : remembered
+        let hasNoWeek = usageTrouble?.isAboutAnothersLogin == true || usage?.isWithoutLimits == true
+        let week = hasNoWeek ? nil : remembered
         weekSighting = week
         self.week = week.map {
             HatsCopy.weekLine(

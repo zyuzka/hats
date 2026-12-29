@@ -14,7 +14,8 @@ enum CodexAutoSwitch {
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
-            keychain: keychain
+            keychain: keychain,
+            titles: AutoSwitchEngine.getTitles(in: rows)
         )
     }
 

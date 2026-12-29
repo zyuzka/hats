@@ -76,13 +76,14 @@ final class CodexUsageFetchTests: XCTestCase {
         XCTAssertEqual(CodexUsageFetch.outcome(status: 200, body: nil), .failed(.unreadable))
     }
 
-    func testAnAnswerWithoutWindowsIsAReadingWithNothingToShow() throws {
+    func testAnAnswerWithoutWindowsIsAReadingWithoutLimits() throws {
         let nulls = CodexUsageFetch.outcome(status: 200, body: Self.answer(primary: nil, secondary: nil))
         let noLimit = CodexUsageFetch.outcome(status: 200, body: Data(#"{"rate_limit":null}"#.utf8))
 
         XCTAssertEqual(nulls.reading?.windows, [])
-        XCTAssertNil(nulls.reading?.shown)
+        XCTAssertEqual(nulls.reading?.shown, .withoutLimits)
         XCTAssertEqual(noLimit.reading?.windows, [])
+        XCTAssertEqual(noLimit.reading?.shown, .withoutLimits)
     }
 
     func testThePercentIsClampedToZeroToAHundred() {

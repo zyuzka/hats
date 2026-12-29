@@ -27,6 +27,7 @@ struct AutoSwitchWorld: Equatable {
     var roomSeenAt: [String: Date] = [:]
     var keychain: KeychainStanding
     var endedLogin: EndedLogin?
+    var titles: [String: String] = [:]
 
     var withEveryRenewedLoginStored: AutoSwitchWorld {
         var world = self
@@ -149,7 +150,10 @@ enum AutoSwitchEngine {
         world: AutoSwitchWorld,
         at now: Date
     ) -> AutoSwitchDecision {
-        if let login = world.endedLogin { return policy.decide(afterTheEndOf: login, world: world, at: now) }
+        let withoutLimits = policy.findHatsWithoutLimits(in: world)
+        if let login = world.endedLogin {
+            return policy.decide(afterTheEndOf: login, world: world, at: now).naming(withoutLimits)
+        }
 
         return policy.decide(
             reading: world.wearing.flatMap { world.readings[$0] },
@@ -161,7 +165,7 @@ enum AutoSwitchEngine {
             blindness: world.blindness,
             roomSeenAt: world.roomSeenAt,
             at: now
-        )
+        ).naming(withoutLimits)
     }
 
     private static func findReasonOfThePolicy(
@@ -182,7 +186,11 @@ enum AutoSwitchEngine {
             blocked: world.blocked,
             onVacation: world.onVacation
         ) == nil else { return .blindAndOthersAreOnVacation }
-        guard !policy.candidates(after: wearing, among: world.eligible).isEmpty else { return .blindAndNowhereToGo }
+        guard !policy.getCandidatesWithLimits(
+            after: wearing,
+            among: world.eligible,
+            readings: world.readings
+        ).isEmpty else { return .blindAndNowhereToGo }
         guard world.blindness.isBlindEnoughToSwitch else { return .blindAndNear }
         guard policy.blindTarget(
             after: wearing,
@@ -215,7 +223,11 @@ enum AutoSwitchEngine {
                 at: now
             ),
             at: now
-        )
+        ).naming(policy.findHatsWithoutLimits(in: world))
+    }
+
+    static func getTitles(in rows: [HatRowState]) -> [String: String] {
+        Dictionary(rows.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
     }
 
     static func eligible(in rows: [HatRowState]) -> [String] {

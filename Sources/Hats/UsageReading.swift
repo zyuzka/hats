@@ -41,10 +41,12 @@ struct UsageReading: Equatable {
             session: UsageWindow.parsed(payload["five_hour"]),
             weekly: UsageWindow.parsed(payload["seven_day"])
         )
-        return reading.hasAnyWindow ? reading : nil
+
+        return reading.hasAnyWindow || hasNoLimits(payload) ? reading : nil
     }
 
     var journalLine: String {
+        guard hasAnyWindow else { return "no limits" }
         var parts: [String] = []
         if let session { parts.append("session=\(session.used)/\(session.limit)") }
         if let weekly { parts.append("weekly=\(weekly.used)/\(weekly.limit)") }

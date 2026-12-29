@@ -47,6 +47,8 @@ enum AutoSwitchWarning: Equatable {
         case .hatsWaitForARenewedLogin:
             return .hatsWaitForARenewedLogin
         case .blindTargetSpent:
+            if let stranded, !stranded.hatsWithoutLimits.isEmpty { return .unreadableAndStranded(stranded) }
+
             return onVacation.isEmpty ? .everyOtherHatIsSpent : .everyOtherHatIsSpentOrOnVacation(onVacation)
         case .blindAndOthersAreOnVacation:
             return .unreadableAndOthersAreOnVacation(onVacation)

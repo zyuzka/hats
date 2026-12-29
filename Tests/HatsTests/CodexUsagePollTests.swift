@@ -204,13 +204,13 @@ final class CodexUsagePollTests: XCTestCase {
         XCTAssertTrue(shown[0].hasPrefix("week: 27%"), shown[0])
     }
 
-    func testAnAnswerWithoutWindowsShowsNothingAndNoTrouble() throws {
+    func testAnAnswerWithoutWindowsSaysThatThereAreNoLimits() throws {
         var book = CodexUsageBook()
         let body = CodexUsageFetchTests.answer(primary: nil, secondary: nil)
         book.record(CodexUsageFetch.outcome(status: 200, body: body), for: "hat", sentAt: now, every: 60)
 
         XCTAssertNil(book.troubles["hat"])
-        XCTAssertTrue(lines(try row("hat", book: book)).isEmpty)
+        XCTAssertEqual(lines(try row("hat", book: book)), [HatsCopy.hatHasNoLimits])
     }
 
     func testAWindowOfAnotherLengthIsLoggedOnceAndNotShown() throws {
