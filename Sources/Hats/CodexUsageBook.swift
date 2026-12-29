@@ -6,6 +6,12 @@ struct CodexUsageSighting: Equatable {
     let source: CodexUsageSource
     var askedAt: Date?
     var isFromASoundAnswer = true
+
+    func isAhead(of other: CodexUsageSighting) -> Bool {
+        let provesNoLimits = other.isFromASoundAnswer && other.reading.shown?.isWithoutLimits == true
+
+        return at > other.at && (isFromASoundAnswer || !provesNoLimits)
+    }
 }
 
 enum CodexUsageNote: Equatable {
@@ -90,7 +96,7 @@ struct CodexUsageBook: Equatable {
 
     @discardableResult
     mutating func note(_ sighting: CodexUsageSighting, for id: String) -> CodexUsageNote {
-        if let held = sightings[id], held.at > sighting.at { return .olderThanHeld }
+        if let held = sightings[id], held.isAhead(of: sighting) { return .olderThanHeld }
         guard sighting.isFromASoundAnswer || !hasNoLimits(id) else { return .notSound }
         sightings[id] = sighting
         troubles.removeValue(forKey: id)
@@ -108,10 +114,11 @@ struct CodexUsageBook: Equatable {
         every interval: TimeInterval,
         isWorn: Bool = false
     ) {
-        if let held = sightings[id], held.at > sentAt { return }
+        if case .failed = outcome, let held = sightings[id], held.at > sentAt { return }
         switch outcome {
         case .reading(let reading):
-            note(CodexUsageSighting(reading: reading, at: sentAt, source: .wham), for: id)
+            let sighting = CodexUsageSighting(reading: reading, at: sentAt, source: .wham)
+            guard note(sighting, for: id) != .olderThanHeld else { return }
             pause.succeeded(id)
             busy.remove(id)
         case .failed(let trouble):

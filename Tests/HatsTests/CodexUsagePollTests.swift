@@ -307,6 +307,20 @@ final class CodexUsagePollTests: XCTestCase {
         XCTAssertEqual(poll.book.sightings[work.id], gateway)
     }
 
+    func testAFailedGatewayAnswerDuringTheRequestDoesNotHideThatTheHatHasNoLimits() {
+        var failed = sighting(reading((300, 100)), at: now.addingTimeInterval(1), .gateway)
+        failed.isFromASoundAnswer = false
+        let sound = sighting(reading((300, 20)), at: now.addingTimeInterval(1), .gateway)
+        for (held, hasNoLimits) in [(failed, true), (sound, false)] {
+            var book = CodexUsageBook()
+            book.note(held, for: "hat")
+
+            book.record(.reading(reading()), for: "hat", sentAt: now, every: 60)
+
+            XCTAssertEqual(book.hasNoLimits("hat"), hasNoLimits)
+        }
+    }
+
     func testAGatewaySightingClearsAnEarlierTrouble() {
         var book = CodexUsageBook()
         book.record(.failed(.unreachable), for: "hat", sentAt: now, every: 60)

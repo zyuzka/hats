@@ -124,6 +124,15 @@ final class HatWithoutLimitsTests: XCTestCase {
 
         rig.answers["token-e"] = used(10)
         rig.poll()
+        XCTAssertNil(rig.outcome().wearsHat, "nobody says whose answer it is")
+
+        rig.slots.profiles["token-e"] = .identity(TokenIdentity(
+            email: "e@example.com",
+            accountUUID: "number-e",
+            organizationUUID: nil,
+            organizationName: nil
+        ))
+        rig.poll()
 
         XCTAssertEqual(rig.outcome().wearsHat, "e")
     }

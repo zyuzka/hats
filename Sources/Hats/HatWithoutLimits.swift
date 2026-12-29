@@ -14,7 +14,7 @@ struct HatsWithoutLimits: Equatable {
         ownerships: [String: LoginOwnership],
         among hats: Set<String>
     ) {
-        for (id, reading) in readings where ownerships[id]?.isAnothers != true {
+        for (id, reading) in readings where ownerships[id]?.isOfAnotherAccount != true {
             if reading.isWithoutLimits {
                 ids.insert(id)
             } else if ownerships[id]?.isUnanswered != true {
@@ -25,7 +25,7 @@ struct HatsWithoutLimits: Equatable {
     }
 
     func adding(to readings: [String: UsageReading]) -> [String: UsageReading] {
-        readings.merging(ids.map { ($0, .withoutLimits) }) { read, _ in read }
+        readings.merging(ids.map { ($0, .withoutLimits) }) { _, known in known }
     }
 }
 
