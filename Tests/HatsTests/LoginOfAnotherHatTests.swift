@@ -898,6 +898,42 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(rig.outcome().wearsHat, "c", "a is not chosen for the room of b — \(name)")
     }
 
+    func testTheUsageOfAnotherAccountDoesNotEndTheKnowledgeThatAHatHasNoLimits() {
+        for knowsTheOwner in [true, false] {
+            let rig = createRig(["a", "b"])
+            rig.answers["token-a"] = .reading(.withoutLimits)
+            rig.poll()
+            rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+            rig.store("live-b", of: "a")
+            rig.answers["live-b"] = rig.used(20)
+            rig.slots.profiles["live-b"] = knowsTheOwner ? says("b") : .errored(500)
+            rig.poll()
+            XCTAssertEqual(percent(rig, "a"), 20)
+
+            rig.slots.profiles["live-b"] = says("b")
+            rig.answers["live-b"] = rig.used(99)
+            rig.answers["token-a"] = .errored(429)
+            rig.whenTheNameIsReread = { [unowned rig] in rig.worn = "b" }
+            rig.poll()
+
+            XCTAssertEqual(percent(rig, "b"), 99)
+            XCTAssertNil(percent(rig, "a"))
+            XCTAssertNil(rig.outcome().wearsHat, "a may be charged for what it uses — \(knowsTheOwner)")
+        }
+    }
+
+    func testTheAnswerOfAnotherAccountWithoutLimitsSaysNothingAboutTheHat() {
+        let rig = createRig(["a", "b"])
+        rig.slots.contents[Slot.parked("a")] = rig.slots.contents[FakeSlots.live]
+        rig.store("live-b", of: "a")
+        rig.answers["live-b"] = .reading(.withoutLimits)
+        rig.slots.profiles["live-b"] = says("b")
+
+        rig.poll()
+
+        XCTAssertFalse(rig.watch.withoutLimits.ids.contains("a"))
+    }
+
     func testAWornHatWithANewLoginLosesTheNumberOfTheOtherAccount() {
         let rig = createTornRig(knowingTheOwner: true)
         rig.store("new-a", of: "a")

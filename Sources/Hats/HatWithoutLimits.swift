@@ -9,9 +9,17 @@ struct HatWithoutLimits: Equatable {
 struct HatsWithoutLimits: Equatable {
     private(set) var ids: Set<String> = []
 
-    mutating func note(_ readings: [String: UsageReading], among hats: Set<String>) {
-        for (id, reading) in readings {
-            if reading.isWithoutLimits { ids.insert(id) } else { ids.remove(id) }
+    mutating func note(
+        _ readings: [String: UsageReading],
+        ownerships: [String: LoginOwnership],
+        among hats: Set<String>
+    ) {
+        for (id, reading) in readings where ownerships[id]?.isAnothers != true {
+            if reading.isWithoutLimits {
+                ids.insert(id)
+            } else if ownerships[id]?.isUnanswered != true {
+                ids.remove(id)
+            }
         }
         ids.formIntersection(hats)
     }

@@ -16,7 +16,12 @@ extension CodexGatewayExchange {
             "plan": http.value(forHTTPHeaderField: "x-codex-plan-type") ?? "-",
         ])
         guard let reading = CodexUsageHeaders.reading(in: { http.value(forHTTPHeaderField: $0) }) else { return }
-        server.state.noteReading(reading, for: login.hatID)
+        server.state.noteReading(
+            reading,
+            for: login.hatID,
+            askedAt: askedAt,
+            isSound: (200..<300).contains(http.statusCode)
+        )
         server.journaling("codexGateway.usage", CodexUsageHeaders.journalEntry(hatID: login.hatID, reading: reading))
     }
 

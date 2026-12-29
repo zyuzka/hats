@@ -4,11 +4,14 @@ struct CodexUsageSighting: Equatable {
     let reading: CodexUsageReading
     let at: Date
     let source: CodexUsageSource
+    var askedAt: Date?
+    var isFromASoundAnswer = true
 }
 
 enum CodexUsageNote: Equatable {
     case taken
     case olderThanHeld
+    case notSound
 }
 
 struct CodexUsageRead: Equatable {
@@ -88,6 +91,7 @@ struct CodexUsageBook: Equatable {
     @discardableResult
     mutating func note(_ sighting: CodexUsageSighting, for id: String) -> CodexUsageNote {
         if let held = sightings[id], held.at > sighting.at { return .olderThanHeld }
+        guard sighting.isFromASoundAnswer || !hasNoLimits(id) else { return .notSound }
         sightings[id] = sighting
         troubles.removeValue(forKey: id)
         refusedLogins.remove(id)

@@ -262,7 +262,6 @@ final class AutoSwitchWatch {
         noteTheOutcomes(of: batch)
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
-        withoutLimits.note(batch.readings, among: ids)
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
         liveCredential = Self.getLiveCredential(
             after: batch,
@@ -294,6 +293,7 @@ final class AutoSwitchWatch {
         logins.keep(ids)
         forgetWhatNoHatHolds(among: ids)
         noteTheOwnerships(of: batch, among: ids)
+        withoutLimits.note(batch.readings, ownerships: ownerships, among: ids)
         noteTheLiveLogin(batch.liveLogin)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
