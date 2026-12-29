@@ -233,7 +233,9 @@ final class ClaudeQuestionsOffMainTests: OffMainCase {
         defer { watch.stop() }
         desk.attach(to: watch)
         poll(watch)
-        desk.shown = .unknown
+        owners.value = ["live-a": says(c)]
+        keychain.contents[own] = login("live-of-c")
+        owners.value["live-of-c"] = says(c)
         claude.hold()
         let landed = expectation(description: "landed")
         watch.onReadings = { _ in landed.fulfill() }
