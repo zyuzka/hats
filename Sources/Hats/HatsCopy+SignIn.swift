@@ -5,6 +5,10 @@ extension HatsCopy {
         "Hats runs one sign-in at a time. Its window may be behind other windows, or on "
             + "another desktop."
 
+    static let signInBeingPrepared =
+        "Hats asks Claude Code who is logged in before it opens the sign-in, so there is no window to show "
+            + "yet. Only one sign-in can go on at a time."
+
     static let signInCodeNotTaken =
         "Claude Code did not take the code. If the browser says you are signed in, wait a moment; "
             + "otherwise press Cancel and sign in again."

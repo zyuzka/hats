@@ -18,9 +18,16 @@ enum GatewayProcess {
 
     private static var listeners = Listeners() {
         didSet {
+            listenerChanges += 1
             GatewayHeldPorts.shared.replace(with: heldPorts)
             syncTheCheckFile()
         }
+    }
+
+    private static var listenerChanges = 0
+
+    static var retiredListener: RetiredListener? {
+        hasARetiredListener ? RetiredListener(port: retiredPort, change: listenerChanges) : nil
     }
 
     private static var server: GatewayServer? {
@@ -95,7 +102,7 @@ enum GatewayProcess {
     private static func attempted(on candidatePort: Int, settle: TimeInterval) -> (GatewayServer, Status) {
         let candidate = GatewayServer(
             port: candidatePort,
-            refusal: GatewayRefusal(settle: settle, account: GatewayServer.liveAccountAddress()),
+            refusal: GatewayRefusal(settle: settle, account: nil),
             usageSink: usageSink
         )
         var started = true

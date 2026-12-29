@@ -6,18 +6,7 @@ extension AppDelegate {
         snapshot.header = liveIdentity.display
         let somebodyLooks = popover.isShown || sessions.isVisible
         let chromeNames = somebodyLooks ? ChromeProfiles.names() : [:]
-        snapshot.rows = ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
-            HatRowState(
-                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
-                isWearing: isWearing,
-                usage: usage.readings[hat.id],
-                usageTrouble: usage.troubles[hat.id],
-                roomSeenAt: usage.getRoomSeenAt(hat.id),
-                roseWhileParked: usage.roseWhileParked[hat.id],
-                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
-                chromeNames: chromeNames
-            )
-        }
+        snapshot.rows = createClaudeRows(chromeNames: chromeNames)
         snapshot.keychain = usage.getKeychainStanding(of: snapshot.rows.map(\.id))
         snapshot.codexRows = codexRows(chromeNames: chromeNames)
         snapshot.codexKeychain = codex.usage.getKeychainStanding(of: snapshot.codexRows.map(\.id))
@@ -36,7 +25,10 @@ extension AppDelegate {
         snapshot.environment = gatewayEnvironment
         snapshot.settings = settings
         snapshot.settingsNotSaved = settingsNotSaved
-        snapshot.showTheBanners(of: settings)
+        snapshot.showTheBanners(
+            of: settings,
+            keeping: popover.isShown && !popover.isClosing ? popover.model.snapshot : nil
+        )
         snapshot.codexAutoSwitchWarning = codexSwitch.lastWarning
         snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         snapshot.setUpdates(from: updater)
@@ -69,8 +61,24 @@ extension AppDelegate {
         statusItem.button?.setAccessibilityLabel(snapshot.menuBarAccessibilityLabel)
         let sighting = BannerSighting.of(popoverShown: popover.isShown,
                                          popoverClosing: popover.isClosing,
-                                         hasBanner: snapshot.banner(on: settings.popoverTab) != nil)
+                                         hasBanner: changing == nil
+                                             && snapshot.banner(on: settings.popoverTab) != nil)
         if sighting == .seen { markBannerSeen(on: settings.popoverTab) }
+    }
+
+    func createClaudeRows(chromeNames: [String: String] = [:]) -> [HatRowState] {
+        ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
+            HatRowState(
+                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
+                isWearing: isWearing,
+                usage: usage.readings[hat.id],
+                usageTrouble: usage.troubles[hat.id],
+                roomSeenAt: usage.getRoomSeenAt(hat.id),
+                roseWhileParked: usage.roseWhileParked[hat.id],
+                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
+                chromeNames: chromeNames
+            )
+        }
     }
 
     func showTheContextRows() {
@@ -128,16 +136,13 @@ extension AppDelegate {
     }
 
     func releaseTheRetiredListenerIfNothingNeedsIt() {
-        guard GatewayProcess.hasARetiredListener else { return }
-        seenSessions.look { [weak self] live in
-            let verdict = GatewayRetirement.verdict(
-                hasRetired: GatewayProcess.hasARetiredListener,
-                retiredPort: GatewayProcess.retiredPort,
-                sessions: live
-            )
-            guard verdict == .releaseIt else { return }
-            GatewayProcess.closeTheRetiredListener()
-            self?.redraw()
-        }
+        RetiredListenerRelease(
+            find: { GatewayProcess.retiredListener },
+            look: { [seenSessions] in seenSessions.look(then: $0) },
+            close: { [weak self] in
+                GatewayProcess.closeTheRetiredListener()
+                self?.redraw()
+            }
+        ).start()
     }
 }

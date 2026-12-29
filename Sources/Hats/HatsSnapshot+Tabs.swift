@@ -36,10 +36,10 @@ extension HatsSnapshot {
         return HatsCopy.handover(to: title(of: next))
     }
 
-    mutating func showTheBanners(of settings: AppSettings) {
-        banner = settings.autoSwitchRecord.flatMap { $0.seenInPopover ? nil : $0 }
+    mutating func showTheBanners(of settings: AppSettings, keeping shown: HatsSnapshot?) {
+        banner = settings.autoSwitchRecord.flatMap { $0.mustBeShown(beside: shown?.banner) ? $0 : nil }
         bannerFromTitle = settings.autoSwitchRecord.map { title(of: $0.from) } ?? ""
-        codexBanner = settings.codexAutoSwitchRecord.flatMap { $0.seenInPopover ? nil : $0 }
+        codexBanner = settings.codexAutoSwitchRecord.flatMap { $0.mustBeShown(beside: shown?.codexBanner) ? $0 : nil }
         codexBannerFromTitle = settings.codexAutoSwitchRecord.map { title(of: $0.from) } ?? ""
     }
 
@@ -55,5 +55,15 @@ extension HatsSnapshot {
         if let worn = wearing(on: tool) { return worn.title }
 
         return tool == .claudeCode ? header : HatsCopy.noHatOn(tool)
+    }
+}
+
+private extension AutoSwitchRecord {
+    func mustBeShown(beside shown: AutoSwitchRecord?) -> Bool {
+        guard seenInPopover else { return true }
+        guard var shown else { return false }
+        shown.seenInPopover = true
+
+        return shown == self
     }
 }

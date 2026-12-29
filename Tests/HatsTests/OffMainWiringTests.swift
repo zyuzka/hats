@@ -34,8 +34,8 @@ final class OffMainWiringTests: XCTestCase {
                 "LoginFlow+Begin.swift",
                 "ShownLoginDesk+SignIn.swift",
             ]),
+            ("liveAccountAddress", ["GatewayServer.swift"]),
             ("SessionDiscovery.everySessionSeenRecently", [
-                "AppDelegate+Menu.swift",
                 "CLIState.swift",
                 "GatewayServer.swift",
                 "SeenSessions.swift",

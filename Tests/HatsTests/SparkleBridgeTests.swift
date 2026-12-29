@@ -7,6 +7,7 @@ final class SparkleBridgeTests: XCTestCase {
         var asked: [String] = []
         let updates = SparkleUpdates(
             decideTheRestart: { .ask("1 live session") },
+            decideAfterALook: { _ in XCTFail("the answer is fresh") },
             confirm: { cost in
                 asked.append(cost)
                 return false

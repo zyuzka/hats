@@ -4,13 +4,15 @@ import Sparkle
 final class SparkleUpdates: NSObject, AppUpdater, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     var whenCanCheckNowChanges: (() -> Void)?
 
-    private let decideTheRestart: () -> GatewayStopDecision
+    private let decideTheRestart: () -> GatewayStopDecision?
+    private let decideAfterALook: UpdateInstallGate.DecideLater
     private let confirm: (String) -> Bool
     private let notify: (_ title: String, _ body: String) -> Void
     private var controller: SPUStandardUpdaterController?
     private var canCheckWatch: NSKeyValueObservation?
     private lazy var gate = UpdateInstallGate(
         decideTheRestart: decideTheRestart,
+        decideAfterALook: decideAfterALook,
         confirm: confirm,
         notify: notify,
         beforeAsking: { [weak self] ask in
@@ -23,18 +25,21 @@ final class SparkleUpdates: NSObject, AppUpdater, SPUUpdaterDelegate, SPUStandar
     )
 
     init(
-        decideTheRestart: @escaping () -> GatewayStopDecision,
+        decideTheRestart: @escaping () -> GatewayStopDecision?,
+        decideAfterALook: @escaping UpdateInstallGate.DecideLater,
         confirm: @escaping (String) -> Bool,
         notify: @escaping (_ title: String, _ body: String) -> Void
     ) {
         self.decideTheRestart = decideTheRestart
+        self.decideAfterALook = decideAfterALook
         self.confirm = confirm
         self.notify = notify
     }
 
     static func createIfConfigured(
         info: [String: Any]? = Bundle.main.infoDictionary,
-        decideTheRestart: @escaping () -> GatewayStopDecision
+        decideTheRestart: @escaping () -> GatewayStopDecision?,
+        decideAfterALook: @escaping UpdateInstallGate.DecideLater
     ) -> SparkleUpdates? {
         guard AppUpdates.isTheBundleConfigured(info) else {
             Journal.log("update.notConfigured")
@@ -43,6 +48,7 @@ final class SparkleUpdates: NSObject, AppUpdater, SPUUpdaterDelegate, SPUStandar
 
         return SparkleUpdates(
             decideTheRestart: decideTheRestart,
+            decideAfterALook: decideAfterALook,
             confirm: { HatDialogs.hasConfirmedInstallingTheUpdate(cost: $0) },
             notify: { Notifier.post(title: $0, body: $1) }
         )

@@ -93,7 +93,7 @@ final class GatewayServer {
     private func startWatchingTheAccount() {
         guard let refusal else { return }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + watchInterval, repeating: watchInterval)
+        timer.schedule(deadline: .now(), repeating: watchInterval)
         let read = accountReader
         timer.setEventHandler {
             refusal.hasSwitched(to: read())

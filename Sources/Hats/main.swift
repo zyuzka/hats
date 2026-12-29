@@ -36,8 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var checkedModels: Set<String> = []
     var changing: String?
     var changingOnCodex: String?
-    var isAskingToQuit = false
     let seenSessions = SeenSessions()
+    lazy var gatewayCommands = GatewayCommands { [seenSessions] in seenSessions.look(then: $0) }
+    lazy var quitting = createQuitFlow()
     var updater: AppUpdater?
     let handoffWork = SessionHandoffWork(world: .real)
     lazy var handoff = SessionHandoffFlow(
@@ -79,6 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.decideEverySwitch(from: .thePopoverOpened)
                 self?.askTheSilentKeychainAgain(since: openedAt)
             }
+        }
+        popover.didClose = { [weak self] in
+            guard let self else { return }
+            popover.model.snapshot.showTheBanners(of: settings, keeping: nil)
         }
         attachTheShownLogin()
         store.findRememberedLogin = { [weak self] in self?.settings.wornLogin }

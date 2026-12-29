@@ -62,11 +62,11 @@ enum HatDialogs {
         ), keys: .enterPicksTheFirst) == 0
     }
 
-    static func askAboutTheSignInInFlight(_ text: String) -> SignInInFlightChoice {
-        SignInInFlightChoice.of(PromptWindow.ask(HatPrompt(
-            title: "A sign-in is already running",
-            text: text,
-            buttons: ["Show it", "Cancel that sign-in", "Cancel"]
+    static func ask(_ question: SignInInFlightQuestion) -> SignInInFlightChoice {
+        question.getChoice(PromptWindow.ask(HatPrompt(
+            title: question.title,
+            text: question.text,
+            buttons: question.buttons
         ), keys: .enterPicksTheFirst))
     }
 

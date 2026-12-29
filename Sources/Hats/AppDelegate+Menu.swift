@@ -66,13 +66,21 @@ extension AppDelegate {
     }
 
     func startTheUpdater() {
-        updater = SparkleUpdates.createIfConfigured { [weak self] in
-            GatewayStopDecision.getForAnUpdate(
+        let decide: ([Session]?) -> GatewayStopDecision = { [weak self] in
+            .getForAnUpdate(
                 ports: GatewayProcess.heldPorts,
-                sessions: SessionDiscovery.everySessionSeenRecently(),
+                sessions: $0,
                 codexThreads: self?.codexThreadsThroughTheGateway ?? 0
             )
         }
+        updater = SparkleUpdates.createIfConfigured(
+            decideTheRestart: { [seenSessions] in
+                guard !GatewayProcess.heldPorts.isEmpty else { return decide([]) }
+
+                return seenSessions.fresh.map(decide)
+            },
+            decideAfterALook: { [seenSessions] use in seenSessions.look { use(decide($0)) } }
+        )
         updater?.whenCanCheckNowChanges = { [weak self] in self?.redraw() }
         updater?.start()
     }
@@ -92,29 +100,27 @@ extension AppDelegate {
         codex.gateway.isServing ? codex.gateway.state.threadIDs.count : 0
     }
 
-    func quit() {
-        guard !isAskingToQuit else { return }
-        isAskingToQuit = true
-        seenSessions.look { [weak self] live in
-            RunLoop.main.perform { self?.quit(knowing: live) }
-        }
-    }
+    func quit() { quitting.quit() }
 
-    private func quit(knowing live: [Session]?) {
-        isAskingToQuit = false
-        let threads = codexThreadsThroughTheGateway
-        let costs = [
-            HatsCopy.quitCost(live.map(SessionsState.counted) ?? .unknown),
-            HatsCopy.codexQuitCost(threads: threads),
-        ].compactMap { $0 }
-        guard !costs.isEmpty else {
-            NSApp.terminate(nil)
-            return
-        }
-        popover.close()
-        afterThePopoverSettles {
-            guard HatDialogs.hasConfirmedQuit(cost: costs.joined(separator: " ")) else { return }
-            NSApp.terminate(nil)
-        }
+    func createQuitFlow() -> QuitFlow {
+        QuitFlow(
+            turns: store.turns,
+            look: { [seenSessions] use in
+                seenSessions.look { live in RunLoop.main.perform { use(live) } }
+            },
+            findCost: { [unowned self] live in
+                let costs = [
+                    HatsCopy.quitCost(live.map(SessionsState.counted) ?? .unknown),
+                    HatsCopy.codexQuitCost(threads: codexThreadsThroughTheGateway),
+                ].compactMap { $0 }
+
+                return costs.isEmpty ? nil : costs.joined(separator: " ")
+            },
+            confirm: { [unowned self] cost, answer in
+                popover.close()
+                afterThePopoverSettles { answer(HatDialogs.hasConfirmedQuit(cost: cost)) }
+            },
+            terminate: { NSApp.terminate(nil) }
+        )
     }
 }

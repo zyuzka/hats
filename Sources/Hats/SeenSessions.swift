@@ -7,6 +7,7 @@ final class SeenSessions {
     private let read: () -> [Session]?
     private let window: Duration
     private var waiting: [Use] = []
+    private var drawing: (() -> Void)?
     private var isLooking = false
     private var lookedAt: ContinuousClock.Instant?
     private(set) var latest: [Session]??
@@ -29,18 +30,30 @@ final class SeenSessions {
         }
     }
 
+    var fresh: [Session]?? {
+        guard let lookedAt, lookedAt.duration(to: .now) < window else { return nil }
+
+        return latest
+    }
+
     func lookAgainWhenOld(then use: @escaping () -> Void) {
-        if isLooking { return }
-        if let lookedAt, lookedAt.duration(to: .now) < window { return }
-        look { _ in use() }
+        if isLooking {
+            drawing = use
+            return
+        }
+        guard fresh == nil else { return }
+        drawing = use
+        look { _ in return }
     }
 
     private func land(_ seen: [Session]?) {
         isLooking = false
         lookedAt = .now
         latest = .some(seen)
-        let landed = waiting
+        let (landed, draw) = (waiting, drawing)
         waiting = []
+        drawing = nil
         landed.forEach { $0(seen) }
+        draw?()
     }
 }

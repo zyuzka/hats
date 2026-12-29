@@ -6,30 +6,25 @@ extension AppDelegate {
     }
 
     func setGateway(enabled: Bool) {
-        guard !enabled else { return applyGateway(enabled: true) }
-        seenSessions.look { [weak self] live in self?.stopTheGateway(knowing: live) }
-    }
-
-    private func stopTheGateway(knowing live: [Session]?) {
-        let decision = GatewayStopDecision.of(
-            enabled: false,
-            ports: GatewayProcess.heldPorts,
-            sessions: live
-        )
-        guard case .ask(let cost) = decision else {
-            applyGateway(enabled: false)
-            return
+        guard !enabled else {
+            gatewayCommands.dropTheEarlier()
+            return applyGateway(enabled: true)
         }
-        popover.close()
-        afterThePopoverSettles { [weak self] in
-            guard let self else { return }
-            guard HatDialogs.hasConfirmedStoppingTheGateway(cost: cost) else {
-                Journal.log("gateway.stopDeclined", ["ports": Self.portList])
-                self.redraw()
-                return
+        gatewayCommands.run(
+            deciding: { .of(enabled: false, ports: GatewayProcess.heldPorts, sessions: $0) },
+            asking: { [weak self] cost, answer in
+                self?.popover.close()
+                self?.afterThePopoverSettles { answer(HatDialogs.hasConfirmedStoppingTheGateway(cost: cost)) }
+            },
+            then: { [weak self] isConfirmed in
+                guard isConfirmed else {
+                    Journal.log("gateway.stopDeclined", ["ports": Self.portList])
+                    self?.redraw()
+                    return
+                }
+                self?.applyGateway(enabled: false)
             }
-            self.applyGateway(enabled: false)
-        }
+        )
     }
 
     private func applyGateway(enabled: Bool) {
@@ -79,30 +74,21 @@ extension AppDelegate {
     }
 
     func restartGateway() {
-        seenSessions.look { [weak self] live in self?.restartGateway(knowing: live) }
-    }
-
-    private func restartGateway(knowing live: [Session]?) {
-        let decision = GatewayStopDecision.forARestart(
-            ports: GatewayProcess.heldPorts,
-            sessions: live
-        )
-        guard case .ask(let cost) = decision else {
-            startOrStopTheGateway()
-            redraw()
-            return
-        }
-        popover.close()
-        afterThePopoverSettles { [weak self] in
-            guard let self else { return }
-            guard HatDialogs.hasConfirmedRestartingTheGateway(cost: cost) else {
-                Journal.log("gateway.restartDeclined", ["ports": Self.portList])
-                self.redraw()
-                return
+        gatewayCommands.run(
+            deciding: { .forARestart(ports: GatewayProcess.heldPorts, sessions: $0) },
+            asking: { [weak self] cost, answer in
+                self?.popover.close()
+                self?.afterThePopoverSettles { answer(HatDialogs.hasConfirmedRestartingTheGateway(cost: cost)) }
+            },
+            then: { [weak self] isConfirmed in
+                if isConfirmed {
+                    self?.startOrStopTheGateway()
+                } else {
+                    Journal.log("gateway.restartDeclined", ["ports": Self.portList])
+                }
+                self?.redraw()
             }
-            self.startOrStopTheGateway()
-            self.redraw()
-        }
+        )
     }
 
     func takeOverProfile() {
