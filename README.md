@@ -464,15 +464,17 @@ shown in pink in the menu and in Settings.
 
 A hat whose account has no 5-hour and no weekly limit is never put on by the switch, because such an account may be
 charged for what it uses. The menu says so in its row, and when no other hat has room the message names it. You can
-put it on yourself; the switch then leaves it on. Hats remembers this about a hat until an answer with limits comes,
-also while its usage or its login cannot be read. The same goes for Codex, also when the Codex gateway changes the
+put it on yourself; the switch then leaves it on. Hats remembers this about a hat until a good
+answer with limits comes for that very account, also while its usage or its login cannot be read. The same goes for Codex, also when the Codex gateway changes the
 hat at a limit.
 
 A hat that you put on yourself, from the menu or with "Switch back now", while it is above a threshold stays on until
 that limit resets, also after Hats restarts. The switch takes it off earlier in three cases: another limit crosses its
 threshold, the limit reaches 100% (unless Hats already showed 100% when you put the hat on), or its Claude login ends.
-The number in the menu may be a few minutes old, so the first usage answer after your click counts too: a limit that it
-shows above its threshold is kept as well, but a limit that it shows at 100% for the first time takes the hat off. When
+The numbers at your click decide, also when Hats asks a question first or the change takes time. They may be a few
+minutes old, so the first answer to a usage check sent after your click counts too: a limit that it shows above its
+threshold is kept as well, unless that limit has reset since your click, and a limit that it shows at 100% for the first
+time takes the hat off. An answer to a check sent before your click does not take the hat off in the first 15 minutes. When
 the reset time is not known, the hat stays on until the number falls below the threshold. While Hats cannot read the
 usage of such a hat, it leaves the hat on; for a Claude hat it warns you. The Codex gateway does not follow this rule:
 when Codex refuses a request at the limit, the gateway changes the hat.
