@@ -196,7 +196,7 @@ describe('clearing after an anchor on the threshold', () => {
     expect(getContinuations(scene).map((prompt: any) => prompt.origin)).toEqual([
       { kind: 'plugin', name: 'hats', asUser: true },
     ])
-    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
+    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
   })
 
   test('the stage goes saved, then cleared, in the old session file', async ($, on) => {
@@ -1444,7 +1444,7 @@ describe('after the own /clear', () => {
       REQUEST_56,
       CLEARING,
     ])
-    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
+    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
   })
 
   test('the next turns of the new session repeat nothing', async ($, on) => {
@@ -1458,7 +1458,7 @@ describe('after the own /clear', () => {
 
     expect(scene.world.runs).toEqual(ANCHOR_AND_CLEAR)
     expect(scene.world.logs.length).toBe(3)
-    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toMatchObject({ stage: null, warn_round: 0, save_round: 0, save_reached: false })
+    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
   })
 })
 

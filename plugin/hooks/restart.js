@@ -81,6 +81,8 @@ export const setLoaded = (state, saved) => {
   state.drainMinutes = saved.drainMinutes
   state.arm.seenBelowLowest = saved.isSeenBelow
   state.arm.save = saved.isSaveOwed
+  state.isSaveCounted = saved.isSaveCounted
+  state.stoppedSaveRound = saved.stoppedSaveRound
   takeLastClear(state.id, saved.clearedAt)
   setArmOnFile(state)
 }

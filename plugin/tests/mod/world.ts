@@ -22,6 +22,7 @@ export const STAGE_FILE = `${STAGES}/${SESSION}.json`
 export const SNAPSHOTS = `${STATE}/stop-snapshots`
 export const SNAPSHOT = `${SNAPSHOTS}/${SESSION}.json`
 export const NEXT_SESSION = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f'
+export const getOwnFile = (session: string) => `${SNAPSHOTS}/${session}-mod.json`
 export const HANDED = `${CONFIG}/state/handoff/42-Sat-Nov-14-12-00-00-2026.handed`
 
 export const RELEASE_CLEAR = 'hats-test-release-clear'
@@ -40,6 +41,19 @@ export const HOLD_CLEAR = {
       if (e.command !== 'clear' || next.origin?.plugin !== 'hats') return next(e)
 
       return new Promise(resolve => held.push(() => resolve(next(e))))
+    })
+  },
+}
+
+export const TELL_DROPS = {
+  name: 'tell-drops',
+  tier: 'prepend' as const,
+  register(on: any) {
+    on('prompt.submit', async ($: any, e: any, next: any) => {
+      const out = await next(e)
+      if (out.drop !== undefined) await $.ui.log(`drop: ${out.drop}`)
+
+      return out
     })
   },
 }
@@ -139,6 +153,7 @@ const createWorld = (options: SceneOptions) => {
     logs: [] as string[],
     writes: [] as { path: string; text: string }[],
     writeAttempts: 0,
+    stageWriteAttempts: 0,
     isWriteDenied: false,
     isStatDenied: false,
     unreadableUntilWrite: null as string | null,
@@ -228,6 +243,7 @@ const answerFiles = (world: World, on: any) => {
   })
   on('fs.write', async (_: any, e: any) => {
     world.writeAttempts += 1
+    if (e.path.startsWith(`${STAGES}/`)) world.stageWriteAttempts += 1
     if (world.isWriteDenied) return { deny: 'EACCES: permission denied' }
     world.writes.push({ path: e.path, text: e.text })
     world.setFile(e.path, e.text)

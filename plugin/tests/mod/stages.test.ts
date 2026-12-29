@@ -11,6 +11,7 @@ import {
   createBashResult,
   createScene,
   getBreakdownAsks,
+  getOwnFile,
 } from './world.ts'
 import { HOOK_FAILED_DROP } from '../../hooks/thresholds.js'
 
@@ -261,7 +262,7 @@ describe('the pause after the own clear', () => {
     expect(getRestartLines(scene).length).toBe(lines)
     expect(context).toEqual([])
     expect(scene.world.runs).toEqual(ANCHOR_AND_CLEAR)
-    expect(scene.world.getStage(NEXT_FILE)).toMatchObject({ save_reached: false, cleared_at: expect.stringMatching(/^2026-11-14T12:/) })
+    expect(scene.world.getStage(getOwnFile(NEXT_SESSION))).toMatchObject({ save_reached: false, cleared_at: expect.stringMatching(/^2026-11-14T12:/) })
   })
 
   test('a reload after it: the refusals work', async ($, on) => {

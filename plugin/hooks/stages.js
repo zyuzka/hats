@@ -14,6 +14,7 @@ import {
 } from './files.js'
 import {
   RELOADED_WAIT_LINE,
+  WAIT_GOES_ON_LINE,
   isWaiting,
   setReading,
   setRoundStarted,
@@ -92,6 +93,12 @@ export async function fireWarning($, job) {
   await queueStage($, state)
 }
 
+const getReloadedLine = saved => {
+  if (saved.stage !== 'waiting') return RELOADED_LINE
+
+  return saved.isSaveOwed ? WAIT_GOES_ON_LINE : RELOADED_WAIT_LINE
+}
+
 export async function restoreStage($, state) {
   const saved = await findStageFile($, state.id)
   if (saved === null) return
@@ -99,5 +106,5 @@ export async function restoreStage($, state) {
   if (saved.stage !== 'requested' && saved.stage !== 'waiting') return
   setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
   await queueStage($, state)
-  tellUser($, saved.stage === 'waiting' ? RELOADED_WAIT_LINE : RELOADED_LINE)
+  tellUser($, getReloadedLine(saved))
 }

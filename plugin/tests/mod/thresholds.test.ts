@@ -410,6 +410,8 @@ describe('the stage file', () => {
       save_reached: false,
       seen_below: false,
       save_armed: false,
+      save_counted: false,
+      stopped_save_round: null,
       cleared_at: null,
     }
     expect(json(createStageRecord(state, ASKED_AT))).toBe(json(record))

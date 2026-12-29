@@ -4,6 +4,7 @@ import {
   FILE_LIMIT,
   HATS_FOLDER,
   NOTES_NAME,
+  SNAPSHOT_FOLDER,
   STAGE_FOLDER,
   THRESHOLDS_FILE,
   WINDOW,
@@ -28,7 +29,10 @@ import {
   createLimits,
   findLimits,
   getLimitsRecord,
+  hasLimitEvent,
 } from './limit-rules.js'
+
+const OWN_FILE_END = '-mod.json'
 
 let writes = Promise.resolve()
 let lastClear = null
@@ -39,7 +43,9 @@ export const setStage = (state, stage) => {
   state.marker = stage.marker ?? null
 }
 
-const getArmMark = arm => `${arm?.seenBelowLowest === true}|${arm?.save === true}`
+const getArmMark = state => [state.arm?.seenBelowLowest, state.arm?.save, state.isSaveCounted].map(value => value === true).join('|')
+
+const NO_ARM_MARK = getArmMark({})
 
 const queueWrite = write => {
   writes = writes.then(write).catch(() => {})
@@ -54,20 +60,24 @@ export function queueStage($, state) {
     clearedAt: lastClear?.id === state.id ? lastClear.at : null,
     limits: getLimitsRecord(state.limits ?? createLimits()),
   }
-  state.armOnFile = getArmMark(state.arm)
+  setArmOnFile(state)
 
   return queueWrite(() => writeStage($, record))
 }
 
 export const setArmOnFile = state => {
-  state.armOnFile = getArmMark(state.arm)
+  state.armOnFile = getArmMark(state)
 }
 
 export async function queueArm($, state) {
-  if (state.armOnFile !== null && state.armOnFile !== getArmMark(state.arm)) await queueStage($, state)
+  if ((state.armOnFile ?? NO_ARM_MARK) !== getArmMark(state)) await queueStage($, state)
 }
 
-export const isPausedAfterClear = (now, id) => lastClear !== null && lastClear.id === id && now - lastClear.at < CLEAR_PAUSE_MS
+export const isPausedAfterClear = (now, id) =>
+  lastClear !== null &&
+  lastClear.id === id &&
+  now >= lastClear.at &&
+  now - lastClear.at < CLEAR_PAUSE_MS
 
 export const forgetLastClear = () => {
   lastClear = null
@@ -79,10 +89,9 @@ export const takeLastClear = (id, at) => {
 
 async function writeClear($, clear) {
   const { id, at, cwd } = clear
-  const root = await getStateRoot($)
-  if (root === null || !isSessionId(id)) return
-  const folder = `${root}/${STAGE_FOLDER}`
-  const file = `${folder}/${id}.json`
+  const places = await findPlaces($, id)
+  if (places === null) return
+  const { folder, file } = await findKeptPlace($, places)
   const text = await findSmallText($, file)
   if (text === null || findRounds(text, id) === null) {
     await writeStage($, { id, cwd, stage: null, reason: null, marker: null, warnRound: 0, saveRound: 0, percent: null, thresholds: DEFAULTS, clearedAt: at })
@@ -199,7 +208,10 @@ async function setWindowOff($, state) {
   state.pending = null
   state.drain = null
   state.isRestartOn = false
-  if (!isWaiting) return
+  if (!isWaiting) {
+    await queueArm($, state)
+    return
+  }
   setStage(state, { stage: 'interrupted', reason: WINDOW_OFF_REASON })
   await queueStage($, state)
 }
@@ -284,10 +296,26 @@ export async function findReading($, state) {
   return thresholds === null ? null : { thresholds, percent }
 }
 
-export async function findStageFile($, id) {
+async function findPlaces($, id) {
   const root = await getStateRoot($)
   if (root === null || !isSessionId(id)) return null
-  const text = await findSmallText($, `${root}/${STAGE_FOLDER}/${id}.json`)
+  const stages = `${root}/${STAGE_FOLDER}`
+  const own = `${root}/${SNAPSHOT_FOLDER}`
+
+  return {
+    stage: { folder: stages, file: `${stages}/${id}.json` },
+    own: { folder: own, file: `${own}/${id}${OWN_FILE_END}` },
+  }
+}
+
+async function findKeptPlace($, places) {
+  return (await $.fs.exists(places.stage.file).catch(() => true)) ? places.stage : places.own
+}
+
+export async function findStageFile($, id) {
+  const places = await findPlaces($, id)
+  if (places === null) return null
+  const text = await findSmallText($, (await findKeptPlace($, places)).file)
   const rounds = text === null ? null : findRounds(text, id)
 
   if (rounds === null) return null
@@ -304,13 +332,13 @@ export async function isWritablePlace($, place) {
   return own === null || (!own.isLink && own.kind === 'file')
 }
 
+const isForHats = record => record.stage !== null || hasLimitEvent(record.limits)
+
 export async function writeStage($, record) {
-  if (!isSessionId(record.id)) return
-  const root = await getStateRoot($)
-  if (root === null) return
-  const folder = `${root}/${STAGE_FOLDER}`
-  const file = `${folder}/${record.id}.json`
-  if (!(await isWritablePlace($, { folder, file }))) return
+  const places = await findPlaces($, record.id)
+  if (places === null) return
+  const place = isForHats(record) ? places.stage : await findKeptPlace($, places)
+  if (!(await isWritablePlace($, place))) return
   const now = await $.clock.now()
-  await $.fs.write(file, `${JSON.stringify(createStageRecord(record, now), null, 1)}\n`)
+  await $.fs.write(place.file, `${JSON.stringify(createStageRecord(record, now), null, 1)}\n`)
 }

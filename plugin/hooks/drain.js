@@ -5,6 +5,7 @@ import {
 } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isPausedAfterClear,
   isWindowOff,
   queueStage,
   setStage,
@@ -47,6 +48,9 @@ export const DENY_TEXT =
 export const UNCHECKED_LINE = 'background work could not be checked (drain).'
 
 export const RELOADED_WAIT_LINE = 'anchoring waited for background work and the plugin reloaded; say "anchor" to save.'
+
+export const WAIT_GOES_ON_LINE =
+  'the plugin reloaded while anchoring waited for background work; the session still anchors by itself at the end of a later turn.'
 
 const LIST_HEAD =
   'Hats drain: still running — they outlive /clear, and the next session is told when one ends ' +
@@ -124,6 +128,7 @@ export const setPaused = state => {
 
 export async function findDenial($, state) {
   if (isWindowOff(state) || !isRequestAhead(state)) return null
+  if (isPausedAfterClear(await $.clock.now(), state.id)) return null
   const thresholds = await findCurrentThresholds($)
   if (thresholds === null || !isDrainOn(thresholds)) return null
   noteDenialTold(state)
@@ -145,6 +150,7 @@ async function cancelWait($, state) {
 
 export async function settleRound($, job) {
   const { state, reading } = job
+  if (!isSaveDue(state.arm, reading)) state.isSaveCounted = false
   if (state.drain === null) return
   const lowest = getLowest(reading.thresholds)
   const isBelow = lowest === null || reading.percent < lowest
@@ -154,6 +160,10 @@ export async function settleRound($, job) {
   if (!isBelow) return
   noteWindowBelow(state, lowest)
   state.drain = null
+}
+
+export const countSaveRound = state => {
+  if (state.isSaveCounted !== true) state.saveRound += 1
 }
 
 export function holdWindow(state, job) {
@@ -168,7 +178,8 @@ export function holdWindow(state, job) {
   state.drain = round
   state.arm.warn = false
   state.pending = null
-  state.saveRound += 1
+  countSaveRound(state)
+  state.isSaveCounted = true
   setReading(state, reading)
   setStage(state, { stage: 'waiting' })
 }

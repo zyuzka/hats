@@ -350,6 +350,16 @@ export const getLimitsRecord = limits => ({
   seven_day: getEpisodeRecord(limits.seven_day, true),
 })
 
+const EVENT_NAMES = [
+  'warned',
+  'asked',
+  'waiting',
+  'taken',
+]
+
+export const hasLimitEvent = record =>
+  LIMIT_KINDS.some(kind => EVENT_NAMES.some(name => (record?.[kind]?.[name] ?? null) !== null))
+
 const isEventShape = value =>
   isObject(value) &&
   typeof value.at === 'string' &&

@@ -126,6 +126,7 @@ const createSession = id => ({
   released: [],
   saveReached: false,
   stoppedSaveRound: null,
+  isSaveCounted: false,
   isRestartOn: false,
   seen: null,
   armOnFile: null,
@@ -169,7 +170,7 @@ const findNews = (state, job) => {
 
 const noteReached = async ($, state, reading) => {
   const isNew = noteSaveReached(state, { reading, now: await $.clock.now() })
-  if (isNew && reading.thresholds.after === 'clear') await queueStage($, state)
+  if (isNew) await queueStage($, state)
 }
 
 const updateArm = async ($, state) => {

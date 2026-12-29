@@ -4,6 +4,7 @@ import {
   HOOK_FAILED_DROP,
   KEPT,
   NOT_CONTINUED_LINE,
+  OTHER_SESSION_DROP,
   REASONS,
   findStepsReason,
   getClearRefusal,
@@ -270,6 +271,7 @@ async function findRunReason($, current) {
 const TOLD_DROPS = [
   CONTINUE_DROPPED,
   HOOK_FAILED_DROP,
+  OTHER_SESSION_DROP,
 ]
 
 function endContinuation($, current, drop) {
@@ -344,13 +346,20 @@ export function failOwnRun($, e, next) {
   return {}
 }
 
+const findContinueDrop = (current, id) => {
+  if (current.foreignAfter !== null) return CONTINUE_DROPPED
+  if (current.hasHookFailed) return HOOK_FAILED_DROP
+
+  return id === current.newId ? null : OTHER_SESSION_DROP
+}
+
 export async function passContinuation($, e, next) {
   const current = chain
   if (current === null || current.stage !== 'continuing' || e.text !== current.text) return { drop: NOT_WAITING }
-  const id = await $.session.id()
-  if (current.foreignAfter !== null || current.hasHookFailed || id !== current.newId) {
+  const drop = findContinueDrop(current, await $.session.id())
+  if (drop !== null) {
     finish(current)
-    return { drop: CONTINUE_DROPPED }
+    return { drop }
   }
 
   return next(e)

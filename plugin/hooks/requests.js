@@ -31,6 +31,7 @@ import {
 } from './anchor-check.js'
 import {
   UNCHECKED_LINE,
+  countSaveRound,
   findFreshSnapshot,
   findListText,
   findWaitLine,
@@ -39,7 +40,6 @@ import {
   holdWindow,
   isRoundPassed,
   isSnapshotGood,
-  isWaiting,
   setPaused,
   setReading,
   settleRound,
@@ -125,7 +125,7 @@ const countWindow = (state, job) => {
   if (request.isWindow || reading === null || !isSaveDue(state.arm, reading)) return
   setWindowSaved(state, reading)
   if (!isPausedAfterClear(now, state.id)) state.saveReached = true
-  state.saveRound += 1
+  countSaveRound(state)
   request.isWindow = true
   request.percent = reading.percent
   request.save = reading.thresholds.save
@@ -293,13 +293,15 @@ async function askToAnchor($, job) {
     state.arm.save = false
     state.arm.warn = false
     state.pending = null
-    if (!isWaiting(state)) state.saveRound += 1
+    countSaveRound(state)
+    state.isSaveCounted = false
     setReading(state, reading)
     request.round = state.drain
     state.drain = null
     setStage(state, { stage: 'requested' })
   }
   state.request = request
+  state.nearestWait = null
   watchInputs()
   await queueStage($, state)
   if (limits.length > 0) tellUser($, getLimitRequestLine(getRequestItems(limits)))
@@ -346,6 +348,7 @@ async function isWindowWanted($, job) {
   if (!causes.isWindowDue) return false
   if (!isPausedAfterClear(await $.clock.now(), state.id)) return true
   setPaused(state)
+  await queueArm($, state)
   if (causes.limits.length === 0) tellUser($, getPauseLine(causes.reading.percent, causes.reading.thresholds.save))
 
   return false
@@ -362,12 +365,18 @@ const isAnyReady = (state, job) => {
   return isWindowReady || isLimitReady
 }
 
+const getWaitDeadlines = state => [
+  ...getWindowDeadlines(state),
+  ...getLiveDeadlines(state),
+]
+
 async function holdCauses($, job) {
   const { state, causes, plans, holders, now } = job
+  if (getWaitDeadlines(state).length === 0) state.nearestWait = null
   if (causes.isWindowDue) holdWindow(state, { reading: causes.reading, now })
   for (const plan of plans) if (plan.isNew) setLimitWaiting(plan, { now, minutes: causes.view.drain.minutes })
   await queueStage($, state)
-  const line = findWaitLine(state, { deadlines: [...getWindowDeadlines(state), ...getLiveDeadlines(state)], holders, now })
+  const line = findWaitLine(state, { deadlines: getWaitDeadlines(state), holders, now })
   if (line !== null) tellUser($, line)
 }
 
@@ -390,7 +399,6 @@ async function decideDrain($, job) {
 
 const isPastUnsaved = (state, reading) =>
   state.request === null &&
-  state.stage !== null &&
   reading !== null &&
   reading.thresholds.save !== null &&
   reading.percent >= reading.thresholds.save &&
