@@ -16,8 +16,8 @@ what it shipped is folded into the single entry below, and public numbering star
   menu, signed in or added a hat, and at a usage check. Now Hats asks in the background. The hat you clicked says
   "changing…" until the answer is there, and a second click meanwhile starts nothing. The menu shows the earlier name
   until the new one is known. The window of a sign-in opens after the answer. Before Hats writes, it reads the live
-  login, the stored login and the name in `.claude.json` again; when one of them changed meanwhile, it writes nothing
-  and asks you to try again. The same happens when a hat was removed meanwhile, or when the hat you clicked went on
+  login, the stored logins of all hats and the name in `.claude.json` again; when one of them changed meanwhile, it
+  writes nothing and asks you to try again. A login that Hats itself renewed meanwhile does not stop the change. The same happens when a hat was removed meanwhile, or when the hat you clicked went on
   vacation or was refused. A sign-in does not start over a new login that arrived while Hats asked. Auto-switch does not
   start while you change the hat yourself, and it decides again just before it writes: when the reason is gone, it changes
   nothing, and when another hat is the right one, it takes that hat at once. After you choose Quit, Hats writes no login;
