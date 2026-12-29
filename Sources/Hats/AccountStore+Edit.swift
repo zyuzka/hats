@@ -5,6 +5,10 @@ extension AccountStore {
 
     var codexHats: [Account] { accounts.filter { $0.wornTool == .codex } }
 
+    var lastWornAddress: String? {
+        claudeHats.first { $0.id == activeID }.map { $0.identity?.email ?? $0.email }
+    }
+
     func remove(_ id: String) throws {
         try requireReadableIndex()
         guard id != activeID, id != codexActiveID else { throw SwitchError.cannotRemoveActive }
@@ -36,9 +40,8 @@ extension AccountStore {
         guard accounts.contains(account) else { return }
         try commit { accounts, _ in
             guard let index = accounts.firstIndex(of: account) else { return }
-            let exchanged = accounts[index].exchangedLogins
-            accounts[index] = account
-            accounts[index].exchangedLogins = exchanged
+            accounts[index].name = account.name
+            accounts[index].browser = account.browser
         }
     }
 }

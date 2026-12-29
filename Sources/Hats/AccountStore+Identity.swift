@@ -22,7 +22,6 @@ extension AccountStore {
 
     func getOwner(
         of live: Data,
-        using configuration: CLIConfiguration,
         statedAs stated: String,
         among logins: StoredLogins,
         at moment: String
@@ -38,8 +37,8 @@ extension AccountStore {
             "live": Journal.fingerprint(live),
         ]
         var said: LiveLoginOwner?
-        if let doubt = match.doubt {
-            let verdict = getProfileVerdict(on: live, expecting: stated)
+        if match.doubt != nil || hasAnAnswer(about: live) {
+            let verdict = try getProfileVerdict(on: live, expecting: stated)
             if verdict.identity == nil {
                 match = getMatchWithNoSlotSkipped(
                     for: live,
@@ -47,9 +46,7 @@ extension AccountStore {
                     among: logins
                 )
             }
-            try requireUnchanged(live, inSlot: configuration.credentialService)
-            try requireStillNamed(stated, using: configuration)
-            line["reason"] = doubt
+            line["reason"] = match.doubt ?? "asked before"
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
         }
@@ -59,17 +56,20 @@ extension AccountStore {
         let owner = said ?? getOwner(from: match, statedAs: stated)
         line["by"] = owner.source.rawValue
         line["owner"] = owner.email
-        journaling("live.owner", line)
+        journalOnce("live.owner", line)
 
         return owner
     }
 
-    func getProfileVerdict(on credential: Data, expecting expected: String) -> IdentityVerdict {
-        IdentityCheck.of(
-            expected,
-            credential: CredentialPayload(raw: credential),
-            fetching: getAnswer
-        )
+    func getProfileVerdict(on credential: Data, expecting expected: String) throws -> IdentityVerdict {
+        let payload = CredentialPayload(raw: credential)
+        if let token = payload.accessToken, let answer = operation?.findProfile(of: token) {
+            return IdentityVerdict(expecting: expected, fetch: answer)
+        }
+
+        return try IdentityCheck.of(expected, credential: payload) { token in
+            throw ClaudeQuestion.profile(accessToken: token)
+        }
     }
 
     func getOwner(named said: TokenIdentity) -> LiveLoginOwner {
@@ -78,13 +78,9 @@ extension AccountStore {
         return hat.map { LiveLoginOwner($0, by: .profile) } ?? LiveLoginOwner(address: said.email, by: .profile)
     }
 
-    func requireUnchanged(_ live: Data?, inSlot liveSlot: String) throws {
-        guard try keychain.read(liveSlot) == live else { throw SwitchError.liveChangedDuringTheCheck }
-    }
-
     func getStatedOwner(of live: Data?, using configuration: CLIConfiguration) throws -> String? {
         guard live != nil else { return nil }
-        guard let email = getLiveIdentity(using: configuration).email else { throw SwitchError.identityUnknown }
+        guard let email = try getAnsweredName(using: configuration).email else { throw SwitchError.identityUnknown }
 
         return email
     }

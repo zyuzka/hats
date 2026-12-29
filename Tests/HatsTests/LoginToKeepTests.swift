@@ -665,8 +665,13 @@ final class LoginToKeepTests: ShownLoginCase {
                 keychain.contents[Slot.parked(b.id)] = shared
                 keychain.contents[Slot.parked(c.id)] = shared
                 let (saysA, saysB) = (says(a), says(b))
+                let stateFile = home.appendingPathComponent("alt/.claude.json")
                 store.fetchingTokenIdentity = { [names, slot] token in
-                    if token == asked, Thread.isMainThread { names.mutate { $0[slot] = "somebody@b.com" } }
+                    if token == asked, Thread.isMainThread {
+                        names.mutate { $0[slot] = "somebody@b.com" }
+                        try? JSONSerialization.data(withJSONObject: ["oauthAccount": ["emailAddress": "somebody@b.com"]])
+                            .write(to: stateFile)
+                    }
 
                     return token == "old" ? saysA : saysB
                 }

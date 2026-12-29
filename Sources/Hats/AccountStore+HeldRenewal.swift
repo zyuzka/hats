@@ -32,10 +32,9 @@ extension AccountStore {
         for target: Account
     ) throws -> Data {
         let slot = Slot.parked(target.id)
+        var sessionSlots = [liveSlot]
         let writer = RenewalWriter(
-            sessionSlots: { [system] in
-                Set(CLIState.findCredentialServices(world: system) ?? []).union([liveSlot]).sorted()
-            },
+            sessionSlots: { sessionSlots },
             read: keychain.read,
             write: keychain.write,
             mustWait: { _ in false },
@@ -49,12 +48,14 @@ extension AccountStore {
                 of: target
             )
             guard let held = renewals.findAnswer(for: current) else { return current.raw }
+            sessionSlots = Set(try getAnsweredSessionSlots() ?? []).union([liveSlot]).sorted()
             switch writer.getStep(writing: held, in: slot) {
             case .minted(let login):
                 renewals.noteStoredByASwitch(held, in: slot)
                 setRenewed([target.id: login])
                 guard let merged = CredentialRewrite.merged(current.raw, with: login) else { return current.raw }
                 current = CredentialPayload(raw: merged)
+                operation?.noteStored(merged, in: slot)
             case .carriedByTheLiveSlot(_, let trouble):
                 guard let live = try keychain.read(liveSlot),
                       CredentialRewrite.matches(held.sentWith, in: live)
@@ -74,7 +75,7 @@ extension AccountStore {
         }
     }
 
-    private func getClaimedLogin(
+    func getClaimedLogin(
         _ seen: CredentialPayload,
         in slot: String,
         of target: Account
@@ -83,6 +84,7 @@ extension AccountStore {
         while let token = current.oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {
             try claim(token, of: target)
             guard let now = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
+            try requireStillStored(now, in: slot)
             if now != current.raw { current = CredentialPayload(raw: now) }
         }
 

@@ -3,6 +3,7 @@ import XCTest
 
 final class GatewayListenerLifecycleTests: XCTestCase {
     private var portBeforeTheTest = 8787
+    private var readerBeforeTheTest = GatewayProcess.accountReader
 
     override func setUpWithError() throws {
         try XCTSkipIf(
@@ -10,11 +11,14 @@ final class GatewayListenerLifecycleTests: XCTestCase {
             "these tests write into the state folder of Hats"
         )
         portBeforeTheTest = GatewayProcess.port
+        readerBeforeTheTest = GatewayProcess.accountReader
+        GatewayProcess.accountReader = { nil }
     }
 
     override func tearDown() {
         GatewayProcess.stop()
         GatewayProcess.port = portBeforeTheTest
+        GatewayProcess.accountReader = readerBeforeTheTest
         super.tearDown()
     }
 
@@ -47,6 +51,43 @@ final class GatewayListenerLifecycleTests: XCTestCase {
         XCTAssertEqual(GatewayProcess.start(settle: 0), .running)
         XCTAssertTrue(answers(on: port))
         return port
+    }
+
+    func testAChangeOfTheAccountBeforeTheFirstReadingIsStillSeen() throws {
+        let (reader, known) = (GatewayProcess.accountReader, GatewayProcess.lastKnownAccount)
+        let gate = Gate()
+        defer {
+            gate.open()
+            GatewayProcess.stop()
+            (GatewayProcess.accountReader, GatewayProcess.lastKnownAccount) = (reader, known)
+        }
+        gate.hold()
+        GatewayProcess.lastKnownAccount = { "a@b.com" }
+        GatewayProcess.accountReader = {
+            gate.pass()
+
+            return "b@b.com"
+        }
+
+        let port = try startedGateway()
+        XCTAssertEqual(GatewayProcess.accountInForce, "a@b.com", "known before anything is served")
+        gate.open()
+        runTheMainLoop(until: { GatewayProcess.accountInForce == "b@b.com" })
+        XCTAssertEqual(try sinceSwitch(on: port), "b@b.com", "the sessions of A are asked to read the login again")
+
+        GatewayProcess.accountReader = { nil }
+        XCTAssertEqual(GatewayProcess.moveTo(port: try aFreePort(), settle: 0), .running)
+        XCTAssertEqual(GatewayProcess.accountInForce, "b@b.com", "the next listener knows what the earlier one has read")
+        XCTAssertEqual(GatewayProcess.restart(on: try aFreePort(), settle: 0), .running)
+        XCTAssertEqual(GatewayProcess.accountInForce, "b@b.com")
+    }
+
+    private func sinceSwitch(on port: Int) throws -> String? {
+        let url = try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)\(GatewayPaths.control)"))
+        let report = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let switching = report["switching"] as? [String: Any]
+
+        return (switching?["since_switch"] as? [String: Any])?["switched_to"] as? String
     }
 
     func testTheRecordedPortsAreEveryPortTheProcessWouldTakeDown() throws {

@@ -311,9 +311,9 @@ final class LoginOfAnotherHatTests: XCTestCase {
             comparisons += 1
             return comparisons <= 2 ? .elsewhere : .same
         }
-        rig.watch.hasSyncedTheShownLogin = {
+        rig.watch.syncTheShownLogin = { done in
             landings += 1
-            return true
+            done(true)
         }
 
         rig.poll()
@@ -407,9 +407,9 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testARefusalIsMarkedThenDrawnThenPolledOnce() {
         for (error, mark, expected) in [
-            (refusal, nil, ["mark", "redraw", "poll"]),
-            (refusal, RefusalMark.markedAgain, ["mark", "redraw"]),
-            (SwitchError.liveChangedDuringTheCheck, nil, ["mark", "redraw"]),
+            (refusal, nil, ["mark", "redraw", "name", "poll"]),
+            (refusal, RefusalMark.markedAgain, ["mark", "redraw", "name"]),
+            (SwitchError.liveChangedDuringTheCheck, nil, ["mark", "redraw", "name"]),
         ] as [(Error, RefusalMark?, [String])] {
             let rig = createRigThatWantsB()
             var steps: [String] = []
@@ -419,6 +419,10 @@ final class LoginOfAnotherHatTests: XCTestCase {
                     return mark ?? rig.watch.setRefusal(of: $0, after: $1)
                 },
                 redraw: { steps.append("redraw") },
+                readTheNameAgain: { done in
+                    steps.append("name")
+                    done()
+                },
                 poll: { steps.append("poll") }
             )
 
@@ -430,7 +434,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testBothSwitchesAndTheStoreAreConnected() throws {
         for (file, line) in [
-            ("AppDelegate+AutoSwitch.swift", "createRefusalFlow(polling: .outOfBand).take(error, of: id)"),
+            ("AppDelegate+AutoSwitch.swift", "refused: { [self] in createRefusalFlow(polling: .outOfBand).take($0, of: $1) }"),
             ("AppDelegate+HandWear.swift", "createRefusalFlow(polling: .person).take(error, of: id)"),
             ("main.swift", "usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }"),
             ("main.swift", "usage.noteTheRenewalsLostAtTheQuit()"),
@@ -438,8 +442,8 @@ final class LoginOfAnotherHatTests: XCTestCase {
             ("AppDelegate+Redraw.swift", "usage.freshInTheLastPoll.subtracting(usage.hatsWithAnothersLogin)"),
             ("AccountStore.swift", "AccountStore(renewals: .shared, "),
             ("AutoSwitchWatch.swift", "var renewals = HeldRenewals.shared"),
-            ("ShownLoginDesk.swift", "usage.hasSyncedTheShownLogin = { [weak self] in"),
-            ("SwitchRefusal.swift", "redraw: { [weak self] in self?.shownLogin.readAgain() }"),
+            ("ShownLoginDesk.swift", "usage.syncTheShownLogin = { [weak self] done in"),
+            ("SwitchRefusal.swift", "readTheNameAgain: { [weak self] in self?.shownLogin.readAgain(then: $0) }"),
         ] {
             XCTAssertTrue(try source(file).contains(line), line)
         }

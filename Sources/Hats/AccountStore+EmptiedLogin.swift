@@ -11,6 +11,8 @@ private struct ServicesToKeep {
     let hat: Account
     let stored: Data
     let kept: Data
+
+    var slot: String { Slot.parked(hat.id) }
 }
 
 extension AccountStore {
@@ -87,32 +89,21 @@ extension AccountStore {
     private func putOnCheckingTheLiveSlot(_ seen: LoginsBeforeTheSwitch, leaving: LoginToLeave) throws {
         let stated = try getNameOverTheEmptied(seen, leaving: leaving)
         let stateFileURL = try seen.configuration.stateFile().require()
-        try requireOwnLogin(
-            seen,
-            ownedBy: nil,
-            among: getStoredLogins(knowing: [seen.target.id: seen.incoming])
-        )
+        try requireOwnLogin(seen, ownedBy: nil)
         let services = try findRestToKeep(
             seen,
             leaving: leaving,
             statedAs: stated,
             in: stateFileURL
         )
-        try requireStillNamed(stated, using: seen.configuration)
-        try requireUnchanged(seen)
+        try requireNothingHasMoved(from: seen)
         var incoming = seen.incoming
         if let services {
             try store(services)
             if services.hat.id == seen.target.id { incoming = services.kept }
+            try requireNothingHasMoved(from: seen)
         }
-        try requireUnchanged(seen.live, inSlot: seen.liveSlot)
-        let putting = LoginsBeforeTheSwitch(
-            configuration: seen.configuration,
-            live: seen.live,
-            target: seen.target,
-            incoming: incoming
-        )
-        try putLive(putting, statedIn: stateFileURL)
+        try putLive(seen.createCopy(putting: incoming), statedIn: stateFileURL)
         try noteTheSwitchDone(
             seen.target.id,
             target: seen.target,
@@ -125,7 +116,7 @@ extension AccountStore {
         _ seen: LoginsBeforeTheSwitch,
         leaving: LoginToLeave
     ) throws -> String? {
-        let identity = getLiveIdentity(using: seen.configuration)
+        let identity = try getAnsweredName(using: seen.configuration)
         guard identity != .unreadable else { throw SwitchError.identityUnknown }
         guard let ended = leaving.ended else {
             try requireStillLive(leaving.expected, stated: identity.email, ownedBy: nil)
@@ -148,7 +139,7 @@ extension AccountStore {
         do {
             return try findProvenRest(
                 of: live,
-                in: seen.configuration,
+                in: seen,
                 leaving: leaving,
                 names: [stated].compactMap { $0 },
                 stateFile: stateFile
@@ -161,16 +152,16 @@ extension AccountStore {
 
     private func findProvenRest(
         of live: Data,
-        in configuration: CLIConfiguration,
+        in seen: LoginsBeforeTheSwitch,
         leaving: LoginToLeave,
         names: [String],
         stateFile: URL
     ) throws -> ServicesToKeep {
-        guard let hat = findRememberedHat(in: configuration, leaving: leaving),
+        guard let hat = findRememberedHat(in: seen.configuration, leaving: leaving),
               let named = CLIState.readNames(at: stateFile),
               (names + named).allSatisfy({ Account.sameAddress($0, hat.email) })
         else { throw SwitchError.servicesOfNobodyKnown }
-        guard let stored = try getClaimedStoredLogin(of: hat),
+        guard let stored = try getClaimedStoredLogin(of: hat, among: seen.logins),
               CredentialPayload(raw: stored).oauth != nil,
               let kept = CredentialRewrite.withTheRest(of: live, in: stored)
         else { throw SwitchError.servicesHaveNoPlace(hat.display) }
@@ -186,14 +177,13 @@ extension AccountStore {
     }
 
     private func store(_ services: ServicesToKeep) throws {
-        let slot = Slot.parked(services.hat.id)
-        try requireUnchanged(services.stored, inSlot: slot)
         journaling("park.services", ["owner": services.hat.email])
         guard services.kept != services.stored else { return }
         _ = try writeVerified(
             services.kept,
-            to: slot,
+            to: services.slot,
             label: "\(services.hat.display)'s connected services"
         )
+        operation?.noteStored(services.kept, in: services.slot)
     }
 }

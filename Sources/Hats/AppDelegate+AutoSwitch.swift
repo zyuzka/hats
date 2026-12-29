@@ -4,9 +4,7 @@ extension AppDelegate {
     func decideAutoSwitch(from call: AutoSwitchCall) {
         let snapshot = popover.model.snapshot
         let now = Date()
-        let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
-            .after(loginEnd.findEnded())
-            .keeping(settings.handWorn, at: now)
+        let world = getAutoSwitchWorld(from: call)
         handWornClicks.settle(in: world, at: now)
         noteTheHandWorn(world.handWorn, in: \.handWorn)
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
@@ -42,8 +40,7 @@ extension AppDelegate {
             return
         }
         lastAutoSwitchNowhere.clear()
-        guard let id = outcome.wearsHat else { return }
-        performAutoSwitch(to: id, outcome: outcome, at: now, titles: { snapshot.title(of: $0) })
+        performAutoSwitch(outcome, from: call)
     }
 
     private func noteTheWarning(_ warning: AutoSwitchWarning?, on snapshot: HatsSnapshot, at now: Date) {
@@ -62,45 +59,46 @@ extension AppDelegate {
         Notifier.post(title: text.0, body: text.1)
     }
 
-    private func performAutoSwitch(
-        to id: String,
-        outcome: AutoSwitchOutcome,
-        at now: Date,
-        titles: (String) -> String
-    ) {
-        guard outcome.record != nil else { return }
-        let result = shownLogin.getResultOfPuttingOn(
-            id,
-            reportingErrors: false,
-            switching: { configuration in
+    func getAutoSwitchWorld(from call: AutoSwitchCall) -> AutoSwitchWorld {
+        var snapshot = popover.model.snapshot
+        snapshot.rows = createClaudeRows()
+
+        return AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
+            .after(loginEnd.findEnded())
+            .keeping(settings.handWorn, at: Date())
+    }
+
+    private func performAutoSwitch(_ outcome: AutoSwitchOutcome, from call: AutoSwitchCall) {
+        guard changing == nil else { return }
+        let landedBefore = pollsLanded
+        let flow = AutoSwitchFlow(
+            desk: shownLogin,
+            decide: { [self] call in
+                AutoSwitchEngine.outcome(
+                    policy: settings.autoSwitch,
+                    world: getAutoSwitchWorld(from: call),
+                    now: Date()
+                )
+            },
+            switching: { [self] outcome, configuration in
                 try store.hasSwitched(
                     by: outcome,
                     meters: wornMetersForTheJournal(),
-                    targetMeters: metersForTheJournal(of: id),
+                    targetMeters: outcome.wearsHat.map(metersForTheJournal) ?? .unavailable,
                     using: configuration
                 )
             },
-            settling: { result in
-                noteTheAutoSwitch(
-                    result,
-                    of: outcome,
-                    at: now,
-                    titles: titles
-                )
-            },
-            refusing: { error in createRefusalFlow(polling: .outOfBand).take(error, of: id) }
+            settled: { [self] in noteTheAutoSwitch($0, of: $1) },
+            refused: { [self] in createRefusalFlow(polling: .outOfBand).take($0, of: $1) },
+            hasPutOn: { [self] in usage.poll(hatsForUsage(), from: .outOfBand) },
+            decideAgain: { [self] in decideAutoSwitch(from: pollsLanded == landedBefore ? call : .aPollLanded) }
         )
-        guard case .success(true) = outcome.getSwitch(from: result) else { return }
-        usage.poll(hatsForUsage(), from: .outOfBand)
+        flow.start(outcome, from: call)
     }
 
-    private func noteTheAutoSwitch(
-        _ result: Result<Bool, Error>,
-        of outcome: AutoSwitchOutcome,
-        at now: Date,
-        titles: (String) -> String
-    ) {
+    private func noteTheAutoSwitch(_ result: Result<Bool, Error>, of outcome: AutoSwitchOutcome) {
         guard let record = outcome.record else { return }
+        let titles = popover.model.snapshot.title
         if case .failure(let error) = result, error is WornButNotSaved {
             Journal.log("autoSwitch.notSaved", ["to": record.to, "reason": error.localizedDescription])
         }
@@ -115,7 +113,7 @@ extension AppDelegate {
             let seen = usage.readAt[record.from]
             let notice = AutoSwitchEngine.notice(
                 for: outcome,
-                lastSeen: seen.map { now.timeIntervalSince($0) },
+                lastSeen: seen.map { record.firedAt.timeIntervalSince($0) },
                 title: titles
             )
             if let notice, record.hasTheLoginEnded == true {
@@ -125,6 +123,8 @@ extension AppDelegate {
             }
         case .success(false), .failure(SwitchError.liveMoved):
             noteTheLoginMoved(record)
+        case .failure(is AutoSwitchOvertaken):
+            Journal.log("autoSwitch.overtaken", ["to": record.to])
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
             loginEnd.tellTheFailure(of: outcome, because: error, title: titles)
@@ -182,7 +182,7 @@ extension AppDelegate {
 
     func switchBack() {
         guard let record = settings.autoSwitchRecord else { return }
-        settings.autoSwitchRecord = nil
+        settings.autoSwitchRecord?.seenInPopover = false
         saveSettings()
         wearByHand(record.from, from: .switchBack)
     }

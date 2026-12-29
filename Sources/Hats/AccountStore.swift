@@ -54,6 +54,8 @@ final class AccountStore {
 
     private var unclaimedMismatch = NoteOnChange()
 
+    let turns = ClaudeTurns()
+
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
 
     var fetchingTokenIdentity: (String) -> ProfileFetch
@@ -88,6 +90,7 @@ final class AccountStore {
         into id: String,
         observing liveEmail: String,
         credential live: Data,
+        among logins: StoredLogins,
         using configuration: CLIConfiguration,
         activating: Bool
     ) throws {
@@ -97,11 +100,16 @@ final class AccountStore {
         guard Account.sameAddress(liveEmail, account.email) else {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
-        try requireNotStoredUnderAnotherHat(live, statedAs: account.email)
+        try requireNotStoredUnderAnotherHat(
+            live,
+            statedAs: account.email,
+            among: logins
+        )
         try storeLive(
             live,
             into: account,
             observing: liveEmail,
+            among: logins,
             using: configuration,
             activating: activating
         )
@@ -199,14 +207,15 @@ final class AccountStore {
 
     @discardableResult
     func reconcileWithLiveLogin(
-        observing identity: LiveIdentity,
         claiming claim: CredentialClaim,
         using configuration: CLIConfiguration,
         activating: Bool
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
+        let compared = try getComparedLogins(using: configuration)
+        let logins = compared.stored
         let email: String
-        switch identity {
+        switch compared.name.identity {
         case .unreadable:
             return .identityUnreadable
         case .loggedOut:
@@ -216,9 +225,8 @@ final class AccountStore {
         }
 
         let live: Data
-        let now = liveSlotNow(inSlot: configuration.credentialService)
-        lastLiveRead = LiveRead(now, inSlot: configuration.credentialService)
-        switch LiveSlotReading(now) {
+        lastLiveRead = LiveRead(compared.live, inSlot: configuration.credentialService)
+        switch LiveSlotReading(compared.live) {
         case .unsettled(let outcome):
             return outcome
         case .credential(let data):
@@ -235,12 +243,14 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
-            guard !isRefusedAsAnotherHats(live, statedAs: email) else { return .credentialUnclaimed }
+            guard !isRefusedAsAnotherHats(live, statedAs: email, among: logins) else { return .credentialUnclaimed }
+            try requireNothingHasMoved(from: live, using: configuration)
             let account = try add(email: email, browser: nil)
             try storeLive(
                 live,
                 into: account,
                 observing: email,
+                among: logins,
                 using: configuration,
                 activating: activating
             )
@@ -248,12 +258,13 @@ final class AccountStore {
         }
 
         if match.hasStoredCredentials && match.identity != nil {
-            let stored = try keychain.read(Slot.parked(match.id))
+            let stored = try getStoredLogin(of: match, among: logins)
             if stored != live, claim.allows(account: match.email, credential: live) {
                 try capture(
                     into: match.id,
                     observing: email,
                     credential: live,
+                    among: logins,
                     using: configuration,
                     activating: activating
                 )
@@ -273,8 +284,9 @@ final class AccountStore {
                 unclaimedMismatch.clear()
             }
             let changed = activating && activeID != match.id
-            if activating { activeID = match.id }
             if changed || hasUnsavedChanges {
+                try requireNothingHasMoved(from: live, using: configuration)
+                if activating { activeID = match.id }
                 try recordCompletedChange("the account list")
             }
             return .reconciled(account: email, changed: changed)
@@ -287,11 +299,12 @@ final class AccountStore {
             ])
             return .credentialUnclaimed
         }
-        guard !isRefusedAsAnotherHats(live, statedAs: match.email) else { return .credentialUnclaimed }
+        guard !isRefusedAsAnotherHats(live, statedAs: match.email, among: logins) else { return .credentialUnclaimed }
         try capture(
             into: match.id,
             observing: email,
             credential: live,
+            among: logins,
             using: configuration,
             activating: activating
         )
@@ -336,10 +349,15 @@ final class AccountStore {
         let account = Account(id: UUID().uuidString, email: address, browser: browser)
         accounts.append(account)
         try persist(orRestore: before)
+        operation?.noteAdded(account)
         return account
     }
 
-    func beginLogin(_ id: String, using configuration: CLIConfiguration) throws -> SignInCommand {
+    func beginLogin(
+        _ id: String,
+        from copy: ClaudeCopy,
+        using configuration: CLIConfiguration
+    ) throws -> SignInCommand {
         try requireReadableIndex()
         guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
@@ -348,7 +366,7 @@ final class AccountStore {
             throw SwitchError.noBrowser(account.display)
         }
         let command = try SignInCommand.of(
-            executable: system.copyForSignIn([]).path,
+            executable: copy.path,
             email: account.email,
             browser: account.browser,
             environment: configuration.getEnvironment(replacingIn: system.ownEnvironment())

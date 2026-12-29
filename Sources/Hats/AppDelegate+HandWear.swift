@@ -54,13 +54,15 @@ extension AppDelegate {
         if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex {
             return wearCodex(id, over: codexOwner(of: worn), then: done)
         }
+        guard changing == nil, shownLogin.canStartASwitch(byHand: true) else { return redraw() }
         changing = id
+        let clicked = HatClicked(hat)
         let takenAway = whatTheWearTakesAway()
         redraw()
         let expected = worn.flatMap { worn in store.accounts.first { $0.id == worn }?.email }
         let work: () -> Void = { [weak self] in
             self?.switchClaude(
-                to: id,
+                to: clicked,
                 over: (expected, asked.shownIn),
                 puttingBack: takenAway,
                 then: done
@@ -71,15 +73,18 @@ extension AppDelegate {
     }
 
     private func switchClaude(
-        to id: String,
+        to clicked: HatClicked,
         over shown: (expected: String?, configuration: CLIConfiguration?),
         puttingBack takenAway: WhatTheWearTookAway,
-        then done: (Bool) -> Void
+        then done: @escaping (Bool) -> Void
     ) {
-        let result = shownLogin.getResultOfPuttingOn(
-            id,
+        let id = clicked.id
+        let hasStarted = shownLogin.hasStartedPuttingOn(HatToPutOn(
+            hat: id,
+            isByHand: true,
             reportingErrors: true,
-            switching: { configuration in
+            requireStillWanted: { [store] in try clicked.requireStillReady(among: store.claudeHats) },
+            switching: { [self] configuration in
                 try store.hasSwitched(
                     to: id,
                     over: shown.expected,
@@ -89,27 +94,33 @@ extension AppDelegate {
                     using: configuration
                 )
             },
-            settling: { result in
+            settling: { [self] result in
+                changing = nil
                 switch result {
                 case .success(let hasChanged):
                     done(hasChanged)
-                    settings.autoSwitchRecord = nil
-                    saveSettings()
                 case .failure(let error):
                     done(HandWear.hasChanged(after: error))
                     putBackWhatTheWearTookAway(takenAway)
                 }
-                changing = nil
+                guard HandWear.isWorn(after: result) else { return }
+                settings.autoSwitchRecord = nil
+                saveSettings()
             },
-            refusing: { error in createRefusalFlow(polling: .person).take(error, of: id) }
-        )
-        switch result {
-        case .success:
-            usage.poll(hatsForUsage(), from: .person)
-        case .failure(SwitchError.liveMoved) where shown.expected != nil:
-            break
-        case .failure(let error):
-            HatDialogs.present(error)
-        }
+            refusing: { [self] error in createRefusalFlow(polling: .person).take(error, of: id) },
+            done: { [self] result in
+                switch result {
+                case .success:
+                    usage.poll(hatsForUsage(), from: .person)
+                case .failure(SwitchError.liveMoved) where shown.expected != nil:
+                    break
+                case .failure(let error):
+                    RunLoop.main.perform { HatDialogs.present(error) }
+                }
+            }
+        ))
+        guard !hasStarted else { return }
+        changing = nil
+        redraw()
     }
 }

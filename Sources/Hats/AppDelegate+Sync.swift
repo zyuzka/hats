@@ -5,7 +5,9 @@ extension AppDelegate {
 
     func attachTheShownLogin() {
         shownLogin.redraw = { [weak self] in self?.redraw() }
-        shownLogin.present = { HatDialogs.present($0, title: "Could not read the accounts") }
+        shownLogin.present = { error in
+            RunLoop.main.perform { HatDialogs.present(error, title: "Could not read the accounts") }
+        }
         shownLogin.attach(to: login)
         shownLogin.attach(to: usage)
     }

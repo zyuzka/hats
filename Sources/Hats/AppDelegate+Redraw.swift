@@ -6,26 +6,12 @@ extension AppDelegate {
         snapshot.header = liveIdentity.display
         let somebodyLooks = popover.isShown || sessions.isVisible
         let chromeNames = somebodyLooks ? ChromeProfiles.names() : [:]
-        snapshot.rows = ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
-            HatRowState(
-                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
-                isWearing: isWearing,
-                usage: usage.readings[hat.id],
-                usageTrouble: usage.troubles[hat.id],
-                hasNoLimits: usage.withoutLimits.ids.contains(hat.id),
-                roomSeenAt: usage.getRoomSeenAt(hat.id),
-                roseWhileParked: usage.roseWhileParked[hat.id],
-                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
-                chromeNames: chromeNames
-            )
-        }
+        snapshot.rows = createClaudeRows(chromeNames: chromeNames)
         snapshot.keychain = usage.getKeychainStanding(of: snapshot.rows.map(\.id))
         snapshot.codexRows = codexRows(chromeNames: chromeNames)
         snapshot.codexKeychain = codex.usage.getKeychainStanding(of: snapshot.codexRows.map(\.id))
-        let taken: [Session]?? = lookAtTheProcessTable ?? (somebodyLooks
-            ? .some(SessionDiscovery.everySessionSeenRecently())
-            : nil)
-        if let taken {
+        if somebodyLooks { seenSessions.lookAgainWhenOld { [weak self] in self?.redraw() } }
+        if somebodyLooks, let taken = seenSessions.latest {
             snapshot.everySession = taken
             snapshot.sessions = taken.map { SessionsState.counted($0.filter(\.isInteractive)) } ?? .unknown
         } else {
@@ -39,11 +25,15 @@ extension AppDelegate {
         snapshot.environment = gatewayEnvironment
         snapshot.settings = settings
         snapshot.settingsNotSaved = settingsNotSaved
-        snapshot.showTheBanners(of: settings)
+        snapshot.showTheBanners(
+            of: settings,
+            keeping: popover.isShown && !popover.isClosing ? popover.model.snapshot : nil
+        )
         snapshot.codexAutoSwitchWarning = codexSwitch.lastWarning
         snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         snapshot.setUpdates(from: updater)
         snapshot.changing = changing
+        snapshot.changingOnCodex = changingOnCodex
         snapshot.startAtLogin = LoginItem.currentFace
         snapshot.retiredPort = GatewayProcess.retiredPort
         snapshot.gatewayCheckTrouble = GatewayProcess.checkFileTrouble
@@ -71,8 +61,25 @@ extension AppDelegate {
         statusItem.button?.setAccessibilityLabel(snapshot.menuBarAccessibilityLabel)
         let sighting = BannerSighting.of(popoverShown: popover.isShown,
                                          popoverClosing: popover.isClosing,
-                                         hasBanner: snapshot.banner(on: settings.popoverTab) != nil)
+                                         hasBanner: changing == nil
+                                             && snapshot.banner(on: settings.popoverTab) != nil)
         if sighting == .seen { markBannerSeen(on: settings.popoverTab) }
+    }
+
+    func createClaudeRows(chromeNames: [String: String] = [:]) -> [HatRowState] {
+        ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
+            HatRowState(
+                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
+                isWearing: isWearing,
+                usage: usage.readings[hat.id],
+                usageTrouble: usage.troubles[hat.id],
+                hasNoLimits: usage.withoutLimits.ids.contains(hat.id),
+                roomSeenAt: usage.getRoomSeenAt(hat.id),
+                roseWhileParked: usage.roseWhileParked[hat.id],
+                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
+                chromeNames: chromeNames
+            )
+        }
     }
 
     func showTheContextRows() {
@@ -122,29 +129,21 @@ extension AppDelegate {
     func redrawAndDecide() {
         CodexServiceStaleLogin.shared.recheckIfNeeded()
         loginEnd.noteAPoll()
-        withOneLookAtTheProcessTable {
-            redraw()
-            releaseTheRetiredListenerIfNothingNeedsIt()
-            GatewayProcess.syncTheCheckFile()
-            decideAutoSwitch(from: .aPollLanded)
-        }
+        redraw()
+        releaseTheRetiredListenerIfNothingNeedsIt()
+        GatewayProcess.syncTheCheckFile()
+        decideAutoSwitch(from: .aPollLanded)
         checkTheAutoCompactWindowOfNewModels()
     }
 
-    var wantsTheProcessTable: Bool {
-        GatewayProcess.hasARetiredListener || popover.isShown || sessions.isVisible
-    }
-
     func releaseTheRetiredListenerIfNothingNeedsIt() {
-        guard GatewayProcess.hasARetiredListener else { return }
-        let live: [Session]? = lookAtTheProcessTable ?? SessionDiscovery.everySessionSeenRecently()
-        let verdict = GatewayRetirement.verdict(
-            hasRetired: true,
-            retiredPort: GatewayProcess.retiredPort,
-            sessions: live
-        )
-        guard verdict == .releaseIt else { return }
-        GatewayProcess.closeTheRetiredListener()
-        redraw()
+        RetiredListenerRelease(
+            find: { GatewayProcess.retiredListener },
+            look: { [seenSessions] in seenSessions.look(then: $0) },
+            close: { [weak self] in
+                GatewayProcess.closeTheRetiredListener()
+                self?.redraw()
+            }
+        ).start()
     }
 }

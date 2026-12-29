@@ -18,12 +18,16 @@ final class SignInSettledTests: XCTestCase {
         home: "/fake-home"
     )
 
-    private func run(_ world: LoginWatchWorld, until deadline: Date = Date().addingTimeInterval(60)) -> LoginWatchRun {
+    private func run(
+        _ world: LoginWatchWorld,
+        until deadline: Date = Date().addingTimeInterval(60),
+        isOnDuty: @escaping (Int) -> Bool = { _ in true }
+    ) -> LoginWatchRun {
         LoginWatchRun(
             reader: .of(world: world),
             world: world,
             duty: WatchDutyControl(
-                isOnDuty: { _ in true },
+                isOnDuty: isOnDuty,
                 isTheCurrent: { _ in true },
                 standDown: { _ in },
                 stopPolling: { _ in }
@@ -40,7 +44,7 @@ final class SignInSettledTests: XCTestCase {
     func testASettledSignInIsAnnouncedSoFreshLimitsCanBeRead() {
         let announced = expectation(description: "the settled sign-in was announced")
         let watch = run(world())
-        watch.syncWithWorld = { _, _, _ in "a@b.com" }
+        watch.syncWithWorld = { $3("a@b.com") }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()
@@ -48,18 +52,35 @@ final class SignInSettledTests: XCTestCase {
         wait(for: [announced], timeout: 10)
     }
 
+    func testAWatchThatIsOverHasNoClaimAnyMore() {
+        let asked = expectation(description: "the sync was asked")
+        var isOnDuty = true
+        let watch = run(world(), isOnDuty: { _ in isOnDuty })
+        watch.syncWithWorld = { _, claim, _, _ in
+            XCTAssertEqual(claim()?.isConfirmed, true)
+            isOnDuty = false
+            XCTAssertNil(claim(), "the next sign-in is on duty when the sync lands")
+            asked.fulfill()
+        }
+
+        watch.start()
+
+        wait(for: [asked], timeout: 10)
+    }
+
     func testTheFolderOfASettledSignInIsLeftBeforeTheLimitsAreRead() {
         let announced = expectation(description: "the settled sign-in was announced")
         let watch = run(world())
         var steps: [String] = []
-        watch.syncWithWorld = { [configuration] _, _, used in
+        watch.syncWithWorld = { [configuration] _, _, used, done in
             XCTAssertEqual(used, configuration)
             steps.append("sync")
-            return "a@b.com"
+            done("a@b.com")
         }
-        watch.configurationLeft = { [configuration] in
-            XCTAssertEqual($0, configuration)
+        watch.configurationLeft = { [configuration] left, done in
+            XCTAssertEqual(left, configuration)
             steps.append("left")
+            done()
         }
         watch.signInSettled = {
             steps.append("settled")
@@ -87,12 +108,15 @@ final class SignInSettledTests: XCTestCase {
         )
         let watch = run(nothingArrived, until: Date())
         var used: [CLIConfiguration] = []
-        watch.syncWithWorld = { _, claim, configuration in
-            XCTAssertNil(claim)
+        watch.syncWithWorld = { _, claim, configuration, done in
+            XCTAssertNil(claim())
             used.append(configuration)
-            return nil
+            done(nil)
         }
-        watch.configurationLeft = { _ in left.fulfill() }
+        watch.configurationLeft = { _, done in
+            left.fulfill()
+            done()
+        }
 
         watch.start()
         wait(for: [left], timeout: 10)
@@ -104,7 +128,7 @@ final class SignInSettledTests: XCTestCase {
         let announced = expectation(description: "announced")
         announced.isInverted = true
         let watch = run(world())
-        watch.syncWithWorld = { _, _, _ in "someone.else@b.com" }
+        watch.syncWithWorld = { $3("someone.else@b.com") }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()

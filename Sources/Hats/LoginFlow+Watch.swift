@@ -23,15 +23,19 @@ extension LoginFlow {
             using: configuration,
             credentialBefore: credentialBefore
         )
-        run.syncWithWorld = { [weak self] reporting, claim, configuration in
-            guard let self else { return nil }
-            return syncWithWorld(
+        run.syncWithWorld = { [weak self] reporting, claim, configuration, done in
+            guard let self else { return done(nil) }
+            syncWithWorld(
                 reporting,
                 claim,
-                configuration
+                configuration,
+                done
             )
         }
-        run.configurationLeft = { [weak self] configuration in self?.configurationLeft(configuration) }
+        run.configurationLeft = { [weak self] configuration, done in
+            guard let self else { return done() }
+            configurationLeft(configuration, done)
+        }
         run.lastTrouble = { [weak self] in
             guard let self else { return nil }
             return lastTrouble()

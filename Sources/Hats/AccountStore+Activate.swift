@@ -47,17 +47,19 @@ extension AccountStore {
         guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let parked = try keychain.read(Slot.parked(id)) else {
+        operation?.needed.insert(Slot.parked(id))
+        let compared = try getComparedLogins(leaving, using: configuration)
+        guard let parked = try getStoredLogin(of: target, among: compared.stored) else {
             throw SwitchError.notCaptured(target.display)
         }
-        let liveBefore = try keychain.read(configuration.credentialService)
+        let liveBefore = try getLive(in: compared)
         try requireStillEmptied(liveBefore, leaving: leaving)
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
             for: target
         )
-        Journal.log("activate.begin", beginningOfTheSwitch(
+        journalOnce("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
             liveBefore: liveBefore,
@@ -69,10 +71,38 @@ extension AccountStore {
             configuration: configuration,
             live: liveBefore,
             target: target,
-            incoming: incoming
+            incoming: incoming,
+            logins: compared.stored.createCopy(with: incoming, of: id)
         )
 
         return try hasPutOn(seen, leaving: leaving)
+    }
+
+    func begin(_ operation: LoginOperation, toPutOn id: String) throws {
+        try requireReadableIndex()
+        guard let target = claudeHats.first(where: { $0.id == id }) else { throw SwitchError.unknownAccount(id) }
+        let slot = Slot.parked(id)
+        guard let parked = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
+        operation.needed.insert(slot)
+        operation.noteStored(parked, in: slot)
+        try within(operation) {
+            _ = try getClaimedLogin(
+                CredentialPayload(raw: parked),
+                in: slot,
+                of: target
+            )
+        }
+    }
+
+    private func getComparedLogins(
+        _ leaving: LoginToLeave,
+        using configuration: CLIConfiguration
+    ) throws -> ComparedLogins {
+        do {
+            return try getComparedLogins(using: configuration)
+        } catch SwitchError.liveChangedDuringTheCheck where leaving.ended != nil {
+            throw SwitchError.liveMoved("another login")
+        }
     }
 
     func beginningOfTheSwitch(

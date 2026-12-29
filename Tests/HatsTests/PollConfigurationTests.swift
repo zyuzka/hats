@@ -237,7 +237,7 @@ final class PollConfigurationTests: ShownLoginCase {
             }
             defer { watch.stop() }
             watch.getStanding = { _, _ in .elsewhere }
-            watch.hasSyncedTheShownLogin = { isScanRead }
+            watch.syncTheShownLogin = { $0(isScanRead) }
             var refused: Set<String> = []
             watch.onAuthObservation = { hats, _ in refused.formUnion(hats) }
 
@@ -357,7 +357,7 @@ final class PollConfigurationTests: ShownLoginCase {
             organizationName: nil
         ))
         rig.watch.getStanding = { _, _ in .elsewhere }
-        rig.watch.hasSyncedTheShownLogin = { false }
+        rig.watch.syncTheShownLogin = { $0(false) }
 
         rig.poll()
 

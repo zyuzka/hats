@@ -6,16 +6,18 @@ extension AccountStore {
         guard claudeHats.contains(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let live = try keychain.read(configuration.credentialService) else {
+        let compared = try getComparedLogins(using: configuration, needingTheName: true)
+        guard let live = try getLive(in: compared) else {
             throw SwitchError.nothingToCapture
         }
-        guard let liveEmail = getLiveIdentity(using: configuration).email else {
+        guard let liveEmail = compared.name.identity.email else {
             throw SwitchError.identityUnknown
         }
         try capture(
             into: id,
             observing: liveEmail,
             credential: live,
+            among: compared.stored,
             using: configuration,
             activating: true
         )
@@ -25,6 +27,7 @@ extension AccountStore {
         _ live: Data,
         into account: Account,
         observing liveEmail: String,
+        among logins: StoredLogins,
         using configuration: CLIConfiguration,
         activating: Bool
     ) throws {
@@ -33,6 +36,7 @@ extension AccountStore {
                 live,
                 into: account,
                 observing: liveEmail,
+                among: logins,
                 using: configuration
             )
         }
@@ -53,14 +57,18 @@ extension AccountStore {
         _ live: Data,
         into account: Account,
         observing liveEmail: String,
+        among logins: StoredLogins,
         using configuration: CLIConfiguration
     ) throws {
         let id = account.id
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
-        let login = try getLoginToKeep(of: live, for: account)
-        try requireUnchanged(live, inSlot: configuration.credentialService)
-        try requireUnchanged(login)
+        let login = try getLoginToKeep(
+            of: live,
+            for: account,
+            among: logins
+        )
+        try requireNothingHasMoved(from: live, using: configuration)
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
         let reading = IdentityReading.of(cliSays: liveEmail, stateFile: read)
         let identity = reading.identity

@@ -94,7 +94,8 @@ final class ShownLoginDeskTests: ShownLoginCase {
         }
         let flow = SwitchRefusalFlow(
             mark: { watch.setRefusal(of: $0, after: $1) },
-            redraw: { [unowned self] in desk.readAgain() },
+            redraw: { [unowned self] in desk.redraw() },
+            readTheNameAgain: { [unowned self] in desk.readAgain(then: $0) },
             poll: { steps.append("poll") }
         )
 
@@ -107,7 +108,8 @@ final class ShownLoginDeskTests: ShownLoginCase {
         )
 
         XCTAssertThrowsError(try result.get())
-        XCTAssertEqual(steps, ["settled", "marked redraw", "poll"])
+        runTheMainLoop(until: { steps.contains("poll") })
+        XCTAssertEqual(steps, ["settled", "marked redraw", "marked redraw", "poll"])
         XCTAssertEqual(desk.shown.identity, .account(a.email))
     }
 
@@ -119,9 +121,9 @@ final class ShownLoginDeskTests: ShownLoginCase {
         defer { watch.stop() }
         var changes = 0
         watch.getStanding = { _, _ in .elsewhere }
-        watch.hasSyncedTheShownLogin = {
+        watch.syncTheShownLogin = { done in
             changes += 1
-            return true
+            done(true)
         }
 
         poll(watch)
@@ -167,13 +169,13 @@ final class ShownLoginDeskTests: ShownLoginCase {
         desk.getResultOfPuttingOn(
             hat.id,
             reportingErrors: true,
-            switching: { _ in
+            switching: { [running] _ in
                 let result = Result { try outcome() }
                 running.value = nil
                 return try result.get()
             },
             settling: { _ in },
-            refusing: { _ in desk.readAgain() }
+            refusing: { [desk] _ in desk?.readAgain {} }
         )
     }
 
@@ -224,11 +226,15 @@ final class ShownLoginDeskTests: ShownLoginCase {
             XCTAssertEqual(try result.get(), hasSwitched)
         }
 
-        XCTAssertEqual(steps, ["settled", "redraw", "settled", "redraw"])
+        XCTAssertEqual(
+            steps,
+            ["settled", "redraw", "redraw", "settled", "redraw", "redraw"],
+            "at once, and again when claude has said the name"
+        )
         XCTAssertEqual(
             asked.value,
-            [own, own],
-            "claude is asked who is live after each switch"
+            [own, own, own, own],
+            "claude is asked who is live before and after each switch"
         )
         XCTAssertEqual(
             desk.shown.identity,
@@ -331,7 +337,8 @@ final class ShownLoginDeskTests: ShownLoginCase {
         try flow.begin(b.id, expecting: b.email)
         let answer = try XCTUnwrap(system.askStatusUsing)
         system.askStatusUsing = { [running] configuration in
-            if Thread.isMainThread, configuration.credentialService == slot { running.value = [] }
+            let queue = String(cString: __dispatch_queue_get_label(nil))
+            if queue == "hats.claude-questions", configuration.credentialService == slot { running.value = [] }
 
             return answer(configuration)
         }

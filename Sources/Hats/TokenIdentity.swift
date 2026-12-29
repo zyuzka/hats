@@ -79,11 +79,11 @@ enum IdentityCheck {
     static func of(
         _ expected: String,
         credential: CredentialPayload,
-        fetching: (String) -> ProfileFetch
-    ) -> IdentityVerdict {
+        fetching: (String) throws -> ProfileFetch
+    ) rethrows -> IdentityVerdict {
         guard credential.hasAUsableAccessToken(), let token = credential.accessToken else {
             return .unchecked("no usable token")
         }
-        return IdentityVerdict(expecting: expected, fetch: fetching(token))
+        return IdentityVerdict(expecting: expected, fetch: try fetching(token))
     }
 }

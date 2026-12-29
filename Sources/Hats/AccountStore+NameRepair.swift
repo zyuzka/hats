@@ -5,28 +5,33 @@ struct LoginsBeforeTheSwitch {
     let live: Data?
     let target: Account
     let incoming: Data
+    let logins: StoredLogins
 
     var liveSlot: String { configuration.credentialService }
+
+    func createCopy(putting login: Data) -> LoginsBeforeTheSwitch {
+        LoginsBeforeTheSwitch(
+            configuration: configuration,
+            live: live,
+            target: target,
+            incoming: login,
+            logins: logins
+        )
+    }
 }
 
 extension AccountStore {
-    func requireUnchanged(_ seen: LoginsBeforeTheSwitch) throws {
-        try requireUnchanged(seen.live, inSlot: seen.liveSlot)
-        try requireUnchanged(seen.incoming, inSlot: Slot.parked(seen.target.id))
+    func requireNothingHasMoved(from seen: LoginsBeforeTheSwitch) throws {
+        try requireNothingHasMoved(from: seen.live, using: seen.configuration)
     }
 
-    func getOwner(
-        ofTheLiveLoginIn seen: LoginsBeforeTheSwitch,
-        statedAs stated: String?,
-        among logins: StoredLogins
-    ) throws -> LiveLoginOwner? {
+    func getOwner(ofTheLiveLoginIn seen: LoginsBeforeTheSwitch, statedAs stated: String?) throws -> LiveLoginOwner? {
         guard let live = seen.live, let stated else { return nil }
 
         return try getOwner(
             of: live,
-            using: seen.configuration,
             statedAs: stated,
-            among: logins,
+            among: seen.logins,
             at: "activate"
         )
     }
@@ -38,8 +43,12 @@ extension AccountStore {
             throw CLIStateError.noIdentityStored(target.display)
         }
         let stateFileURL = try stateFile.require()
-        let outgoing = try live == seen.incoming ? nil : getLoginToKeep(of: live, for: target)
-        try requireUnchanged(seen)
+        let outgoing = try live == seen.incoming ? nil : getLoginToKeep(
+            of: live,
+            for: target,
+            among: seen.logins
+        )
+        try requireNothingHasMoved(from: seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
         var isParked = true
         if let outgoing {
@@ -70,7 +79,6 @@ extension AccountStore {
         Journal.log("activate.alreadyLive", [
             "target": seen.target.email,
         ])
-        try requireUnchanged(seen)
         guard source == .profile, let live = seen.live else {
             return try capture(into: seen.target.id, using: seen.configuration)
         }
@@ -79,16 +87,13 @@ extension AccountStore {
             live,
             into: seen.target,
             observing: seen.target.email,
+            among: seen.logins,
             using: seen.configuration,
             activating: true
         )
     }
 
-    func requireOwnLogin(
-        _ seen: LoginsBeforeTheSwitch,
-        ownedBy owner: LiveLoginOwner?,
-        among logins: StoredLogins
-    ) throws {
+    func requireOwnLogin(_ seen: LoginsBeforeTheSwitch, ownedBy owner: LiveLoginOwner?) throws {
         let (target, incoming) = (seen.target, seen.incoming)
         if let live = seen.live, let owner, LiveLoginMatch.isSameLogin(incoming, live) {
             throw owner.source == .name
@@ -98,12 +103,13 @@ extension AccountStore {
         let match = getMatch(
             for: incoming,
             statedAs: target.email,
-            among: logins
+            among: seen.logins
         )
-        guard (match.holders + match.unreadable).contains(where: { $0 != target.id }) else { return }
-        let verdict = getProfileVerdict(on: incoming, expecting: target.email)
+        let isHeldByAnother = (match.holders + match.unreadable).contains { $0 != target.id }
+        guard isHeldByAnother || hasAnAnswer(about: incoming) else { return }
+        let verdict = try getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))
-        journaling("incoming.owner", [
+        journalOnce("incoming.owner", [
             "target": target.email,
             "incoming": Journal.fingerprint(incoming),
             "reason": match.doubt ?? "-",

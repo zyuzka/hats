@@ -7,6 +7,7 @@ final class FakeKeychain {
     var clock: () -> Date = Date.init
     var silentReads: Set<String> = []
     var readFailures: Set<String> = []
+    var failsRead: (String) -> Bool = { _ in false }
     var failReadsAfter: Int?
     var writeFailures: Set<String> = []
     var silentWriteLeaves: [String: Data] = [:]
@@ -52,7 +53,7 @@ final class FakeKeychain {
             to: .read,
             at: clock()
         )
-        if readFailures.contains(service) {
+        if readFailures.contains(service) || failsRead(service) {
             throw KeychainError(operation: "read \(service)", detail: "interaction not allowed")
         }
         readCounts[service, default: 0] += 1

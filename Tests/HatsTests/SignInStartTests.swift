@@ -312,7 +312,12 @@ final class SignInStartTests: XCTestCase {
             try flow.openTheSignIn(createCommand(path), after: [], expecting: nil)
             wait { flow.inFlight.run?.ending != nil }
 
-            XCTAssertEqual(system.signInsNoted, noted, login)
+            wait { flow.inFlight.isInFlight == false }
+            let isTold = expectation(description: "every news before this one is told")
+            flow.store.turns.tell { isTold.fulfill() }
+            wait(for: [isTold], timeout: 10)
+
+            XCTAssertEqual(system.signInsNoted.value, noted, login)
         }
     }
 

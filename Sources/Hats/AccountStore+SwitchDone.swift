@@ -17,12 +17,7 @@ extension AccountStore {
             )
         }
         let stateFile = seen.configuration.stateFile()
-        let logins = getStoredLogins(knowing: [target.id: seen.incoming])
-        let owner = try getOwner(
-            ofTheLiveLoginIn: seen,
-            statedAs: stated,
-            among: logins
-        )
+        let owner = try getOwner(ofTheLiveLoginIn: seen, statedAs: stated)
         let ownedByTarget = owner.flatMap { Account.sameAddress($0.email, target.email) ? $0 : nil }
         if ownedByTarget == nil || !isNamedAsTarget {
             try requireStillLive(
@@ -40,15 +35,10 @@ extension AccountStore {
             try putTheNameRight(seen, in: stateFile)
             return true
         }
-        try requireOwnLogin(
-            seen,
-            ownedBy: owner,
-            among: logins
-        )
+        try requireOwnLogin(seen, ownedBy: owner)
         try replaceTheLive(
             seen,
             ownedBy: owner,
-            namedAs: stated,
             statedIn: stateFile
         )
 
@@ -58,19 +48,20 @@ extension AccountStore {
     private func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
-        namedAs stated: String?,
         statedIn stateFile: CLIStateReading
     ) throws {
         let stateFileURL = try stateFile.require()
         let outgoing = try seen.live.flatMap { live in
-            try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
+            try owner.map {
+                try getLoginToKeep(
+                    of: live,
+                    for: getHat(ownedBy: $0.email),
+                    among: seen.logins
+                )
+            }
         }
-        try requireStillNamed(stated, using: seen.configuration)
-        try requireUnchanged(seen)
-        if let outgoing {
-            try requireUnchanged(outgoing)
-            try park(outgoing, statedIn: stateFile)
-        }
+        try requireNothingHasMoved(from: seen)
+        if let outgoing { try park(outgoing, statedIn: stateFile) }
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(
             seen.target.id,
@@ -109,7 +100,7 @@ extension AccountStore {
         Journal.log("activate.done", [
             "target": target.email,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": getLiveIdentity(using: configuration).email ?? "-",
+            "stampSays": getFacts(in: configuration, readingTheLogin: false).names?.first ?? "-",
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,

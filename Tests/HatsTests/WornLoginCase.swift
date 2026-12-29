@@ -181,23 +181,31 @@ class WornLoginCase: ShownLoginCase {
     }
 
     func carryOut(_ outcome: AutoSwitchOutcome, using configuration: CLIConfiguration? = nil) throws -> Bool {
-        try store.hasSwitched(
-            by: outcome,
-            meters: .unavailable,
-            targetMeters: .unavailable,
-            using: try configuration ?? store.findConfiguration().get()
-        )
+        let configuration = try configuration ?? store.findConfiguration().get()
+
+        return try store.atOnce {
+            try store.hasSwitched(
+                by: outcome,
+                meters: .unavailable,
+                targetMeters: .unavailable,
+                using: configuration
+            )
+        }
     }
 
     func wearByHand(_ hat: Account) throws -> Bool {
-        try store.hasSwitched(
-            to: hat.id,
-            over: nil,
-            shownIn: desk.shown.configuration,
-            meters: .unavailable,
-            targetMeters: .unavailable,
-            using: store.findConfiguration().get()
-        )
+        let configuration = try store.findConfiguration().get()
+
+        return try store.atOnce {
+            try store.hasSwitched(
+                to: hat.id,
+                over: nil,
+                shownIn: desk.shown.configuration,
+                meters: .unavailable,
+                targetMeters: .unavailable,
+                using: configuration
+            )
+        }
     }
 
     func token(in slot: String) -> String? {

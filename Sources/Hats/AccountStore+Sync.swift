@@ -5,6 +5,10 @@ typealias FoundConfiguration = Result<CLIConfiguration, Error>
 struct LiveSync {
     let shown: ShownLogin
     let outcome: Result<ReconcileOutcome, Error>
+
+    var hasStoredTheLiveLogin: Bool { (try? outcome.get())?.hasObservedTheLiveLogin ?? false }
+
+    var isLeftUnclaimed: Bool { (try? outcome.get()) == .credentialUnclaimed }
 }
 
 extension AccountStore {
@@ -12,33 +16,31 @@ extension AccountStore {
         FoundConfiguration { try CLIState.configurationNow(world: system, within: budget) }
     }
 
-    func getShownLogin(using found: FoundConfiguration, knowing known: ShownLogin) -> ShownLogin {
-        switch found {
-        case .success(let configuration):
-            return .read(getLiveIdentity(using: configuration), using: configuration)
-        case .failure(CLIStateError.liveSessionsUnreadable):
-            return known
-        case .failure:
-            let own = CLIState.getOwnConfiguration(world: system)
-            return .read(getLiveIdentity(using: own), using: own)
-        }
+    func getShownLogin(from look: ClaudeLook, knowing known: ShownLogin) -> ShownLogin {
+        look.name.map { .read($0.identity, using: $0.configuration) } ?? known
     }
 
     func getSync(
-        using found: FoundConfiguration,
+        from look: ClaudeLook,
         knowing known: ShownLogin,
         claiming claim: CredentialClaim,
-        activating: Bool
+        activating: Bool,
+        in operation: LoginOperation
     ) -> LiveSync {
-        let shown = getShownLogin(using: found, knowing: known)
-        let outcome = found.flatMap { configuration in
+        defer { end(operation) }
+        let shown = getShownLogin(from: look, knowing: known)
+        let outcome = look.found.flatMap { configuration in
             Result {
-                try reconcileWithLiveLogin(
-                    observing: shown.identity,
-                    claiming: claim,
-                    using: configuration,
-                    activating: activating
-                )
+                guard let name = look.name else { throw SwitchError.identityUnknown }
+                operation.take(.name(name))
+
+                return try within(operation) {
+                    try reconcileWithLiveLogin(
+                        claiming: claim,
+                        using: configuration,
+                        activating: activating
+                    )
+                }
             }
         }
 

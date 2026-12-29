@@ -2,7 +2,8 @@ import XCTest
 @testable import Hats
 
 final class UpdateInstallGateTests: XCTestCase {
-    private var decision = GatewayStopDecision.proceed
+    private var decision: GatewayStopDecision? = .proceed
+    private var landings: [(GatewayStopDecision) -> Void] = []
     private var answers: [Bool] = []
     private var asked: [String] = []
     private var notices: [String] = []
@@ -15,6 +16,7 @@ final class UpdateInstallGateTests: XCTestCase {
     private func createGate() -> UpdateInstallGate {
         UpdateInstallGate(
             decideTheRestart: { [unowned self] in decision },
+            decideAfterALook: { [unowned self] in landings.append($0) },
             confirm: { [unowned self] cost in
                 asked.append(cost)
                 if abortWhileAsking { gate?.forgetTheWaitingInstall() }
@@ -170,6 +172,57 @@ final class UpdateInstallGateTests: XCTestCase {
                           + "for it would offer an install that cannot happen")
         XCTAssertFalse(gate.hasAnInstallWaiting)
         XCTAssertEqual(installs, 0)
+    }
+
+    func testWithoutAFreshAnswerTheInstallWaitsForTheLookAndThenRuns() {
+        decision = nil
+        let gate = createGate()
+
+        XCTAssertTrue(gate.shouldPostponeTheRestart(version: "0.4.1", install: install))
+        XCTAssertEqual(installs, 0, "nobody has looked at the sessions yet")
+        landings.first?(.proceed)
+
+        XCTAssertEqual(landings.count, 1)
+        XCTAssertEqual(installs, 1, "nothing is at risk, so the install goes on by itself")
+        XCTAssertTrue(asked.isEmpty)
+    }
+
+    func testALookThatFindsASessionAsksBeforeTheInstall() {
+        decision = nil
+        let gate = createGate()
+
+        _ = gate.shouldPostponeTheRestart(version: "0.4.1", install: install)
+        landings.first?(.ask("1 live session"))
+
+        XCTAssertEqual(asked, ["1 live session"])
+        XCTAssertEqual(installs, 0)
+        XCTAssertTrue(gate.hasAnInstallWaiting)
+    }
+
+    func testALookThatLandsAfterTheSessionEndedInstallsNothing() {
+        decision = nil
+        let gate = createGate()
+
+        _ = gate.shouldPostponeTheRestart(version: "0.4.1", install: install)
+        gate.forgetTheWaitingInstall()
+        landings.first?(.proceed)
+
+        XCTAssertEqual(installs, 0)
+    }
+
+    func testTheWaitingInstallAsksOnceAfterItsLook() {
+        decision = .ask("1 live session")
+        let gate = createGate()
+        _ = gate.shouldPostponeTheRestart(version: "0.4.1", install: install)
+        decision = nil
+
+        gate.askAboutTheWaitingInstall()
+        gate.askAboutTheWaitingInstall()
+        XCTAssertEqual(landings.count, 1, "a second press starts no second look")
+        XCTAssertEqual(asked.count, 1)
+        landings.first?(.proceed)
+
+        XCTAssertEqual(asked, ["1 live session", HatsCopy.updateWaitsForQuit])
     }
 
     func testTheSameVersionIsAnnouncedOnce() {

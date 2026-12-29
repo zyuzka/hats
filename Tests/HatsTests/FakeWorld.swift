@@ -8,7 +8,7 @@ final class FakeSystem {
     var askStatus: (() -> CLI.Status?)?
     var askStatusUsing: ((CLIConfiguration) -> CLI.Status?)?
     var currentCopy: () -> ClaudeCopy? = { nil }
-    var signInsNoted = 0
+    let signInsNoted = Locked(0)
     var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
     var table: ([String]) -> String? = { _ in "" }
     var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
@@ -54,7 +54,7 @@ final class FakeSystem {
                 return self.askStatus?() ?? self.status
             },
             currentCopy: { [self] in self.currentCopy() },
-            noteASignIn: { [self] in self.signInsNoted += 1 },
+            noteASignIn: { [self] in self.signInsNoted.mutate { $0 += 1 } },
             copyForSignIn: { [self] in try self.copyForSignIn($0) },
             ownEnvironment: { [self] in self.variables },
             home: { [self] in

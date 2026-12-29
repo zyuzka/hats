@@ -10,6 +10,20 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The menu and the windows answer while Hats waits for Claude Code.** Hats asked `claude auth status`, asked
+  Anthropic whose a login is, and read the running sessions while the menu and the windows stood still: up to 10
+  seconds for each copy of `claude`, and longer with many sessions. This happened when you changed the hat, opened the
+  menu, signed in or added a hat, and at a usage check. Now Hats asks in the background. The hat you clicked says
+  "changing…" until the answer is there, and a second click meanwhile starts nothing. The menu shows the earlier name
+  until the new one is known. The window of a sign-in opens after the answer. Before Hats writes, it reads the live
+  login, the stored logins of all hats and the name in `.claude.json` again; when one of them changed meanwhile, it
+  writes nothing and asks you to try again. A login that Hats itself renewed meanwhile does not stop the change. The same happens when a hat was removed meanwhile, or when the hat you clicked went on
+  vacation or was refused. A sign-in does not start over a new login that arrived while Hats asked. Auto-switch does not
+  start while you change the hat yourself, and it decides again just before it writes: when the reason is gone, it changes
+  nothing, and when another hat is the right one, it takes that hat at once. After you choose Quit, Hats writes no login;
+  when you cancel the quit, it asks again and goes on. The number of sessions in the menu appears a moment after the menu
+  opens. The notice of an automatic change and its button stay until the menu closes, and "Switch back now" stays on offer
+  when that change fails.
 - **A service command of Claude Code no longer hides your usage.** Hats took every `claude` process for an open
   session. While a command such as `claude plugin test` ran with its own configuration folder, Hats could not tell which
   account to read: the usage of the worn hat was unknown and auto-switch waited. Now `claude plugin`, `doctor`,

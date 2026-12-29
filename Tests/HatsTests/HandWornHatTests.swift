@@ -530,7 +530,7 @@ final class HandWornHatTests: XCTestCase {
         XCTAssertTrue(kept.contains("settings.keepOn(handWornClicks.take(hat.id), on: hat.wornTool)"))
         XCTAssertTrue(kept.contains("handWornClicks.settle(in: world, at: now)"))
         let claude = try source("AppDelegate+AutoSwitch")
-        XCTAssertTrue(claude.contains(".keeping(settings.handWorn, at: now)"))
+        XCTAssertTrue(claude.contains(".keeping(settings.handWorn, at: Date())"))
         XCTAssertTrue(claude.contains("noteTheHandWorn(world.handWorn, in: \\.handWorn)"))
         XCTAssertTrue(claude.contains("handWornClicks.settle(in: world, at: now)"))
         let codex = try source("AppDelegate+CodexAutoSwitch")

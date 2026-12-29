@@ -106,6 +106,7 @@ struct HatsSnapshot: Equatable {
     var checksForUpdatesAutomatically: Bool?
     var hasAnUpdateWaiting = false
     var changing: String?
+    var changingOnCodex: String?
     var startAtLogin = LoginItem.face(for: .notRegistered)
     var retiredPort: Int?
     var gatewayCheckTrouble: String?

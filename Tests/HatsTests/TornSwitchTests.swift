@@ -365,8 +365,8 @@ final class TornSwitchTests: XCTestCase {
         ])
         let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
         XCTAssertEqual(count(world.b), 0)
-        XCTAssertEqual(count(world.a), 1, "one read for both questions")
-        XCTAssertEqual(count(world.c), 2, "read before and after the claim of its token, not again for them")
+        XCTAssertEqual(count(world.a), 2, "one read by each of the two attempts")
+        XCTAssertEqual(count(world.c), 3, "one read by each of the two attempts, and one after the claim of its token")
         XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
         XCTAssertEqual(
             lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
@@ -580,6 +580,24 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: stranger)
     }
 
+    func testOneFailedReadOfTheOwnerNeverGivesItsLoginToAnotherHat() throws {
+        for failing in 1...8 {
+            let world = try world(live: loginB, named: stranger)
+            let empty = try world.store.add(email: stranger, browser: nil)
+            var reads = 0
+            world.keychain.failsRead = { service in
+                guard service == Slot.parked(world.b.id) else { return false }
+                reads += 1
+
+                return reads == failing
+            }
+
+            _ = try? world.store.reconcileWithLiveLogin(observing: .account(stranger), claiming: .noWatch)
+
+            XCTAssertNil(slot(empty, in: world), "read \(failing) of the hat that owns the login failed")
+        }
+    }
+
     func testAnUnreadableSlotDoesNotKeepANewAccountOut() throws {
         for isKnown in [
             false,
@@ -780,10 +798,11 @@ final class TornSwitchTests: XCTestCase {
             ),
             live: Self.login("b-seen-earlier"),
             target: try XCTUnwrap(world.store.claudeHats.first { $0.id == world.b.id }),
-            incoming: loginB
+            incoming: loginB,
+            logins: world.store.getStoredLogins()
         )
 
-        XCTAssertThrowsError(try world.store.putTheNameRight(seen, in: stateFile)) {
+        XCTAssertThrowsError(try world.store.atOnce { try world.store.putTheNameRight(seen, in: stateFile) }) {
             guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
         }
         assertNothingWritten(world, named: mailA)
@@ -842,17 +861,16 @@ final class TornSwitchTests: XCTestCase {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Sources/Hats/AppDelegate+Actions.swift"),
+                .appendingPathComponent("Sources/Hats/HatAddition.swift"),
             encoding: .utf8
         )
         let marks = try [
-            "let configuration = try self.store.findConfiguration().get()",
-            "self.store.getLiveIdentity(using: configuration)",
-            "self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
-            "self.store.add(",
-            "if canStoreIt {",
-            "self.store.capture(into: hat.id, using: configuration)",
-            "self.login.begin(hat.id",
+            "store.lookBeforeAWrite()",
+            "store.getComparedLogins(using: configuration, needingTheName: true)",
+            "store.canStoreTheLiveLogin(for: wanted.email, in: compared)",
+            "store.add(",
+            "guard canStoreIt else { return .needsALogin(hat) }",
+            "store.capture(into: hat.id, using: configuration)",
         ].map { try XCTUnwrap(source.range(of: $0), $0).lowerBound }
 
         XCTAssertEqual(

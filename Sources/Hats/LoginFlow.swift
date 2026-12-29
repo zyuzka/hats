@@ -9,9 +9,17 @@ final class LoginFlow {
     private var model: SignInModel?
     private var afterTheSignInStops: (() -> Void)?
     var generations = WatchGeneration()
+    private var replacements = 0
+    private var replacementInHand: Int?
+    var isStarting = false
 
-    var syncWithWorld: SignInSync = { _, _, _ in nil }
-    var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
+    var isReplacing: Bool { replacementInHand != nil }
+
+    var syncWithWorld: SignInSync = { $3(nil) }
+    var configurationLeft: SignInLeaving = { _, done in
+        Journal.log("login.leftIgnored")
+        done()
+    }
     var lastTrouble: () -> String? = { nil }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
     var sayItDidNotStart: (Error) -> Void = { HatDialogs.present($0, title: "Could not start that login") }
@@ -45,7 +53,7 @@ final class LoginFlow {
         return duty
     }
 
-    func canStartALogin() -> Bool { !world.loginInFlight() }
+    func canStartALogin() -> Bool { !isStarting && !world.loginInFlight() }
 
     func showTheSignInWindow() {
         guard let model else { return }
@@ -53,62 +61,30 @@ final class LoginFlow {
     }
 
     func abandonTheSignIn(then resume: @escaping () -> Void) {
-        guard let run = inFlight.run, run.isInFlight else { return resume() }
+        if isStarting {
+            afterTheSignInStops = resume
+            Journal.log("signIn.abandonAsked")
+            return
+        }
+        guard isReplacing || inFlight.run?.isInFlight == true else { return resume() }
         afterTheSignInStops = resume
         Journal.log("signIn.abandonAsked")
-        run.cancel()
+        cancelTheSignIn()
     }
 
-    func begin(_ id: String, expecting: String?) throws {
-        do {
-            try startAndWatch(id, expecting: expecting)
-        } catch {
-            closeAfterNotStarting(error)
-            throw error
-        }
-    }
+    var isAbandoned: Bool { isStarting && afterTheSignInStops != nil }
 
-    private func startAndWatch(_ id: String, expecting: String?) throws {
-        let configuration = try CLIState.configurationNow(world: store.system)
-        let credentialBefore = store.liveSlotNow(inSlot: configuration.credentialService)
-        let command = try store.beginLogin(id, using: configuration)
-        let identityBefore = store.getLiveIdentity(using: configuration)
-        let current = try store.system.currentCopy() ?? store.system.copyForSignIn([])
-        let currentCommand = command.createCopy(
-            startedFrom: current.path,
-            own: store.system.ownEnvironment()
-        )
-        try openTheSignIn(
-            currentCommand,
-            after: current.skipped,
-            expecting: expecting
-        )
-        awaitCompletion(
-            expecting: expecting,
-            identityBefore: identityBefore,
-            credentialBefore: credentialBefore,
-            using: configuration
-        )
-    }
-
-    func openTheSignIn(
-        _ command: SignInCommand,
-        after skipped: [SkippedCopy],
-        expecting: String?
-    ) throws {
-        let model = SignInModel(title: HatsCopy.signingInAs(expecting))
-        model.stop = { [weak self] in self?.cancelTheSignIn() }
-        window.wasClosedByAPerson = { [weak self] in self?.cancelTheSignIn() }
-        try start(
-            command,
-            after: skipped,
-            showing: model
-        )
-        self.model = model
-        window.show(model)
+    func resumeAfterTheAbandoned() {
+        guard let resume = afterTheSignInStops else { return }
+        afterTheSignInStops = nil
+        RunLoop.main.perform(resume)
     }
 
     func cancelTheSignIn() {
+        if isReplacing {
+            replacementInHand = nil
+            return settle(.cancelled)
+        }
         guard let run = inFlight.run, run.isInFlight else { return window.close() }
         run.cancel()
     }
@@ -117,7 +93,11 @@ final class LoginFlow {
         if afterTheSignInStops == nil, let model, let attempt = inFlight.attempt, let failed = attempt.run.skippedCopy {
             return replace(attempt, failed: failed, showing: model)
         }
-        if ending == .signedIn { store.system.noteASignIn() }
+        settle(ending)
+    }
+
+    private func settle(_ ending: SignInRun.Ending) {
+        if ending == .signedIn { store.turns.tell { [store] in store.system.noteASignIn() } }
         inFlight.finish()
         if let resume = afterTheSignInStops {
             afterTheSignInStops = nil
@@ -139,23 +119,44 @@ final class LoginFlow {
         failed: SkippedCopy,
         showing model: SignInModel
     ) {
-        do {
-            try startAgain(
-                attempt.command,
-                after: attempt.tried,
-                failed: failed,
-                showing: model
+        replacements += 1
+        let replacement = replacements
+        replacementInHand = replacement
+        store.turns.take { [self] end in
+            let start = SignInStart(
+                command: attempt.command,
+                tried: attempt.tried,
+                model: model,
+                mustStillHold: attempt.mustStillHold,
+                isWanted: { [weak self] in self?.replacementInHand == replacement },
+                done: { [weak self] in
+                    self?.goOn(after: $0, replacement: replacement)
+                    end()
+                }
             )
-        } catch {
-            inFlight.finish()
-            generations.standDown(generations.dutyHolder)
-            generations.stopPolling(generations.pollHolder)
-            closeAfterNotStarting(error)
-            RunLoop.main.perform { [sayItDidNotStart] in sayItDidNotStart(error) }
+            startAgain(start, failed: failed)
         }
     }
 
-    private func closeAfterNotStarting(_ error: Error) {
+    private func goOn(after result: Result<Void, Error>, replacement: Int) {
+        guard replacementInHand == replacement else { return }
+        replacementInHand = nil
+        guard case .failure(let error) = result else { return }
+        inFlight.finish()
+        generations.standDown(generations.dutyHolder)
+        generations.stopPolling(generations.pollHolder)
+        closeAfterNotStarting(error)
+        RunLoop.main.perform { [sayItDidNotStart] in sayItDidNotStart(error) }
+    }
+
+    func setShown(_ model: SignInModel) {
+        self.model = model
+        window.show(model)
+    }
+
+    func listenToTheWindow() { window.wasClosedByAPerson = { [weak self] in self?.cancelTheSignIn() } }
+
+    func closeAfterNotStarting(_ error: Error) {
         window.close()
         model = nil
         journaling("signIn.notStarted", [

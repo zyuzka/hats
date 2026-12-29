@@ -11,32 +11,37 @@ extension AppDelegate: HatsActions {
                     tool: tool
                 ) else { return }
                 if wanted.tool == .codex { return self.addCodexHat(wanted) }
-                do {
-                    let configuration = try self.store.findConfiguration().get()
-                    let live = self.store.getLiveIdentity(using: configuration).email
-                    let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
-                    let canStoreIt = try isLiveNow
-                        && self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)
-                    var hat = try self.store.add(email: wanted.email, browser: wanted.browser)
-                    if let name = wanted.name {
-                        hat.name = name
-                        try self.store.update(hat)
-                    }
-                    if canStoreIt {
-                        try self.store.capture(into: hat.id, using: configuration)
-                        self.shownLogin.sync(using: .success(configuration), reportingErrors: true)
-                        HatDialogs.inform("Already signed in", "\(hat.title) is the account in use right now, "
-                            + "so its credentials were stored as they are. No login was needed.")
-                        return
-                    }
-                    try self.login.begin(hat.id, expecting: hat.email)
-                    self.redraw()
-                } catch {
-                    self.shownLogin.readAgain()
-                    HatDialogs.present(error, title: "Could not add that hat")
+                HatAddition(store: self.store, login: self.login).add(wanted) { [weak self] result in
+                    self?.goOn(afterAdding: result)
                 }
             }
         }
+    }
+
+    private func goOn(afterAdding result: Result<HatAddition.Ending, Error>) {
+        switch result {
+        case .success(.tookTheLiveLogin(let hat)):
+            shownLogin.syncWithTheCurrentConfiguration(reportingErrors: true) { _ in return }
+            RunLoop.main.perform {
+                HatDialogs.inform("Already signed in", "\(hat.title) is the account in use right now, "
+                    + "so its credentials were stored as they are. No login was needed.")
+            }
+        case .success(.needsALogin(let hat)):
+            redraw()
+            login.begin(hat.id, expecting: hat.email) { [weak self] result in
+                if case .failure(let error) = result { self?.tellTheHatWasNotAdded(error) }
+            }
+        case .failure(is SignInNoLongerWanted):
+            redraw()
+        case .failure(let error):
+            tellTheHatWasNotAdded(error)
+        }
+    }
+
+    private func tellTheHatWasNotAdded(_ error: Error) {
+        redraw()
+        shownLogin.readAgain { return }
+        RunLoop.main.perform { HatDialogs.present(error, title: "Could not add that hat") }
     }
 
     func relogin(_ id: String) {
@@ -53,11 +58,10 @@ extension AppDelegate: HatsActions {
                     else { return }
                 }
                 if hat.wornTool == .codex { return self.reloginCodex(id) }
-                do {
-                    try self.login.begin(id, expecting: self.store.accounts.first { $0.id == id }?.email)
-                } catch {
-                    self.redraw()
-                    HatDialogs.present(error, title: "Could not start that login")
+                self.login.begin(id, expecting: self.store.accounts.first { $0.id == id }?.email) { [weak self] in
+                    guard case .failure(let error) = $0 else { return }
+                    self?.redraw()
+                    RunLoop.main.perform { HatDialogs.present(error, title: "Could not start that login") }
                 }
             }
         }
