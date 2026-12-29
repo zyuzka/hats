@@ -20,12 +20,7 @@ extension AppDelegate {
         let rows = codexRows(chromeNames: [:])
         let now = Date()
         let keychain = codex.usage.getKeychainStanding(of: rows.map(\.id))
-        let handWorn = settings.codexHandWorn?.settled(
-            in: CodexAutoSwitch.world(of: rows, keychain: keychain, at: now),
-            policy: settings.codexAutoSwitch,
-            at: now
-        )
-        noteTheHandWorn(handWorn, in: \.codexHandWorn)
+        let handWorn = settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now)
         let outcome = CodexAutoSwitch.outcome(
             policy: settings.codexAutoSwitch,
             rows: rows,

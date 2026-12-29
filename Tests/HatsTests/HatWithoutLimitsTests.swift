@@ -66,7 +66,9 @@ final class HatWithoutLimitsTests: XCTestCase {
         XCTAssertNil(rig.outcome().wearsHat)
         let text = try XCTUnwrap(warning(of: rig)).text(hat: "a", now: rig.now).1
         XCTAssertTrue(text.contains("e@example.com has no 5-hour or weekly limit"), text)
-        XCTAssertFalse(text.contains("There is no other hat"), text)
+        XCTAssertFalse(text.contains("no other hat"), text)
+        guard case .nowhereToGo(let deadEnd) = rig.outcome().decision else { return XCTFail("expected a dead end") }
+        XCTAssertEqual(NowhereToGoLine.of(deadEnd).reason, "othersHaveNoLimits")
     }
 
     func testAnOrdinaryHatGoesOnBeforeAnEarlierHatWithoutLimits() {
@@ -102,6 +104,15 @@ final class HatWithoutLimitsTests: XCTestCase {
             let text = try XCTUnwrap(warning(of: rig)).text(hat: "a", now: rig.now).1
             XCTAssertTrue(text.contains("e@example.com has no 5-hour or weekly limit"), text)
         }
+    }
+
+    func testABlindSwitchWithNoFreshNumberDoesNotCallTheHatWithoutLimitsSpent() {
+        let rig = createRig(["e": Self.paid, "a": used(85), "b": used(10)])
+        rig.answers["token-a"] = .unreachable
+        rig.answers["token-b"] = .unreachable
+        for _ in 1...3 { rig.poll() }
+
+        XCTAssertEqual(rig.outcome().decision, .nowhereToGo(.noFreshReading))
     }
 
     func testAWornHatWithoutLimitsStaysOnWithoutAWarning() {

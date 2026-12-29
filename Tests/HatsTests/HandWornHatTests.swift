@@ -133,6 +133,15 @@ final class HandWornHatTests: XCTestCase {
         }
     }
 
+    func testAfterTheResetANewWindowWithoutItsOwnResetTimeIsAnOrdinarySwitch() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (92, 10))
+
+            sessionResets = nil
+            XCTAssertEqual(wearsAfterAPoll(["a": (91, 10), "b": (5, 5)], on: tool, after: 4 * 3600), "b", "\(tool)")
+        }
+    }
+
     func testAWindowThatResetEarlyAndIsAboveTheThresholdAgainIsAnOrdinarySwitch() {
         eachTool { tool in
             putOnByHand("a", on: tool, seeing: (92, 10))
@@ -354,7 +363,7 @@ final class HandWornHatTests: XCTestCase {
         XCTAssertTrue(claude.contains(".keeping(settings.handWorn, policy: settings.autoSwitch, at: now)"))
         XCTAssertTrue(claude.contains("noteTheHandWorn(world.handWorn, in: \\.handWorn)"))
         let codex = try source("AppDelegate+CodexAutoSwitch")
-        XCTAssertTrue(codex.contains("noteTheHandWorn(handWorn, in: \\.codexHandWorn)"))
+        XCTAssertTrue(codex.contains("let handWorn = settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now)"))
         XCTAssertEqual(codex.components(separatedBy: "handWorn: handWorn,").count, 3)
         XCTAssertTrue(try source("AppDelegate+CodexAutoChoice").contains("handWorn: settings.codexHandWorn,"))
     }

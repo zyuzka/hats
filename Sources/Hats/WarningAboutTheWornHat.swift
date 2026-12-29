@@ -86,7 +86,8 @@ extension HatsSnapshot {
     }
 
     private func theOneHatToSignInTo(_ by: AutoSwitchDeadEnd.StrandedBy) -> ShutOutHat? {
-        guard case .othersNeedSigningIn(let only, let also) = by.withoutThoseWithNoLimits, also.isEmpty else { return nil }
+        guard case .othersNeedSigningIn(let only, let also) = by.withoutThoseWithNoLimits,
+              also.isEmpty else { return nil }
 
         return only
     }
