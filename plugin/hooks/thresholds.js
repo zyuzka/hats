@@ -34,6 +34,7 @@ export const KEPT = {
   noSnapshot: 'background work could not be checked',
   noteUnread: 'the note could not be read',
   noteChanged: 'the note changed after this session wrote it',
+  noteGiven: 'the note was already given to another session',
   noPlugin: 'the plugin files are not in place',
   handoffOff: 'HANDOFF_OFF=1 keeps the note from coming back after /clear',
   sessionChanged: 'the session changed',
@@ -368,16 +369,18 @@ export const getHandedPath = markerPath => `${markerPath.slice(0, -'.json'.lengt
 
 export const getHandedKey = marker => `${marker.saved_at}|${marker.note}`
 
-export const isHandedTo = (text, handed) => {
+export const findReceiver = (text, key) => {
   let data
   try {
     data = JSON.parse(text)
   } catch {
-    return false
+    return null
   }
 
-  return data !== null && typeof data === 'object' && data.key === handed.key && data.session === handed.session
+  return data !== null && typeof data === 'object' && data.key === key && typeof data.session === 'string' ? data.session : null
 }
+
+export const isHandedTo = (text, handed) => findReceiver(text, handed.key) === handed.session
 
 export const isSessionId = id => typeof id === 'string' && SESSION_ID.test(id)
 
@@ -593,8 +596,15 @@ const findText = value => (typeof value === 'string' ? value : null)
 
 const findWhole = (value, range) => (isWholeIn(value, range) ? value : null)
 
+const NOTE_FIELDS = [
+  'marker',
+  'key',
+  'path',
+  'sha',
+]
+
 const findSavedNote = value =>
-  isUsableText(value?.marker) && isUsableText(value?.key) ? { marker: value.marker, key: value.key } : null
+  NOTE_FIELDS.every(field => isUsableText(value?.[field])) ? Object.fromEntries(NOTE_FIELDS.map(field => [field, value[field]])) : null
 
 const findTime = value => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN

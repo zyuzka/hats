@@ -9,7 +9,6 @@ import {
   findStepsReason,
   getClearRefusal,
   getClearingLine,
-  getHandedKey,
   getHandedPath,
   getInputKind,
   getInputReason,
@@ -27,9 +26,8 @@ import {
   setStage,
   tellUser,
 } from './files.js'
-import { findAnchorFacts } from './anchor-check.js'
+import { findNoteBack } from './anchor-check.js'
 import {
-  findNoteState,
   findPromptReason,
   findSessionReason,
   getSnapshotReason,
@@ -158,8 +156,7 @@ async function findKeptReason($, current) {
   if (!(await isPluginInPlace($))) return KEPT.noPlugin
   if (await isHandoffOff($)) return KEPT.handoffOff
   const snapshot = await waitForSnapshot($, { id: request.sessionId, getAfter: () => Math.max(current.turnAfterAt ?? 0, lastToolEndAt) })
-  current.facts = await findAnchorFacts($, turn)
-  const note = await findNoteState($, current.facts)
+  const note = await findNoteBack($, turn.note)
   if (note.reason !== null) return note.reason
   const background = getSnapshotReason(snapshot, note.text)
   if (background !== null) return background
@@ -169,15 +166,15 @@ async function findKeptReason($, current) {
 }
 
 const getHanded = current => ({
-  path: getHandedPath(current.facts.markerPath),
-  key: getHandedKey(current.facts.marker),
+  path: getHandedPath(current.turn.note.marker),
+  key: current.turn.note.key,
   session: current.newId,
 })
 
 async function tellCleared($, current) {
   const isBack = current.newId !== null && (await waitForHanded($, getHanded(current)))
   finish(current)
-  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(current.facts.notePath))
+  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(current.turn.note.path))
 }
 
 function noteOwnClear($, current, at) {
@@ -217,7 +214,6 @@ export async function startClear($, job) {
     foreignAfter: null,
     turnAfterAt: null,
     tasks: [],
-    facts: null,
     newId: null,
   }
   chain = current
@@ -285,7 +281,7 @@ async function goOn($, current) {
   if (current.stage !== 'clearing') return
   if (!isBack) {
     finish(current)
-    tellUser($, getNotBackLine(current.facts.notePath))
+    tellUser($, getNotBackLine(current.turn.note.path))
     return
   }
   const draft = await findPromptReason($)

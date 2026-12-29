@@ -7,7 +7,7 @@ import {
   takeLastClear,
   tellUser,
 } from './files.js'
-import { isNoteInPlace } from './anchor-check.js'
+import { findNoteBack } from './anchor-check.js'
 import {
   findKeptRound,
   isDrainCall,
@@ -56,7 +56,7 @@ export const noteSaveReached = (state, job) => {
 }
 
 export async function isNoteSaved($, state) {
-  return !state.arm.save && state.note !== null && (await isNoteInPlace($, state.note))
+  return state.note !== null && (await findNoteBack($, state.note)).reason === null
 }
 
 async function findLastReading($, state) {

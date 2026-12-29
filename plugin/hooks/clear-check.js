@@ -8,7 +8,6 @@ import {
   findMissingIds,
   findSnapshot,
   getMissingReason,
-  getSha256,
   getWakeReason,
   isBoxShape,
   isHandedTo,
@@ -18,7 +17,6 @@ import {
   findSmallText,
   getStateRoot,
 } from './files.js'
-import { findNoteText } from './anchor-check.js'
 
 function pause($, ms) {
   return new Promise(resolve => {
@@ -71,13 +69,6 @@ export async function waitForHanded($, handed) {
     if ((await $.clock.now()) >= deadline) return false
     await pause($, HANDED_STEP_MS)
   }
-}
-
-export async function findNoteState($, facts) {
-  const text = facts === null ? null : await findNoteText($, facts.notePath)
-  if (text === null) return { reason: KEPT.noteUnread, text: '' }
-
-  return { reason: (await getSha256(text)) === facts.own ? null : KEPT.noteChanged, text }
 }
 
 export async function isPluginInPlace($) {
