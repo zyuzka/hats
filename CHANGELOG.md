@@ -10,6 +10,15 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The menu and the windows answer while Hats waits for Claude Code.** Hats asked `claude auth status`, asked
+  Anthropic whose a login is, and read the running sessions while the menu and the windows stood still: up to 10
+  seconds for each copy of `claude`, and longer with many sessions. This happened when you changed the hat, opened the
+  menu, signed in or added a hat, and at a usage check. Now Hats asks in the background. The hat you clicked says
+  "changing…" until the answer is there, and a second click meanwhile starts nothing. The menu shows the earlier name
+  until the new one is known. The window of a sign-in opens after the answer. Before Hats writes, it reads the live
+  login, the stored login and the name in `.claude.json` again; when one of them changed meanwhile, it writes nothing
+  and asks you to try again. Auto-switch does not start while you change the hat yourself, and it does nothing when you
+  changed its settings while it waited. The number of sessions in the menu appears a moment after the menu opens.
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now
