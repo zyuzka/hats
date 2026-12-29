@@ -658,7 +658,9 @@ that turn, and the note rewritten in it and not changed by anyone since. Otherwi
 session was not anchored, and nothing else happens. A threshold fires once, and again only after the
 window has been below it; a session never seen below 80% — one already fuller at its first answer —
 gets neither. A reload of the plugin keeps what the session has seen and saved: one past 90% and not yet
-saved is anchored at the end of its next turn, and one already saved is not anchored again. «анкор» said by you in a
+saved is anchored at the end of its next turn, and one already saved is not anchored again. The exception is an
+anchor that the reload cut in the middle: its turn may have saved the note, so the plugin does not repeat it and
+one line asks you to say «анкор». «анкор» said by you in a
 turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
@@ -687,7 +689,8 @@ over the shared key, and the managed settings win over yours. When it saw no suc
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder
-Hats made. A running Hats reads those files and shows one notification for each threshold a session
+Hats made. Until a session has a stage, what the plugin needs after a reload is in
+`stop-snapshots/<session>-mod.json`, which Hats does not read and which is removed after 7 days. A running Hats reads those files and shows one notification for each threshold a session
 crosses, titled with the tool, the percent and the session's name — the title you gave it, else its
 folder, else the start of its id: `Claude Code · context 82% — hats` with «Past the warning
 threshold of 80%. The session anchors at 90%.», or «Past 90%: the session anchors at the end of its
