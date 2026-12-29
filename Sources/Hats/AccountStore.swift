@@ -213,6 +213,7 @@ final class AccountStore {
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
         let compared = try getComparedLogins(using: configuration)
+        let logins = compared.stored
         let email: String
         switch compared.name.identity {
         case .unreadable:
@@ -242,19 +243,14 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
-            let isRefused = isRefusedAsAnotherHats(
-                live,
-                statedAs: email,
-                among: compared.stored
-            )
-            guard !isRefused else { return .credentialUnclaimed }
+            guard !isRefusedAsAnotherHats(live, statedAs: email, among: logins) else { return .credentialUnclaimed }
             try requireNothingHasMoved(from: live, using: configuration)
             let account = try add(email: email, browser: nil)
             try storeLive(
                 live,
                 into: account,
                 observing: email,
-                among: compared.stored,
+                among: logins,
                 using: configuration,
                 activating: activating
             )
@@ -262,13 +258,13 @@ final class AccountStore {
         }
 
         if match.hasStoredCredentials && match.identity != nil {
-            let stored = try getStoredLogin(of: match, among: compared.stored)
+            let stored = try getStoredLogin(of: match, among: logins)
             if stored != live, claim.allows(account: match.email, credential: live) {
                 try capture(
                     into: match.id,
                     observing: email,
                     credential: live,
-                    among: compared.stored,
+                    among: logins,
                     using: configuration,
                     activating: activating
                 )
@@ -303,17 +299,12 @@ final class AccountStore {
             ])
             return .credentialUnclaimed
         }
-        let isRefused = isRefusedAsAnotherHats(
-            live,
-            statedAs: match.email,
-            among: compared.stored
-        )
-        guard !isRefused else { return .credentialUnclaimed }
+        guard !isRefusedAsAnotherHats(live, statedAs: match.email, among: logins) else { return .credentialUnclaimed }
         try capture(
             into: match.id,
             observing: email,
             credential: live,
-            among: compared.stored,
+            among: logins,
             using: configuration,
             activating: activating
         )
