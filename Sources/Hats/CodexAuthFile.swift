@@ -24,8 +24,7 @@ extension CodexHome {
             }
             let back = try? Data(contentsOf: auth)
             guard back == incoming, permissions() == 0o600 else {
-                try rollBack(to: before, ours: incoming, cause: "the file read back differently")
-                return false
+                return try hasKeptTheNewLogin(incoming, insteadOf: before)
             }
             Journal.log("codex.live.written", [
                 "before": Journal.fingerprint(before),
@@ -34,6 +33,16 @@ extension CodexHome {
 
             return true
         }
+    }
+
+    private func hasKeptTheNewLogin(_ incoming: Data, insteadOf before: Data?) throws -> Bool {
+        do {
+            try rollBack(to: before, ours: incoming, cause: "the file read back differently")
+        } catch CodexError.rollbackFailed where (try? Data(contentsOf: auth)) == incoming {
+            return true
+        }
+
+        return false
     }
 
     func rollBack(to before: Data?, ours: Data, cause: String) throws {

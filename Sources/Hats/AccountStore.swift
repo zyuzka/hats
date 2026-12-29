@@ -406,6 +406,11 @@ final class AccountStore {
         try persist(orRestore: before)
     }
 
+    func keepInMemory(codexWorn id: String) {
+        codexActiveID = id
+        hasUnsavedChanges = true
+    }
+
     private(set) var indexUnusable: SwitchError?
 
     private func load() {

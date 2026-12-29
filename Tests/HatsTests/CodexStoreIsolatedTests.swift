@@ -80,6 +80,25 @@ final class CodexStoreIsolatedTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
     }
 
+    func testACodexHatThatIsOnStaysTheWornOneWhenTheListCannotBeSaved() throws {
+        let first = try codex(CodexFixture.work)
+        let second = try codex(CodexFixture.personal)
+        try store.noteCodexWorn(first.id)
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+
+        XCTAssertThrowsError(try store.noteCodexWear(
+            second.id,
+            outcome: .worn(target: second.id, outgoing: nil, parked: nil),
+            renewed: []
+        ))
+        XCTAssertEqual(store.codexActiveID, second.id)
+
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try store.noteCodexWorn(second.id)
+        XCTAssertEqual(store.codexActiveID, second.id)
+    }
+
     func testWearingAnUnknownCodexHatChangesNothing() throws {
         let hat = try codex(CodexFixture.work)
         try store.noteCodexWorn(hat.id)

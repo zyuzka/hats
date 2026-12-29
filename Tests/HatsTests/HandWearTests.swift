@@ -395,11 +395,6 @@ final class HandWearTests: XCTestCase {
         XCTAssertTrue(HandWear.hasChanged(by: .success(.worn(target: "a", outgoing: nil, parked: nil))))
         XCTAssertFalse(HandWear.hasChanged(by: .success(.alreadyWorn("a"))))
         XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.noOwner)))
-        XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.rolledBack("x"))))
-        XCTAssertTrue(
-            HandWear.hasChanged(by: .failure(CodexError.rollbackFailed(cause: "x", rollback: "y"))),
-            "the new login stayed in the file"
-        )
     }
 
     func testTheTitleSaysThatTheHatIsOnWhenItIs() {

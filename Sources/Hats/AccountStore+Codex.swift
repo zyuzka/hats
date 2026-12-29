@@ -87,10 +87,15 @@ extension AccountStore {
 
     func noteCodexWorn(_ id: String, at now: Date = Date()) throws {
         guard codexHats.contains(where: { $0.id == id }) else { return }
-        try commit { accounts, codexActiveID in
-            codexActiveID = id
-            guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-            accounts[index].lastActivatedAt = now
+        do {
+            try commit { accounts, codexActiveID in
+                codexActiveID = id
+                guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+                accounts[index].lastActivatedAt = now
+            }
+        } catch {
+            keepInMemory(codexWorn: id)
+            throw error
         }
     }
 

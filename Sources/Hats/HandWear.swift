@@ -23,10 +23,9 @@ enum HandWear {
     static func isStale(asked: Sighting, now: Sighting) -> Bool { asked != now }
 
     static func hasChanged(by result: Result<CodexWorn, Error>) -> Bool {
-        switch result {
-        case .success(.worn), .failure(CodexError.rollbackFailed): return true
-        case .success, .failure: return false
-        }
+        guard case .success(.worn) = result else { return false }
+
+        return true
     }
 
     static func getTitle(of error: Error) -> String {
