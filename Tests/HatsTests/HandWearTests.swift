@@ -395,6 +395,30 @@ final class HandWearTests: XCTestCase {
         XCTAssertTrue(HandWear.hasChanged(by: .success(.worn(target: "a", outgoing: nil, parked: nil))))
         XCTAssertFalse(HandWear.hasChanged(by: .success(.alreadyWorn("a"))))
         XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.noOwner)))
+        XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.rolledBack("x"))))
+        XCTAssertTrue(
+            HandWear.hasChanged(by: .failure(CodexError.rollbackFailed(cause: "x", rollback: "y"))),
+            "the new login stayed in the file"
+        )
+    }
+
+    func testTheTitleSaysThatTheHatIsOnWhenItIs() {
+        let notSaved = WornButNotSaved(cause: SwitchError.identityUnknown)
+        XCTAssertEqual(HandWear.getTitle(of: notSaved), "The hat is on, but Hats could not save that")
+        XCTAssertEqual(HandWear.getTitle(of: SwitchError.identityUnknown), "Could not put that hat on")
+    }
+
+    func testTheButtonsToSwitchBackPutTheHatOnWithoutTheVacationQuestion() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (file, function) in [
+            ("AppDelegate+AutoSwitch", "func switchBack() {"),
+            ("AppDelegate+CodexAutoSwitchToggle", "func switchBackCodex() {"),
+        ] {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/Hats/\(file).swift"), encoding: .utf8)
+            let body = try XCTUnwrap(text.components(separatedBy: function).last?.components(separatedBy: "\n    }").first)
+            XCTAssertTrue(body.contains("wearByHand(record.from, from: .switchBack)"), file)
+        }
     }
 
     func testTheDialogNamesTheHatAndItsAddressWhenTheyDiffer() {

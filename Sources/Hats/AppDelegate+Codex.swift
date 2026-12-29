@@ -91,7 +91,8 @@ extension AppDelegate {
                 case .success:
                     self.store.noteCodexRenewals(renewed)
                 case .failure(let error):
-                    done(false)
+                    done(HandWear.hasChanged(by: result))
+                    if HandWear.hasChanged(by: result) { self.noticeTheWornCodexHat() }
                     if case CodexError.liveMoved = error, expected != nil { break }
                     HatDialogs.present(error)
                 }
@@ -105,7 +106,9 @@ extension AppDelegate {
         done(HandWear.hasChanged(by: .success(worn)))
         switch recorded {
         case .success: dropTheCodexSwitchBack()
-        case .failure(let error): RunLoop.main.perform { HatDialogs.present(error) }
+        case .failure(let error):
+            let notSaved = WornButNotSaved(cause: error)
+            RunLoop.main.perform { HatDialogs.present(notSaved, title: HandWear.getTitle(of: notSaved)) }
         }
         redraw()
     }

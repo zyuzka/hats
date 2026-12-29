@@ -71,7 +71,7 @@ extension ShownLoginDesk {
         case .success:
             redraw()
             syncWithTheCurrentConfiguration(reportingErrors: wanted.reportingErrors) { _ in wanted.done(result) }
-        case .failure(SwitchError.liveMoved):
+        case .failure(is WornButNotSaved), .failure(SwitchError.liveMoved):
             redraw()
             syncWithTheCurrentConfiguration(reportingErrors: false) { _ in wanted.done(result) }
         case .failure(let error):

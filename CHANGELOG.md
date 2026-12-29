@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats says that the hat is on when it is on.** When the login was changed but Hats could not save its own list, the
+  window said "Could not put that hat on", the menu kept the earlier usage until the next check, and auto-switch offered
+  no "Switch back now". Now the window says that the hat is on and what was not saved, the usage is read at once, and an
+  automatic change can be taken back.
 - **The menu and the windows answer while Hats waits for Claude Code.** Hats asked `claude auth status`, asked
   Anthropic whose a login is, and read the running sessions while the menu and the windows stood still: up to 10
   seconds for each copy of `claude`, and longer with many sessions. This happened when you changed the hat, opened the

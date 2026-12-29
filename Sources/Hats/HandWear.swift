@@ -23,9 +23,14 @@ enum HandWear {
     static func isStale(asked: Sighting, now: Sighting) -> Bool { asked != now }
 
     static func hasChanged(by result: Result<CodexWorn, Error>) -> Bool {
-        guard case .success(.worn) = result else { return false }
+        switch result {
+        case .success(.worn), .failure(CodexError.rollbackFailed): return true
+        case .success, .failure: return false
+        }
+    }
 
-        return true
+    static func getTitle(of error: Error) -> String {
+        hasChanged(after: error) ? "The hat is on, but Hats could not save that" : "Could not put that hat on"
     }
 
     static func hasChanged(after error: Error) -> Bool { error is WornButNotSaved }
