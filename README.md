@@ -657,7 +657,8 @@ offers `/clear` (the note comes back after it) only once it has checked the save
 that turn, and the note rewritten in it and not changed by anyone since. Otherwise it says why the
 session was not anchored, and nothing else happens. A threshold fires once, and again only after the
 window has been below it; a session never seen below 80% — one already fuller at its first answer —
-gets neither. «анкор» said by you in a
+gets neither. A reload of the plugin keeps what the session has seen and saved: one past 90% and not yet
+saved is anchored at the end of its next turn, and one already saved is not anchored again. «анкор» said by you in a
 turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
@@ -836,8 +837,8 @@ after the anchor still reads the anchor turn. A turn started by a notice before 
 taken for the anchor turn. While its `/clear` waits in the queue, the plugin opens no new request to
 anchor. Otherwise it says `anchored at 56%, not cleared: <why>. Type /clear when ready: the plugin
 gives the note back.` When the note does not come back, or something was typed after `/clear`, it
-sends no prompt and says so. For 10 minutes after its own clear it does not ask to anchor again; it
-says so, and «анкор» still works. These 10 minutes count only when the clear gave a new session: a
+sends no prompt and says so; when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
+says so, and «анкор» still works. A reload of the plugin does not end these 10 minutes. They count only when the clear gave a new session: a
 `/clear` after which the session is the same one starts no pause. To see the background work it reads
 `stop-snapshots/<session>.json` beside the stage files, which a hook on Claude Code's `Stop` writes at
 the end of every turn — the id, kind, state and description of each background task still running and
