@@ -79,6 +79,45 @@ final class SessionParseTests: XCTestCase {
                            + "display is")
     }
 
+    private func findSessions(_ arguments: [[String]?]) -> [Int32]? {
+        let rows = arguments.enumerated().map { ($0.offset + 1, ($0.element ?? ["claude", "plugin", "test"])) }
+        let table: ([String]) -> String? = { asked in
+            rows.map { pid, words in
+                asked.contains("pid=,comm=")
+                    ? "\(pid) /usr/local/bin/claude"
+                    : "\(pid) 00:20 " + words.joined(separator: " ")
+            }.joined(separator: "\n")
+        }
+
+        return SessionDiscovery.everySessionThatHoldsAPort(
+            readingTheProcessTable: table,
+            readingTheEnvironment: { _, _ in .read([:]) },
+            readingTheArguments: { arguments[Int($0) - 1] }
+        )?.map(\.pid)
+    }
+
+    func testACommandThatHoldsNoConversationIsNotASession() {
+        XCTAssertEqual(findSessions([
+            ["claude", "plugin", "test", "plugin"],
+            ["claude", "plugins", "list"],
+            ["claude", "doctor"],
+            ["claude", "install", "stable"],
+            ["claude", "update"],
+            ["claude", "upgrade"],
+        ]), [])
+    }
+
+    func testWhatMayHoldAConversationStaysASession() {
+        XCTAssertEqual(findSessions([
+            ["claude", "plugin test fails, fix it"],
+            ["claude", "-p", "plugin"],
+            ["claude", "--continue", "install"],
+            ["claude", "plugin", "eval"],
+            ["claude", "mcp", "serve"],
+            nil,
+        ]), [1, 2, 3, 4, 5, 6], "an unreadable process counts as a session")
+    }
+
     func testDiscoveryReportsNothingRatherThanAnEmptyListWhenPsFails() {
         XCTAssertNil(SessionDiscovery.everySessionThatHoldsAPort(readingTheProcessTable: { _ in nil }),
                      "nil is unknown and the guard refuses on it; an empty list would read as safe")

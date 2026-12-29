@@ -88,7 +88,8 @@ enum SessionDiscovery {
     static func everySessionThatHoldsAPort(
         readingTheProcessTable read: ([String]) -> String? = { ProcessTable.read($0) },
         readingTheEnvironment reading: (Int32, Set<String>?) -> ProcessEnvironmentRead
-            = { ProcessEnvironment.read(pid: $0, keeping: $1) }
+            = { ProcessEnvironment.read(pid: $0, keeping: $1) },
+        readingTheArguments: (Int32) -> [String]? = { ProcessEnvironment.findArguments(of: $0) }
     ) -> [Session]? {
         guard let executables = read(["-eo", "pid=,comm="]),
               let commands = read(["-eo", "pid=,etime=,command="]) else { return nil }
@@ -96,10 +97,11 @@ enum SessionDiscovery {
         return commands
             .split(separator: "\n")
             .compactMap { line -> Session? in
-                Session.parse(
-                    psLine: String(line).trimmingCharacters(in: .whitespaces),
-                    executables: byPID
-                )
+                let row = String(line).trimmingCharacters(in: .whitespaces)
+                guard let session = Session.parse(psLine: row, executables: byPID) else { return nil }
+                let isService = ServiceCommand.mayBe(row) && ServiceCommand.isOne(readingTheArguments(session.pid))
+
+                return isService ? nil : session
             }
             .map { routed($0, readingTheEnvironment: reading) }
     }
