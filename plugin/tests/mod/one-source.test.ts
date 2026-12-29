@@ -147,6 +147,16 @@ describe('/clear is offered only when it gives this note back', () => {
     expect(await getContextOfPrompt(scene)).toEqual([getRestartText(58, false)])
   })
 
+  test('the file of the receiver cannot be read: not offered', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene)
+    await saveAndKeep(scene)
+    giveNoteTo(scene, NEXT_SESSION)
+    scene.world.unreadableUntilWrite = HANDED
+
+    expect(await getContextOfPrompt(scene)).toEqual([getRestartText(58, false)])
+  })
+
   test('the file of the receiver is of an earlier save: still offered', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene)
@@ -215,6 +225,22 @@ describe('the file of the mod is the one source', () => {
       expect(scene.world.getStage(OWN_FILE)).toMatchObject({ stage: 'requested', save_round: 2 })
     })
   }
+
+  test('the window falls while it cannot be read, and rises when it can: the new crossing is anchored', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene, { after_save: 'tell' })
+    await scene.askToAnchor()
+    await scene.runAnchorTurn({ steps: getSaveSteps(scene) })
+    scene.world.unreadableUntilWrite = OWN_FILE
+    await scene.start()
+    const turnId = await scene.startTurn(10)
+    scene.setSnapshot({})
+    scene.world.unreadableUntilWrite = null
+
+    await scene.endTurn(turnId, { percent: 56 })
+
+    expect(scene.world.runs).toEqual([ANCHOR, ANCHOR])
+  })
 
   test('a stage file of an older plugin that takes no more writes: the save is remembered', async ($, on) => {
     const scene = createScene($, { on })
@@ -319,6 +345,23 @@ describe('the file of the mod is the one source', () => {
     await scene.start()
 
     expect((await scene.callTool(undefined, AGENT)).deny).toContain('Hats restart')
+  })
+})
+
+describe('the last measurement', () => {
+  test('back below the anchor threshold before a reload: new work is not refused after it', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene, { warn_percent: null })
+    await scene.start()
+    const turnId = await scene.startTurn(10)
+    scene.setSnapshot({})
+    await scene.callTool(56, READ)
+    await scene.endTurn(turnId, { percent: 50 })
+    await scene.startTurn(undefined)
+
+    await scene.start()
+
+    expect((await scene.callTool(undefined, AGENT)).deny).toBeUndefined()
   })
 })
 

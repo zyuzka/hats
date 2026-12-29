@@ -56,10 +56,18 @@ const createRecord = (state, clearedAt) =>
 
 const findRecord = state => createRecord(state, lastClear?.id === state.id ? lastClear.at : null)
 
+const isStillPastSave = ({ saveReached, seen }) =>
+  saveReached === true &&
+  seen.percent !== null &&
+  seen.thresholds.save !== null &&
+  seen.percent >= seen.thresholds.save
+
+const getMark = (state, record) => `${isStillPastSave(state)}|${getRecordMark(record)}`
+
 export async function queueStage($, state) {
   if (state.isUnread) return
   const record = findRecord(state)
-  const mark = getRecordMark(record)
+  const mark = getMark(state, record)
   state.queued = mark
   await queueWrite(async () => {
     const isWhole = await writeRecord($, record).catch(() => false)
@@ -68,7 +76,7 @@ export async function queueStage($, state) {
 }
 
 export async function queueChanged($, state) {
-  if (state.queued !== getRecordMark(findRecord(state))) await queueStage($, state)
+  if (state.queued !== getMark(state, findRecord(state))) await queueStage($, state)
 }
 
 export const isPausedAfterClear = (now, id) =>
@@ -84,7 +92,7 @@ export const forgetLastClear = () => {
 export const noteLoaded = (state, job) => {
   const { at, now } = job
   state.isUnread = false
-  state.queued = getRecordMark(createRecord(state, at))
+  state.queued = getMark(state, createRecord(state, at))
   if (at !== null && at <= now && lastClear?.id !== state.id) lastClear = { id: state.id, at }
 }
 
@@ -305,7 +313,7 @@ async function findPlaces($, id) {
   }
 }
 
-async function findRecordText($, path) {
+export async function findRecordText($, path) {
   const stat = await $.fs.stat(path).catch(() => null)
   if (stat === null) return (await $.fs.exists(path).catch(() => true)) ? UNREAD : null
   if (stat.isLink || stat.kind !== 'file' || stat.size > FILE_LIMIT) return null

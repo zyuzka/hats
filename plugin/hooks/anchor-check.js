@@ -21,7 +21,9 @@ import {
   hasStepsArgument,
 } from './thresholds.js'
 import {
+  UNREAD,
   findRealPath,
+  findRecordText,
   findSmallText,
   findTargetPath,
   findTextState,
@@ -141,9 +143,10 @@ export async function findNoteBack($, note) {
   if (found === null) return { reason: KEPT.noteUnread, text: '' }
   const isSame = getHandedKey(marker) === note.key && (await getSha256(found.text)) === note.sha
   if (!isSame) return { reason: KEPT.noteChanged, text: found.text }
-  const receiver = findReceiver((await findSmallText($, getHandedPath(note.marker))) ?? '', note.key)
+  const handed = await findRecordText($, getHandedPath(note.marker))
+  const isFree = handed !== UNREAD && findReceiver(handed ?? '', note.key) === null
 
-  return { reason: receiver === null ? null : KEPT.noteGiven, text: found.text }
+  return { reason: isFree ? null : KEPT.noteGiven, text: found.text }
 }
 
 export async function findAskedNote($) {

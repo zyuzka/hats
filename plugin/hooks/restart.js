@@ -64,6 +64,7 @@ async function findLastReading($, state) {
 
 export const setLoaded = (state, job) => {
   const { saved, now } = job
+  const hasFallenSince = state.arm.save
   state.warnRound = saved.warnRound
   state.saveRound = saved.saveRound
   state.limits = saved.limits
@@ -76,11 +77,11 @@ export const setLoaded = (state, job) => {
   state.seen = { thresholds: saved.thresholds, percent: saved.lastPercent }
   state.drainMinutes = saved.drainMinutes
   state.drain = findKeptRound(saved)
-  state.arm.seenBelowLowest = saved.isSeenBelow
-  state.arm.save = saved.isSaveOwed
-  state.arm.failures = saved.failures
-  state.isSaveCounted = saved.isSaveCounted
-  state.note = saved.note
+  state.arm.seenBelowLowest = saved.isSeenBelow || hasFallenSince
+  state.arm.save = saved.isSaveOwed || hasFallenSince
+  state.arm.failures = hasFallenSince ? 0 : saved.failures
+  state.isSaveCounted = saved.isSaveCounted && !hasFallenSince
+  state.note = hasFallenSince ? null : saved.note
   noteLoaded(state, { at: saved.clearedAt, now })
   if (!isRoundSound(state.drain, now)) state.drain = null
 }
