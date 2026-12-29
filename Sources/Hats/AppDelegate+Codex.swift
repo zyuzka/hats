@@ -79,24 +79,34 @@ extension AppDelegate {
               let ticket = store.codexTicket(hat) else { return done(false) }
         changing = id
         redraw()
-        codex.desk.wear(ticket, among: store.codexTickets, over: expected) { [weak self] result, renewed in
-            guard let self else { return }
-            self.changing = nil
-            done(HandWear.hasChanged(by: result))
-            switch result {
-            case .success(let worn):
-                do {
-                    try self.store.noteCodexWear(id, outcome: worn, renewed: renewed)
-                    self.dropTheCodexSwitchBack()
-                } catch {
+        codex.desk.wear(
+            ticket,
+            among: store.codexTickets,
+            over: expected,
+            written: { [weak self] in self?.noteTheWrittenCodexWear($0, of: id, then: done) },
+            then: { [weak self] result, renewed in
+                guard let self else { return }
+                self.changing = nil
+                switch result {
+                case .success:
+                    self.store.noteCodexRenewals(renewed)
+                case .failure(let error):
+                    done(false)
+                    if case CodexError.liveMoved = error, expected != nil { break }
                     HatDialogs.present(error)
                 }
-            case .failure(CodexError.liveMoved) where expected != nil:
-                break
-            case .failure(let error):
-                HatDialogs.present(error)
+                self.redraw()
             }
-            self.redraw()
+        )
+    }
+
+    private func noteTheWrittenCodexWear(_ worn: CodexWorn, of id: String, then done: (Bool) -> Void) {
+        let recorded = Result { try store.noteCodexWear(id, outcome: worn, renewed: []) }
+        done(HandWear.hasChanged(by: .success(worn)))
+        switch recorded {
+        case .success: dropTheCodexSwitchBack()
+        case .failure(let error): HatDialogs.present(error)
         }
+        redraw()
     }
 }

@@ -12,6 +12,7 @@ extension CodexDesk {
         _ target: CodexTicket,
         among hats: [CodexTicket],
         over expected: CodexOwner?,
+        written: ((CodexWorn) -> Void)? = nil,
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
         inLine(.wear, isOnTheQueue: false, skipping: nil) { [self] job in
@@ -19,6 +20,7 @@ extension CodexDesk {
             return { [self] in
                 switch result {
                 case .success(let worn):
+                    if let written { world.onMain { written(worn) } }
                     let renewed = getRenewalsOfTheParked(after: worn, among: hats)
                     world.onMain { then(.success(worn), renewed) }
                 case .failure(let error): world.onMain { then(.failure(error), []) }
