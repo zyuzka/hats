@@ -158,6 +158,8 @@ struct CodexUsageBook: Equatable {
         }
     }
 
+    func hasNoLimits(_ id: String) -> Bool { sightings[id]?.reading.shown?.isWithoutLimits == true }
+
     func getRoomSeenAt(_ id: String) -> Date? {
         refusedLogins.contains(id) ? .distantPast : sightings[id]?.at
     }

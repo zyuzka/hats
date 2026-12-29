@@ -22,6 +22,7 @@ final class AutoSwitchWatch {
 
     private(set) var readings: [String: UsageReading] = [:]
     private(set) var parked = ParkedRises()
+    private(set) var withoutLimits = HatsWithoutLimits()
     private(set) var readAt: [String: Date] = [:]
     private(set) var troubles: [String: UsageTrouble] = [:]
     private var troublesOfTheHats: [String: UsageTrouble] = [:]
@@ -261,6 +262,7 @@ final class AutoSwitchWatch {
         noteTheOutcomes(of: batch)
         let ids = Set(polled.map(\.id))
         readings = Self.readingsAfterAPoll(readings, keeping: ids, batch: batch)
+        withoutLimits.note(batch.readings, among: ids)
         weeklyEverRead = Self.getWeeklyEverRead(weeklyEverRead, keeping: ids, batch: batch)
         liveCredential = Self.getLiveCredential(
             after: batch,

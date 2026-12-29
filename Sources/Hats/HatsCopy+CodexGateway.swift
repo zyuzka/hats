@@ -21,6 +21,12 @@ extension HatsCopy {
     static let codexAllAtLimit = "Every Codex hat Hats could switch to refused with usage_limit_reached, "
         + "so Codex was told about the limit."
 
+    static func getCodexAllAtLimit(passingOver hats: [HatWithoutLimits]) -> (String, String) {
+        guard !hats.isEmpty else { return (codexAllAtLimitTitle, codexAllAtLimit) }
+
+        return ("No other Codex hat has room", "\(codexAllAtLimit) \(getOthersWithoutLimits(hats))")
+    }
+
     static func codexGatewayRunDetail(_ status: GatewayProcess.Status, hasCodexHats: Bool) -> String {
         guard hasCodexHats else { return "off — it starts once a Codex hat is added" }
         switch status {

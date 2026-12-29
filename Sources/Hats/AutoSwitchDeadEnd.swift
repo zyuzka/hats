@@ -146,7 +146,9 @@ extension AutoSwitchPolicy {
         readings: [String: UsageReading],
         at now: Date
     ) -> AutoSwitchDeadEnd.StrandedBy {
-        let shutOut = blocked.filter { $0.id != wearing }
+        let shutOut = blocked.filter {
+            $0.id != wearing && room(for: $0.id, readings: readings) != .withoutLimits
+        }
         let withRoom = shutOut.filter { [.free, .unknown].contains(room(for: $0.id, readings: readings)) }
         if let first = withRoom.first {
             return .othersNeedSigningIn(first, alsoShutOut: Array(withRoom.dropFirst()))

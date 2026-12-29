@@ -206,7 +206,7 @@ final class CodexUsagePollTests: XCTestCase {
 
     func testAnAnswerWithoutWindowsSaysThatThereAreNoLimits() throws {
         var book = CodexUsageBook()
-        let body = CodexUsageFetchTests.answer(primary: nil, secondary: nil)
+        let body = CodexUsageFetchTests.answer(primary: nil, secondary: nil, hasCredits: true)
         book.record(CodexUsageFetch.outcome(status: 200, body: body), for: "hat", sentAt: now, every: 60)
 
         XCTAssertNil(book.troubles["hat"])

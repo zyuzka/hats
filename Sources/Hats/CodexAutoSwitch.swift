@@ -21,7 +21,7 @@ enum CodexAutoSwitch {
 
     static func readings(of rows: [HatRowState], at now: Date) -> [String: UsageReading] {
         Dictionary(
-            rows.compactMap { row in row.usage.map { (row.id, afterTheResets($0, at: now)) } },
+            rows.compactMap { row in row.usageForTheSwitch.map { (row.id, afterTheResets($0, at: now)) } },
             uniquingKeysWith: { _, last in last }
         )
     }

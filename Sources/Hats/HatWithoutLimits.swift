@@ -3,6 +3,22 @@ import Foundation
 struct HatWithoutLimits: Equatable {
     let id: String
     let title: String
+    var needsSignIn = false
+}
+
+struct HatsWithoutLimits: Equatable {
+    private(set) var ids: Set<String> = []
+
+    mutating func note(_ readings: [String: UsageReading], among hats: Set<String>) {
+        for (id, reading) in readings {
+            if reading.isWithoutLimits { ids.insert(id) } else { ids.remove(id) }
+        }
+        ids.formIntersection(hats)
+    }
+
+    func adding(to readings: [String: UsageReading]) -> [String: UsageReading] {
+        readings.merging(ids.map { ($0, .withoutLimits) }) { read, _ in read }
+    }
 }
 
 extension UsageReading {
@@ -12,7 +28,7 @@ extension UsageReading {
 
     static func hasNoLimits(_ payload: [String: Any]) -> Bool {
         guard payload["five_hour"] is NSNull, payload["seven_day"] is NSNull,
-              let extra = payload["extra_usage"] as? [String: Any], extra["is_enabled"] as? Bool == true
+              let extra = payload["extra_usage"] as? [String: Any], isTrue(extra["is_enabled"])
         else { return false }
         let others = payload.filter { $0.key != "extra_usage" }.values
         guard !others.contains(where: { ($0 as? [String: Any])?["utilization"] != nil }) else { return false }
@@ -20,16 +36,31 @@ extension UsageReading {
 
         return (limits as? [Any])?.isEmpty == true
     }
+
+    static func isTrue(_ value: Any?) -> Bool { isFlag(value, true) }
+
+    static func isFlag(_ value: Any?, _ expected: Bool) -> Bool {
+        guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+
+        return number.boolValue == expected
+    }
 }
 
 extension CodexUsageFetch {
     static func hasNoLimits(_ payload: [String: Any]) -> Bool {
-        guard let limits = payload["rate_limit"] else { return false }
+        guard let limits = payload["rate_limit"], hasCredits(payload["credits"]) else { return false }
         guard !(limits is NSNull) else { return true }
         guard let limits = limits as? [String: Any],
-              limits["limit_reached"] as? Bool != true, limits["allowed"] as? Bool != false else { return false }
+              limits["limit_reached"] == nil || UsageReading.isFlag(limits["limit_reached"], false),
+              limits["allowed"] == nil || UsageReading.isTrue(limits["allowed"]) else { return false }
 
         return families.allSatisfy { limits[$0] is NSNull }
+    }
+
+    private static func hasCredits(_ value: Any?) -> Bool {
+        guard let credits = value as? [String: Any] else { return false }
+
+        return UsageReading.isTrue(credits["has_credits"]) || UsageReading.isTrue(credits["unlimited"])
     }
 }
 
@@ -43,57 +74,16 @@ extension AutoSwitchPolicy {
     }
 
     func findHatsWithoutLimits(in world: AutoSwitchWorld) -> [HatWithoutLimits] {
-        candidates(after: world.wearing, among: world.eligible)
+        let blocked = Dictionary(world.blocked.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+
+        return candidates(after: world.wearing, among: world.eligible + world.blocked.map(\.id))
             .filter { room(for: $0, readings: world.readings) == .withoutLimits }
-            .map { HatWithoutLimits(id: $0, title: world.titles[$0] ?? $0) }
-    }
-}
-
-extension AutoSwitchDecision {
-    func naming(_ hats: [HatWithoutLimits]) -> AutoSwitchDecision {
-        guard case .nowhereToGo(let deadEnd) = self else { return self }
-
-        return .nowhereToGo(deadEnd.naming(hats))
-    }
-}
-
-extension AutoSwitchDeadEnd {
-    func naming(_ hats: [HatWithoutLimits]) -> AutoSwitchDeadEnd {
-        switch self {
-        case .noFreshReading, .unreadableAndOthersAreOnVacation: return self
-        case .unreadableAndStranded(let by): return .unreadableAndStranded(by.naming(hats))
-        case .atALimit(let limit, let by): return .atALimit(limit, by.naming(hats))
-        case .loginEnded(let login, let by): return .loginEnded(login, by.naming(hats))
-        }
-    }
-}
-
-extension AutoSwitchDeadEnd.StrandedBy {
-    func naming(_ hats: [HatWithoutLimits]) -> AutoSwitchDeadEnd.StrandedBy {
-        hats.isEmpty ? self : .othersHaveNoLimits(hats, besides: self)
-    }
-
-    var withoutThoseWithNoLimits: AutoSwitchDeadEnd.StrandedBy {
-        guard case .othersHaveNoLimits(_, let besides) = self else { return self }
-
-        return besides
-    }
-
-    var hatsWithoutLimits: [HatWithoutLimits] {
-        guard case .othersHaveNoLimits(let hats, _) = self else { return [] }
-
-        return hats
-    }
-}
-
-extension AutoSwitchWarning {
-    var strandedBy: AutoSwitchDeadEnd.StrandedBy? {
-        switch self {
-        case .nowhereToGoAtALimit(_, let by), .unreadableAndStranded(let by): return by
-        case .loginEnded(_, let then): return then.strandedBy
-        case .willSwitchWhenItCan, .hatsWaitForTheKeychain, .hatsWaitForARenewedLogin, .nowhereFreshToGo,
-             .everyOtherHatIsSpent, .everyOtherHatIsSpentOrOnVacation, .unreadableAndOthersAreOnVacation:
-            return nil
-        }
+            .map {
+                HatWithoutLimits(
+                    id: $0,
+                    title: world.titles[$0] ?? blocked[$0] ?? $0,
+                    needsSignIn: blocked[$0] != nil
+                )
+            }
     }
 }

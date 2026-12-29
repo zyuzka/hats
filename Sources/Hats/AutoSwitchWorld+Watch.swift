@@ -7,7 +7,7 @@ extension AutoSwitchWorld {
 
         return of(
             snapshot: snapshot,
-            readings: watch.readings,
+            readings: watch.withoutLimits.adding(to: watch.readings),
             missed: watch.missed,
             fresh: watch.freshInTheLastPoll,
             weeklyEverRead: watch.weeklyEverRead,

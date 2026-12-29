@@ -93,6 +93,54 @@ final class HatWithoutLimitsTests: XCTestCase {
         XCTAssertNil(rig.outcome().wearsHat, "after 25 minutes a low number is unknown, a missing limit is not")
     }
 
+    func testAFailedAnswerDoesNotMakeAHatWithoutLimitsAnUnknownOne() throws {
+        let rig = createRig(["e": Self.paid, "a": used(95)])
+        rig.slots.readFailures.insert(Slot.parked("e"))
+        rig.poll()
+        XCTAssertNil(rig.watch.readings["e"], "the number is dropped")
+        XCTAssertTrue(rig.snapshot().rows.first { $0.id == "e" }?.isSwitchable == true, "and the hat is not blocked")
+
+        XCTAssertNil(rig.outcome().wearsHat)
+        XCTAssertNil(rig.snapshot().findNextInLine(at: rig.now))
+        let text = try XCTUnwrap(warning(of: rig)).text(hat: "a", now: rig.now).1
+        XCTAssertTrue(text.contains("e@example.com has no 5-hour or weekly limit"), text)
+    }
+
+    func testAHatWithoutLimitsWhoseLoginWasRefusedIsStillNamed() throws {
+        let rig = createRig(["e": Self.paid, "a": used(95)])
+        rig.answers["token-e"] = .refused(401)
+        rig.poll()
+
+        XCTAssertNil(rig.outcome().wearsHat)
+        let text = try XCTUnwrap(warning(of: rig)).text(hat: "a", now: rig.now).1
+        XCTAssertTrue(text.contains("e@example.com has no 5-hour or weekly limit"), text)
+    }
+
+    func testOnlyAnAnswerWithWindowsMakesTheHatOrdinaryAgain() {
+        let rig = createRig(["e": Self.paid, "a": used(95)])
+        rig.answers["token-e"] = .unreadable
+        rig.poll()
+        XCTAssertNil(rig.outcome().wearsHat)
+
+        rig.answers["token-e"] = used(10)
+        rig.poll()
+
+        XCTAssertEqual(rig.outcome().wearsHat, "e")
+    }
+
+    func testAHatWithoutLimitsThatNeedsSigningInIsNamedWithoutAnOfferToPutItOn() throws {
+        let rig = createRig(["e": Self.paid, "a": used(95)])
+        rig.accounts[1].authRefusedAt = rig.now
+        XCTAssertEqual(rig.accounts[1].id, "e")
+
+        let text = try XCTUnwrap(warning(of: rig)).text(hat: "a", now: rig.now).1
+
+        XCTAssertTrue(text.contains("e@example.com has no 5-hour or weekly limit"), text)
+        XCTAssertTrue(text.contains("It also needs signing in"), text)
+        XCTAssertFalse(text.contains("You can put it on yourself."), text)
+        XCTAssertFalse(text.contains("no other hat has room"), text)
+    }
+
     func testABlindSwitchDoesNotPutOnAHatWithoutLimitsAndNamesIt() throws {
         for others in [["e": Self.paid], ["e": Self.paid, "b": used(97)]] {
             let rig = createRig(others.merging(["a": used(85)]) { $1 })
@@ -212,7 +260,7 @@ final class HatWithoutLimitsTests: XCTestCase {
 final class CodexHatWithoutLimitsTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let policy = AutoSwitchPolicy(isOn: true, order: ["e", "a", "b"])
-    private let paid = CodexUsageFetch.outcome(status: 200, body: Data(#"{"rate_limit":null}"#.utf8))
+    private let paid = CodexUsageFetch.outcome(status: 200, body: Data(#"{"rate_limit":null,"credits":{"has_credits":true}}"#.utf8))
 
     private func hat(_ id: String) -> Account {
         var hat = Account(id: id, email: "\(id)@example.com", tool: .codex)
@@ -265,11 +313,46 @@ final class CodexHatWithoutLimitsTests: XCTestCase {
             #"{"rate_limit":{}}"#,
             #"{"rate_limit":"none"}"#,
             #"{"rate_limit":{"primary_window":{"used_percent":"3"},"secondary_window":null}}"#,
+            #"{"rate_limit":null}"#,
+            #"{"plan_type":"plus","rate_limit":null}"#,
+            #"{"rate_limit":null,"credits":null}"#,
+            #"{"rate_limit":null,"credits":{"has_credits":false,"unlimited":false}}"#,
+            #"{"rate_limit":null,"credits":{"has_credits":"true"}}"#,
+            #"{"rate_limit":null,"credits":{"has_credits":1}}"#,
+            #"{"rate_limit":{"primary_window":null,"secondary_window":null}}"#,
+            #"{"rate_limit":{"allowed":"false","primary_window":null,"secondary_window":null},"credits":{"has_credits":true}}"#,
+            #"{"rate_limit":{"limit_reached":1,"primary_window":null,"secondary_window":null},"credits":{"has_credits":true}}"#,
+            #"{"rate_limit":{"limit_reached":true,"primary_window":null,"secondary_window":null},"credits":{"has_credits":true}}"#,
             #"{"rate_limit":{"limit_reached":true,"primary_window":null,"secondary_window":null}}"#,
             #"{"rate_limit":{"allowed":false,"primary_window":null,"secondary_window":null}}"#,
         ]
         for body in doubtful {
             XCTAssertEqual(CodexUsageFetch.outcome(status: 200, body: Data(body.utf8)), .failed(.unreadable), body)
+        }
+    }
+
+    func testAnAnswerOfCodexWithoutWindowsAndWithCreditsHasNoLimits() {
+        for body in [
+            #"{"rate_limit":null,"credits":{"has_credits":true,"unlimited":false}}"#,
+            #"{"rate_limit":null,"credits":{"has_credits":false,"unlimited":true}}"#,
+            #"{"rate_limit":{"allowed":true,"limit_reached":false,"primary_window":null,"secondary_window":null},"credits":{"has_credits":true}}"#,
+        ] {
+            let outcome = CodexUsageFetch.outcome(status: 200, body: Data(body.utf8))
+            XCTAssertEqual(outcome.reading?.shown, .withoutLimits, body)
+        }
+    }
+
+    func testARefusedLoginDoesNotMakeACodexHatWithoutLimitsAnUnknownOne() {
+        for trouble in [CodexUsageTrouble.loginRefused, .unreadable, .serverError(500)] {
+            var book = createBook(["a": used(95), "e": paid])
+            book.record(.failed(trouble), for: "e", sentAt: now.addingTimeInterval(1), every: 60)
+            let rows = ClaudeDoors.codexRows(["e", "a"].map(hat), worn: "a", usage: book, now: now)
+            let decide = {
+                CodexAutoSwitch.outcome(policy: self.policy, rows: rows, keychain: .answering, handWorn: nil, at: self.now)
+            }
+
+            XCTAssertNil(decide().wearsHat, "\(trouble)")
+            XCTAssertNil(CodexAutoSwitch.nextHat(policy: policy, rows: rows, keychain: .answering, at: now), "\(trouble)")
         }
     }
 
@@ -283,16 +366,23 @@ final class CodexHatWithoutLimitsTests: XCTestCase {
 
     func testTheGatewayDoesNotTakeAHatWithoutLimitsButKeepsTheWornOne() {
         let book = createBook(["a": used(95), "b": used(10), "e": paid])
-        let find = { (worn: String) in
-            CodexGatewayHats.findCandidates(
+        let find = { (worn: String) -> CodexGatewayHats in
+            let candidates = CodexGatewayHats.findCandidates(
                 in: ["e", "a", "b"].map(self.hat),
                 worn: worn,
                 usage: book,
                 ticket: { CodexTicket(id: $0.id, owner: $0.codexOwner!, title: $0.title, needsSignIn: false) }
-            ).map(\.id)
+            )
+
+            return CodexGatewayHats(
+                all: candidates,
+                candidates: candidates,
+                withoutLimits: CodexGatewayHats.findWithoutLimits(among: candidates, usage: book)
+            )
         }
 
-        XCTAssertEqual(find("a"), ["a", "b"])
-        XCTAssertEqual(find("e"), ["e", "a", "b"])
+        XCTAssertEqual(find("a").next(after: "b", skipping: []).map(\.id), ["a"])
+        XCTAssertEqual(find("e").next(after: "e", skipping: []).map(\.id), ["a", "b"], "the order begins at the worn hat")
+        XCTAssertEqual(find("e").next(after: "a", skipping: []).map(\.id), ["b"])
     }
 }
