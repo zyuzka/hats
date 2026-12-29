@@ -460,6 +460,27 @@ describe('two tool calls at once when the window has to be checked', () => {
     expect(scene.world.logs.filter((line: string) => line.startsWith(WINDOW_OFF)).length).toBe(1)
     expect(scene.world.files.has(STAGE_FILE)).toBe(false)
   })
+
+  test('the second call waits for the check of the first, it does not go by the earlier answer', async ($, on) => {
+    const scene = createScene($, { on })
+    await startUnchecked(scene)
+    scene.world.breakdown = WINDOW_400K
+    let release = () => {}
+    const held = new Promise<void>(resolve => {
+      release = resolve
+    })
+    scene.world.onBreakdown = () => held
+
+    const first = $.tool.call(READ)
+    await scene.world.clock.settle()
+    const second = $.tool.call({ ...READ, file_path: '/w/other.md' })
+    await scene.world.clock.settle()
+    release()
+    const outs = await Promise.all([first, second])
+
+    expect(outs.map((out: any) => out.context ?? [])).toEqual([[], []])
+    expect(scene.world.files.has(STAGE_FILE)).toBe(false)
+  })
 })
 
 describe('the prompt after the own clear that did not enter', () => {

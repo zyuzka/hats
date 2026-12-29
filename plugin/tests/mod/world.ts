@@ -129,6 +129,7 @@ const createWorld = (options: SceneOptions) => {
     rateLimits: [] as unknown[],
     breakdown: { rawMaxTokens: 1000000, autoCompactThreshold: 967000, isAutoCompactEnabled: true } as Record<string, unknown> | null,
     isBreakdownRefused: false,
+    onBreakdown: null as null | (() => Promise<unknown>),
     modelWindow: 1000000,
     usageAsks: [] as unknown[],
     readPaths: [] as string[],
@@ -295,9 +296,10 @@ const runClear = async (world: World) => {
 
 const answerEngine = (world: World, options: SceneOptions) => {
   const { on } = options
-  on('session.usage', (_: any, e: any) => {
+  on('session.usage', async (_: any, e: any) => {
     world.usageAsks.push(e ?? null)
     const isAsked = e?.breakdown === 'summary'
+    if (isAsked && world.onBreakdown !== null) await world.onBreakdown()
     if (isAsked && world.isBreakdownRefused) return { deny: 'breakdown is not known to this Claude Code' }
     const fill = world.percent === undefined ? {} : { tokens: world.percent * 10000, percent: world.percent }
     const breakdown = isAsked && world.breakdown !== null ? { breakdown: world.breakdown } : {}
