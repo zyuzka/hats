@@ -6,6 +6,7 @@ import {
   EPISODE_MS,
   LIMIT_KINDS,
   createEvent,
+  isLimitAsked,
 } from './limit-rules.js'
 
 export const DRAIN_OFF = { isOn: false, minutes: DEFAULTS.drainMinutes }
@@ -35,7 +36,7 @@ const isOpenWait = episode =>
   episode.waiting !== undefined &&
   episode.waiting.cancelled_at === null
 
-export const isWaitLive = episode => isOpenWait(episode) && episode.asked === null
+export const isWaitLive = episode => isOpenWait(episode) && !isLimitAsked(episode)
 
 const isAskedBy = (episode, request) =>
   request !== null && request.limits.some(item => item.episode === episode && item.event === episode.asked)
@@ -43,7 +44,7 @@ const isAskedBy = (episode, request) =>
 export const isLimitDrainCause = episode =>
   episode !== null &&
   episode.save !== null &&
-  episode.asked === null &&
+  !isLimitAsked(episode) &&
   (episode.warned !== null || isWaitLive(episode))
 
 export const hasLimitDrainCause = state => LIMIT_KINDS.some(kind => isLimitDrainCause(state.limits[kind] ?? null))

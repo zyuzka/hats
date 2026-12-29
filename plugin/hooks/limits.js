@@ -19,7 +19,9 @@ import {
   getLimitWarningText,
   isHatsLogin,
   isLimitAskDue,
+  isLimitAsked,
   isLimitWarnDue,
+  isLimitWarned,
   isSameEpisode,
   isUnderHats,
   setEpisode,
@@ -164,8 +166,7 @@ async function takeEarlierSaves($, job) {
       target: item.episode.save,
       lead: item.episode.lead,
     })
-    if (item.episode.warned === null) item.episode.warned = event
-    item.episode.asked = event
+    item.episode.taken = event
   }
   await queueStage($, state)
   tellUser($, getLimitTakenLine(taken, view.now))
@@ -175,9 +176,9 @@ export async function noteLimitSaves($, job) {
   await queueLimitSaves($, { cell: await findCell($), items: job.items, now: job.now })
 }
 
-const isWarningDue = item => isLimitWarnDue(item.episode) || (item.early !== null && item.episode.warned === null)
+const isWarningDue = item => isLimitWarnDue(item.episode) || (item.early !== null && !isLimitWarned(item.episode))
 
-const isAskAhead = item => item.episode.save !== null && item.episode.asked === null
+const isAskAhead = item => item.episode.save !== null && !isLimitAsked(item.episode)
 
 const getLimitWarning = view => {
   const items = view.items.filter(isWarningDue)

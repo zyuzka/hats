@@ -105,8 +105,10 @@ const createEpisode = (job, previous) => ({
   warn: job.thresholds.warn,
   save: job.thresholds.save,
   lead: job.thresholds.lead,
+  after: job.thresholds.after ?? null,
   warned: null,
   asked: null,
+  taken: null,
   waiting: null,
   failedAsks: 0,
   previous,
@@ -123,6 +125,7 @@ export const setEpisode = (limits, job) => {
     current.warn = thresholds.warn
     current.save = thresholds.save
     current.lead = thresholds.lead
+    current.after = thresholds.after ?? current.after
     return current
   }
   limits[kind] = createEpisode(job, current === null ? null : { ...current, previous: null })
@@ -130,9 +133,15 @@ export const setEpisode = (limits, job) => {
   return limits[kind]
 }
 
-export const isLimitWarnDue = episode => episode.warn !== null && episode.percent >= episode.warn && episode.warned === null
+export const isLimitTaken = episode => (episode.taken ?? null) !== null && episode.after === 'clear'
 
-export const isLimitAskDue = episode => episode.save !== null && episode.percent >= episode.save && episode.asked === null
+export const isLimitAsked = episode => episode.asked !== null || isLimitTaken(episode)
+
+export const isLimitWarned = episode => episode.warned !== null || isLimitTaken(episode)
+
+export const isLimitWarnDue = episode => episode.warn !== null && episode.percent >= episode.warn && !isLimitWarned(episode)
+
+export const isLimitAskDue = episode => episode.save !== null && episode.percent >= episode.save && !isLimitAsked(episode)
 
 const findFirstWarning = value => {
   if (!isObject(value) || typeof value.episode !== 'string' || typeof value.at !== 'string') return null
@@ -250,7 +259,7 @@ export const getWhen = (resetsMs, now) => {
   return isToday ? time : `${DAYS[at.getDay()]} ${time}`
 }
 
-const getAsking = items => items.filter(item => item.episode.save !== null && item.episode.asked === null)
+const getAsking = items => items.filter(item => item.episode.save !== null && !isLimitAsked(item.episode))
 
 const getAnchorPart = (asking, drain) => {
   if (asking.length === 0) return ''
@@ -328,6 +337,7 @@ const getEpisodeRecord = (episode, isOuter) => {
     save_percent: episode.save,
     warned: getEventRecord(episode.warned),
     asked: getEventRecord(episode.asked),
+    taken: getEventRecord(episode.taken ?? null),
     waiting: getEventRecord(episode.waiting ?? null),
     failed_asks: episode.failedAsks,
   }
@@ -411,8 +421,10 @@ const findEpisode = (value, isOuter) => {
     warn: value.warn_percent,
     save: value.save_percent,
     lead: null,
+    after: null,
     warned: findEvent(value.warned),
     asked: findEvent(value.asked),
+    taken: findEvent(value.taken),
     waiting: findWaiting(value.waiting),
     failedAsks: Number.isInteger(value.failed_asks) && value.failed_asks > 0 ? value.failed_asks : 0,
     previous: isOuter ? findEpisode(value.previous, false) : null,
