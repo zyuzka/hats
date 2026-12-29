@@ -80,6 +80,35 @@ final class CodexStoreIsolatedTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: index.path))
     }
 
+    func testACodexHatThatIsOnStaysTheWornOneWhenTheListCannotBeSaved() throws {
+        let first = try codex(CodexFixture.work)
+        let second = try codex(CodexFixture.personal)
+        try store.noteCodexWorn(first.id)
+        let files = FileManager.default
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+
+        XCTAssertThrowsError(try store.noteCodexWear(
+            second.id,
+            outcome: .worn(target: second.id, outgoing: nil, parked: nil),
+            renewed: []
+        ))
+        XCTAssertEqual(store.codexActiveID, second.id)
+
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.work, refresh: "r"))
+        XCTAssertEqual(store.codexActiveID, first.id, "Codex itself went back while the list cannot be saved")
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.personal, refresh: "r"))
+
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        store.noticeCodexLive(try CodexFixture.login(CodexFixture.personal, refresh: "r"))
+        let read = AccountStore(
+            osAccount: "isolated",
+            keychain: keychain.world(),
+            index: index,
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        XCTAssertEqual(read.codexActiveID, second.id, "saved at the next look, without another switch")
+    }
+
     func testWearingAnUnknownCodexHatChangesNothing() throws {
         let hat = try codex(CodexFixture.work)
         try store.noteCodexWorn(hat.id)

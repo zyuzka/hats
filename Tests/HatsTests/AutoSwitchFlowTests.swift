@@ -59,6 +59,24 @@ final class AutoSwitchFlowTests: OffMainCase {
         XCTAssertEqual(refusals, 0, line: line)
     }
 
+    func testAHatThatIsOnButNotSavedCountsAsPutOn() {
+        flow = AutoSwitchFlow(
+            desk: desk,
+            decide: { [unowned self] _ in decide() },
+            switching: { _, _ in throw WornButNotSaved(cause: SwitchError.identityUnknown) },
+            settled: { [unowned self] result, outcome in results.append(outcome.getSwitch(from: result)) },
+            refused: { [unowned self] _, _ in refusals += 1 },
+            hasPutOn: { [unowned self] in hasPutOn += 1 },
+            decideAgain: { XCTFail("the hat is on") }
+        )
+
+        start {}
+        runTheMainLoop(until: { hasPutOn == 1 })
+
+        XCTAssertEqual(try? results.first?.get(), true, "the change is noted, so it can be taken back")
+        XCTAssertEqual(refusals, 0)
+    }
+
     func testAReasonThatIsGoneStopsTheChange() {
         start { world.readings[a.id] = used(3) }
 

@@ -80,17 +80,24 @@ extension AccountStore {
     func noticeCodexLive(_ live: Data?) {
         let owner = live.flatMap { CodexAuth(data: $0)?.owner }
         let worn = owner.flatMap { owner in codexHats.first { $0.codexOwner == owner }?.id }
-        guard worn != codexActiveID else { return }
-        Journal.log("codex.wornNoticed", ["hat": worn.map { String($0.prefix(8)) } ?? "none"])
+        let hasMoved = worn != codexActiveID
+        guard hasMoved || hasUnsavedChanges else { return }
+        if hasMoved { Journal.log("codex.wornNoticed", ["hat": worn.map { String($0.prefix(8)) } ?? "none"]) }
         record("the worn Codex hat") { _, codexActiveID in codexActiveID = worn }
+        if codexActiveID != worn { keepInMemory(codexWorn: worn) }
     }
 
     func noteCodexWorn(_ id: String, at now: Date = Date()) throws {
         guard codexHats.contains(where: { $0.id == id }) else { return }
-        try commit { accounts, codexActiveID in
-            codexActiveID = id
-            guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-            accounts[index].lastActivatedAt = now
+        do {
+            try commit { accounts, codexActiveID in
+                codexActiveID = id
+                guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+                accounts[index].lastActivatedAt = now
+            }
+        } catch {
+            keepInMemory(codexWorn: id)
+            throw error
         }
     }
 

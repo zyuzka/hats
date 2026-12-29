@@ -53,7 +53,7 @@ extension AutoSwitchRecord {
 
 extension AutoSwitchOutcome {
     func getSwitch(from result: Result<Bool, Error>) -> Result<Bool, Error> {
-        guard case .fireAfterTheEnd = decision, case .failure(let error) = result, error is WornButNotSaved else {
+        guard decision.isASwitch, case .failure(let error) = result, error is WornButNotSaved else {
             return result
         }
 

@@ -343,12 +343,21 @@ final class CodexDeskQuietTests: XCTestCase {
     func testAFailedRollbackLeavesTheGatewayOnTheLoginInTheFile() throws {
         let (rolling, gatewayDesk) = deskWhoseWriteDoesNotReadBack(failingTheRollback: true)
         defer { withExtendedLifetime(gatewayDesk) {} }
-        let failed = DispatchSemaphore(value: 0)
+        let ended = DispatchSemaphore(value: 0)
+        let outcome = Locked<Result<CodexWorn, Error>?>(nil)
 
-        rolling.wear(personal, among: [work, personal], over: nil) { _, _ in failed.signal() }
+        rolling.wear(personal, among: [work, personal], over: nil) { result, _ in
+            outcome.value = result
+            ended.signal()
+        }
 
-        XCTAssertTrue(hasHappened(failed, within: 5))
+        XCTAssertTrue(hasHappened(ended, within: 5))
+        guard case .success(.worn(let target, _, _))? = outcome.value else {
+            return XCTFail("the new login is in the file, so the hat is on: \(String(describing: outcome.value))")
+        }
+        XCTAssertEqual(target, personal.id)
         XCTAssertEqual(liveRefresh, "p-1", "the new login stayed on the disk")
+        XCTAssertEqual(rolling.world.home.permissions(), 0o600, "nobody else may read it")
         XCTAssertEqual(state.login?.hatID, personal.id, "the gateway still sends with the login that left the file")
     }
 }

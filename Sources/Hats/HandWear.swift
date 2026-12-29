@@ -28,6 +28,10 @@ enum HandWear {
         return true
     }
 
+    static func getTitle(of error: Error) -> String {
+        hasChanged(after: error) ? "The hat is on, but Hats could not save that" : "Could not put that hat on"
+    }
+
     static func hasChanged(after error: Error) -> Bool { error is WornButNotSaved }
 
     static func isWorn(after result: Result<Bool, Error>) -> Bool {

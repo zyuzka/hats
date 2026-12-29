@@ -199,6 +199,25 @@ final class ShownLoginDeskTests: ShownLoginCase {
         }
     }
 
+    func testAHatThatIsOnButNotSavedIsFollowedByASyncAndIsNoRefusal() {
+        setTwoFolders()
+        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
+        asked.value = []
+        var refused = 0
+
+        let result = desk.getResultOfPuttingOn(
+            b.id,
+            reportingErrors: true,
+            switching: { _ in throw WornButNotSaved(cause: SwitchError.identityUnknown) },
+            settling: { _ in },
+            refusing: { _ in refused += 1 }
+        )
+
+        XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is WornButNotSaved) }
+        XCTAssertEqual(refused, 0)
+        XCTAssertGreaterThan(asked.value.count, 1, "claude is asked for the name again after the switch")
+    }
+
     func testAFailedSwitchKeepsTheName() {
         setTwoFolders()
         desk.syncWithTheCurrentConfiguration(reportingErrors: false)

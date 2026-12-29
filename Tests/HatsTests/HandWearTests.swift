@@ -397,6 +397,25 @@ final class HandWearTests: XCTestCase {
         XCTAssertFalse(HandWear.hasChanged(by: .failure(CodexError.noOwner)))
     }
 
+    func testTheTitleSaysThatTheHatIsOnWhenItIs() {
+        let notSaved = WornButNotSaved(cause: SwitchError.identityUnknown)
+        XCTAssertEqual(HandWear.getTitle(of: notSaved), "The hat is on, but Hats could not save that")
+        XCTAssertEqual(HandWear.getTitle(of: SwitchError.identityUnknown), "Could not put that hat on")
+    }
+
+    func testTheButtonsToSwitchBackPutTheHatOnWithoutTheVacationQuestion() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (file, function) in [
+            ("AppDelegate+AutoSwitch", "func switchBack() {"),
+            ("AppDelegate+CodexAutoSwitchToggle", "func switchBackCodex() {"),
+        ] {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/Hats/\(file).swift"), encoding: .utf8)
+            let body = try XCTUnwrap(text.components(separatedBy: function).last?.components(separatedBy: "\n    }").first)
+            XCTAssertTrue(body.contains("wearByHand(record.from, from: .switchBack)"), file)
+        }
+    }
+
     func testTheDialogNamesTheHatAndItsAddressWhenTheyDiffer() {
         var hat = Account(id: "a", email: "a@example.com")
         XCTAssertEqual(HatsCopy.wearingOnVacation(hat).title, "Put on a@example.com? It is on vacation")
