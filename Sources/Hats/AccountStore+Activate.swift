@@ -50,14 +50,17 @@ extension AccountStore {
         guard let parked = try keychain.read(Slot.parked(id)) else {
             throw SwitchError.notCaptured(target.display)
         }
+        try operation?.requireStored(parked, in: Slot.parked(id))
         let liveBefore = try keychain.read(configuration.credentialService)
         try requireStillEmptied(liveBefore, leaving: leaving)
+        try requireNothingMovedDuringTheQuestions(leaving, using: configuration)
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
             for: target
         )
-        Journal.log("activate.begin", beginningOfTheSwitch(
+        operation?.noteStored(incoming, in: Slot.parked(id))
+        journalOnce("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
             liveBefore: liveBefore,
@@ -73,6 +76,32 @@ extension AccountStore {
         )
 
         return try hasPutOn(seen, leaving: leaving)
+    }
+
+    func begin(_ operation: LoginOperation, toPutOn id: String) throws {
+        try requireReadableIndex()
+        guard let target = claudeHats.first(where: { $0.id == id }) else { throw SwitchError.unknownAccount(id) }
+        let slot = Slot.parked(id)
+        guard let parked = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
+        let claimed = try within(operation) {
+            try getClaimedLogin(
+                CredentialPayload(raw: parked),
+                in: slot,
+                of: target
+            )
+        }
+        operation.noteStored(claimed.raw, in: slot)
+    }
+
+    private func requireNothingMovedDuringTheQuestions(
+        _ leaving: LoginToLeave,
+        using configuration: CLIConfiguration
+    ) throws {
+        do {
+            try requireTheNameStillTrue(using: configuration)
+        } catch SwitchError.liveChangedDuringTheCheck where leaving.ended != nil {
+            throw SwitchError.liveMoved("another login")
+        }
     }
 
     func beginningOfTheSwitch(

@@ -3,8 +3,11 @@ import Foundation
 typealias SignInSync = (
     _ reportingErrors: Bool,
     _ claim: CredentialClaim?,
-    _ configuration: CLIConfiguration
-) -> String?
+    _ configuration: CLIConfiguration,
+    _ done: @escaping (_ reconciled: String?) -> Void
+) -> Void
+
+typealias SignInLeaving = (_ configuration: CLIConfiguration, _ done: @escaping () -> Void) -> Void
 
 struct WatchDutyControl {
     let isOnDuty: (Int) -> Bool
@@ -29,8 +32,11 @@ final class LoginWatchRun {
     var windowClosedAt: Date?
     private var sawTheSignInRunning = false
 
-    var syncWithWorld: SignInSync = { _, _, _ in nil }
-    var configurationLeft: (CLIConfiguration) -> Void = { _ in Journal.log("login.leftIgnored") }
+    var syncWithWorld: SignInSync = { $3(nil) }
+    var configurationLeft: SignInLeaving = { _, done in
+        Journal.log("login.leftIgnored")
+        done()
+    }
     var lastTrouble: () -> String? = { nil }
     var closeTheLoginWindow: () -> Void = { Journal.log("login.closeIgnored") }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
@@ -83,25 +89,33 @@ final class LoginWatchRun {
         let credentialMoved = LiveSlotNow.hasChanged(from: credentialBefore, to: reading.slot)
         let completed = watch.hasCompleted(identityNow: reading.identity, credentialMoved: credentialMoved)
 
-        if !observedTheLogin, completed || windowClosedAt != nil {
-            let claim = CredentialClaim(
-                observed: reading.identity,
-                slot: reading.slot,
-                completed: completed,
-                credentialMoved: credentialMoved
-            )
-            let reconciled = syncWithWorld(
-                false,
-                claim,
-                configuration
-            )
-            if completed, let reconciled, watch.hasSettled(onReconciled: reconciled) {
-                observedTheLogin = true
-                configurationLeft(configuration)
+        guard !observedTheLogin, completed || windowClosedAt != nil else {
+            return goOn(after: reading, completed: completed)
+        }
+        let claim = CredentialClaim(
+            observed: reading.identity,
+            slot: reading.slot,
+            completed: completed,
+            credentialMoved: credentialMoved
+        )
+        syncWithWorld(
+            false,
+            claim,
+            configuration
+        ) { [self] reconciled in
+            guard completed, let reconciled, watch.hasSettled(onReconciled: reconciled) else {
+                return goOn(after: reading, completed: completed)
+            }
+            observedTheLogin = true
+            configurationLeft(configuration) { [self] in
                 signInSettled()
+                goOn(after: reading, completed: completed)
             }
         }
+    }
 
+    private func goOn(after reading: LoginWatchReading, completed: Bool) {
+        guard isStillOurs() else { return }
         if windowClosedAt == nil, hasTheLoginWindowClosed(reading, completed: completed) {
             windowClosedAt = Date()
         }

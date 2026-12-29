@@ -48,7 +48,6 @@ extension AccountStore {
         try replaceTheLive(
             seen,
             ownedBy: owner,
-            namedAs: stated,
             statedIn: stateFile
         )
 
@@ -58,14 +57,13 @@ extension AccountStore {
     private func replaceTheLive(
         _ seen: LoginsBeforeTheSwitch,
         ownedBy owner: LiveLoginOwner?,
-        namedAs stated: String?,
         statedIn stateFile: CLIStateReading
     ) throws {
         let stateFileURL = try stateFile.require()
         let outgoing = try seen.live.flatMap { live in
             try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
         }
-        try requireStillNamed(stated, using: seen.configuration)
+        try requireTheNameStillTrue(using: seen.configuration)
         try requireUnchanged(seen)
         if let outgoing {
             try requireUnchanged(outgoing)
@@ -109,7 +107,7 @@ extension AccountStore {
         Journal.log("activate.done", [
             "target": target.email,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": getLiveIdentity(using: configuration).email ?? "-",
+            "stampSays": getFacts(in: configuration, readingTheLogin: false).names?.first ?? "-",
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,

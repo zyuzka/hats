@@ -52,6 +52,7 @@ extension AppDelegate {
         if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex {
             return wearCodex(id, over: codexOwner(of: worn), then: done)
         }
+        guard changing == nil, shownLogin.canStartASwitch(byHand: true) else { return redraw() }
         changing = id
         let takenAway = whatTheWearTakesAway()
         redraw()
@@ -72,12 +73,13 @@ extension AppDelegate {
         to id: String,
         over shown: (expected: String?, configuration: CLIConfiguration?),
         puttingBack takenAway: WhatTheWearTookAway,
-        then done: (Bool) -> Void
+        then done: @escaping (Bool) -> Void
     ) {
-        let result = shownLogin.getResultOfPuttingOn(
-            id,
+        let hasStarted = shownLogin.hasStartedPuttingOn(HatToPutOn(
+            hat: id,
+            isByHand: true,
             reportingErrors: true,
-            switching: { configuration in
+            switching: { [self] configuration in
                 try store.hasSwitched(
                     to: id,
                     over: shown.expected,
@@ -87,7 +89,8 @@ extension AppDelegate {
                     using: configuration
                 )
             },
-            settling: { result in
+            settling: { [self] result in
+                changing = nil
                 switch result {
                 case .success(let hasChanged):
                     done(hasChanged)
@@ -97,17 +100,21 @@ extension AppDelegate {
                     done(HandWear.hasChanged(after: error))
                     putBackWhatTheWearTookAway(takenAway)
                 }
-                changing = nil
             },
-            refusing: { error in createRefusalFlow(polling: .person).take(error, of: id) }
-        )
-        switch result {
-        case .success:
-            usage.poll(hatsForUsage(), from: .person)
-        case .failure(SwitchError.liveMoved) where shown.expected != nil:
-            break
-        case .failure(let error):
-            HatDialogs.present(error)
-        }
+            refusing: { [self] error in createRefusalFlow(polling: .person).take(error, of: id) },
+            done: { [self] result in
+                switch result {
+                case .success:
+                    usage.poll(hatsForUsage(), from: .person)
+                case .failure(SwitchError.liveMoved) where shown.expected != nil:
+                    break
+                case .failure(let error):
+                    RunLoop.main.perform { HatDialogs.present(error) }
+                }
+            }
+        ))
+        guard !hasStarted else { return }
+        changing = nil
+        redraw()
     }
 }

@@ -39,7 +39,7 @@ extension AccountStore {
         ]
         var said: LiveLoginOwner?
         if let doubt = match.doubt {
-            let verdict = getProfileVerdict(on: live, expecting: stated)
+            let verdict = try getProfileVerdict(on: live, expecting: stated)
             if verdict.identity == nil {
                 match = getMatchWithNoSlotSkipped(
                     for: live,
@@ -48,7 +48,7 @@ extension AccountStore {
                 )
             }
             try requireUnchanged(live, inSlot: configuration.credentialService)
-            try requireStillNamed(stated, using: configuration)
+            try requireTheNameStillTrue(using: configuration)
             line["reason"] = doubt
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
@@ -59,13 +59,13 @@ extension AccountStore {
         let owner = said ?? getOwner(from: match, statedAs: stated)
         line["by"] = owner.source.rawValue
         line["owner"] = owner.email
-        journaling("live.owner", line)
+        journalOnce("live.owner", line)
 
         return owner
     }
 
-    func getProfileVerdict(on credential: Data, expecting expected: String) -> IdentityVerdict {
-        IdentityCheck.of(
+    func getProfileVerdict(on credential: Data, expecting expected: String) throws -> IdentityVerdict {
+        try IdentityCheck.of(
             expected,
             credential: CredentialPayload(raw: credential),
             fetching: getAnswer
@@ -84,7 +84,7 @@ extension AccountStore {
 
     func getStatedOwner(of live: Data?, using configuration: CLIConfiguration) throws -> String? {
         guard live != nil else { return nil }
-        guard let email = getLiveIdentity(using: configuration).email else { throw SwitchError.identityUnknown }
+        guard let email = try getAnsweredName(using: configuration).email else { throw SwitchError.identityUnknown }
 
         return email
     }

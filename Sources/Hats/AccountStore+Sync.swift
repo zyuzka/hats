@@ -12,28 +12,26 @@ extension AccountStore {
         FoundConfiguration { try CLIState.configurationNow(world: system, within: budget) }
     }
 
-    func getShownLogin(using found: FoundConfiguration, knowing known: ShownLogin) -> ShownLogin {
-        switch found {
-        case .success(let configuration):
-            return .read(getLiveIdentity(using: configuration), using: configuration)
-        case .failure(CLIStateError.liveSessionsUnreadable):
-            return known
-        case .failure:
-            let own = CLIState.getOwnConfiguration(world: system)
-            return .read(getLiveIdentity(using: own), using: own)
-        }
+    func getShownLogin(from look: ClaudeLook, knowing known: ShownLogin) -> ShownLogin {
+        look.name.map { .read($0.identity, using: $0.configuration) } ?? known
     }
 
     func getSync(
-        using found: FoundConfiguration,
+        from look: ClaudeLook,
         knowing known: ShownLogin,
         claiming claim: CredentialClaim,
         activating: Bool
     ) -> LiveSync {
-        let shown = getShownLogin(using: found, knowing: known)
-        let outcome = found.flatMap { configuration in
+        let shown = getShownLogin(from: look, knowing: known)
+        let outcome = look.found.flatMap { configuration in
             Result {
-                try reconcileWithLiveLogin(
+                if case .account = shown.identity, look.name?.facts.live == .unreadable {
+                    try requireReadableIndex()
+                    lastLiveRead = nil
+                    return ReconcileOutcome.liveSlotUnreadable
+                }
+
+                return try reconcileWithLiveLogin(
                     observing: shown.identity,
                     claiming: claim,
                     using: configuration,

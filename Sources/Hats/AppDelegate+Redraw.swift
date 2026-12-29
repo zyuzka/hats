@@ -21,10 +21,8 @@ extension AppDelegate {
         snapshot.keychain = usage.getKeychainStanding(of: snapshot.rows.map(\.id))
         snapshot.codexRows = codexRows(chromeNames: chromeNames)
         snapshot.codexKeychain = codex.usage.getKeychainStanding(of: snapshot.codexRows.map(\.id))
-        let taken: [Session]?? = lookAtTheProcessTable ?? (somebodyLooks
-            ? .some(SessionDiscovery.everySessionSeenRecently())
-            : nil)
-        if let taken {
+        if somebodyLooks { seenSessions.lookAgainWhenOld { [weak self] in self?.redraw() } }
+        if somebodyLooks, let taken = seenSessions.latest {
             snapshot.everySession = taken
             snapshot.sessions = taken.map { SessionsState.counted($0.filter(\.isInteractive)) } ?? .unknown
         } else {
@@ -43,6 +41,7 @@ extension AppDelegate {
         snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
         snapshot.setUpdates(from: updater)
         snapshot.changing = changing
+        snapshot.changingOnCodex = changingOnCodex
         snapshot.startAtLogin = LoginItem.currentFace
         snapshot.retiredPort = GatewayProcess.retiredPort
         snapshot.gatewayCheckTrouble = GatewayProcess.checkFileTrouble
@@ -121,29 +120,24 @@ extension AppDelegate {
     func redrawAndDecide() {
         CodexServiceStaleLogin.shared.recheckIfNeeded()
         loginEnd.noteAPoll()
-        withOneLookAtTheProcessTable {
-            redraw()
-            releaseTheRetiredListenerIfNothingNeedsIt()
-            GatewayProcess.syncTheCheckFile()
-            decideAutoSwitch(from: .aPollLanded)
-        }
+        redraw()
+        releaseTheRetiredListenerIfNothingNeedsIt()
+        GatewayProcess.syncTheCheckFile()
+        decideAutoSwitch(from: .aPollLanded)
         checkTheAutoCompactWindowOfNewModels()
-    }
-
-    var wantsTheProcessTable: Bool {
-        GatewayProcess.hasARetiredListener || popover.isShown || sessions.isVisible
     }
 
     func releaseTheRetiredListenerIfNothingNeedsIt() {
         guard GatewayProcess.hasARetiredListener else { return }
-        let live: [Session]? = lookAtTheProcessTable ?? SessionDiscovery.everySessionSeenRecently()
-        let verdict = GatewayRetirement.verdict(
-            hasRetired: true,
-            retiredPort: GatewayProcess.retiredPort,
-            sessions: live
-        )
-        guard verdict == .releaseIt else { return }
-        GatewayProcess.closeTheRetiredListener()
-        redraw()
+        seenSessions.look { [weak self] live in
+            let verdict = GatewayRetirement.verdict(
+                hasRetired: GatewayProcess.hasARetiredListener,
+                retiredPort: GatewayProcess.retiredPort,
+                sessions: live
+            )
+            guard verdict == .releaseIt else { return }
+            GatewayProcess.closeTheRetiredListener()
+            self?.redraw()
+        }
     }
 }

@@ -17,7 +17,7 @@ extension AccountStore {
             live = data
         }
         let stated: String
-        switch getLiveIdentity(using: configuration) {
+        switch try getAnsweredName(using: configuration) {
         case .loggedOut:
             return
         case .unreadable:
@@ -45,6 +45,7 @@ extension AccountStore {
         }
 
         let outgoing = try getLoginToKeep(of: live, for: hat)
+        try requireTheNameStillTrue(using: configuration)
         try requireUnchanged(live, inSlot: configuration.credentialService)
         try requireUnchanged(outgoing)
         try park(outgoing, statedIn: configuration.stateFile())

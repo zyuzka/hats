@@ -77,11 +77,11 @@ extension AppDelegate {
     func wearCodex(_ id: String, over expected: CodexOwner?, then done: @escaping (Bool) -> Void) {
         guard let hat = store.codexHats.first(where: { $0.id == id }),
               let ticket = store.codexTicket(hat) else { return done(false) }
-        changing = id
+        changingOnCodex = id
         redraw()
         codex.desk.wear(ticket, among: store.codexTickets, over: expected) { [weak self] result, renewed in
             guard let self else { return }
-            self.changing = nil
+            self.changingOnCodex = nil
             done(HandWear.hasChanged(by: result))
             switch result {
             case .success(let worn):

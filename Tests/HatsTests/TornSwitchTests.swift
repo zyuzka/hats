@@ -365,8 +365,8 @@ final class TornSwitchTests: XCTestCase {
         ])
         let count = { (hat: Account) in readsBeforeTheQuestion.filter { $0 == Slot.parked(hat.id) }.count }
         XCTAssertEqual(count(world.b), 0)
-        XCTAssertEqual(count(world.a), 1, "one read for both questions")
-        XCTAssertEqual(count(world.c), 2, "read before and after the claim of its token, not again for them")
+        XCTAssertEqual(count(world.a), 2, "one read by each of the two attempts")
+        XCTAssertEqual(count(world.c), 4, "one read by each of the three attempts, and one after the claim of its token")
         XCTAssertFalse(world.keychain.reads.contains(Slot.parked(world.b.id)))
         XCTAssertEqual(
             lines.last { $0.operation == "live.owner" }?.details["unreadableSlots"],
@@ -783,7 +783,7 @@ final class TornSwitchTests: XCTestCase {
             incoming: loginB
         )
 
-        XCTAssertThrowsError(try world.store.putTheNameRight(seen, in: stateFile)) {
+        XCTAssertThrowsError(try world.store.atOnce { try world.store.putTheNameRight(seen, in: stateFile) }) {
             guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
         }
         assertNothingWritten(world, named: mailA)
@@ -842,17 +842,16 @@ final class TornSwitchTests: XCTestCase {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-                .appendingPathComponent("Sources/Hats/AppDelegate+Actions.swift"),
+                .appendingPathComponent("Sources/Hats/HatAddition.swift"),
             encoding: .utf8
         )
         let marks = try [
-            "let configuration = try self.store.findConfiguration().get()",
-            "self.store.getLiveIdentity(using: configuration)",
-            "self.store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
-            "self.store.add(",
-            "if canStoreIt {",
-            "self.store.capture(into: hat.id, using: configuration)",
-            "self.login.begin(hat.id",
+            "store.lookBeforeAWrite()",
+            "store.getAnsweredName(using: configuration)",
+            "store.canStoreTheLiveLogin(for: wanted.email, using: configuration)",
+            "store.add(",
+            "guard canStoreIt else { return .needsALogin(hat) }",
+            "store.capture(into: hat.id, using: configuration)",
         ].map { try XCTUnwrap(source.range(of: $0), $0).lowerBound }
 
         XCTAssertEqual(

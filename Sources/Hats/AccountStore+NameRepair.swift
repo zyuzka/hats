@@ -39,6 +39,7 @@ extension AccountStore {
         }
         let stateFileURL = try stateFile.require()
         let outgoing = try live == seen.incoming ? nil : getLoginToKeep(of: live, for: target)
+        try requireTheNameStillTrue(using: seen.configuration)
         try requireUnchanged(seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
         var isParked = true
@@ -101,9 +102,9 @@ extension AccountStore {
             among: logins
         )
         guard (match.holders + match.unreadable).contains(where: { $0 != target.id }) else { return }
-        let verdict = getProfileVerdict(on: incoming, expecting: target.email)
+        let verdict = try getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))
-        journaling("incoming.owner", [
+        journalOnce("incoming.owner", [
             "target": target.email,
             "incoming": Journal.fingerprint(incoming),
             "reason": match.doubt ?? "-",

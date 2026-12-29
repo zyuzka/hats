@@ -54,6 +54,8 @@ final class AccountStore {
 
     private var unclaimedMismatch = NoteOnChange()
 
+    let turns = ClaudeTurns()
+
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
 
     var fetchingTokenIdentity: (String) -> ProfileFetch
@@ -339,7 +341,11 @@ final class AccountStore {
         return account
     }
 
-    func beginLogin(_ id: String, using configuration: CLIConfiguration) throws -> SignInCommand {
+    func beginLogin(
+        _ id: String,
+        from copy: ClaudeCopy,
+        using configuration: CLIConfiguration
+    ) throws -> SignInCommand {
         try requireReadableIndex()
         guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
@@ -348,7 +354,7 @@ final class AccountStore {
             throw SwitchError.noBrowser(account.display)
         }
         let command = try SignInCommand.of(
-            executable: system.copyForSignIn([]).path,
+            executable: copy.path,
             email: account.email,
             browser: account.browser,
             environment: configuration.getEnvironment(replacingIn: system.ownEnvironment())

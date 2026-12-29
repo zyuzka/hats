@@ -63,21 +63,29 @@ extension AppDelegate {
         to id: String,
         outcome: AutoSwitchOutcome,
         at now: Date,
-        titles: (String) -> String
+        titles: @escaping (String) -> String
     ) {
-        guard outcome.record != nil else { return }
-        let result = shownLogin.getResultOfPuttingOn(
-            id,
+        guard outcome.record != nil, changing == nil else { return }
+        let policy = settings.autoSwitch
+        _ = shownLogin.hasStartedPuttingOn(HatToPutOn(
+            hat: id,
+            isByHand: false,
             reportingErrors: false,
-            switching: { configuration in
-                try store.hasSwitched(
+            switching: { [self] configuration in
+                try AutoSwitchOvertaken.requireStillWanted(
+                    policy,
+                    now: settings.autoSwitch,
+                    target: store.accounts.first { $0.id == id }
+                )
+
+                return try store.hasSwitched(
                     by: outcome,
                     meters: wornMetersForTheJournal(),
                     targetMeters: metersForTheJournal(of: id),
                     using: configuration
                 )
             },
-            settling: { result in
+            settling: { [self] result in
                 noteTheAutoSwitch(
                     result,
                     of: outcome,
@@ -85,10 +93,12 @@ extension AppDelegate {
                     titles: titles
                 )
             },
-            refusing: { error in createRefusalFlow(polling: .outOfBand).take(error, of: id) }
-        )
-        guard case .success(true) = outcome.getSwitch(from: result) else { return }
-        usage.poll(hatsForUsage(), from: .outOfBand)
+            refusing: { [self] error in createRefusalFlow(polling: .outOfBand).take(error, of: id) },
+            done: { [self] result in
+                guard case .success(true) = outcome.getSwitch(from: result) else { return }
+                usage.poll(hatsForUsage(), from: .outOfBand)
+            }
+        ))
     }
 
     private func noteTheAutoSwitch(
@@ -122,6 +132,8 @@ extension AppDelegate {
             }
         case .success(false), .failure(SwitchError.liveMoved):
             noteTheLoginMoved(record)
+        case .failure(is AutoSwitchOvertaken):
+            Journal.log("autoSwitch.overtaken", ["to": record.to])
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
             loginEnd.tellTheFailure(of: outcome, because: error, title: titles)

@@ -426,7 +426,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
         keychain.contents[live] = keychain.contents[bSlot]
         system.table = { _ in nil }
 
-        XCTAssertTrue(try store.hasSwitched(
+        XCTAssertTrue(try store.hasSwitchedAtOnce(
             to: hats[1].id,
             over: nil,
             meters: .unavailable,
@@ -461,7 +461,7 @@ final class HeldRenewalSwitchTests: XCTestCase {
         keychain.contents[session.credentialService] = keychain.contents[live]
         keychain.contents[live] = keychain.contents[bSlot]
 
-        XCTAssertThrowsError(try store.hasSwitched(
+        XCTAssertThrowsError(try store.hasSwitchedAtOnce(
             to: hats[1].id,
             over: nil,
             meters: .unavailable,

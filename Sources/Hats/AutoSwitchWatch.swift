@@ -49,7 +49,7 @@ final class AutoSwitchWatch {
     var renewals = HeldRenewals.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
     var getStanding: (_ polled: CLIConfiguration?, _ live: LiveLoginState?) -> ShownLogin.Standing = { _, _ in .same }
-    var hasSyncedTheShownLogin: () -> Bool = { false }
+    var syncTheShownLogin: (_ done: @escaping (_ hasSynced: Bool) -> Void) -> Void = { $0(false) }
     var rememberedLogin: () -> WornLogin? = { nil }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var knownHats: () -> [Account] = {
@@ -163,26 +163,8 @@ final class AutoSwitchWatch {
 
     func forgetTheMissedPolls() { missed.forget() }
 
-    static func readingsAfterAPoll(
-        _ existing: [String: UsageReading],
-        keeping ids: Set<String>,
-        batch: Batch
-    ) -> [String: UsageReading] {
-        existing.kept(for: ids)
-            .filter { batch.troubles[$0.key]?.keepsAnEarlierReading ?? true }
-            .merging(batch.readings) { _, new in new }
-    }
-
-    static func getWeeklyEverRead(
-        _ existing: Set<String>,
-        keeping ids: Set<String>,
-        batch: Batch
-    ) -> Set<String> {
-        existing.intersection(ids).union(batch.readings.filter { $0.value.weekly != nil }.keys)
-    }
-
     func landed(_ batch: Batch, polled: Hats, from source: PollSource) {
-        var batch = batch.getBatch(respecting: memory)
+        let batch = batch.getBatch(respecting: memory)
         let taken = batch.renewals.isEmpty ? [] : onRenewals(batch.renewals)
         let renewed = taken.subtracting(batch.refusedWhileParked)
         if !renewed.isEmpty { onAuthObservation([], renewed) }
@@ -191,7 +173,42 @@ final class AutoSwitchWatch {
         isRepeated = false
         let mustSync = !wasRepeated && isStillOf(polled)
             && (getStanding(batch.configuration, batch.liveLogin?.state) != .same || batch.mustRereadTheName)
-        let hasSynced = mustSync && hasSyncedTheShownLogin()
+        guard mustSync else {
+            return settle(
+                batch,
+                polled: polled,
+                from: source,
+                after: .noSync(wasRepeated: wasRepeated)
+            )
+        }
+        syncTheShownLogin { [weak self] hasSynced in
+            guard let self else { return }
+            settle(
+                batch.getBatch(respecting: memory),
+                polled: polled,
+                from: source,
+                after: .sync(hasSynced: hasSynced)
+            )
+        }
+    }
+
+    private enum Landing {
+        case noSync(wasRepeated: Bool)
+        case sync(hasSynced: Bool)
+    }
+
+    private func settle(
+        _ landed: Batch,
+        polled: Hats,
+        from source: PollSource,
+        after landing: Landing
+    ) {
+        var batch = landed
+        var (wasRepeated, mustSync, hasSynced) = (false, false, false)
+        switch landing {
+        case .noSync(let repeated): wasRepeated = repeated
+        case .sync(let synced): (mustSync, hasSynced) = (true, synced)
+        }
         inFlight = false
         guard timer != nil else {
             pending = nil
@@ -385,36 +402,10 @@ final class AutoSwitchWatch {
         )
     }
 
-    static func noteOutcomes(into backoff: inout RenewalBackoff,
-                             batch: Batch,
-                             every interval: TimeInterval,
-                             at now: Date) {
-        for id in batch.renewals.keys { backoff.succeeded(id) }
-        for id in batch.readings.keys where !batch.waiting.contains(id) { backoff.succeeded(id) }
-        for (id, trouble) in batch.troubles {
-            guard case .renewalFailed = trouble else { continue }
-            backoff.failed(id, at: now, pollingEvery: interval)
-        }
-        for id in batch.waiting {
-            backoff.failed(
-                id,
-                at: now,
-                pollingEvery: interval,
-                isWorn: batch.logins[id]?.isWorn ?? false
-            )
-        }
-    }
-
     var roseWhileParked: [String: Int] { parked.rises }
 
     func getRoomSeenAt(_ id: String) -> Date? {
         refusedWhileParked.contains(id) ? .distantPast : readAt[id]
-    }
-
-    static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
-
-    static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
-        Dictionary(uniqueKeysWithValues: ids.map { ($0, date) })
     }
 }
 

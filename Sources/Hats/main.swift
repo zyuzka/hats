@@ -35,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var sessionModels = SessionModels()
     var checkedModels: Set<String> = []
     var changing: String?
-    var lookAtTheProcessTable: [Session]??
+    var changingOnCodex: String?
+    var isAskingToQuit = false
+    let seenSessions = SeenSessions()
     var updater: AppUpdater?
     let handoffWork = SessionHandoffWork(world: .real)
     lazy var handoff = SessionHandoffFlow(
@@ -47,16 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         show: { [weak self] in self?.redraw() }
     )
     lazy var codexPlugin = CodexPluginFlow.real(CodexPluginProvenance.bundledVersion) { [weak self] in self?.redraw() }
-
-    func withOneLookAtTheProcessTable(_ body: () -> Void) {
-        guard lookAtTheProcessTable == nil, wantsTheProcessTable else {
-            body()
-            return
-        }
-        lookAtTheProcessTable = .some(SessionDiscovery.everySessionSeenRecently())
-        defer { lookAtTheProcessTable = nil }
-        body()
-    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         EditMenu.install()
@@ -81,12 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.willShow = { [weak self] in
             let openedAt = Date()
             self?.store.lastLiveRead = nil
-            self?.withOneLookAtTheProcessTable {
-                self?.releaseTheRetiredListenerIfNothingNeedsIt()
-                self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: false)
+            self?.redraw()
+            self?.releaseTheRetiredListenerIfNothingNeedsIt()
+            self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: false) { [weak self] _ in
                 self?.decideEverySwitch(from: .thePopoverOpened)
+                self?.askTheSilentKeychainAgain(since: openedAt)
             }
-            self?.askTheSilentKeychainAgain(since: openedAt)
         }
         attachTheShownLogin()
         store.findRememberedLogin = { [weak self] in self?.settings.wornLogin }
@@ -119,12 +111,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         redraw()
         DispatchQueue.main.async { [weak self] in
-            self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: true)
+            self?.shownLogin.syncWithTheCurrentConfiguration(reportingErrors: true) { _ in return }
         }
         offerThePluginUpdateOnce()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        store.turns.stop()
         usage.stop()
         noteTheLostCodexAnswers()
         usage.noteTheRenewalsLostAtTheQuit()

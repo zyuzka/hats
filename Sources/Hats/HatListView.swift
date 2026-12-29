@@ -64,7 +64,7 @@ struct HatListView: View {
             ForEach(rows) { row in
                 HatRowView(
                     row: row,
-                    isChanging: snapshot.changing == row.id,
+                    isChanging: [snapshot.changing, snapshot.changingOnCodex].contains(row.id),
                     handover: snapshot.getHandover(for: row),
                     display: snapshot.settings.usageDisplay,
                     tool: row.tool,

@@ -345,7 +345,7 @@ final class SessionSettingsTests: XCTestCase {
 
         XCTAssertTrue(try store.canStoreTheLiveLogin(for: targetEmail, using: configuration))
         let hat = try store.add(email: targetEmail, browser: nil)
-        try store.capture(into: hat.id, using: configuration)
+        try store.atOnce { try store.capture(into: hat.id, using: configuration) }
 
         XCTAssertEqual(keychain.contents[Slot.parked(hat.id)], live)
         XCTAssertTrue(system.processTables.isEmpty, "none of them looks for a configuration of its own")
@@ -397,8 +397,8 @@ final class SessionSettingsTests: XCTestCase {
         XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], live)
         XCTAssertEqual(
             asked.value.count,
-            3,
-            "the stated name, the second look and the line of the journal"
+            1,
+            "the stated name; the second look and the line of the journal read the file of the folder"
         )
         XCTAssertEqual(Set(asked.value), [session])
     }
@@ -531,7 +531,7 @@ final class SessionSettingsTests: XCTestCase {
             ),
         ]
 
-        try store.parkTheLiveLoginBeforeSigningIn(target, using: configuration)
+        try store.atOnce { try store.parkTheLiveLoginBeforeSigningIn(target, using: configuration) }
 
         XCTAssertEqual(
             keychain.contents[Slot.parked(worn.id)],
@@ -558,7 +558,7 @@ final class SessionSettingsTests: XCTestCase {
         )
         keychain.contents = [configuration.credentialService: live]
 
-        XCTAssertNoThrow(try store.parkTheLiveLoginBeforeSigningIn(target, using: configuration))
+        XCTAssertNoThrow(try store.atOnce { try store.parkTheLiveLoginBeforeSigningIn(target, using: configuration) })
 
         XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], live)
     }
@@ -583,15 +583,14 @@ final class SessionSettingsTests: XCTestCase {
         try Data("{}".utf8).write(to: folder.appendingPathComponent(".claude.json"))
         let flow = LoginFlow(store: store, window: window)
         flow.journaling = { _, _ in }
-        flow.syncWithWorld = { _, claim, configuration in
+        flow.syncWithWorld = { _, claim, configuration, done in
             guard let claim, let outcome = try? store.reconcileWithLiveLogin(
                 observing: store.getLiveIdentity(using: configuration),
                 claiming: claim,
                 using: configuration,
                 activating: true
-            ), case .reconciled(let account, _) = outcome else { return nil }
-
-            return account
+            ), case .reconciled(let account, _) = outcome else { return done(nil) }
+            done(account)
         }
         var isSettled = false
         flow.signInSettled = { isSettled = true }

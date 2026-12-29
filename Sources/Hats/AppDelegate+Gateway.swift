@@ -6,13 +6,18 @@ extension AppDelegate {
     }
 
     func setGateway(enabled: Bool) {
+        guard !enabled else { return applyGateway(enabled: true) }
+        seenSessions.look { [weak self] live in self?.stopTheGateway(knowing: live) }
+    }
+
+    private func stopTheGateway(knowing live: [Session]?) {
         let decision = GatewayStopDecision.of(
-            enabled: enabled,
+            enabled: false,
             ports: GatewayProcess.heldPorts,
-            sessions: SessionDiscovery.everySessionSeenRecently()
+            sessions: live
         )
         guard case .ask(let cost) = decision else {
-            applyGateway(enabled: enabled)
+            applyGateway(enabled: false)
             return
         }
         popover.close()
@@ -74,9 +79,13 @@ extension AppDelegate {
     }
 
     func restartGateway() {
+        seenSessions.look { [weak self] live in self?.restartGateway(knowing: live) }
+    }
+
+    private func restartGateway(knowing live: [Session]?) {
         let decision = GatewayStopDecision.forARestart(
             ports: GatewayProcess.heldPorts,
-            sessions: SessionDiscovery.everySessionSeenRecently()
+            sessions: live
         )
         guard case .ask(let cost) = decision else {
             startOrStopTheGateway()

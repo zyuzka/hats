@@ -40,7 +40,7 @@ final class SignInSettledTests: XCTestCase {
     func testASettledSignInIsAnnouncedSoFreshLimitsCanBeRead() {
         let announced = expectation(description: "the settled sign-in was announced")
         let watch = run(world())
-        watch.syncWithWorld = { _, _, _ in "a@b.com" }
+        watch.syncWithWorld = { $3("a@b.com") }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()
@@ -52,14 +52,15 @@ final class SignInSettledTests: XCTestCase {
         let announced = expectation(description: "the settled sign-in was announced")
         let watch = run(world())
         var steps: [String] = []
-        watch.syncWithWorld = { [configuration] _, _, used in
+        watch.syncWithWorld = { [configuration] _, _, used, done in
             XCTAssertEqual(used, configuration)
             steps.append("sync")
-            return "a@b.com"
+            done("a@b.com")
         }
-        watch.configurationLeft = { [configuration] in
-            XCTAssertEqual($0, configuration)
+        watch.configurationLeft = { [configuration] left, done in
+            XCTAssertEqual(left, configuration)
             steps.append("left")
+            done()
         }
         watch.signInSettled = {
             steps.append("settled")
@@ -87,12 +88,15 @@ final class SignInSettledTests: XCTestCase {
         )
         let watch = run(nothingArrived, until: Date())
         var used: [CLIConfiguration] = []
-        watch.syncWithWorld = { _, claim, configuration in
+        watch.syncWithWorld = { _, claim, configuration, done in
             XCTAssertNil(claim)
             used.append(configuration)
-            return nil
+            done(nil)
         }
-        watch.configurationLeft = { _ in left.fulfill() }
+        watch.configurationLeft = { _, done in
+            left.fulfill()
+            done()
+        }
 
         watch.start()
         wait(for: [left], timeout: 10)
@@ -104,7 +108,7 @@ final class SignInSettledTests: XCTestCase {
         let announced = expectation(description: "announced")
         announced.isInverted = true
         let watch = run(world())
-        watch.syncWithWorld = { _, _, _ in "someone.else@b.com" }
+        watch.syncWithWorld = { $3("someone.else@b.com") }
         watch.signInSettled = { announced.fulfill() }
 
         watch.start()

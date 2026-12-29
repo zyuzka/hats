@@ -93,7 +93,15 @@ extension AppDelegate {
     }
 
     func quit() {
-        let live = SessionDiscovery.everySessionSeenRecently()
+        guard !isAskingToQuit else { return }
+        isAskingToQuit = true
+        seenSessions.look { [weak self] live in
+            RunLoop.main.perform { self?.quit(knowing: live) }
+        }
+    }
+
+    private func quit(knowing live: [Session]?) {
+        isAskingToQuit = false
         let threads = codexThreadsThroughTheGateway
         let costs = [
             HatsCopy.quitCost(live.map(SessionsState.counted) ?? .unknown),

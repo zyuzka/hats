@@ -9,9 +9,10 @@ extension AccountStore {
         guard let live = try keychain.read(configuration.credentialService) else {
             throw SwitchError.nothingToCapture
         }
-        guard let liveEmail = getLiveIdentity(using: configuration).email else {
+        guard let liveEmail = try getAnsweredName(using: configuration).email else {
             throw SwitchError.identityUnknown
         }
+        try requireTheNameStillTrue(using: configuration)
         try capture(
             into: id,
             observing: liveEmail,

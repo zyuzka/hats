@@ -98,7 +98,7 @@ extension AccountStore {
             statedAs: stated,
             in: stateFileURL
         )
-        try requireStillNamed(stated, using: seen.configuration)
+        try requireTheNameStillTrue(using: seen.configuration)
         try requireUnchanged(seen)
         var incoming = seen.incoming
         if let services {
@@ -125,7 +125,7 @@ extension AccountStore {
         _ seen: LoginsBeforeTheSwitch,
         leaving: LoginToLeave
     ) throws -> String? {
-        let identity = getLiveIdentity(using: seen.configuration)
+        let identity = try getAnsweredName(using: seen.configuration)
         guard identity != .unreadable else { throw SwitchError.identityUnknown }
         guard let ended = leaving.ended else {
             try requireStillLive(leaving.expected, stated: identity.email, ownedBy: nil)

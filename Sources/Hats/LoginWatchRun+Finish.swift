@@ -23,11 +23,12 @@ extension LoginWatchRun {
                 : "the watch ran out of time",
             "lastTrouble": lastTrouble() ?? "none",
         ])
-        _ = syncWithWorld(
+        syncWithWorld(
             false,
             nil,
             configuration
-        )
-        configurationLeft(configuration)
+        ) { [self] _ in
+            configurationLeft(configuration) { return }
+        }
     }
 }
