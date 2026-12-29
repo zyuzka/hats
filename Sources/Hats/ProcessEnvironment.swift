@@ -21,17 +21,25 @@ enum ProcessEnvironment {
     }()
 
     static func read(pid: Int32, keeping wanted: Set<String>? = nil) -> ProcessEnvironmentRead {
-        guard let argmax else { return .unreadable }
+        guard argmax != nil else { return .unreadable }
+        guard let bytes = findProcargs(of: pid) else { return isRunning(pid) ? .unreadable : .processGone }
+        guard let values = parsed(procargs: bytes, keeping: wanted) else { return .unreadable }
+
+        return .read(values)
+    }
+
+    static func findArguments(of pid: Int32) -> [String]? {
+        findProcargs(of: pid).flatMap(parsedArguments(procargs:))
+    }
+
+    private static func findProcargs(of pid: Int32) -> [UInt8]? {
+        guard let argmax else { return nil }
         var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var buffer = [UInt8](repeating: 0, count: argmax)
         var size = buffer.count
-        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else {
-            return isRunning(pid) ? .unreadable : .processGone
-        }
-        guard let values = parsed(procargs: Array(buffer.prefix(size)), keeping: wanted) else {
-            return .unreadable
-        }
-        return .read(values)
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else { return nil }
+
+        return Array(buffer.prefix(size))
     }
 
     static func isRunning(_ pid: Int32) -> Bool {
@@ -39,6 +47,14 @@ enum ProcessEnvironment {
     }
 
     static func parsed(procargs bytes: [UInt8], keeping wanted: Set<String>? = nil) -> [String: String]? {
+        split(procargs: bytes).map { environment(from: $0.strings.dropFirst($0.argc), keeping: wanted) }
+    }
+
+    static func parsedArguments(procargs bytes: [UInt8]) -> [String]? {
+        split(procargs: bytes).map { Array($0.strings.prefix($0.argc)) }
+    }
+
+    private static func split(procargs bytes: [UInt8]) -> (argc: Int, strings: [String])? {
         guard bytes.count >= 4 else { return nil }
         let argc = Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
         guard argc >= 0 else { return nil }
@@ -50,7 +66,7 @@ enum ProcessEnvironment {
         let strings = terminatedStrings(in: bytes[index...])
         guard strings.count >= argc else { return nil }
 
-        return environment(from: strings.dropFirst(argc), keeping: wanted)
+        return (argc, strings)
     }
 
     private static func terminatedStrings(in bytes: ArraySlice<UInt8>) -> [String] {

@@ -12,6 +12,7 @@ final class FakeSystem {
     var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
     var table: ([String]) -> String? = { _ in "" }
     var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
+    var argumentsOf: (Int32) -> [String]? = { _ in nil }
     var trusts: (Int32) -> Bool? = { _ in false }
     var startedByHats: (Int32) -> Bool = { _ in false }
 
@@ -39,6 +40,7 @@ final class FakeSystem {
 
                 return self.environmentOf(pid)
             },
+            processArguments: { [self] in self.argumentsOf($0) },
             isTheRealCLI: { [self] pid in
                 self.trustAsked.append(pid)
 

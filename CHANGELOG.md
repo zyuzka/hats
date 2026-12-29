@@ -10,6 +10,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A service command of Claude Code no longer hides your usage.** Hats took every `claude` process for an open
+  session. While a command such as `claude plugin test` ran with its own configuration folder, Hats could not tell which
+  account to read: the usage of the worn hat was unknown and auto-switch waited. Now `claude plugin`, `doctor`,
+  `install` and `update` have no say in which account Hats reads. `claude plugin eval` still does: it holds
+  conversations.
 - **The context thresholds of the Claude plugin keep their state after `/reload-plugins`, and in other rare cases.** A
   session past the anchor threshold and not saved yet is now anchored after a reload, and cleared when you chose
   that; one already saved is not anchored again. An anchor that a reload cut in the middle is not repeated by itself:

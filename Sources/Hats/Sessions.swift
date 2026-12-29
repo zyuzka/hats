@@ -5,6 +5,7 @@ struct Session: Equatable {
     let elapsed: String
     let isInteractive: Bool
     var route: SessionRoute = .unknown
+    var isServiceCommand = false
 
     static func parsedExecutables(psOutput: String) -> [Int32: String] {
         var executables: [Int32: String] = [:]
@@ -88,7 +89,8 @@ enum SessionDiscovery {
     static func everySessionThatHoldsAPort(
         readingTheProcessTable read: ([String]) -> String? = { ProcessTable.read($0) },
         readingTheEnvironment reading: (Int32, Set<String>?) -> ProcessEnvironmentRead
-            = { ProcessEnvironment.read(pid: $0, keeping: $1) }
+            = { ProcessEnvironment.read(pid: $0, keeping: $1) },
+        readingTheArguments: (Int32) -> [String]? = { ProcessEnvironment.findArguments(of: $0) }
     ) -> [Session]? {
         guard let executables = read(["-eo", "pid=,comm="]),
               let commands = read(["-eo", "pid=,etime=,command="]) else { return nil }
@@ -96,10 +98,12 @@ enum SessionDiscovery {
         return commands
             .split(separator: "\n")
             .compactMap { line -> Session? in
-                Session.parse(
-                    psLine: String(line).trimmingCharacters(in: .whitespaces),
-                    executables: byPID
-                )
+                let row = String(line).trimmingCharacters(in: .whitespaces)
+                guard var session = Session.parse(psLine: row, executables: byPID) else { return nil }
+                session.isServiceCommand = ServiceCommand.mayBe(row)
+                    && ServiceCommand.isOne(readingTheArguments(session.pid))
+
+                return session
             }
             .map { routed($0, readingTheEnvironment: reading) }
     }
