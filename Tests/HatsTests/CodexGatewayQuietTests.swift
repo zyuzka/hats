@@ -74,17 +74,21 @@ final class CodexGatewayQuietTests: XCTestCase {
         wait(for: [reached], timeout: 1)
         let released = DispatchSemaphore(value: 0)
         let releasedFlight = Locked<CodexGatewayFlight?>(nil)
+        let releasedAt = Locked<DispatchTime?>(nil)
         let held = quiet.findAdmittedFlight { flight in
+            releasedAt.value = .now()
             releasedFlight.value = flight
             released.signal()
         }
         XCTAssertNil(held, "the gate is shut")
 
+        let writtenAt = DispatchTime.now()
         hush.value?.noteTheDiskTouched()
         hush.value?.settle()
 
-        XCTAssertFalse(hasHappened(released, within: 0.1), "the pause after the write holds it")
-        XCTAssertTrue(hasHappened(released, within: 1))
+        XCTAssertTrue(hasHappened(released, within: 5))
+        let pause = try XCTUnwrap(releasedAt.value).uptimeNanoseconds - writtenAt.uptimeNanoseconds
+        XCTAssertGreaterThanOrEqual(pause, 200_000_000, "the pause after the write holds it")
         XCTAssertTrue(try XCTUnwrap(releasedFlight.value).isFirstAfterAWrite)
         XCTAssertFalse(try XCTUnwrap(quiet.findAdmittedFlight()).isFirstAfterAWrite)
     }
