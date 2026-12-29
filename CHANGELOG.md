@@ -17,8 +17,13 @@ what it shipped is folded into the single entry below, and public numbering star
   "changing…" until the answer is there, and a second click meanwhile starts nothing. The menu shows the earlier name
   until the new one is known. The window of a sign-in opens after the answer. Before Hats writes, it reads the live
   login, the stored login and the name in `.claude.json` again; when one of them changed meanwhile, it writes nothing
-  and asks you to try again. Auto-switch does not start while you change the hat yourself, and it does nothing when you
-  changed its settings while it waited. The number of sessions in the menu appears a moment after the menu opens.
+  and asks you to try again. The same happens when a hat was removed meanwhile, or when the hat you clicked went on
+  vacation or was refused. A sign-in does not start over a new login that arrived while Hats asked. Auto-switch does not
+  start while you change the hat yourself, and it decides again just before it writes: when the reason is gone, it changes
+  nothing, and when another hat is the right one, it takes that hat at once. After you choose Quit, Hats writes no login;
+  when you cancel the quit, it asks again and goes on. The number of sessions in the menu appears a moment after the menu
+  opens. The notice of an automatic change and its button stay until the menu closes, and "Switch back now" stays on offer
+  when that change fails.
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now
