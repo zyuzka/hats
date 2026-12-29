@@ -53,7 +53,7 @@ final class StoredExpiryTests: XCTestCase {
         hat.hasStoredCredentials = true
         hat.refreshExpiresAt = nil
 
-        XCTAssertFalse(hat.needsLoginSoon)
+        XCTAssertNil(HatsCopy.expiry(for: hat))
         XCTAssertFalse(hat.isExpired(at: Date(timeIntervalSince1970: 9_999_999_999)),
                        "this is what the erasure costs: a login a year past its end reads as fine")
     }

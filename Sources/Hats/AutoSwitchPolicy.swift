@@ -69,8 +69,10 @@ struct AutoSwitchRecord: Codable, Equatable {
     let resetsAt: Date?
     var cause: AutoSwitchCause?
     var seenInPopover = false
+    var hasTheLoginEnded: Bool?
 
     var journalReason: String {
+        if hasTheLoginEnded == true { return AutoSwitchDeadEnd.loginEndedReason }
         switch cause {
         case .usageCouldNotBeRead: return AutoSwitchCause.usageCouldNotBeRead.rawValue
         case .reachedALimit, .none: return limit?.rawValue ?? "-"
@@ -106,10 +108,11 @@ enum AutoSwitchDecision: Equatable {
     case nowhereToGo(AutoSwitchDeadEnd)
     case fire(to: String, limit: UsageLimit, resetsAt: Date?)
     case fireBlind(to: String, lastSeen: LastLiveWindow)
+    case fireAfterTheEnd(to: String, of: EndedLogin)
 
     var isASwitch: Bool {
         switch self {
-        case .fire, .fireBlind: return true
+        case .fire, .fireBlind, .fireAfterTheEnd: return true
         case .hold, .nowhereToGo: return false
         }
     }

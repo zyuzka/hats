@@ -21,7 +21,7 @@ extension AccountStore {
             stored: stored,
             kept: live
         )
-        guard let stored, hasExchanged(live) else { return replacing }
+        guard let stored, hasExchanged(live) || LiveLoginState.of(live) == .emptied else { return replacing }
         let found = try findStayingLogin(
             in: stored,
             of: hat,
@@ -60,7 +60,7 @@ extension AccountStore {
         setRenewed([login.hat.id: answer.login])
     }
 
-    private func getClaimedStoredLogin(of hat: Account) throws -> Data? {
+    func getClaimedStoredLogin(of hat: Account) throws -> Data? {
         var stored = try getStoredLogin(of: hat)
         while let seen = stored,
               let token = CredentialPayload(raw: seen).oauth?.refreshToken, !token.isEmpty, !isClaimed(token) {

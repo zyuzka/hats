@@ -462,6 +462,17 @@ by the switch until you clear the mark; you can still put it on yourself from th
 that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
 shown in pink in the menu and in Settings.
 
+A Claude login lives for about a month and then needs a new one. A day before the end you get one
+notification for each login whose end date Hats knows. When Claude Code has removed the login of the
+worn hat and its end date has passed, the switch puts on the next hat by the same rules and names the
+hat whose login ended. With no hat to put on, with the switch off, while the next hat waits for the
+keychain, or when the change fails, one notification asks you to log in again. After you log in again in
+a terminal, Hats notices it at the next usage check. If you log out yourself before that date, nothing
+changes, also after the date. When logins of connected services are left and Hats is not sure which hat
+they belong to, it does not change the hat. For Codex you only get the notification, and put on another
+hat yourself: when the worn login has expired and cannot be renewed, or the server refused it twice in a
+row. "Notify me when it changes" also turns these notifications off.
+
 <details>
 <summary><strong>Troubleshooting:</strong> <code>claude</code> reports a connection error, and <code>echo $ANTHROPIC_BASE_URL</code> prints <code>http://127.0.0.1:8787</code></summary>
 

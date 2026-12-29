@@ -8,9 +8,11 @@ enum HatsCopy {
         case .needsOneMoreLogin: return "needs one more login"
         case .identityDisagrees: return "accounts disagree"
         case .loginExpired: return "login expired"
-        case .loginRefused: return "login refused — needs logging in again"
+        case .loginRefused: return loginRefused
         }
     }
+
+    static let loginRefused = "login refused — needs logging in again"
 
     static func identityDisagreement(_ disagreement: IdentityDisagreement) -> String {
         let names = disagreement.stateFileSays.map { "names \($0)" } ?? "names no account at all"
@@ -25,8 +27,7 @@ enum HatsCopy {
     static func expiry(for hat: Account, now: Date = Date()) -> String? {
         guard let expires = hat.refreshExpiresAt else { return nil }
         let remaining = expires.timeIntervalSince(now)
-        guard remaining > 0 else { return nil }
-        guard remaining < 24 * 3600 else { return nil }
+        guard LoginEnd.isSoon(expires, at: now) else { return nil }
         return "expires in \(humanise(remaining))"
     }
 
@@ -211,12 +212,6 @@ enum HatsCopy {
         return "\(only.title) has room but \(only.blocker)"
     }
 
-    private static func freesUp(_ freesUpAt: Date?, now: Date, timeZone: TimeZone) -> String? {
-        guard let freesUpAt, freesUpAt > now else { return nil }
-
-        return "Something frees up \(UsageReading.when(freesUpAt, sameDayAs: now, timeZone: timeZone))"
-    }
-
     static func nowhereToGoAloud(limit: UsageLimit) -> String {
         "\(limit.displayName) reached, nowhere to go"
     }
@@ -228,33 +223,14 @@ enum HatsCopy {
         now: Date,
         timeZone: TimeZone = .current
     ) -> (String, String) {
-        let reached = "\(hat) reached its \(limit.displayName)"
-        switch strandedBy {
-        case .noOtherHat:
-            return ("Nowhere to switch", "\(reached). There is no other hat to switch to.")
-        case .othersNeedSigningIn(let only, let also):
-            return ("Nowhere to switch", "\(reached), and \(signingIn(only, alsoShutOut: also)).")
-        case .othersAreSpent(let freesUpAt):
-            guard let frees = freesUp(freesUpAt, now: now, timeZone: timeZone) else {
-                return ("Nowhere to switch", "\(reached), and no other hat has room.")
-            }
+        let line = getNowhereToGo(
+            after: "\(hat) reached its \(limit.displayName)",
+            strandedBy: strandedBy,
+            now: now,
+            timeZone: timeZone
+        )
 
-            return ("Nowhere to switch",
-                    "\(reached), and no other hat has room. \(frees), or sooner if you reset a limit.")
-        case .othersAreSpentOrOnVacation(let freesUpAt, let away):
-            let spent = "\(reached), and no other hat has room; \(getAlsoOnVacation(away))."
-            guard let frees = freesUp(
-                freesUpAt,
-                now: now,
-                timeZone: timeZone
-            ) else {
-                return ("Nowhere to switch", spent)
-            }
-
-            return ("Nowhere to switch", "\(spent) \(frees), or sooner if you reset a limit.")
-        case .othersAreOnVacation(let away):
-            return ("Nowhere to switch", "\(reached), and \(getOthersOnVacation(away))")
-        }
+        return ("Nowhere to switch", line)
     }
 
     static func switched(to title: String) -> String { "Switched to \(title)" }
@@ -272,6 +248,9 @@ enum HatsCopy {
 
     static func banner(_ record: AutoSwitchRecord, fromTitle: String, timeZone: TimeZone = .current) -> String {
         let at = UsageReading.clock(record.firedAt, timeZone: timeZone)
+        guard record.hasTheLoginEnded != true else {
+            return "Switched automatically at \(at) — \(fromTitle)'s login ended"
+        }
         guard record.cause != .usageCouldNotBeRead, let limit = record.limit else {
             return "Switched automatically at \(at) — \(fromTitle)'s usage could not be read"
         }

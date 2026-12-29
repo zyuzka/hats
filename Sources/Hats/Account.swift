@@ -67,9 +67,12 @@ struct Account: Codable, Identifiable, Equatable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    var needsLoginSoon: Bool {
-        guard let refreshExpiresAt else { return false }
-        return refreshExpiresAt.timeIntervalSinceNow < 24 * 3600
+    func withTheEndOfTheLiveLogin(_ live: WornLogin?) -> Account {
+        guard let live, live.hat == id else { return self }
+        var worn = self
+        worn.refreshExpiresAt = live.endsAt
+
+        return worn
     }
 
     func allowsARenewalFor(_ said: String?) -> Bool {

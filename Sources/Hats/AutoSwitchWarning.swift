@@ -10,6 +10,7 @@ enum AutoSwitchWarning: Equatable {
     case unreadableAndOthersAreOnVacation([HatOnVacation])
     case unreadableAndStranded(AutoSwitchDeadEnd.StrandedBy)
     case nowhereToGoAtALimit(UsageLimit, AutoSwitchDeadEnd.StrandedBy)
+    case loginEnded(EndedLogin, AfterTheEnd)
 
     static func of(
         decision: AutoSwitchDecision,
@@ -20,7 +21,7 @@ enum AutoSwitchWarning: Equatable {
     ) -> AutoSwitchWarning? {
         guard blindness.landedAPoll else { return nil }
         switch decision {
-        case .fire, .fireBlind:
+        case .fire, .fireBlind, .fireAfterTheEnd:
             return nil
         case .nowhereToGo(let deadEnd):
             return createWarning(at: deadEnd)
@@ -62,6 +63,7 @@ enum AutoSwitchWarning: Equatable {
         case .unreadableAndOthersAreOnVacation(let away): return .unreadableAndOthersAreOnVacation(away)
         case .unreadableAndStranded(let by): return .unreadableAndStranded(by)
         case .atALimit(let limit, let by): return .nowhereToGoAtALimit(limit, by)
+        case .loginEnded(let login, let by): return .loginEnded(login, .nowhereToGo(by))
         }
     }
 
@@ -95,6 +97,8 @@ enum AutoSwitchWarning: Equatable {
             return HatsCopy.aRenewedLoginIsNotSavedAloud
         case .nowhereToGoAtALimit(let limit, _):
             return HatsCopy.nowhereToGoAloud(limit: limit)
+        case .loginEnded(let login, _):
+            return HatsCopy.loginEndedAloud(of: login.title)
         }
     }
 
@@ -116,6 +120,13 @@ enum AutoSwitchWarning: Equatable {
                 of: hat,
                 limit: limit,
                 strandedBy: by,
+                now: now,
+                timeZone: timeZone
+            )
+        case .loginEnded(let login, let then):
+            return HatsCopy.loginEnded(
+                of: login.title,
+                then: then,
                 now: now,
                 timeZone: timeZone
             )
@@ -163,7 +174,7 @@ struct AutoSwitchWarningChange: Equatable {
         after announced: AutoSwitchWarning?,
         notifies: Bool
     ) -> Bool {
-        guard incoming != nil, notifies else { return false }
+        guard let incoming, notifies, !incoming.isAboutAnEndedLogin else { return false }
 
         return !AutoSwitchWarning.isTheSameEpisode(announced, as: incoming)
     }

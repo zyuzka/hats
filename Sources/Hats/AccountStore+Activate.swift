@@ -31,16 +31,16 @@ extension AccountStore {
         return try withOperation {
             try hasSwitchedInAnOperation(
                 to: id,
-                over: expected,
+                leaving: .anyOf(expected),
                 meters: (meters, targetMeters),
                 using: configuration
             )
         }
     }
 
-    private func hasSwitchedInAnOperation(
+    func hasSwitchedInAnOperation(
         to id: String,
-        over expected: String?,
+        leaving: LoginToLeave,
         meters: (worn: MeterReading, target: MeterReading),
         using configuration: CLIConfiguration
     ) throws -> Bool {
@@ -51,6 +51,7 @@ extension AccountStore {
             throw SwitchError.notCaptured(target.display)
         }
         let liveBefore = try keychain.read(configuration.credentialService)
+        try requireStillEmptied(liveBefore, leaving: leaving)
         let incoming = try getLoginToPutOn(
             parked,
             over: configuration.credentialService,
@@ -71,7 +72,7 @@ extension AccountStore {
             incoming: incoming
         )
 
-        return try hasPutOn(seen, over: expected)
+        return try hasPutOn(seen, leaving: leaving)
     }
 
     func beginningOfTheSwitch(
@@ -122,27 +123,5 @@ extension AccountStore {
             identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
             disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
-    }
-
-    @discardableResult
-    func rollingBackOnFailure<Result>(
-        incoming: Data,
-        liveBefore: Data?,
-        target: Account,
-        inSlot liveSlot: String,
-        _ step: () throws -> Result
-    ) throws -> Result {
-        do {
-            return try step()
-        } catch {
-            try restoreLiveSlot(
-                liveBefore,
-                attempted: incoming,
-                target: target,
-                inSlot: liveSlot,
-                after: error
-            )
-            throw error
-        }
     }
 }

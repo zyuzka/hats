@@ -35,6 +35,7 @@ final class AutoSwitchWatch {
     private(set) var freshInTheLastPoll: Set<String> = []
     private(set) var weeklyEverRead: Set<String> = []
     private(set) var liveCredential: LiveCredential?
+    private(set) var liveLogin: LiveLoginSighting?
     private(set) var lastPoll: LastPoll?
     private(set) var lastLiveSlot: String?
     private(set) var aliveAt: Date?
@@ -47,8 +48,9 @@ final class AutoSwitchWatch {
     var silence = KeychainSilence.shared
     var renewals = HeldRenewals.shared
     var makeWorld: (String) -> UsageWorld = { UsageWorld.real(keychain: .real(osAccount: $0)) }
-    var getStanding: (_ polled: CLIConfiguration?) -> ShownLogin.Standing = { _ in .same }
+    var getStanding: (_ polled: CLIConfiguration?, _ live: LiveLoginState?) -> ShownLogin.Standing = { _, _ in .same }
     var hasSyncedTheShownLogin: () -> Bool = { false }
+    var rememberedLogin: () -> WornLogin? = { nil }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var knownHats: () -> [Account] = {
         Journal.log("usage.ownersUnchecked")
@@ -127,6 +129,7 @@ final class AutoSwitchWatch {
         memory.hats = knownHats()
         let memory = memory
         let renewals = renewals
+        let remembered = rememberedLogin()
         let slotWait = SlotWait(silence: silence, interval: interval)
         let personAskedAt = personAskedAt
         self.personAskedAt = nil
@@ -134,6 +137,7 @@ final class AutoSwitchWatch {
             var world = makeWorld(osAccount)
             world.memory = memory
             world.renewals = renewals
+            world.remembered = remembered
             world.mayAsk = { id, login in
                 guard tokenWait?.isHoldingBack(login, at: started) != true else { return false }
 
@@ -186,7 +190,7 @@ final class AutoSwitchWatch {
         let wasRepeated = isRepeated
         isRepeated = false
         let mustSync = !wasRepeated && isStillOf(polled)
-            && (getStanding(batch.configuration) != .same || batch.mustRereadTheName)
+            && (getStanding(batch.configuration, batch.liveLogin?.state) != .same || batch.mustRereadTheName)
         let hasSynced = mustSync && hasSyncedTheShownLogin()
         inFlight = false
         guard timer != nil else {
@@ -196,7 +200,7 @@ final class AutoSwitchWatch {
         let worn = polled.first(where: \.isWearing)?.id
         let live = worn.flatMap { batch.logins[$0] }
         let now = provider?() ?? polled
-        let isElsewhere = getStanding(batch.configuration) == .elsewhere
+        let isElsewhere = getStanding(batch.configuration, batch.liveLogin?.state) == .elsewhere
         let haveTheHatsMoved = Self.shape(now) != Self.shape(polled)
         let isANewLoginOfAnother = wasRepeated && batch.mustRereadTheName && live != liveLoginBeforeTheRepeat
         let mustDrop = isElsewhere || (wasRepeated && haveTheHatsMoved) || isANewLoginOfAnother
@@ -288,6 +292,7 @@ final class AutoSwitchWatch {
         logins.keep(ids)
         forgetWhatNoHatHolds(among: ids)
         noteTheOwnerships(of: batch, among: ids)
+        noteTheLiveLogin(batch.liveLogin)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
             .union(batch.refusedWhileParked)
@@ -444,6 +449,10 @@ extension AutoSwitchWatch {
         return Set(owned).union(refused)
     }
 
+    var hatsWithoutALoginOfTheirOwn: Set<String> {
+        parkedHatsWithAnothersLogin.union(troubles.filter(\.value.provesADeadLogin).keys)
+    }
+
     var parkedHatsWithAnothersLogin: Set<String> {
         hatsWithAnothersLogin.filter { logins.getLogin(of: $0)?.isWorn == false }
     }
@@ -459,6 +468,11 @@ extension AutoSwitchWatch {
         guard timer != nil, let now = provider?() else { return false }
 
         return Self.shape(now) == Self.shape(polled)
+    }
+
+    private func noteTheLiveLogin(_ seen: LiveLoginSighting?) {
+        liveLogin = seen
+        if let hat = seen?.hat, ownerships[hat]?.isOfAnotherAccount == true { liveLogin?.hat = nil }
     }
 
     private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {

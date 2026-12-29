@@ -1,8 +1,12 @@
 import Foundation
 
 extension AccountStore {
-    func hasPutOn(_ seen: LoginsBeforeTheSwitch, over expected: String?) throws -> Bool {
-        let target = seen.target
+    func hasPutOn(_ seen: LoginsBeforeTheSwitch, leaving: LoginToLeave) throws -> Bool {
+        if isOverAnEmptiedLogin(seen, leaving: leaving) {
+            try putOnOverTheEmptied(seen, leaving: leaving)
+            return true
+        }
+        let (target, expected) = (seen.target, leaving.expected)
         let stated = try getStatedOwner(of: seen.live, using: seen.configuration)
         let isNamedAsTarget = stated.map { Account.sameAddress($0, target.email) } ?? false
         if !isNamedAsTarget {

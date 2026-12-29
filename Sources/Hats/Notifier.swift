@@ -79,6 +79,10 @@ enum Notifier {
         deliver(createContent(title: title, body: body))
     }
 
+    static func postShownInFront(title: String, body: String) {
+        deliver(createContentShownInFront(title: title, body: body))
+    }
+
     static func postOpeningSettings(title: String, body: String) {
         deliver(createContentOpeningSettings(title: title, body: body))
     }

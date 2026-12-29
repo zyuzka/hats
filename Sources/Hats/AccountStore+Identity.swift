@@ -101,7 +101,7 @@ extension AccountStore {
         throw SwitchError.liveMoved(stated ?? "nobody")
     }
 
-    private func getClaudeHat(at email: String) -> Account? {
+    func findClaudeHat(at email: String) -> Account? {
         claudeHats.first { Account.sameAddress($0.email, email) }
     }
 
@@ -118,7 +118,7 @@ extension AccountStore {
     ) -> LiveLoginMatch {
         LiveLoginMatch.find(
             login,
-            named: getClaudeHat(at: stated)?.id,
+            named: findClaudeHat(at: stated)?.id,
             among: logins.stored,
             unreadable: logins.unreadable + logins.skipped
         )

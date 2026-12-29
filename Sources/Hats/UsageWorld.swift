@@ -13,6 +13,7 @@ struct UsageWorld {
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
     var knownLive: LiveRead?
+    var remembered: WornLogin?
     var memory = LoginMemory()
     var renewals = HeldRenewals()
 

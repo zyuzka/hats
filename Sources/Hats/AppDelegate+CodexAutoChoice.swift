@@ -27,7 +27,7 @@ extension AppDelegate {
     ) -> CodexAutoChoice? {
         switch outcome.decision {
         case .fire, .fireBlind: break
-        case .hold, .nowhereToGo: return nil
+        case .hold, .nowhereToGo, .fireAfterTheEnd: return nil
         }
         guard let record = outcome.record,
               codexSwitch.failures.allows(from: record.from, to: record.to) else { return nil }

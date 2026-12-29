@@ -12,16 +12,23 @@ extension HatsSnapshot {
         let (isOn, warning) = tool == .codex
             ? (settings.codexAutoSwitch.isOn, codexAutoSwitchWarning)
             : (settings.autoSwitch.isOn, autoSwitchWarning)
-        guard isOn, hasOnlyHatsThatAreStillHere(warning, among: rows(of: tool)) else { return nil }
+        guard isOn || warning?.isAboutAnEndedLogin == true,
+              hasOnlyHatsThatAreStillHere(warning, among: rows(of: tool)) else { return nil }
         return warning
     }
 
     var showsAWarningAboutTheWornHat: Bool { warningAboutTheWornHat != nil }
 
     func deadEndBanner(on tool: Tool = .claudeCode, now: Date, timeZone: TimeZone = .current) -> DeadEndBanner? {
-        guard case .nowhereToGoAtALimit(let limit, let by) = warningAboutTheWornHat(on: tool) else {
-            return nil
+        let warning = warningAboutTheWornHat(on: tool)
+        if case .loginEnded(let login, _) = warning, let text = warning?.text(
+            hat: login.title,
+            now: now,
+            timeZone: timeZone
+        ) {
+            return DeadEndBanner(line: text.1, signInTo: findHatToSignInAgain(login, on: tool))
         }
+        guard case .nowhereToGoAtALimit(let limit, let by) = warning else { return nil }
         let line = HatsCopy.nowhereToGo(
             of: wearing(on: tool)?.title ?? "This hat",
             limit: limit,
@@ -38,13 +45,17 @@ extension HatsSnapshot {
     }
 
     func hasOnlyHatsThatAreStillHere(_ warning: AutoSwitchWarning?, among rows: [HatRowState]) -> Bool {
+        var ended: String?
+        if case .loginEnded(let login, _) = warning { ended = login.hat }
+        guard ended == nil || rows.contains(where: { $0.id == ended }) else { return false }
         if let warning, let away = findHatsNamedOnVacation(in: warning) {
-            return Set(away.map(\.id)) == Set(rows.filter(\.isSkippedByTheSwitch).map(\.id))
+            return Set(away.map(\.id)) == Set(rows.filter { $0.isSkippedByTheSwitch && $0.id != ended }.map(\.id))
         }
         let shutOut: (ShutOutHat, [ShutOutHat])
         switch warning {
         case .nowhereToGoAtALimit(_, .othersNeedSigningIn(let first, let also)),
-             .unreadableAndStranded(.othersNeedSigningIn(let first, let also)):
+             .unreadableAndStranded(.othersNeedSigningIn(let first, let also)),
+             .loginEnded(_, .nowhereToGo(.othersNeedSigningIn(let first, let also))):
             shutOut = (first, also)
         default:
             return true
@@ -59,24 +70,24 @@ extension HatsSnapshot {
     private func findHatsNamedOnVacation(in warning: AutoSwitchWarning) -> [HatOnVacation]? {
         switch warning {
         case .unreadableAndOthersAreOnVacation(let away),
-             .everyOtherHatIsSpentOrOnVacation(let away),
-             .nowhereToGoAtALimit(_, .othersAreOnVacation(let away)),
-             .nowhereToGoAtALimit(_, .othersAreSpentOrOnVacation(_, let away)),
-             .unreadableAndStranded(.othersAreOnVacation(let away)),
-             .unreadableAndStranded(.othersAreSpentOrOnVacation(_, let away)):
+             .everyOtherHatIsSpentOrOnVacation(let away):
             return away
+        case .nowhereToGoAtALimit(_, let by), .unreadableAndStranded(let by):
+            return by.hatsOnVacation
+        case .loginEnded(_, let then):
+            return then.strandedBy?.hatsOnVacation
         case .willSwitchWhenItCan,
              .hatsWaitForTheKeychain,
              .hatsWaitForARenewedLogin,
              .nowhereFreshToGo,
-             .everyOtherHatIsSpent,
-             .nowhereToGoAtALimit(_, .noOtherHat),
-             .nowhereToGoAtALimit(_, .othersNeedSigningIn),
-             .nowhereToGoAtALimit(_, .othersAreSpent),
-             .unreadableAndStranded(.noOtherHat),
-             .unreadableAndStranded(.othersNeedSigningIn),
-             .unreadableAndStranded(.othersAreSpent):
+             .everyOtherHatIsSpent:
             return nil
+        }
+    }
+
+    private func findHatToSignInAgain(_ login: EndedLogin, on tool: Tool) -> ShutOutHat? {
+        rows(of: tool).first { $0.id == login.hat }.map {
+            ShutOutHat(id: $0.id, title: $0.title, blocker: $0.blocker ?? "", loginAction: $0.loginAction)
         }
     }
 

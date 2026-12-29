@@ -3,20 +3,30 @@ import AppKit
 extension AppDelegate {
     func decideAutoSwitch(from call: AutoSwitchCall) {
         let snapshot = popover.model.snapshot
-        let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
         let now = Date()
+        let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
+            .after(loginEnd.findEnded())
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
         let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
         if world.blindness.landedAPoll {
             pollsLanded += 1
-            let warning = AutoSwitchWarning.of(
+            let raised = AutoSwitchWarning.whileTheEndedHatStays(
+                settings.autoSwitch,
+                world: world,
+                holding: holding
+            ) ?? AutoSwitchWarning.of(
                 decision: outcome.decision,
                 holding: holding,
                 blindness: world.blindness,
                 onVacation: world.onVacation,
                 stranded: AutoSwitchEngine.strandedWhileBlind(policy: settings.autoSwitch, world: world, at: now)
             )
+            let warning = loginEnd.confirm(raised, isStillEnded: loginEnd.isStillGone)
             noteTheWarning(warning, on: snapshot, at: now)
+        } else if lastAutoSwitchWarning != nil,
+                  loginEnd.confirm(lastAutoSwitchWarning, isStillEnded: loginEnd.isStillGone) == nil {
+            lastAutoSwitchWarning = nil
+            redraw()
         }
         if case .hold = outcome.decision {
             lastAutoSwitchNowhere.clear()
@@ -25,7 +35,7 @@ extension AppDelegate {
         }
         lastAutoSwitchHold = nil
         if case .nowhereToGo(let deadEnd) = outcome.decision {
-            noteNowhereToGo(deadEnd, wearing: snapshot.wearing?.id)
+            noteNowhereToGo(deadEnd, wearing: world.wearing)
             return
         }
         lastAutoSwitchNowhere.clear()
@@ -43,6 +53,7 @@ extension AppDelegate {
         lastAutoSwitchWarning = change.keeps
         lastAnnouncedWarning = change.remembers
         if change.redraws { redraw() }
+        loginEnd.tell(warning, notifies: settings.autoSwitch.notifies)
         guard change.announces, let warning else { return }
         let text = warning.text(hat: snapshot.wearing?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)
@@ -54,14 +65,13 @@ extension AppDelegate {
         at now: Date,
         titles: (String) -> String
     ) {
-        guard let record = outcome.record else { return }
+        guard outcome.record != nil else { return }
         let result = shownLogin.getResultOfPuttingOn(
             id,
             reportingErrors: false,
             switching: { configuration in
                 try store.hasSwitched(
-                    to: id,
-                    insteadOf: record.from,
+                    by: outcome,
                     meters: wornMetersForTheJournal(),
                     targetMeters: metersForTheJournal(of: id),
                     using: configuration
@@ -77,7 +87,7 @@ extension AppDelegate {
             },
             refusing: { error in createRefusalFlow(polling: .outOfBand).take(error, of: id) }
         )
-        guard case .success(true) = result else { return }
+        guard case .success(true) = outcome.getSwitch(from: result) else { return }
         usage.poll(hatsForUsage(), from: .outOfBand)
     }
 
@@ -88,7 +98,10 @@ extension AppDelegate {
         titles: (String) -> String
     ) {
         guard let record = outcome.record else { return }
-        switch result {
+        if case .failure(let error) = result, error is WornButNotSaved {
+            Journal.log("autoSwitch.notSaved", ["to": record.to, "reason": error.localizedDescription])
+        }
+        switch outcome.getSwitch(from: result) {
         case .success(true):
             settings.autoSwitchRecord = record
             saveSettings()
@@ -102,11 +115,16 @@ extension AppDelegate {
                 lastSeen: seen.map { now.timeIntervalSince($0) },
                 title: titles
             )
-            if let notice { Notifier.post(title: notice.0, body: notice.1) }
+            if let notice, record.hasTheLoginEnded == true {
+                Notifier.postShownInFront(title: notice.0, body: notice.1)
+            } else if let notice {
+                Notifier.post(title: notice.0, body: notice.1)
+            }
         case .success(false), .failure(SwitchError.liveMoved):
             noteTheLoginMoved(record)
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
+            loginEnd.tellTheFailure(of: outcome, because: error, title: titles)
         }
     }
 

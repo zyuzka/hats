@@ -16,10 +16,20 @@ enum ShownLogin: Equatable {
         return identity
     }
 
-    func getStanding(of polled: CLIConfiguration?) -> Standing {
+    var configuration: CLIConfiguration? {
+        guard case .read(_, let configuration) = self else { return nil }
+
+        return configuration
+    }
+
+    func getStanding(of polled: CLIConfiguration?, live: LiveLoginState?) -> Standing {
         guard case .read(let identity, let configuration) = self else { return .nameUnknown }
         if let polled, !polled.hasTheSettings(of: configuration) { return .elsewhere }
 
-        return identity == .unreadable ? .nameUnknown : .same
+        switch identity {
+        case .account: return .same
+        case .loggedOut: return live == .emptied ? .same : .nameUnknown
+        case .unreadable: return .nameUnknown
+        }
     }
 }

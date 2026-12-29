@@ -15,9 +15,10 @@ enum CLI {
             "status",
         ]
         let outcome = copies.findOutcome(of: arguments, using: configuration) { readStatus($0) != nil }
-        guard let outcome, outcome.end == .exited(0) else { return nil }
+        guard let outcome, let status = readStatus(outcome.stdout) else { return nil }
+        let isAnAnswer = outcome.end == .exited(0) || (outcome.end == .exited(1) && !status.loggedIn)
 
-        return readStatus(outcome.stdout)
+        return isAnAnswer ? status : nil
     }
 
     private static func readStatus(_ stdout: Data) -> Status? {

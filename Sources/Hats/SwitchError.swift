@@ -29,6 +29,7 @@ enum SwitchError: LocalizedError {
     case storedLoginUnreadable(String, cause: String)
     case storedLoginIsTheLiveOne(String, statedAs: String)
     case liveChangedDuringTheCheck, wornButNotParked(String)
+    case servicesOfNobodyKnown, servicesHaveNoPlace(String)
 
     var errorDescription: String? {
         switch self {
@@ -48,6 +49,12 @@ enum SwitchError: LocalizedError {
             return "a login or the account name changed while Hats checked them. Nothing was changed. Try again."
         case .wornButNotParked(let label):
             return "\(label) is on, but its login could not be stored for later. Log in to it again if it is refused."
+        case .servicesOfNobodyKnown:
+            return "nobody is logged in, but logins of connected services are left, and Hats cannot tell whose they "
+                + "are. Nothing was changed. Log in to the hat you want again."
+        case .servicesHaveNoPlace(let label):
+            return "logins of \(label)'s connected services are left, but \(label)'s stored login is missing or "
+                + "damaged, so they cannot be stored with it. Nothing was changed. Log in to the hat you want again."
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."
