@@ -20,10 +20,9 @@ final class HandWearTests: XCTestCase {
     private var lines: [[String: String]] = []
 
     private var usage = CodexUsageBook()
-    private var hold: (Account) -> HandWornHat? = {
-        .putOn($0.id, reading: nil, policy: AutoSwitchPolicy(), at: Date())
-    }
-    private var keep: (HandWornHat, Tool) -> Void = { _, _ in }
+    private var clickedOn: [String] = []
+    private var noteTheClick: (Account) -> Void = { _ in }
+    private var keep: (Account) -> Void = { _ in }
 
     private func createFlow(
         putting: ((Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void)? = nil
@@ -52,10 +51,13 @@ final class HandWearTests: XCTestCase {
                 operations.append(operation)
                 lines.append(line)
             },
-            hold: { [unowned self] hat in hold(hat) },
-            keepOn: { [unowned self] hold, tool in
-                keptOn.append(hold.hat)
-                keep(hold, tool)
+            noteTheClick: { [unowned self] hat in
+                clickedOn.append(hat.id)
+                noteTheClick(hat)
+            },
+            keepOn: { [unowned self] hat in
+                keptOn.append(hat.id)
+                keep(hat)
             }
         )
     }
@@ -80,6 +82,7 @@ final class HandWearTests: XCTestCase {
             asked = []
             put = []
             keptOn = []
+            clickedOn = []
             putOver = []
             operations = []
             lines = []
@@ -121,6 +124,7 @@ final class HandWearTests: XCTestCase {
                 changes = true
                 createFlow().wear(hat.id, from: from)
                 XCTAssertEqual(keptOn, [hat.id], "\(tool) \(from)")
+                XCTAssertEqual(clickedOn, [hat.id, hat.id], "\(tool) \(from)")
             }
         }
     }
@@ -148,12 +152,16 @@ final class HandWearTests: XCTestCase {
                         usage: window(used),
                         usageTrouble: nil,
                         roomSeenAt: now,
+                        askedAt: now,
                         now: now
                     )
                 }
             }
-            hold = { settings.createHold(on: $0, claude: ["a": window(percent)], codexRows: rows(), at: now) }
-            keep = { settings.keepOn($0, on: $1) }
+            var clicks = HandWornClicks()
+            noteTheClick = {
+                clicks.note(settings.createHold(on: $0, claude: ["a": window(percent)], codexRows: rows(), at: now))
+            }
+            keep = { settings.keepOn(clicks.take($0.id), on: $0.wornTool) }
             var finish: (Bool) -> Void = { _ in }
 
             createFlow(putting: { _, _, done in finish = done }).click("a")
@@ -163,7 +171,7 @@ final class HandWearTests: XCTestCase {
 
             let world = CodexAutoSwitch.world(of: rows(), keychain: .answering, at: now)
             let kept = tool == .codex ? settings.codexHandWorn : settings.handWorn
-            XCTAssertEqual(kept?.limits.map(\.wasFull), [false], "\(tool)")
+            XCTAssertEqual(kept?.limits.map(\.wasFull), [false, false], "\(tool)")
             let outcome = AutoSwitchEngine.outcome(
                 policy: settings.autoSwitch,
                 world: world.keeping(kept, at: now),

@@ -5,7 +5,7 @@ extension AutoSwitchWorld {
         var snapshot = snapshot
         snapshot.keychain = watch.getKeychainStanding(of: snapshot.rows.map(\.id))
 
-        return of(
+        var world = of(
             snapshot: snapshot,
             readings: watch.withoutLimits.adding(to: watch.readings),
             missed: watch.missed,
@@ -18,5 +18,8 @@ extension AutoSwitchWorld {
             ),
             from: call
         )
+        world.askedAt = watch.askedAt
+
+        return world
     }
 }

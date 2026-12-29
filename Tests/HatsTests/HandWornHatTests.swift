@@ -49,7 +49,8 @@ final class HandWornHatTests: XCTestCase {
                 isWearing: id == worn,
                 usage: numbers[id].map(reading),
                 usageTrouble: nil,
-                roomSeenAt: askedAt ?? now,
+                roomSeenAt: now,
+                askedAt: askedAt ?? now,
                 now: now
             )
         }
@@ -82,7 +83,7 @@ final class HandWornHatTests: XCTestCase {
                 eligible: ["a", "b"],
                 onVacation: [],
                 blindness: blindness,
-                roomSeenAt: numbers.mapValues { _ in askedAt ?? now },
+                askedAt: numbers.mapValues { _ in askedAt ?? now },
                 keychain: .answering
             ).after(endedLogin).keeping(settings.handWorn, at: now)
             settings.handWorn = world.handWorn
@@ -298,12 +299,12 @@ final class HandWornHatTests: XCTestCase {
                 wearing: "a",
                 eligible: ["a", "b"],
                 onVacation: [],
-                roomSeenAt: ["a": now.addingTimeInterval(-1)],
+                askedAt: ["a": now.addingTimeInterval(-1)],
                 keychain: .answering
             )
 
             XCTAssertEqual(pending.settled(in: world, at: now), pending)
-            world.roomSeenAt["a"] = now.addingTimeInterval(1)
+            world.askedAt["a"] = now.addingTimeInterval(1)
             XCTAssertNil(pending.settled(in: world, at: now))
         }
     }
@@ -386,6 +387,35 @@ final class HandWornHatTests: XCTestCase {
                 sessionResets = start.addingTimeInterval(8 * 3600)
                 XCTAssertEqual(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 60), "b", "\(tool)")
             }
+        }
+    }
+
+    func testAResetWhileTheFirstAnswerIsAwaitedIsNotHeldAgain() {
+        for seen in [92, 89] {
+            eachTool { tool in
+                sessionResets = start.addingTimeInterval(60)
+                putOnByHand("a", on: tool, seeing: (seen, 10))
+                askedAt = start.addingTimeInterval(-1)
+                XCTAssertNil(wearsAfterAPoll(["a": (seen, 10), "b": (5, 5)], on: tool, after: 90), "\(tool)")
+
+                askedAt = nil
+                sessionResets = start.addingTimeInterval(5 * 3600)
+                XCTAssertEqual(wearsAfterAPoll(["a": (91, 10), "b": (5, 5)], on: tool), "b", "\(tool) \(seen)")
+            }
+        }
+    }
+
+    func testTheLaterResetTimeCountsAlsoWhenItComesAfterTheEarlierOne() {
+        eachTool { tool in
+            sessionResets = start.addingTimeInterval(600)
+            putOnByHand("a", on: tool, seeing: (92, 10))
+            XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 590))
+
+            sessionResets = start.addingTimeInterval(640)
+            XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 20), "\(tool)")
+
+            sessionResets = start.addingTimeInterval(5 * 3600)
+            XCTAssertEqual(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 60), "b", "\(tool)")
         }
     }
 
@@ -495,10 +525,14 @@ final class HandWornHatTests: XCTestCase {
             try String(contentsOf: root.appendingPathComponent("Sources/Hats/\(name).swift"), encoding: .utf8)
         }
 
-        XCTAssertTrue(try source("AppDelegate+HandWear").contains("keepOn: { [weak self] in self?.keepOnTheHandWorn($0, on: $1) }"))
+        XCTAssertTrue(try source("AppDelegate+HandWear").contains("keepOn: { [weak self] in self?.keepOnTheHandWorn($0) }"))
+        let kept = try source("AppDelegate+HandWorn")
+        XCTAssertTrue(kept.contains("settings.keepOn(handWornClicks.take(hat.id), on: hat.wornTool)"))
+        XCTAssertTrue(kept.contains("handWornClicks.settle(in: world, at: now)"))
         let claude = try source("AppDelegate+AutoSwitch")
         XCTAssertTrue(claude.contains(".keeping(settings.handWorn, at: now)"))
         XCTAssertTrue(claude.contains("noteTheHandWorn(world.handWorn, in: \\.handWorn)"))
+        XCTAssertTrue(claude.contains("handWornClicks.settle(in: world, at: now)"))
         let codex = try source("AppDelegate+CodexAutoSwitch")
         XCTAssertTrue(codex.contains("let handWorn = settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now)"))
         XCTAssertEqual(codex.components(separatedBy: "handWorn: handWorn,").count, 3)
@@ -506,12 +540,13 @@ final class HandWornHatTests: XCTestCase {
         let waits = try XCTUnwrap(codex.range(of: "guard !codexSwitch.isWearing else { return }")).lowerBound
         XCTAssertLessThan(settles, waits, "an answer that lands during a switch settles the hold too")
         XCTAssertTrue(try source("AppDelegate+CodexAutoChoice").contains("handWorn: settleTheCodexHandWorn(rows: rows"))
-        XCTAssertTrue(try source("AppDelegate+HandWear").contains("hold: { [weak self] in self?.createHold(on: $0) }"))
+        XCTAssertTrue(try source("AppDelegate+HandWear").contains("noteTheClick: { [weak self] in self?.noteTheClick(on: $0) }"))
         XCTAssertTrue(try source("AppDelegate+HandWorn").contains("claude: usage.readings,"))
         XCTAssertTrue(try source("AppDelegate+Codex").contains(
             "written: { [weak self] in self?.noteTheWrittenCodexWear($0, of: id, then: done) }"
         ))
-        XCTAssertTrue(try source("AppDelegate+UsageHeaders").contains("handWorn: settings.handWorn"))
+        XCTAssertTrue(try source("AppDelegate+UsageHeaders").contains("handWorn: settings.handWorn,"))
+        XCTAssertTrue(try source("AppDelegate+UsageHeaders").contains("askedAt: wearing.flatMap { usage.askedAt[$0] }"))
         XCTAssertTrue(try source("AppDelegate+Redraw").contains(
             "hasNoLimits: usage.withoutLimits.ids.contains(hat.id)"
         ))

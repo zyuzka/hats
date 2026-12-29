@@ -25,6 +25,7 @@ struct AutoSwitchWorld: Equatable {
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
     var roomSeenAt: [String: Date] = [:]
+    var askedAt: [String: Date] = [:]
     var keychain: KeychainStanding
     var endedLogin: EndedLogin?
     var titles: [String: String] = [:]
@@ -177,9 +178,11 @@ enum AutoSwitchEngine {
         guard policy.isOn else { return .off }
         guard world.endedLogin == nil else { return nil }
         guard let wearing = world.wearing else { return .noHatOn }
-        guard let sight = world.getSight(at: now) else { return .noReading }
-        guard policy.runningLimits(in: sight.open, at: now).isEmpty else { return nil }
-        guard sight.hold == nil else { return sight.getReasonOfTheHold(policy, blindness: world.blindness, at: now) }
+        let sight = world.getSight(at: now)
+        guard policy.runningLimits(in: sight?.open ?? .withoutLimits, at: now).isEmpty else { return nil }
+        guard !world.isBlindToTheHold(policy, at: now) else { return .putOnByHandAndBlind }
+        guard let sight else { return .noReading }
+        guard sight.hold == nil else { return sight.getReasonOfTheHold(policy, at: now) }
         guard world.blindness.isBlind else { return .underTheThresholds }
         guard policy.isNearAThreshold(sight.open, at: now) else { return .blindAndFar }
         guard policy.findEveryOtherHatOnVacation(

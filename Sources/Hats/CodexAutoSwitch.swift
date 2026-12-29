@@ -14,6 +14,10 @@ enum CodexAutoSwitch {
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
+            askedAt: Dictionary(
+                rows.compactMap { row in row.askedAt.map { (row.id, $0) } },
+                uniquingKeysWith: { _, last in last }
+            ),
             keychain: keychain,
             titles: AutoSwitchEngine.getTitles(in: rows)
         )

@@ -7,6 +7,7 @@ struct HeaderSightingWorld {
     let readings: [String: UsageReading]
     let interval: TimeInterval
     var handWorn: HandWornHat?
+    var askedAt: Date?
 }
 
 enum HeaderSighting: Equatable {
@@ -36,10 +37,10 @@ struct PollsOnHeaders {
         guard live.fingerprint == credential else { return .anotherCredential }
         guard !world.policy.crossedLimits(in: reading).isEmpty else { return .underTheThresholds }
         let hold = world.handWorn.flatMap { $0.hat == live.hat ? $0 : nil }
-        let open = hold?.getWhatTheSwitchMaySee(of: reading, seenAt: now, at: now) ?? reading
+        let open = hold?.getWhatTheSwitchMaySee(of: reading, askedAt: now, at: now) ?? reading
         guard !world.policy.crossedLimits(in: open).isEmpty else { return .putOnByHand }
         let whole = world.readings[live.hat]
-        let known = whole.map { hold?.getWhatTheSwitchMaySee(of: $0, seenAt: nil, at: now) ?? $0 }
+        let known = whole.map { hold?.getWhatTheSwitchMaySee(of: $0, askedAt: world.askedAt, at: now) ?? $0 }
         if let known, !world.policy.runningLimits(in: known, at: now).isEmpty {
             return .alreadyKnown
         }

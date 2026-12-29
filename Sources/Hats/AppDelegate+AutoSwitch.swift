@@ -7,6 +7,7 @@ extension AppDelegate {
         let world = AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
             .after(loginEnd.findEnded())
             .keeping(settings.handWorn, at: now)
+        handWornClicks.settle(in: world, at: now)
         noteTheHandWorn(world.handWorn, in: \.handWorn)
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
         let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)

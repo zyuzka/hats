@@ -56,6 +56,64 @@ final class HandWornHatWatchTests: XCTestCase {
         XCTAssertEqual(warning(of: rig, in: world(of: rig, keeping: hold)), .unreadableAndPutOnByHand)
     }
 
+    func testAnAnswerAskedBeforeTheClickAndReadAfterItDoesNotTakeTheHatOff() {
+        let rig = PollRig(["a", "b"])
+        rig.answers["token-a"] = rig.used(89)
+        rig.answers["token-b"] = rig.used(5)
+        rig.poll()
+        var hold: HandWornHat?
+        rig.answers["token-a"] = rig.used(100)
+        rig.whenAsked = { [unowned rig] token in
+            guard token == "token-a", hold == nil else { return }
+            rig.now = rig.now.addingTimeInterval(1)
+            hold = .putOn("a", reading: rig.watch.readings["a"], policy: rig.policy, at: rig.now)
+            rig.now = rig.now.addingTimeInterval(1)
+        }
+        rig.poll()
+        rig.answers["token-a"] = .unreachable
+        rig.poll(after: 1, from: .person)
+        guard let hold else { return XCTFail("the hat was not asked") }
+
+        let world = world(of: rig, keeping: hold)
+
+        XCTAssertEqual(world.readings["a"]?.session?.percent, 100)
+        XCTAssertNil(AutoSwitchEngine.outcome(policy: rig.policy, world: world, now: rig.now).wearsHat)
+    }
+
+    func testAKeptHatWithoutAnyNumberWarnsToo() {
+        let (rig, hold) = createRig(92)
+        rig.store("token-a", of: "a", expired: true)
+        rig.poll()
+
+        let world = world(of: rig, keeping: hold)
+
+        XCTAssertNil(world.readings["a"])
+        XCTAssertNil(AutoSwitchEngine.outcome(policy: rig.policy, world: world, now: rig.now).wearsHat)
+        XCTAssertEqual(warning(of: rig, in: world), .unreadableAndPutOnByHand)
+    }
+
+    func testAnOrdinaryHatWithoutAnyNumberDoesNotWarnAboutAHold() {
+        let (rig, _) = createRig(80)
+        rig.store("token-a", of: "a", expired: true)
+        rig.poll()
+        let world = AutoSwitchWorld.of(snapshot: rig.snapshot(), watch: rig.watch, from: .aPollLanded)
+
+        XCTAssertNil(warning(of: rig, in: world))
+    }
+
+    func testAGoodAnswerOutsideTheTimerEndsTheWarning() {
+        let (rig, hold) = createRig(92)
+        rig.answers["token-a"] = .unreachable
+        rig.poll()
+        XCTAssertEqual(warning(of: rig, in: world(of: rig, keeping: hold)), .unreadableAndPutOnByHand)
+
+        rig.answers["token-a"] = rig.used(93, resets: 5 * 3600 - 300)
+        rig.poll(after: 5, from: .outOfBand)
+
+        XCTAssertEqual(rig.watch.readings["a"]?.session?.percent, 93)
+        XCTAssertNil(warning(of: rig, in: world(of: rig, keeping: hold)))
+    }
+
     func testAnAnswerAfterTheClickIsReadFromTheWatch() {
         let (rig, _) = createRig(89)
         let hold = HandWornHat.putOn("a", reading: rig.watch.readings["a"], policy: rig.policy, at: rig.now)

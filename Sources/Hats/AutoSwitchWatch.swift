@@ -23,7 +23,7 @@ final class AutoSwitchWatch {
     private(set) var readings: [String: UsageReading] = [:]
     private(set) var parked = ParkedRises()
     private(set) var withoutLimits = HatsWithoutLimits()
-    private(set) var readAt: [String: Date] = [:]
+    private var answered: [String: AnswerTime] = [:]
     private(set) var troubles: [String: UsageTrouble] = [:]
     private var troublesOfTheHats: [String: UsageTrouble] = [:]
     private(set) var backoff = RenewalBackoff()
@@ -276,9 +276,9 @@ final class AutoSwitchWatch {
             configuration: batch.configuration
         )
         lastLiveSlot = batch.liveSlot ?? lastLiveSlot
-        let answeredAt = Self.stamps(for: fresh, at: stamp).merging(batch.readAt) { _, answered in answered }
-        readAt = readAt.kept(for: ids).merging(answeredAt) { _, new in new }
-        if let worn = polled.first(where: \.isWearing)?.id, let answered = answeredAt[worn] { aliveAt = answered }
+        let answeredNow = batch.getAnswerTimes(orAllAt: stamp)
+        answered = answered.kept(for: ids).merging(answeredNow) { _, new in new }
+        if let worn = polled.first(where: \.isWearing)?.id, let time = answeredNow[worn] { aliveAt = time.readAt }
         parked = parked.settled(
             after: PollObservation(
                 readings: readings,
@@ -331,7 +331,7 @@ final class AutoSwitchWatch {
 
     private func dropTheReading(of id: String) {
         readings.removeValue(forKey: id)
-        readAt.removeValue(forKey: id)
+        answered.removeValue(forKey: id)
     }
 
     private func dropTheNumberOfAnother(metBy batch: Batch, under worn: String?) {
@@ -409,15 +409,15 @@ final class AutoSwitchWatch {
 
     var roseWhileParked: [String: Int] { parked.rises }
 
+    var readAt: [String: Date] { answered.mapValues(\.readAt) }
+
+    var askedAt: [String: Date] { answered.mapValues(\.askedAt) }
+
     func getRoomSeenAt(_ id: String) -> Date? {
         refusedWhileParked.contains(id) ? .distantPast : readAt[id]
     }
 
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
-
-    static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
-        Dictionary(uniqueKeysWithValues: ids.map { ($0, date) })
-    }
 }
 
 extension AutoSwitchWatch {

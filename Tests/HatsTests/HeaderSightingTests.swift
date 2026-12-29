@@ -255,7 +255,8 @@ final class HeaderSightingTests: XCTestCase {
         var world = createWorld(polled: polled ?? seen)
         let click = now.addingTimeInterval(-600)
         let hold = HandWornHat.putOn(Self.work.hat, reading: seen, policy: world.policy, at: click)
-        world.handWorn = HandWornHat(hat: hold.hat, putOnAt: click, limits: hold.limits, awaited: nil)
+        world.handWorn = hold.settled(by: seen, askedAt: now, at: now)
+        world.askedAt = now
 
         return world
     }

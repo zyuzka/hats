@@ -35,7 +35,6 @@ extension AutoSwitchWatch {
         for hat in hats.filter(\.isWearing) + hats.filter({ !$0.isWearing }) {
             guard let slot = Self.findSlot(of: hat, in: &batch, world: world) else { continue }
             Self.ask(for: hat, with: slot, in: &batch, world: world)
-            if batch.readings[hat.id] != nil { batch.readAt[hat.id] = world.now() }
         }
         Self.noteTheRememberedLogin(of: hats, in: &batch, world: world)
 
@@ -109,11 +108,12 @@ extension AutoSwitchWatch {
                 isWearing: hat.isWearing
             )
             guard mayAsk else { return }
-            Self.record(
-                world.usage(token),
-                for: hat.id,
+            Self.askForTheUsage(
+                with: token,
+                of: hat.id,
                 in: &batch,
-                isWearing: hat.isWearing
+                isWearing: hat.isWearing,
+                world: world
             )
         case .renew(let refreshToken, let scopes):
             guard mayAsk else { return }
@@ -125,6 +125,18 @@ extension AutoSwitchWatch {
                 world: world
             )
         }
+    }
+
+    static func askForTheUsage(
+        with token: String,
+        of id: String,
+        in batch: inout Batch,
+        isWearing: Bool,
+        world: UsageWorld
+    ) {
+        let askedAt = world.now()
+        Self.record(world.usage(token), for: id, in: &batch, isWearing: isWearing)
+        if batch.readings[id] != nil { batch.answered[id] = AnswerTime(askedAt: askedAt, readAt: world.now()) }
     }
 
     static func record(

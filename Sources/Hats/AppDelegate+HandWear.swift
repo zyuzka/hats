@@ -31,8 +31,8 @@ extension AppDelegate {
             put: { [weak self] hat, asked, done in self?.putOn(hat, asked: asked, then: done) },
             redraw: { [weak self] in self?.redraw() },
             journaling: { [weak self] operation, line in self?.store.journaling(operation, line) },
-            hold: { [weak self] in self?.createHold(on: $0) },
-            keepOn: { [weak self] in self?.keepOnTheHandWorn($0, on: $1) }
+            noteTheClick: { [weak self] in self?.noteTheClick(on: $0) },
+            keepOn: { [weak self] in self?.keepOnTheHandWorn($0) }
         )
     }
 

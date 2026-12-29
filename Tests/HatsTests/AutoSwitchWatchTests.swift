@@ -13,10 +13,12 @@ final class AutoSwitchWatchTests: XCTestCase {
     }
 
     func testEachHatKeepsTheTimeOfItsOwnReading() {
-        let previous = ["work": then, "personal": then]
         let now = then.addingTimeInterval(300)
+        let times = { (date: Date) in AnswerTime(askedAt: date, readAt: date) }
+        let previous = ["work": times(then), "personal": times(then)]
         let stamped = previous.kept(for: ["work", "personal"])
-            .merging(AutoSwitchWatch.stamps(for: ["work"], at: now)) { _, new in new }
+            .merging(landing(["work": reading]).getAnswerTimes(orAllAt: now)) { _, new in new }
+            .mapValues(\.readAt)
         XCTAssertEqual(stamped["work"], now)
         XCTAssertEqual(stamped["personal"], then, "a reading carried over keeps its date, so usageAge stays true")
     }

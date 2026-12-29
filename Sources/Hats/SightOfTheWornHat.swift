@@ -5,18 +5,8 @@ struct SightOfTheWornHat: Equatable {
     let open: UsageReading
     let hold: HandWornHat?
 
-    func getReasonOfTheHold(_ policy: AutoSwitchPolicy, blindness: UsageBlindness, at now: Date) -> AutoSwitchHold {
-        guard !blindness.isBlind || !isNearAThreshold(policy, at: now) else { return .putOnByHandAndBlind }
-
-        return policy.runningLimits(in: whole, at: now).isEmpty ? .underTheThresholds : .putOnByHand
-    }
-
-    private func isNearAThreshold(_ policy: AutoSwitchPolicy, at now: Date) -> Bool {
-        let hasAKeptLimitOutOfSight = hold?.limits.contains { kept in
-            whole.getWindow(of: kept.limit) == nil && policy.hasAThreshold(for: kept.limit)
-        } ?? false
-
-        return hasAKeptLimitOutOfSight || policy.isNearAThreshold(whole, at: now)
+    func getReasonOfTheHold(_ policy: AutoSwitchPolicy, at now: Date) -> AutoSwitchHold {
+        policy.runningLimits(in: whole, at: now).isEmpty ? .underTheThresholds : .putOnByHand
     }
 }
 
@@ -35,9 +25,19 @@ extension AutoSwitchWorld {
     func getSight(at now: Date) -> SightOfTheWornHat? {
         guard let wearing, let whole = readings[wearing] else { return nil }
         let hold = holdOnTheWornHat
-        let open = hold?.getWhatTheSwitchMaySee(of: whole, seenAt: roomSeenAt[wearing], at: now)
+        let open = hold?.getWhatTheSwitchMaySee(of: whole, askedAt: askedAt[wearing], at: now)
 
         return SightOfTheWornHat(whole: whole, open: open ?? whole, hold: hold)
+    }
+
+    func isBlindToTheHold(_ policy: AutoSwitchPolicy, at now: Date) -> Bool {
+        guard let hold = holdOnTheWornHat, blindness.isBlind, !blindness.fresh.contains(hold.hat) else { return false }
+        let whole = readings[hold.hat]
+        let isAKeptLimitOutOfSight = hold.limits.contains { kept in
+            kept.hasCrossed && whole?.getWindow(of: kept.limit) == nil && policy.hasAThreshold(for: kept.limit)
+        }
+
+        return isAKeptLimitOutOfSight || whole.map { policy.isNearAThreshold($0, at: now) } ?? false
     }
 
     func keeping(_ hat: HandWornHat?, at now: Date) -> AutoSwitchWorld {
@@ -73,7 +73,7 @@ extension AppSettings {
         }
     }
 
-    mutating func keepOn(_ hold: HandWornHat, on tool: Tool) {
+    mutating func keepOn(_ hold: HandWornHat?, on tool: Tool) {
         switch tool {
         case .claudeCode: handWorn = hold
         case .codex: codexHandWorn = hold

@@ -13,6 +13,7 @@ struct HatRowState: Identifiable, Equatable {
     let usageTrouble: UsageTrouble?
     let hasNoLimits: Bool
     let roomSeenAt: Date?
+    let askedAt: Date?
     let roseWhileParked: Int?
     let week: String?
     let weekSighting: WeekSighting?
@@ -30,6 +31,7 @@ struct HatRowState: Identifiable, Equatable {
         usageTrouble: UsageTrouble?,
         hasNoLimits: Bool = false,
         roomSeenAt: Date? = nil,
+        askedAt: Date? = nil,
         roseWhileParked: Int? = nil,
         week remembered: WeekSighting? = nil,
         chromeNames: [String: String] = [:],
@@ -48,6 +50,7 @@ struct HatRowState: Identifiable, Equatable {
         self.usageTrouble = usageTrouble
         self.hasNoLimits = hasNoLimits
         self.roomSeenAt = roomSeenAt
+        self.askedAt = askedAt
         self.roseWhileParked = roseWhileParked
         let hasNoWeek = usageTrouble?.isAboutAnothersLogin == true || usage?.isWithoutLimits == true
         let week = hasNoWeek ? nil : remembered

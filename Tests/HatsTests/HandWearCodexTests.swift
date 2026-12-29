@@ -12,6 +12,7 @@ final class HandWearCodexTests: XCTestCase {
     private var answer = false
     private var keptOn: [String] = []
     private var keep: (HandWornHat, Tool) -> Void = { _, _ in }
+    private var clicks = HandWornClicks()
     private static let nearlySpent = UsageReading(
         session: UsageWindow(used: 92, limit: 100, resetsAt: CodexFixture.now.addingTimeInterval(3600)),
         weekly: nil
@@ -53,10 +54,18 @@ final class HandWearCodexTests: XCTestCase {
             },
             redraw: {},
             journaling: { [unowned self] operation, _ in operations.append(operation) },
-            hold: { .putOn($0.id, reading: Self.nearlySpent, policy: AutoSwitchPolicy(), at: CodexFixture.now) },
-            keepOn: { [unowned self] hold, tool in
+            noteTheClick: { [unowned self] hat in
+                clicks.note(.putOn(
+                    hat.id,
+                    reading: Self.nearlySpent,
+                    policy: AutoSwitchPolicy(),
+                    at: CodexFixture.now
+                ))
+            },
+            keepOn: { [unowned self] hat in
+                guard let hold = clicks.take(hat.id) else { return XCTFail("nothing was noted at the click") }
                 keptOn.append(hold.hat)
-                keep(hold, tool)
+                keep(hold, hat.wornTool)
             }
         )
     }
@@ -119,7 +128,24 @@ final class HandWearCodexTests: XCTestCase {
 
         let restored = try XCTUnwrap(afterAQuitDuringTheRenewal.first, "the hat that came off was renewed")
         XCTAssertEqual(restored.codexHandWorn?.hat, personal.id)
-        XCTAssertEqual(restored.codexHandWorn?.limits.map(\.limit), [.session])
+        XCTAssertEqual(restored.codexHandWorn?.limits.filter(\.hasCrossed).map(\.limit), [.session])
+        XCTAssertEqual(operations, ["wear.byHand"], "the change is told once")
+    }
+
+    func testTheRenewalWaitsUntilTheHoldIsRecordedWhileTheMainQueueIsBusy() throws {
+        var waitingForMain: [() -> Void] = []
+        var world = server.world(home: home, keychain: keychain)
+        world.onMain = { waitingForMain.append($0) }
+        desk = CodexDesk(world: world)
+        _ = try wearingWork()
+        answer = true
+        var keptAtTheFirstRequest: [String]?
+        server.duringSend = { [unowned self] in keptAtTheFirstRequest = keptAtTheFirstRequest ?? keptOn }
+
+        createFlow([hatOnVacation()]).click(personal.id)
+        while !waitingForMain.isEmpty { waitingForMain.removeFirst()() }
+
+        XCTAssertEqual(keptAtTheFirstRequest, [personal.id])
         XCTAssertEqual(operations, ["wear.byHand"], "the change is told once")
     }
 

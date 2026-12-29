@@ -126,7 +126,7 @@ final class OldSettingsTests: XCTestCase {
 
         let again = try JSONDecoder().decode(AppSettings.self, from: data)
         XCTAssertEqual(again, create().withTheRecord(of: again))
-        XCTAssertEqual(again.handWorn?.limits.map(\.limit), [.session])
+        XCTAssertEqual(again.handWorn?.limits.filter(\.hasCrossed).map(\.limit), [.session])
         XCTAssertEqual(again.codexHandWorn?.hat, "c")
         XCTAssertEqual(again.autoSwitchRecord?.journalReason, "loginEnded")
         XCTAssertEqual(again.autoSwitchRecord?.offersToSwitchBack, false)
