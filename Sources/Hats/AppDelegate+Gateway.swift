@@ -12,10 +12,11 @@ extension AppDelegate {
         }
         gatewayCommands.run(
             deciding: { .of(enabled: false, ports: GatewayProcess.heldPorts, sessions: $0) },
-            asking: { [weak self] cost, answer in
+            beforeAsking: { [weak self] ask in
                 self?.popover.close()
-                self?.afterThePopoverSettles { answer(HatDialogs.hasConfirmedStoppingTheGateway(cost: cost)) }
+                self?.afterThePopoverSettles(ask)
             },
+            hasConfirmed: { HatDialogs.hasConfirmedStoppingTheGateway(cost: $0) },
             then: { [weak self] isConfirmed in
                 guard isConfirmed else {
                     Journal.log("gateway.stopDeclined", ["ports": Self.portList])
@@ -76,10 +77,11 @@ extension AppDelegate {
     func restartGateway() {
         gatewayCommands.run(
             deciding: { .forARestart(ports: GatewayProcess.heldPorts, sessions: $0) },
-            asking: { [weak self] cost, answer in
+            beforeAsking: { [weak self] ask in
                 self?.popover.close()
-                self?.afterThePopoverSettles { answer(HatDialogs.hasConfirmedRestartingTheGateway(cost: cost)) }
+                self?.afterThePopoverSettles(ask)
             },
+            hasConfirmed: { HatDialogs.hasConfirmedRestartingTheGateway(cost: $0) },
             then: { [weak self] isConfirmed in
                 if isConfirmed {
                     self?.startOrStopTheGateway()

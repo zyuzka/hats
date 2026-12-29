@@ -12,7 +12,8 @@ final class GatewayCommands {
 
     func run(
         deciding decide: @escaping ([Session]?) -> GatewayStopDecision,
-        asking ask: @escaping (_ cost: String, _ answer: @escaping (Bool) -> Void) -> Void,
+        beforeAsking settle: @escaping (_ ask: @escaping () -> Void) -> Void,
+        hasConfirmed: @escaping (_ cost: String) -> Bool,
         then act: @escaping (_ isConfirmed: Bool) -> Void
     ) {
         dropTheEarlier()
@@ -20,7 +21,9 @@ final class GatewayCommands {
         look { [self] live in
             guard own == latest else { return }
             guard case .ask(let cost) = decide(live) else { return act(true) }
-            ask(cost) { [self] isConfirmed in
+            settle { [self] in
+                guard own == latest else { return }
+                let isConfirmed = hasConfirmed(cost)
                 guard own == latest else { return }
                 act(isConfirmed)
             }

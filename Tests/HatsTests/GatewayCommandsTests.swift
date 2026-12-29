@@ -5,14 +5,16 @@ final class GatewayCommandsTests: XCTestCase {
     private var landings: [([Session]?) -> Void] = []
     private var acts: [String] = []
     private var asked = 0
-    private var answers: [(Bool) -> Void] = []
+    private var windows: [() -> Void] = []
 
     private func run(_ name: String, of commands: GatewayCommands, decision: GatewayStopDecision = .proceed) {
         commands.run(
             deciding: { _ in decision },
-            asking: { [unowned self] _, answer in
+            beforeAsking: { [unowned self] in windows.append($0) },
+            hasConfirmed: { [unowned self] _ in
                 asked += 1
-                answers.append(answer)
+
+                return true
             },
             then: { [unowned self] in acts.append("\(name) \($0)") }
         )
@@ -26,9 +28,23 @@ final class GatewayCommandsTests: XCTestCase {
         run("restart", of: commands, decision: .ask("a session"))
 
         landings.forEach { $0([]) }
-        XCTAssertEqual(asked, 1)
-        answers.forEach { $0(true) }
+        windows.forEach { $0() }
 
+        XCTAssertEqual(asked, 1)
+        XCTAssertEqual(acts, ["restart true"])
+    }
+
+    func testAPressBeforeTheWindowOpensLeavesOneWindow() {
+        let commands = create()
+        run("restart", of: commands, decision: .ask("a session"))
+        landings.last?([])
+
+        run("restart", of: commands, decision: .ask("a session"))
+        landings.last?([])
+        windows.forEach { $0() }
+
+        XCTAssertEqual(windows.count, 2, "both were on their way")
+        XCTAssertEqual(asked, 1)
         XCTAssertEqual(acts, ["restart true"])
     }
 
@@ -42,7 +58,7 @@ final class GatewayCommandsTests: XCTestCase {
         run("off", of: commands, decision: .ask("a session"))
         landings.last?([])
         commands.dropTheEarlier()
-        answers.last?(true)
+        windows.last?()
         XCTAssertEqual(acts, [], "the answer to a question of the past turns nothing off")
     }
 
