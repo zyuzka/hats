@@ -25,7 +25,7 @@ extension LoginWatchRun {
         ])
         syncWithWorld(
             false,
-            nil,
+            { nil },
             configuration
         ) { [self] _ in
             configurationLeft(configuration) { return }

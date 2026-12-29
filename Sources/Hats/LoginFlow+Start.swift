@@ -6,6 +6,7 @@ struct SignInStart {
     let command: SignInCommand
     let tried: [SkippedCopy]
     let model: SignInModel
+    let mustStillHold: () throws -> Void
     let isWanted: () -> Bool
     let done: LoginFlow.Started
 
@@ -14,6 +15,7 @@ struct SignInStart {
             command: command,
             tried: tried,
             model: model,
+            mustStillHold: mustStillHold,
             isWanted: isWanted,
             done: done
         )
@@ -23,11 +25,7 @@ struct SignInStart {
 extension LoginFlow {
     func start(_ start: SignInStart) {
         do {
-            try startRun(
-                start.command,
-                after: start.tried,
-                showing: start.model
-            )
+            try startRun(start)
             start.done(.success(()))
         } catch {
             let failed = SkippedCopy(
@@ -50,6 +48,7 @@ extension LoginFlow {
                 guard !everyFailure.contains(where: { $0.path == copy.path }) else {
                     throw SwitchError.cliDoesNotStart(everyFailure)
                 }
+                try start.mustStillHold()
                 goOn(
                     with: start,
                     on: copy,
@@ -79,11 +78,8 @@ extension LoginFlow {
         ))
     }
 
-    private func startRun(
-        _ command: SignInCommand,
-        after tried: [SkippedCopy],
-        showing model: SignInModel
-    ) throws {
+    private func startRun(_ start: SignInStart) throws {
+        let model = start.model
         let run = SignInRun()
         model.submit = { [weak run, weak model] code in
             guard let run, run.hasSent(code) else {
@@ -95,11 +91,12 @@ extension LoginFlow {
         }
         run.changed = { [weak model] transcript in model?.transcript = transcript }
         run.ended = { [weak self] ending in self?.theSignInEnded(ending) }
-        try run.start(command)
+        try run.start(start.command)
         inFlight.begin(SignInAttempt(
             run: run,
-            command: command,
-            tried: tried
+            command: start.command,
+            tried: start.tried,
+            mustStillHold: start.mustStillHold
         ))
     }
 }

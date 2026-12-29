@@ -379,15 +379,4 @@ final class ClaudeQuestionsOffMainTests: OffMainCase {
         XCTAssertTrue(keychain.writes.isEmpty)
         XCTAssertEqual(liveToken, "live-a")
     }
-
-    func testAnAutomaticChangeIsDroppedWhenItsSettingsChanged() throws {
-        let decided = AutoSwitchPolicy(isOn: true)
-        var hat = try XCTUnwrap(b)
-        XCTAssertNoThrow(try AutoSwitchOvertaken.requireStillWanted(decided, now: decided, target: hat))
-        XCTAssertThrowsError(
-            try AutoSwitchOvertaken.requireStillWanted(decided, now: AutoSwitchPolicy(isOn: false), target: hat)
-        )
-        hat.vacationSince = Date()
-        XCTAssertThrowsError(try AutoSwitchOvertaken.requireStillWanted(decided, now: decided, target: hat))
-    }
 }

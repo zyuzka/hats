@@ -44,10 +44,6 @@ extension AccountStore {
         )
     }
 
-    func requireUnchanged(_ login: LoginToKeep) throws {
-        try requireUnchanged(login.stored, inSlot: login.slot)
-    }
-
     func setLogin(_ login: LoginToKeep, label: String) throws {
         guard login.kept != login.stored || login.kept == login.live else { return }
         _ = try writeVerified(

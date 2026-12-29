@@ -12,7 +12,7 @@ extension AccountStore {
         guard let liveEmail = try getAnsweredName(using: configuration).email else {
             throw SwitchError.identityUnknown
         }
-        try requireTheNameStillTrue(using: configuration)
+        try requireTheSnapshot(using: configuration, needingTheName: true)
         try capture(
             into: id,
             observing: liveEmail,
@@ -60,8 +60,11 @@ extension AccountStore {
         let stateFile = configuration.stateFile()
         _ = try stateFile.require()
         let login = try getLoginToKeep(of: live, for: account)
-        try requireUnchanged(live, inSlot: configuration.credentialService)
-        try requireUnchanged(login)
+        try requireTheSnapshotBeforeAWrite(
+            of: live,
+            using: configuration,
+            stored: [login.seen]
+        )
         let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
         let reading = IdentityReading.of(cliSays: liveEmail, stateFile: read)
         let identity = reading.identity

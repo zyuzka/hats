@@ -63,12 +63,8 @@ extension AccountStore {
         let outgoing = try seen.live.flatMap { live in
             try owner.map { try getLoginToKeep(of: live, for: getHat(ownedBy: $0.email)) }
         }
-        try requireTheNameStillTrue(using: seen.configuration)
-        try requireUnchanged(seen)
-        if let outgoing {
-            try requireUnchanged(outgoing)
-            try park(outgoing, statedIn: stateFile)
-        }
+        try requireTheSnapshotBeforeAWrite(of: seen, stored: [outgoing?.seen].compactMap { $0 })
+        if let outgoing { try park(outgoing, statedIn: stateFile) }
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(
             seen.target.id,

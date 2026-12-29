@@ -40,6 +40,7 @@ class OffMainCase: ShownLoginCase {
     let anthropic = Gate()
     let askedOnMain = Locked<[String]>([])
     let statusAsked = Locked(0)
+    let profilesAsked = Locked<[String]>([])
     var c: Account!
     var redraws = 0
 
@@ -71,8 +72,9 @@ class OffMainCase: ShownLoginCase {
             system: system.world(),
             index: home.appendingPathComponent("accounts.json"),
             renewals: renewals,
-            fetchingTokenIdentity: { [owners, anthropic, askedOnMain] token in
+            fetchingTokenIdentity: { [owners, anthropic, askedOnMain, profilesAsked] token in
                 Self.note("profile", in: askedOnMain)
+                profilesAsked.mutate { $0.append(token) }
                 let answer = owners.value[token] ?? .unreachable
                 anthropic.pass()
 
@@ -149,6 +151,8 @@ class OffMainCase: ShownLoginCase {
         try JSONSerialization.data(withJSONObject: ["oauthAccount": ["emailAddress": email]]).write(to: stateFile)
     }
 
+    func setNobody() throws { try Data("{}".utf8).write(to: stateFile) }
+
     func setLive(_ hat: Account, token: String) throws {
         keychain.contents[own] = login(token)
         try setName(hat.email)
@@ -184,12 +188,17 @@ class OffMainCase: ShownLoginCase {
         var attempts = 0
     }
 
-    func putOn(_ hat: Account, isByHand: Bool = true) -> Putting {
+    func putOn(
+        _ hat: Account,
+        isByHand: Bool = true,
+        requiring requireStillWanted: @escaping () throws -> Void = {}
+    ) -> Putting {
         let putting = Putting()
         putting.hasStarted = desk.hasStartedPuttingOn(HatToPutOn(
             hat: hat.id,
             isByHand: isByHand,
             reportingErrors: false,
+            requireStillWanted: requireStillWanted,
             switching: { [unowned self] configuration in
                 putting.attempts += 1
 

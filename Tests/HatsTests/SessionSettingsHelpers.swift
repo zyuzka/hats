@@ -12,7 +12,7 @@ extension AccountStore {
     func findConfigurationOfHats() -> CLIConfiguration { CLIState.getOwnConfiguration(world: system) }
 
     func atOnce<Value>(_ body: () throws -> Value) throws -> Value {
-        let operation = LoginOperation()
+        let operation = createOperation { return }
         defer { end(operation) }
         let answering = createAnswering()
         while true {
@@ -22,6 +22,29 @@ extension AccountStore {
                 guard operation.canAskAgain() else { throw SwitchError.liveChangedDuringTheCheck }
                 operation.take(answering(question))
             }
+        }
+    }
+
+    @discardableResult
+    func reconcileWithLiveLogin(
+        observing identity: LiveIdentity,
+        claiming claim: CredentialClaim,
+        using configuration: CLIConfiguration,
+        activating: Bool
+    ) throws -> ReconcileOutcome {
+        let operation = createOperation { return }
+        defer { end(operation) }
+        let facts = getFacts(in: configuration, readingTheLogin: true)
+        operation.take(.name(StatedName(configuration: configuration, identity: identity, facts: facts)))
+
+        return try within(operation) {
+            try reconcileWithLiveLogin(
+                observing: identity,
+                knowing: facts.live ?? .unreadable,
+                claiming: claim,
+                using: configuration,
+                activating: activating
+            )
         }
     }
 
@@ -135,7 +158,8 @@ extension AccountStore {
             from: look(at: found),
             knowing: known,
             claiming: claim,
-            activating: activating
+            activating: activating,
+            in: createOperation { return }
         )
     }
 }
@@ -172,6 +196,7 @@ extension ShownLoginDesk {
             hat: hat,
             isByHand: true,
             reportingErrors: reportingErrors,
+            requireStillWanted: {},
             switching: switching,
             settling: settling,
             refusing: refusing,
@@ -200,7 +225,8 @@ extension LoginFlow {
         openTheSignIn(
             command,
             after: skipped,
-            expecting: expecting
+            expecting: expecting,
+            requiring: {}
         ) { answer = $0 }
         runTheMainLoop(until: { answer != nil })
         try answer?.get()

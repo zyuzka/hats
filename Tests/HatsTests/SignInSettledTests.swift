@@ -18,12 +18,16 @@ final class SignInSettledTests: XCTestCase {
         home: "/fake-home"
     )
 
-    private func run(_ world: LoginWatchWorld, until deadline: Date = Date().addingTimeInterval(60)) -> LoginWatchRun {
+    private func run(
+        _ world: LoginWatchWorld,
+        until deadline: Date = Date().addingTimeInterval(60),
+        isOnDuty: @escaping (Int) -> Bool = { _ in true }
+    ) -> LoginWatchRun {
         LoginWatchRun(
             reader: .of(world: world),
             world: world,
             duty: WatchDutyControl(
-                isOnDuty: { _ in true },
+                isOnDuty: isOnDuty,
                 isTheCurrent: { _ in true },
                 standDown: { _ in },
                 stopPolling: { _ in }
@@ -46,6 +50,22 @@ final class SignInSettledTests: XCTestCase {
         watch.start()
 
         wait(for: [announced], timeout: 10)
+    }
+
+    func testAWatchThatIsOverHasNoClaimAnyMore() {
+        let asked = expectation(description: "the sync was asked")
+        var isOnDuty = true
+        let watch = run(world(), isOnDuty: { _ in isOnDuty })
+        watch.syncWithWorld = { _, claim, _, _ in
+            XCTAssertEqual(claim()?.isConfirmed, true)
+            isOnDuty = false
+            XCTAssertNil(claim(), "the next sign-in is on duty when the sync lands")
+            asked.fulfill()
+        }
+
+        watch.start()
+
+        wait(for: [asked], timeout: 10)
     }
 
     func testTheFolderOfASettledSignInIsLeftBeforeTheLimitsAreRead() {
@@ -89,7 +109,7 @@ final class SignInSettledTests: XCTestCase {
         let watch = run(nothingArrived, until: Date())
         var used: [CLIConfiguration] = []
         watch.syncWithWorld = { _, claim, configuration, done in
-            XCTAssertNil(claim)
+            XCTAssertNil(claim())
             used.append(configuration)
             done(nil)
         }

@@ -4,6 +4,7 @@ struct SignInAttempt {
     let run: SignInRun
     let command: SignInCommand
     let tried: [SkippedCopy]
+    let mustStillHold: () throws -> Void
 }
 
 final class SignInInFlight {

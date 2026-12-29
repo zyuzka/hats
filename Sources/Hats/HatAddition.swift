@@ -13,8 +13,10 @@ struct HatAddition {
         guard login.canStartALogin() else { return done(.failure(SignInStarting())) }
         login.isStarting = true
         store.turns.take { end in
+            let operation = store.createOperation {
+                guard !login.isAbandoned else { throw SignInNoLongerWanted() }
+            }
             store.turns.ask { store.lookBeforeAWrite() } then: { look in
-                let operation = LoginOperation()
                 if let name = look.name { operation.take(.name(name)) }
                 store.perform(operation) {
                     try getEnding(for: wanted, using: look.found.get())
@@ -29,10 +31,9 @@ struct HatAddition {
     }
 
     private func getEnding(for wanted: NewHat, using configuration: CLIConfiguration) throws -> Ending {
-        guard !login.isAbandoned else { throw SignInNoLongerWanted() }
+        try store.requireTheSnapshot(using: configuration, needingTheName: true)
         let live = try store.getAnsweredName(using: configuration).email
         let isLiveNow = live.map { Account.sameAddress($0, wanted.email) } ?? false
-        if isLiveNow { try store.requireTheNameStillTrue(using: configuration) }
         let canStoreIt = try isLiveNow
             && store.canStoreTheLiveLogin(for: wanted.email, using: configuration)
         var hat = try store.add(email: wanted.email, browser: wanted.browser)

@@ -10,9 +10,15 @@ struct LoginsBeforeTheSwitch {
 }
 
 extension AccountStore {
-    func requireUnchanged(_ seen: LoginsBeforeTheSwitch) throws {
-        try requireUnchanged(seen.live, inSlot: seen.liveSlot)
-        try requireUnchanged(seen.incoming, inSlot: Slot.parked(seen.target.id))
+    func requireTheSnapshotBeforeAWrite(
+        of seen: LoginsBeforeTheSwitch,
+        stored: [SeenSlot] = []
+    ) throws {
+        try requireTheSnapshotBeforeAWrite(
+            of: seen.live,
+            using: seen.configuration,
+            stored: [seen.seenTarget] + stored
+        )
     }
 
     func getOwner(
@@ -39,8 +45,7 @@ extension AccountStore {
         }
         let stateFileURL = try stateFile.require()
         let outgoing = try live == seen.incoming ? nil : getLoginToKeep(of: live, for: target)
-        try requireTheNameStillTrue(using: seen.configuration)
-        try requireUnchanged(seen)
+        try requireTheSnapshotBeforeAWrite(of: seen)
         try CLIState.writeIdentity(identity, to: stateFileURL)
         var isParked = true
         if let outgoing {
@@ -71,7 +76,7 @@ extension AccountStore {
         Journal.log("activate.alreadyLive", [
             "target": seen.target.email,
         ])
-        try requireUnchanged(seen)
+        try requireTheSnapshotBeforeAWrite(of: seen)
         guard source == .profile, let live = seen.live else {
             return try capture(into: seen.target.id, using: seen.configuration)
         }
@@ -101,7 +106,8 @@ extension AccountStore {
             statedAs: target.email,
             among: logins
         )
-        guard (match.holders + match.unreadable).contains(where: { $0 != target.id }) else { return }
+        let isHeldByAnother = (match.holders + match.unreadable).contains { $0 != target.id }
+        guard isHeldByAnother || hasAnAnswer(about: incoming) else { return }
         let verdict = try getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))
         journalOnce("incoming.owner", [

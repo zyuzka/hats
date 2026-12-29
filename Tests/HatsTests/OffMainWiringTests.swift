@@ -69,10 +69,26 @@ final class OffMainWiringTests: XCTestCase {
         XCTAssertTrue(hand.contains("guard changing == nil, shownLogin.canStartASwitch(byHand: true)"))
         XCTAssertTrue(hand.contains("changing = id"))
         XCTAssertTrue(try source("AppDelegate+Redraw.swift").contains("snapshot.changing = changing\n"))
-        XCTAssertTrue(try source("AppDelegate+AutoSwitch.swift").contains(
-            "guard outcome.record != nil, changing == nil else { return }"
+        XCTAssertTrue(hand.contains("HatClicked(hat)"))
+        XCTAssertTrue(hand.contains(
+            "requireStillWanted: { [store] in try clicked.requireStillReady(among: store.claudeHats) }"
         ))
-        XCTAssertTrue(try source("AppDelegate+AutoSwitch.swift").contains("try AutoSwitchOvertaken.requireStillWanted("))
+        let auto = try source("AppDelegate+AutoSwitch.swift")
+        XCTAssertTrue(auto.contains("guard changing == nil else { return }"))
+        XCTAssertTrue(auto.contains(
+            "policy: settings.autoSwitch,\n                    world: getAutoSwitchWorld(from: call),"
+        ))
+    }
+
+    func testTheOfferToSwitchBackStaysUntilTheSwitchIsDone() throws {
+        let auto = try source("AppDelegate+AutoSwitch.swift")
+        let back = try XCTUnwrap(auto.components(separatedBy: "func switchBack() {").last)
+
+        XCTAssertFalse(back.contains("autoSwitchRecord = nil"))
+        XCTAssertTrue(back.contains("settings.autoSwitchRecord?.seenInPopover = false"))
+        XCTAssertTrue(try source("AppDelegate+HandWear.swift").contains(
+            "done(hasChanged)\n                    settings.autoSwitchRecord = nil"
+        ))
     }
 
     func testTheSessionsAreReadOffTheMainThreadOnceForAllWhoAsk() {

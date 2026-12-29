@@ -126,6 +126,7 @@ final class LoginFlow {
             command: attempt.command,
             tried: attempt.tried,
             model: model,
+            mustStillHold: attempt.mustStillHold,
             isWanted: { [weak self] in self?.replacementInHand == replacement },
             done: { [weak self] in self?.goOn(after: $0, replacement: replacement) }
         )

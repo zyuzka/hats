@@ -584,7 +584,7 @@ final class SessionSettingsTests: XCTestCase {
         let flow = LoginFlow(store: store, window: window)
         flow.journaling = { _, _ in }
         flow.syncWithWorld = { _, claim, configuration, done in
-            guard let claim, let outcome = try? store.reconcileWithLiveLogin(
+            guard let claim = claim(), let outcome = try? store.reconcileWithLiveLogin(
                 observing: store.getLiveIdentity(using: configuration),
                 claiming: claim,
                 using: configuration,

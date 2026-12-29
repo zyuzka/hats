@@ -10,8 +10,7 @@ extension AccountStore {
         let login = try getLoginToKeep(of: live, for: target)
         guard login.isStoredKept else { return false }
         let stateFileURL = try stateFile.require()
-        try requireTheNameStillTrue(using: seen.configuration)
-        try requireUnchanged(seen)
+        try requireTheSnapshotBeforeAWrite(of: seen)
         try park(login, statedIn: stateFile)
         let putting = LoginsBeforeTheSwitch(
             configuration: seen.configuration,

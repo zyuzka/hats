@@ -2,7 +2,7 @@ import Foundation
 
 typealias SignInSync = (
     _ reportingErrors: Bool,
-    _ claim: CredentialClaim?,
+    _ getClaimNow: @escaping () -> CredentialClaim?,
     _ configuration: CLIConfiguration,
     _ done: @escaping (_ reconciled: String?) -> Void
 ) -> Void
@@ -100,7 +100,7 @@ final class LoginWatchRun {
         )
         syncWithWorld(
             false,
-            claim,
+            { [self] in duty.isOnDuty(generation) ? claim : nil },
             configuration
         ) { [self] reconciled in
             guard completed, let reconciled, watch.hasSettled(onReconciled: reconciled) else {

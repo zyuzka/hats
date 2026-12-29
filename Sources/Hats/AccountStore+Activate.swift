@@ -98,7 +98,7 @@ extension AccountStore {
         using configuration: CLIConfiguration
     ) throws {
         do {
-            try requireTheNameStillTrue(using: configuration)
+            try requireTheSnapshot(using: configuration)
         } catch SwitchError.liveChangedDuringTheCheck where leaving.ended != nil {
             throw SwitchError.liveMoved("another login")
         }

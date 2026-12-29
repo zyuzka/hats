@@ -434,7 +434,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
     func testBothSwitchesAndTheStoreAreConnected() throws {
         for (file, line) in [
-            ("AppDelegate+AutoSwitch.swift", "createRefusalFlow(polling: .outOfBand).take(error, of: id)"),
+            ("AppDelegate+AutoSwitch.swift", "refused: { [self] in createRefusalFlow(polling: .outOfBand).take($0, of: $1) }"),
             ("AppDelegate+HandWear.swift", "createRefusalFlow(polling: .person).take(error, of: id)"),
             ("main.swift", "usage.knownHats = { [weak self] in self?.store.claudeHats ?? [] }"),
             ("main.swift", "usage.noteTheRenewalsLostAtTheQuit()"),

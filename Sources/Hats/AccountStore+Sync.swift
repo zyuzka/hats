@@ -20,23 +20,25 @@ extension AccountStore {
         from look: ClaudeLook,
         knowing known: ShownLogin,
         claiming claim: CredentialClaim,
-        activating: Bool
+        activating: Bool,
+        in operation: LoginOperation
     ) -> LiveSync {
+        defer { end(operation) }
         let shown = getShownLogin(from: look, knowing: known)
         let outcome = look.found.flatMap { configuration in
             Result {
-                if case .account = shown.identity, look.name?.facts.live == .unreadable {
-                    try requireReadableIndex()
-                    lastLiveRead = nil
-                    return ReconcileOutcome.liveSlotUnreadable
-                }
+                guard let name = look.name else { throw SwitchError.identityUnknown }
+                operation.take(.name(name))
 
-                return try reconcileWithLiveLogin(
-                    observing: shown.identity,
-                    claiming: claim,
-                    using: configuration,
-                    activating: activating
-                )
+                return try within(operation) {
+                    try reconcileWithLiveLogin(
+                        observing: name.identity,
+                        knowing: name.facts.live ?? .unreadable,
+                        claiming: claim,
+                        using: configuration,
+                        activating: activating
+                    )
+                }
             }
         }
 

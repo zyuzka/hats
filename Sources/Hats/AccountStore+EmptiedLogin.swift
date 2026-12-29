@@ -11,6 +11,8 @@ private struct ServicesToKeep {
     let hat: Account
     let stored: Data
     let kept: Data
+
+    var seen: SeenSlot { SeenSlot(slot: Slot.parked(hat.id), login: stored) }
 }
 
 extension AccountStore {
@@ -98,8 +100,7 @@ extension AccountStore {
             statedAs: stated,
             in: stateFileURL
         )
-        try requireTheNameStillTrue(using: seen.configuration)
-        try requireUnchanged(seen)
+        try requireTheSnapshotBeforeAWrite(of: seen, stored: [services?.seen].compactMap { $0 })
         var incoming = seen.incoming
         if let services {
             try store(services)
@@ -186,13 +187,11 @@ extension AccountStore {
     }
 
     private func store(_ services: ServicesToKeep) throws {
-        let slot = Slot.parked(services.hat.id)
-        try requireUnchanged(services.stored, inSlot: slot)
         journaling("park.services", ["owner": services.hat.email])
         guard services.kept != services.stored else { return }
         _ = try writeVerified(
             services.kept,
-            to: slot,
+            to: services.seen.slot,
             label: "\(services.hat.display)'s connected services"
         )
     }

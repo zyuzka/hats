@@ -202,6 +202,7 @@ final class AccountStore {
     @discardableResult
     func reconcileWithLiveLogin(
         observing identity: LiveIdentity,
+        knowing now: LiveSlotNow,
         claiming claim: CredentialClaim,
         using configuration: CLIConfiguration,
         activating: Bool
@@ -218,7 +219,6 @@ final class AccountStore {
         }
 
         let live: Data
-        let now = liveSlotNow(inSlot: configuration.credentialService)
         lastLiveRead = LiveRead(now, inSlot: configuration.credentialService)
         switch LiveSlotReading(now) {
         case .unsettled(let outcome):
@@ -238,6 +238,11 @@ final class AccountStore {
                 return .credentialUnclaimed
             }
             guard !isRefusedAsAnotherHats(live, statedAs: email) else { return .credentialUnclaimed }
+            try requireTheSnapshotBeforeAWrite(
+                of: live,
+                using: configuration,
+                stored: []
+            )
             let account = try add(email: email, browser: nil)
             try storeLive(
                 live,
@@ -338,6 +343,7 @@ final class AccountStore {
         let account = Account(id: UUID().uuidString, email: address, browser: browser)
         accounts.append(account)
         try persist(orRestore: before)
+        operation?.noteAdded(account)
         return account
     }
 

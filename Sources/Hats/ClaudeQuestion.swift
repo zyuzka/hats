@@ -12,36 +12,12 @@ enum ClaudeAnswer {
     case sessionSlots([String]?)
 }
 
-struct LoginFacts: Equatable {
-    let live: LiveSlotNow?
-    let stateFile: URL?
-    let names: [String]?
-}
-
-struct StatedName {
-    let configuration: CLIConfiguration
-    let identity: LiveIdentity
-    let facts: LoginFacts
-
-    var hasReadTheLogin: Bool { facts.live != nil && facts.live != .unreadable }
-}
-
 struct ClaudeLook {
     let found: FoundConfiguration
     let name: StatedName?
 }
 
 extension AccountStore {
-    func getFacts(in configuration: CLIConfiguration, readingTheLogin: Bool) -> LoginFacts {
-        let stateFile = configuration.stateFile().url
-
-        return LoginFacts(
-            live: readingTheLogin ? liveSlotNow(inSlot: configuration.credentialService) : nil,
-            stateFile: stateFile,
-            names: stateFile.flatMap { CLIState.readNames(at: $0) }
-        )
-    }
-
     func getStatedName(in configuration: CLIConfiguration) -> StatedName {
         let facts = getFacts(in: configuration, readingTheLogin: true)
 
@@ -73,25 +49,6 @@ extension AccountStore {
                 names: before.names
             )
         )
-    }
-
-    func isStillTrue(_ name: StatedName) -> Bool {
-        let now = getFacts(in: name.configuration, readingTheLogin: name.hasReadTheLogin)
-
-        return (!name.hasReadTheLogin || now.live == name.facts.live)
-            && now.stateFile == name.facts.stateFile
-            && now.names == name.facts.names
-    }
-
-    func hasMoved(since name: StatedName) -> Bool {
-        let now = getFacts(in: name.configuration, readingTheLogin: name.facts.live != nil)
-        guard now.live == name.facts.live else { return true }
-        guard let named = now.names?.first else { return false }
-        guard let before = name.facts.names else {
-            return name.identity.email.map { !Account.sameAddress($0, named) } ?? false
-        }
-
-        return before.first.map { !Account.sameAddress($0, named) } ?? true
     }
 
     func look(within budget: TimeInterval = ProcessTable.budget) -> ClaudeLook {

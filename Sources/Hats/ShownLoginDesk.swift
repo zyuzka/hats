@@ -55,6 +55,7 @@ final class ShownLoginDesk {
         then done: @escaping (_ hasFoundTheConfiguration: Bool) -> Void
     ) {
         if let waitingSync {
+            waitingSync.budget = max(waitingSync.budget, budget)
             waitingSync.reportsErrors = waitingSync.reportsErrors || reportingErrors
             waitingSync.done.append(done)
             return
@@ -73,7 +74,7 @@ final class ShownLoginDesk {
 
     func readAgain(then done: @escaping () -> Void) {
         store.turns.take { [self] end in
-            look { [store] in store.look() } then: { [self] look in
+            look(writes: false) { [store] in store.look() } then: { [self] look in
                 shown = store.getShownLogin(from: look, knowing: shown)
                 if case .failure(let error) = look.found { note(error.localizedDescription, shownToTheUser: false) }
                 redraw()
@@ -83,30 +84,14 @@ final class ShownLoginDesk {
         }
     }
 
-    func look(
-        with question: @escaping () -> ClaudeLook,
-        looks: Int = 1,
-        then use: @escaping (ClaudeLook) -> Void
-    ) {
-        store.turns.ask(question) { [self] look in
-            guard let name = look.name, !store.isStillTrue(name) else { return use(look) }
-            guard looks < Self.mostLooks else {
-                return use(ClaudeLook(found: .failure(SwitchError.liveChangedDuringTheCheck), name: nil))
-            }
-            self.look(
-                with: question,
-                looks: looks + 1,
-                then: use
-            )
-        }
-    }
-
     private func run(_ sync: SyncToRun, then end: @escaping () -> Void) {
+        let operation = store.createOperation { return }
         look { [store] in store.look(within: sync.budget) } then: { [self] look in
             finish(
                 look,
                 reportingErrors: sync.reportsErrors,
-                claiming: .forSync(duty: duty())
+                claiming: .forSync(duty: duty()),
+                in: operation
             )
             let isFound = (try? look.found.get()) != nil
             sync.done.forEach { $0(isFound) }
@@ -117,13 +102,15 @@ final class ShownLoginDesk {
     func finish(
         _ look: ClaudeLook,
         reportingErrors: Bool,
-        claiming claim: CredentialClaim
+        claiming claim: CredentialClaim,
+        in operation: LoginOperation
     ) {
         let sync = store.getSync(
             from: look,
             knowing: shown,
             claiming: claim,
-            activating: true
+            activating: true,
+            in: operation
         )
         shown = sync.shown
         _ = findReconciled(in: sync.outcome, reportingErrors: reportingErrors)
@@ -161,7 +148,7 @@ final class ShownLoginDesk {
 
 private final class SyncToRun {
     var reportsErrors: Bool
-    let budget: TimeInterval
+    var budget: TimeInterval
     var done: [(Bool) -> Void]
 
     init(

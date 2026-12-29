@@ -169,4 +169,163 @@ final class SignInOffMainTests: OffMainCase {
         XCTAssertNotNil(store.accounts.first { $0.id == hat.id })
         XCTAssertTrue(keychain.writes.isEmpty)
     }
+
+    private func assertTheSignInStops(
+        _ meanwhile: () throws -> Void,
+        at gate: Gate,
+        _ what: String,
+        line: UInt = #line
+    ) throws {
+        keychain.writes = []
+        gate.hold()
+        var answer: Result<Void, Error>?
+        flow.begin(b.id, expecting: b.email) { answer = $0 }
+        waitForTheQuestion(gate, line: line)
+
+        try meanwhile()
+        gate.open()
+        runTheMainLoop(until: { answer != nil })
+
+        XCTAssertThrowsError(try answer?.get(), what, line: line) {
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else {
+                return XCTFail("\(what): \($0)", line: line)
+            }
+        }
+        XCTAssertTrue(keychain.writes.isEmpty, what, line: line)
+        XCTAssertFalse(window.isOpen, what, line: line)
+        XCTAssertFalse(flow.inFlight.isInFlight, what, line: line)
+    }
+
+    func testANewLoginThatArrivesDuringTheQuestionIsNeverWrittenOver() throws {
+        keychain.contents[own] = nil
+        try setNobody()
+        try assertTheSignInStops({ try setLive(c, token: "live-c") }, at: claude, "nobody was logged in")
+
+        try setLive(b, token: "live-b")
+        try assertTheSignInStops({ try setLive(c, token: "live-c") }, at: claude, "a sign-in to the worn hat")
+    }
+
+    func testASignInStopsWhenTheLiveLoginIsGoneAfterTheQuestion() throws {
+        try setLive(a, token: "live-unknown")
+        owners.value = ["live-unknown": says(a)]
+
+        try assertTheSignInStops({ keychain.contents[own] = nil }, at: anthropic, "the live slot was emptied")
+    }
+
+    func testTheLastSyncOfAnEarlierSignInMayNotStoreTheLoginOfTheNextOne() throws {
+        claude.hold()
+        var hasBegun = false
+        flow.begin(b.id, expecting: b.email) { [unowned self] _ in
+            hasBegun = true
+            claude.hold()
+        }
+        waitForTheQuestion(claude)
+        var isDone = false
+        flow.syncWithWorld(false, { nil }, store.findConfigurationOfHats()) { _ in isDone = true }
+        claude.open()
+        runTheMainLoop(until: { hasBegun })
+        XCTAssertTrue(flow.duty().isOnDuty)
+
+        keychain.contents[own] = login("live-d")
+        try setName("d@b.com")
+        claude.open()
+        runTheMainLoop(until: { isDone })
+
+        XCTAssertNil(store.accounts.first { $0.email == "d@b.com" })
+    }
+
+    func testAConfirmedLoginOfAnEarlierSignInIsNotStoredOnceTheNextOneRuns() throws {
+        keychain.contents[own] = login("live-d")
+        try setName("d@b.com")
+        let confirmed = CredentialClaim.confirmedByWatch(email: "d@b.com", credential: login("live-d"))
+        var claims: [CredentialClaim?] = [confirmed, nil]
+        _ = flow.generations.take()
+        var isDone = false
+
+        flow.syncWithWorld(false, { claims.removeFirst() }, store.findConfigurationOfHats()) { _ in isDone = true }
+        runTheMainLoop(until: { isDone })
+
+        XCTAssertNil(store.accounts.first { $0.email == "d@b.com" })
+    }
+
+    func testAHatIsNotAddedWhenTheLiveNameMovedToItOrIsGone() throws {
+        let moves: [(String, () throws -> Void, () throws -> Void)] = [
+            ("the login moved to the added hat", { [unowned self] in try setLive(a, token: "live-a") }, { [unowned self] in
+                keychain.contents[own] = login("live-d")
+                try setName("d@b.com")
+            }),
+            ("the name is gone", { [unowned self] in
+                keychain.contents[own] = login("live-d")
+                try setName("d@b.com")
+            }, { [unowned self] in try setNobody() }),
+        ]
+        for (what, before, meanwhile) in moves {
+            try before()
+            claude.hold()
+            let answer = add("d@b.com")
+            waitForTheQuestion(claude)
+
+            try meanwhile()
+            claude.open()
+            runTheMainLoop(until: { answer() != nil })
+
+            XCTAssertThrowsError(try answer()?.get(), what) {
+                guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\(what): \($0)") }
+            }
+            XCTAssertNil(store.accounts.first { $0.email == "d@b.com" }, what)
+            XCTAssertTrue(keychain.writes.isEmpty, what)
+        }
+    }
+
+    func testAnAdditionGivenUpShowsNoErrorOfItsLook() {
+        let tables = Gate()
+        tables.hold()
+        defer { tables.open() }
+        system.table = { _ in
+            tables.pass()
+            return nil
+        }
+        let answer = add("d@b.com")
+        waitForTheQuestion(tables)
+
+        flow.abandonTheSignIn {}
+        tables.open()
+        runTheMainLoop(until: { answer() != nil })
+
+        XCTAssertThrowsError(try answer()?.get()) { XCTAssertTrue($0 is SignInNoLongerWanted, "\($0)") }
+    }
+
+    private func assertNoOtherCopyStarts(after meanwhile: () throws -> Void, _ what: String) throws {
+        files.paths = []
+        let failing = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", login: "exit 127"))
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+        let copies = Gate()
+        defer { copies.open() }
+        let choose = system.copyForSignIn
+        defer { system.copyForSignIn = choose }
+        system.copyForSignIn = {
+            if !$0.isEmpty { copies.pass() }
+            return try choose($0)
+        }
+        copies.hold()
+        var said: [Error] = []
+        flow.sayItDidNotStart = { said.append($0) }
+        try flow.begin(b.id, expecting: b.email)
+        waitForTheQuestion(copies)
+
+        try meanwhile()
+        copies.open()
+        runTheMainLoop(until: { !said.isEmpty || flow.inFlight.attempt?.command.executable != failing })
+
+        XCTAssertEqual(flow.inFlight.attempt?.command.executable, failing, "\(what): no other copy was started")
+        XCTAssertEqual(said.count, 1, what)
+        XCTAssertFalse(window.isOpen, what)
+        XCTAssertTrue(flow.canStartALogin(), what)
+    }
+
+    func testAnotherCopyIsNotStartedForARemovedHatOrOverANewLogin() throws {
+        try assertNoOtherCopyStarts(after: { try setLive(c, token: "live-c") }, "a login in the terminal")
+        try setLive(a, token: "live-a")
+        try assertNoOtherCopyStarts(after: { try store.remove(b.id) }, "the hat was removed")
+    }
 }

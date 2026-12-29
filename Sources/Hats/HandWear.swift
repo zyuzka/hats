@@ -55,6 +55,32 @@ enum HandWear {
     }
 }
 
+struct HatClicked {
+    let id: String
+    let vacationSince: Date?
+
+    init(_ hat: Account) { (id, vacationSince) = (hat.id, hat.vacationSince) }
+
+    func requireStillReady(among hats: [Account]) throws {
+        guard let now = hats.first(where: { $0.id == id }) else { throw SwitchError.unknownAccount(id) }
+        guard now.vacationSince == nil || now.vacationSince == vacationSince else {
+            throw HatChangedMeanwhile(hat: now.display, what: "was put on vacation")
+        }
+        guard now.isSwitchable else {
+            throw HatChangedMeanwhile(hat: now.display, what: "stopped being ready to put on")
+        }
+    }
+}
+
+struct HatChangedMeanwhile: LocalizedError {
+    let hat: String
+    let what: String
+
+    var errorDescription: String? {
+        "\(hat) \(what) while Hats checked the logins. Nothing was changed. Look at its row, then try again."
+    }
+}
+
 struct HandWearFlow {
     let hat: (String) -> Account?
     let worn: (Tool) -> String?

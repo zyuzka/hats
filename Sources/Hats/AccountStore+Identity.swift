@@ -38,7 +38,7 @@ extension AccountStore {
             "live": Journal.fingerprint(live),
         ]
         var said: LiveLoginOwner?
-        if let doubt = match.doubt {
+        if match.doubt != nil || hasAnAnswer(about: live) {
             let verdict = try getProfileVerdict(on: live, expecting: stated)
             if verdict.identity == nil {
                 match = getMatchWithNoSlotSkipped(
@@ -48,8 +48,8 @@ extension AccountStore {
                 )
             }
             try requireUnchanged(live, inSlot: configuration.credentialService)
-            try requireTheNameStillTrue(using: configuration)
-            line["reason"] = doubt
+            try requireTheSnapshot(using: configuration)
+            line["reason"] = match.doubt ?? "asked before"
             line["profile"] = verdict.reading
             said = verdict.identity.map(getOwner(named:))
         }
@@ -65,21 +65,20 @@ extension AccountStore {
     }
 
     func getProfileVerdict(on credential: Data, expecting expected: String) throws -> IdentityVerdict {
-        try IdentityCheck.of(
-            expected,
-            credential: CredentialPayload(raw: credential),
-            fetching: getAnswer
-        )
+        let payload = CredentialPayload(raw: credential)
+        if let token = payload.accessToken, let answer = operation?.findProfile(of: token) {
+            return IdentityVerdict(expecting: expected, fetch: answer)
+        }
+
+        return try IdentityCheck.of(expected, credential: payload) { token in
+            throw ClaudeQuestion.profile(accessToken: token)
+        }
     }
 
     func getOwner(named said: TokenIdentity) -> LiveLoginOwner {
         let hat = LoginOwners.findHat(named: said, among: claudeHats)
 
         return hat.map { LiveLoginOwner($0, by: .profile) } ?? LiveLoginOwner(address: said.email, by: .profile)
-    }
-
-    func requireUnchanged(_ live: Data?, inSlot liveSlot: String) throws {
-        guard try keychain.read(liveSlot) == live else { throw SwitchError.liveChangedDuringTheCheck }
     }
 
     func getStatedOwner(of live: Data?, using configuration: CLIConfiguration) throws -> String? {

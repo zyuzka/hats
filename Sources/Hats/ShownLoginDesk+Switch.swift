@@ -6,6 +6,7 @@ struct HatToPutOn {
     let hat: String
     let isByHand: Bool
     let reportingErrors: Bool
+    let requireStillWanted: () throws -> Void
     let switching: ClaudeSwitching
     let settling: (Result<Bool, Error>) -> Void
     let refusing: (Error) -> Void
@@ -25,7 +26,7 @@ extension ShownLoginDesk {
 
     private func takeATurn(toPutOn wanted: HatToPutOn) {
         store.turns.take { [self] end in
-            let operation = LoginOperation()
+            let operation = store.createOperation(requiring: wanted.requireStillWanted)
             do {
                 try store.begin(operation, toPutOn: wanted.hat)
             } catch {

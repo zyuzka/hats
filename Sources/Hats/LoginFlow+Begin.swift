@@ -5,6 +5,7 @@ struct SignInStarting: LocalizedError {
 }
 
 private struct SignInLook {
+    let hat: String
     let configuration: CLIConfiguration
     let copy: ClaudeCopy
     let name: StatedName
@@ -44,8 +45,11 @@ extension LoginFlow {
         expecting: String?,
         then done: @escaping Started
     ) {
+        let operation = store.createOperation { [self] in
+            guard !isAbandoned else { throw SignInNoLongerWanted() }
+        }
         store.turns.ask { [store] in
-            Result { try Self.look(in: store) }
+            Result { try Self.look(for: id, in: store) }
         } then: { [self] result in
             guard !isAbandoned else { return done(.failure(SignInNoLongerWanted())) }
             switch result {
@@ -53,8 +57,8 @@ extension LoginFlow {
                 done(.failure(error))
             case .success(let look):
                 store(
-                    id,
-                    knowing: look,
+                    look,
+                    in: operation,
                     expecting: expecting,
                     then: done
                 )
@@ -62,12 +66,13 @@ extension LoginFlow {
         }
     }
 
-    private static func look(in store: AccountStore) throws -> SignInLook {
+    private static func look(for id: String, in store: AccountStore) throws -> SignInLook {
         let configuration = try store.findConfiguration().get()
         let copy = try store.system.copyForSignIn([])
         let name = store.getStatedName(in: configuration)
 
         return SignInLook(
+            hat: id,
             configuration: configuration,
             copy: copy,
             name: name,
@@ -76,17 +81,15 @@ extension LoginFlow {
     }
 
     private func store(
-        _ id: String,
-        knowing look: SignInLook,
+        _ look: SignInLook,
+        in operation: LoginOperation,
         expecting: String?,
         then done: @escaping Started
     ) {
-        let operation = LoginOperation()
         operation.take(.name(look.name))
         store.perform(operation) { [self] in
-            guard !isAbandoned else { throw SignInNoLongerWanted() }
             let command = try store.beginLogin(
-                id,
+                look.hat,
                 from: look.copy,
                 using: look.configuration
             )
@@ -115,10 +118,17 @@ extension LoginFlow {
         knowing look: SignInLook,
         then done: @escaping Started
     ) {
+        let requireStillTrue = { [store] in
+            guard store.claudeHats.contains(where: { $0.id == look.hat }) else {
+                throw SwitchError.unknownAccount(look.hat)
+            }
+            try store.requireStillTrue(look.name)
+        }
         openTheSignIn(
             command,
             after: skipped,
-            expecting: expecting
+            expecting: expecting,
+            requiring: requireStillTrue
         ) { [self] result in
             if case .success = result {
                 awaitCompletion(
@@ -136,6 +146,7 @@ extension LoginFlow {
         _ command: SignInCommand,
         after skipped: [SkippedCopy],
         expecting: String?,
+        requiring mustStillHold: @escaping () throws -> Void,
         then done: @escaping Started
     ) {
         let model = SignInModel(title: HatsCopy.signingInAs(expecting))
@@ -145,6 +156,7 @@ extension LoginFlow {
             command: command,
             tried: skipped,
             model: model,
+            mustStillHold: mustStillHold,
             isWanted: { [weak self] in self.map { !$0.isAbandoned } ?? false },
             done: { [self] result in
                 if case .success = result { setShown(model) }

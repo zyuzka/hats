@@ -6,6 +6,7 @@ extension AccountStore {
     }
 
     private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {
+        try requireTheSnapshot(using: configuration)
         let live: Data
         switch liveSlotNow(inSlot: configuration.credentialService) {
         case .empty:
@@ -45,9 +46,11 @@ extension AccountStore {
         }
 
         let outgoing = try getLoginToKeep(of: live, for: hat)
-        try requireTheNameStillTrue(using: configuration)
-        try requireUnchanged(live, inSlot: configuration.credentialService)
-        try requireUnchanged(outgoing)
+        try requireTheSnapshotBeforeAWrite(
+            of: live,
+            using: configuration,
+            stored: [outgoing.seen]
+        )
         try park(outgoing, statedIn: configuration.stateFile())
     }
 

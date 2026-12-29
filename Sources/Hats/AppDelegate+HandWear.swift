@@ -54,12 +54,13 @@ extension AppDelegate {
         }
         guard changing == nil, shownLogin.canStartASwitch(byHand: true) else { return redraw() }
         changing = id
+        let clicked = HatClicked(hat)
         let takenAway = whatTheWearTakesAway()
         redraw()
         let expected = worn.flatMap { worn in store.accounts.first { $0.id == worn }?.email }
         let work: () -> Void = { [weak self] in
             self?.switchClaude(
-                to: id,
+                to: clicked,
                 over: (expected, asked.shownIn),
                 puttingBack: takenAway,
                 then: done
@@ -70,15 +71,17 @@ extension AppDelegate {
     }
 
     private func switchClaude(
-        to id: String,
+        to clicked: HatClicked,
         over shown: (expected: String?, configuration: CLIConfiguration?),
         puttingBack takenAway: WhatTheWearTookAway,
         then done: @escaping (Bool) -> Void
     ) {
+        let id = clicked.id
         let hasStarted = shownLogin.hasStartedPuttingOn(HatToPutOn(
             hat: id,
             isByHand: true,
             reportingErrors: true,
+            requireStillWanted: { [store] in try clicked.requireStillReady(among: store.claudeHats) },
             switching: { [self] configuration in
                 try store.hasSwitched(
                     to: id,

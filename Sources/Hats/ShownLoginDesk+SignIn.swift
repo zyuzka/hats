@@ -4,15 +4,15 @@ extension ShownLoginDesk {
     func syncASignIn(
         using configuration: CLIConfiguration,
         reportingErrors: Bool,
-        claiming claim: CredentialClaim?,
+        claiming getClaimNow: @escaping () -> CredentialClaim?,
         then done: @escaping (String?) -> Void
     ) {
-        let isConfirmed = claim?.isConfirmed == true
-        let claim = claim ?? .forSync(duty: duty())
+        let asked = getClaimNow() ?? .forSync(duty: duty())
         store.turns.take { [self] end in
+            let operation = store.createOperation { return }
             let current = Kept<FoundConfiguration>()
             look { [store] in
-                current.value = isConfirmed ? store.findConfiguration() : Self.findRemembered(in: store)
+                current.value = asked.isConfirmed ? store.findConfiguration() : Self.findRemembered(in: store)
 
                 return store.look(at: .success(configuration))
             } then: { [self] look in
@@ -20,8 +20,9 @@ extension ShownLoginDesk {
                 let sync = store.getSync(
                     from: look,
                     knowing: shown,
-                    claiming: claim,
-                    activating: false
+                    claiming: getClaim(asked: asked, now: getClaimNow()),
+                    activating: false,
+                    in: operation
                 )
                 if isTheSignInShown { shown = sync.shown }
                 done(findReconciled(in: sync.outcome, reportingErrors: reportingErrors))
@@ -37,6 +38,7 @@ extension ShownLoginDesk {
         let claim = CredentialClaim.forSync(duty: duty())
         store.turns.take { [self] end in
             let isShown = isTheSignInShown
+            let operation = store.createOperation { return }
             look { [store] in
                 let found = store.findConfiguration()
                 guard isShown, case .success(let now) = found, now.hasTheSettings(of: used) else {
@@ -51,7 +53,8 @@ extension ShownLoginDesk {
                     finish(
                         look,
                         reportingErrors: false,
-                        claiming: claim == .noWatch ? .forSync(duty: duty()) : claim
+                        claiming: getClaim(asked: claim, now: nil),
+                        in: operation
                     )
                 }
                 done()
