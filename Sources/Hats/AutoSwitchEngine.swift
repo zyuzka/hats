@@ -157,13 +157,13 @@ enum AutoSwitchEngine {
         }
 
         return policy.decide(
-            reading: world.readingOfTheWornHat,
+            reading: world.getSight(at: now)?.open,
             wearing: world.wearing,
             eligible: world.eligible,
             readings: world.readings,
             blocked: world.blocked,
             onVacation: world.onVacation,
-            blindness: world.blindness,
+            blindness: world.holdOnTheWornHat == nil ? world.blindness : UsageBlindness(),
             roomSeenAt: world.roomSeenAt,
             at: now
         ).naming(withoutLimits)
@@ -177,11 +177,11 @@ enum AutoSwitchEngine {
         guard policy.isOn else { return .off }
         guard world.endedLogin == nil else { return nil }
         guard let wearing = world.wearing else { return .noHatOn }
-        guard let whole = world.readings[wearing], let reading = world.readingOfTheWornHat else { return .noReading }
-        guard policy.runningLimits(in: reading, at: now).isEmpty else { return nil }
-        let isKeptOn = !policy.runningLimits(in: whole, at: now).isEmpty
-        guard world.blindness.isBlind else { return isKeptOn ? .putOnByHand : .underTheThresholds }
-        guard policy.isNearAThreshold(reading, at: now) else { return isKeptOn ? .putOnByHand : .blindAndFar }
+        guard let sight = world.getSight(at: now) else { return .noReading }
+        guard policy.runningLimits(in: sight.open, at: now).isEmpty else { return nil }
+        guard sight.hold == nil else { return sight.getReasonOfTheHold(policy, blindness: world.blindness, at: now) }
+        guard world.blindness.isBlind else { return .underTheThresholds }
+        guard policy.isNearAThreshold(sight.open, at: now) else { return .blindAndFar }
         guard policy.findEveryOtherHatOnVacation(
             after: wearing,
             among: world.eligible,

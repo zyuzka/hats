@@ -43,6 +43,7 @@ extension AutoSwitchWarning {
         case .nowhereToGoAtALimit(_, let by), .unreadableAndStranded(let by): return by
         case .loginEnded(_, let then): return then.strandedBy
         case .willSwitchWhenItCan, .hatsWaitForTheKeychain, .hatsWaitForARenewedLogin, .nowhereFreshToGo,
+             .unreadableAndPutOnByHand,
              .everyOtherHatIsSpent, .everyOtherHatIsSpentOrOnVacation, .unreadableAndOthersAreOnVacation:
             return nil
         }

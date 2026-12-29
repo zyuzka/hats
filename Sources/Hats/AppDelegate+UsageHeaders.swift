@@ -13,7 +13,8 @@ extension AppDelegate {
             wearing: popover.model.snapshot.wearing?.id,
             liveCredential: usage.liveCredential,
             readings: usage.readings,
-            interval: usage.interval
+            interval: usage.interval,
+            handWorn: settings.handWorn
         )
         let sighting = pollsOnHeaders.getDecision(
             credential: credential,

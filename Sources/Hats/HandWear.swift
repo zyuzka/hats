@@ -64,7 +64,8 @@ struct HandWearFlow {
     let put: (Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
-    let keepOn: (Account) -> Void
+    let hold: (Account) -> HandWornHat?
+    let keepOn: (HandWornHat, Tool) -> Void
 
     func click(_ id: String) {
         guard let clicked = hat(id) else { return redraw() }
@@ -92,10 +93,11 @@ struct HandWearFlow {
 
     private func wear(_ chosen: Account, from: HandWear.From, asked: HandWear.Asked) {
         guard chosen.isSwitchable else { return redraw() }
+        let hold = self.hold(chosen)
         put(chosen, asked) { hasChanged in
             guard hasChanged else { return }
             journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
-            keepOn(chosen)
+            if let hold { keepOn(hold, chosen.wornTool) }
         }
     }
 

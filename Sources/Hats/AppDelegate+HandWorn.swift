@@ -1,12 +1,17 @@
 import Foundation
 
 extension AppDelegate {
-    func keepOnTheHandWorn(_ hat: Account) {
-        let now = Date()
-        let reading = hat.wornTool == .codex
-            ? CodexAutoSwitch.readings(of: codexRows(chromeNames: [:]), at: now)[hat.id]
-            : usage.readings[hat.id]
-        settings.keepOn(hat.id, on: hat.wornTool, reading: reading, at: now)
+    func createHold(on hat: Account) -> HandWornHat {
+        settings.createHold(
+            on: hat,
+            claude: usage.readings,
+            codexRows: codexRows(chromeNames: [:]),
+            at: Date()
+        )
+    }
+
+    func keepOnTheHandWorn(_ hold: HandWornHat, on tool: Tool) {
+        settings.keepOn(hold, on: tool)
         saveSettings()
     }
 
@@ -15,11 +20,8 @@ extension AppDelegate {
         keychain: KeychainStanding,
         at now: Date
     ) -> HandWornHat? {
-        let settled = settings.codexHandWorn?.settled(
-            in: CodexAutoSwitch.world(of: rows, keychain: keychain, at: now),
-            policy: settings.codexAutoSwitch,
-            at: now
-        )
+        let world = CodexAutoSwitch.world(of: rows, keychain: keychain, at: now)
+        let settled = settings.codexHandWorn?.settled(in: world, at: now)
         noteTheHandWorn(settled, in: \.codexHandWorn)
 
         return settled

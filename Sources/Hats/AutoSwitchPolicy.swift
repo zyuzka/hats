@@ -95,6 +95,7 @@ enum AutoSwitchHold: String, Equatable {
     case noReading
     case underTheThresholds
     case putOnByHand
+    case putOnByHandAndBlind
     case blindAndNear
     case blindAndFar
     case blindTargetSpent

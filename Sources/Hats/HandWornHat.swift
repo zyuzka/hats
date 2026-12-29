@@ -1,18 +1,17 @@
 import Foundation
 
 struct HandWornHat: Codable, Equatable {
-    struct KeptLimit: Codable, Equatable {
-        let limit: UsageLimit
-        let resetsAt: Date?
-        let wasFull: Bool
+    struct Thresholds: Codable, Equatable {
+        let session: Int?
+        let weekly: Int?
     }
 
     static let waitsForTheFirstAnswer: TimeInterval = 15 * 60
-    static let sameWindowWithin = LimitThresholdNotices.episodeSpell
 
     let hat: String
     let putOnAt: Date
     let limits: [KeptLimit]
+    let awaited: Thresholds?
 
     static func putOn(
         _ hat: String,
@@ -20,30 +19,39 @@ struct HandWornHat: Codable, Equatable {
         policy: AutoSwitchPolicy,
         at now: Date
     ) -> HandWornHat {
-        let running = reading.map { policy.runningLimits(in: $0, at: now) } ?? []
+        let thresholds = Thresholds(
+            session: policy.sessionThresholdPercent,
+            weekly: policy.weeklyThresholdPercent
+        )
 
         return HandWornHat(
             hat: hat,
             putOnAt: now,
-            limits: running.map { KeptLimit(limit: $0.0, resetsAt: $0.1.resetsAt, wasFull: $0.1.isFull) }
+            limits: reading.map { thresholds.findCrossed(in: $0, at: now) } ?? [],
+            awaited: thresholds
         )
     }
 
-    func settled(in world: AutoSwitchWorld, policy: AutoSwitchPolicy, at now: Date) -> HandWornHat? {
+    func settled(in world: AutoSwitchWorld, at now: Date) -> HandWornHat? {
         if let wearing = world.wearing, wearing != hat { return nil }
+        let isWaiting = awaited != nil && isStillWaiting(at: now)
         let reading = world.readings[hat]
-        guard limits.isEmpty else {
-            return keeping(limits.compactMap { findKept($0, in: reading, policy: policy, at: now) })
+        guard isWaiting, let awaited else {
+            return with(limits.compactMap { $0.settled(by: reading, at: now) }, awaiting: nil)
         }
-        guard now.timeIntervalSince(putOnAt) <= Self.waitsForTheFirstAnswer else { return nil }
-        guard let reading, let seenAt = world.roomSeenAt[hat], seenAt > putOnAt else { return self }
-        let first = policy.runningLimits(in: reading, at: now).filter { !$0.1.isFull }
+        guard let reading, isAfterTheClick(world.roomSeenAt[hat]) else {
+            return with(limits.compactMap { $0.settled(by: nil, at: now) }, awaiting: awaited)
+        }
+        let added = awaited.findCrossed(in: reading, at: now).filter { first in
+            !first.wasFull && !limits.contains { $0.limit == first.limit }
+        }
 
-        return keeping(first.map { KeptLimit(limit: $0.0, resetsAt: $0.1.resetsAt, wasFull: false) })
+        return with(limits.compactMap { $0.settled(by: reading, at: now) } + added, awaiting: nil)
     }
 
-    func hideKeptWindows(of reading: UsageReading) -> UsageReading {
-        let kept = limits.map(\.limit)
+    func getWhatTheSwitchMaySee(of reading: UsageReading, seenAt: Date?, at now: Date) -> UsageReading {
+        guard awaited == nil || isAfterTheClick(seenAt) else { return UsageReading(session: nil, weekly: nil) }
+        let kept = limits.filter { $0.settled(by: reading, at: now) != nil }.map(\.limit)
 
         return UsageReading(
             session: kept.contains(.session) ? nil : reading.session,
@@ -51,55 +59,78 @@ struct HandWornHat: Codable, Equatable {
         )
     }
 
-    private func keeping(_ limits: [KeptLimit]) -> HandWornHat? {
-        limits.isEmpty ? nil : HandWornHat(hat: hat, putOnAt: putOnAt, limits: limits)
+    private func isAfterTheClick(_ seenAt: Date?) -> Bool { seenAt.map { $0 > putOnAt } ?? false }
+
+    private func isStillWaiting(at now: Date) -> Bool {
+        (0...Self.waitsForTheFirstAnswer).contains(now.timeIntervalSince(putOnAt))
     }
 
-    private func findKept(
-        _ kept: KeptLimit,
-        in reading: UsageReading?,
-        policy: AutoSwitchPolicy,
-        at now: Date
-    ) -> KeptLimit? {
-        if let resetsAt = kept.resetsAt, resetsAt <= now { return nil }
-        guard let reading else { return kept }
-        guard let window = policy.crossedLimits(in: reading).first(where: { $0.0 == kept.limit })?.1,
-              isTheSameWindow(kept.resetsAt, window.resetsAt),
-              kept.wasFull || !window.isFull else { return nil }
+    private func with(_ limits: [KeptLimit], awaiting awaited: Thresholds?) -> HandWornHat? {
+        guard !limits.isEmpty || awaited != nil else { return nil }
 
-        return KeptLimit(limit: kept.limit, resetsAt: kept.resetsAt ?? window.resetsAt, wasFull: kept.wasFull)
+        return HandWornHat(
+            hat: hat,
+            putOnAt: putOnAt,
+            limits: limits,
+            awaited: awaited
+        )
+    }
+}
+
+struct KeptLimit: Codable, Equatable {
+    static let sameWindowWithin = LimitThresholdNotices.episodeSpell
+
+    let limit: UsageLimit
+    let threshold: Int
+    let resetsAt: Date?
+    let wasFull: Bool
+
+    func settled(by reading: UsageReading?, at now: Date) -> KeptLimit? {
+        guard !isOver(at: now) else { return nil }
+        guard let window = reading?.getWindow(of: limit) else { return self }
+        guard isTheSameWindow(as: window) else { return nil }
+        let seen = KeptLimit(
+            limit: limit,
+            threshold: threshold,
+            resetsAt: [resetsAt, window.resetsAt].compactMap { $0 }.max(),
+            wasFull: wasFull
+        )
+        guard !seen.isOver(at: now) else { return nil }
+        guard !window.hasReset(by: now) else { return seen }
+
+        return window.percent >= threshold && (wasFull || !window.isFull) ? seen : nil
     }
 
-    private func isTheSameWindow(_ one: Date?, _ other: Date?) -> Bool {
-        guard let one, let other else { return true }
+    private func isOver(at now: Date) -> Bool { resetsAt.map { $0 <= now } ?? false }
+
+    private func isTheSameWindow(as window: UsageWindow) -> Bool {
+        guard let one = resetsAt, let other = window.resetsAt else { return true }
 
         return abs(other.timeIntervalSince(one)) < Self.sameWindowWithin
     }
 }
 
-extension AutoSwitchWorld {
-    var readingOfTheWornHat: UsageReading? {
-        guard let wearing, let reading = readings[wearing] else { return nil }
-        guard let handWorn, handWorn.hat == wearing else { return reading }
+extension HandWornHat.Thresholds {
+    func findCrossed(in reading: UsageReading, at now: Date) -> [KeptLimit] {
+        [(UsageLimit.session, session), (.weekly, weekly)].compactMap { limit, threshold in
+            guard let threshold, let window = reading.getWindow(of: limit),
+                  window.percent >= threshold, !window.hasReset(by: now) else { return nil }
 
-        return handWorn.hideKeptWindows(of: reading)
-    }
-
-    func keeping(_ hat: HandWornHat?, policy: AutoSwitchPolicy, at now: Date) -> AutoSwitchWorld {
-        var world = self
-        world.handWorn = hat?.settled(in: self, policy: policy, at: now)
-
-        return world
+            return KeptLimit(
+                limit: limit,
+                threshold: threshold,
+                resetsAt: window.resetsAt,
+                wasFull: window.isFull
+            )
+        }
     }
 }
 
-extension AppSettings {
-    mutating func keepOn(_ hat: String, on tool: Tool, reading: UsageReading?, at now: Date) {
-        switch tool {
-        case .claudeCode:
-            handWorn = .putOn(hat, reading: reading, policy: autoSwitch, at: now)
-        case .codex:
-            codexHandWorn = .putOn(hat, reading: reading, policy: codexAutoSwitch, at: now)
+extension UsageReading {
+    func getWindow(of limit: UsageLimit) -> UsageWindow? {
+        switch limit {
+        case .session: return session
+        case .weekly: return weekly
         }
     }
 }

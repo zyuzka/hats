@@ -37,7 +37,7 @@ enum CodexAutoSwitch {
             of: rows,
             keychain: keychain,
             at: now
-        ).keeping(handWorn, policy: policy, at: now)
+        ).keeping(handWorn, at: now)
 
         return AutoSwitchEngine.outcome(
             policy: policy,
@@ -57,7 +57,7 @@ enum CodexAutoSwitch {
             of: rows,
             keychain: keychain,
             at: now
-        ).keeping(handWorn, policy: policy, at: now)
+        ).keeping(handWorn, at: now)
 
         return AutoSwitchEngine.reasonForHolding(
             policy: policy,

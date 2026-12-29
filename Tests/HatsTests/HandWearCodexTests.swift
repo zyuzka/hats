@@ -11,6 +11,11 @@ final class HandWearCodexTests: XCTestCase {
     private var codexActiveID: String?
     private var answer = false
     private var keptOn: [String] = []
+    private var keep: (HandWornHat, Tool) -> Void = { _, _ in }
+    private static let nearlySpent = UsageReading(
+        session: UsageWindow(used: 92, limit: 100, resetsAt: CodexFixture.now.addingTimeInterval(3600)),
+        weekly: nil
+    )
     private var operations: [String] = []
     private var onConfirm: () throws -> Void = {}
     private var outcome: Result<CodexWorn, Error>?
@@ -32,15 +37,27 @@ final class HandWearCodexTests: XCTestCase {
             put: { [unowned self] hat, asked, done in
                 let target = hat.id == work.id ? work : personal
                 let expected = [work, personal].first { $0.id == asked.over }?.owner
-                desk.wear(target, among: [work, personal], over: expected) { [unowned self] result, _ in
-                    outcome = result
-                    if case .success(.worn(let id, _, _)) = result { codexActiveID = id }
-                    done(HandWear.hasChanged(by: result))
-                }
+                desk.wear(
+                    target,
+                    among: [work, personal],
+                    over: expected,
+                    written: { [unowned self] worn in
+                        codexActiveID = target.id
+                        done(HandWear.hasChanged(by: .success(worn)))
+                    },
+                    then: { [unowned self] result, _ in
+                        outcome = result
+                        if case .failure = result { done(false) }
+                    }
+                )
             },
             redraw: {},
             journaling: { [unowned self] operation, _ in operations.append(operation) },
-            keepOn: { [unowned self] in keptOn.append($0.id) }
+            hold: { .putOn($0.id, reading: Self.nearlySpent, policy: AutoSwitchPolicy(), at: CodexFixture.now) },
+            keepOn: { [unowned self] hold, tool in
+                keptOn.append(hold.hat)
+                keep(hold, tool)
+            }
         )
     }
 
@@ -84,6 +101,26 @@ final class HandWearCodexTests: XCTestCase {
         XCTAssertEqual(codexActiveID, personal.id)
         XCTAssertEqual(operations, ["wear.byHand"])
         XCTAssertEqual(keptOn, [personal.id])
+    }
+
+    func testTheHatIsKeptBeforeTheHatThatCameOffIsRenewed() throws {
+        _ = try wearingWork()
+        answer = true
+        let file = home.url.appendingPathComponent("settings.json")
+        keep = { hold, tool in
+            var settings = AppSettings()
+            settings.keepOn(hold, on: tool)
+            do { try settings.save(to: file) } catch { XCTFail("\(error)") }
+        }
+        var afterAQuitDuringTheRenewal: [AppSettings] = []
+        server.duringSend = { afterAQuitDuringTheRenewal.append(AppSettings.loaded(from: file)) }
+
+        createFlow([hatOnVacation()]).click(personal.id)
+
+        let restored = try XCTUnwrap(afterAQuitDuringTheRenewal.first, "the hat that came off was renewed")
+        XCTAssertEqual(restored.codexHandWorn?.hat, personal.id)
+        XCTAssertEqual(restored.codexHandWorn?.limits.map(\.limit), [.session])
+        XCTAssertEqual(operations, ["wear.byHand"], "the change is told once")
     }
 
     func testWearItAfterTheGatewayMovedTheLoginLeavesTheGatewaysChoice() throws {

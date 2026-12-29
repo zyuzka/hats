@@ -74,6 +74,7 @@ extension HatsSnapshot {
              .hatsWaitForTheKeychain,
              .hatsWaitForARenewedLogin,
              .nowhereFreshToGo,
+             .unreadableAndPutOnByHand,
              .everyOtherHatIsSpent:
             return nil
         }

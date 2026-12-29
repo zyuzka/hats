@@ -93,8 +93,17 @@ final class OldSettingsTests: XCTestCase {
         settings.pluginVersionToldAbout = "1.2.3"
         settings.autoSwitchRecord = .afterTheEnd(of: EndedLogin(hat: "a", title: "A"), to: "b", at: Date())
 
-        settings.keepOn("a", on: .claudeCode, reading: Self.nearlySpent, at: Date(timeIntervalSince1970: 1_800_000_000))
-        settings.keepOn("c", on: .codex, reading: Self.nearlySpent, at: Date(timeIntervalSince1970: 1_800_000_000))
+        for (id, tool) in [("a", Tool.claudeCode), ("c", .codex)] {
+            settings.keepOn(
+                .putOn(
+                    id,
+                    reading: Self.nearlySpent,
+                    policy: settings.autoSwitch,
+                    at: Date(timeIntervalSince1970: 1_800_000_000)
+                ),
+                on: tool
+            )
+        }
 
         return settings
     }

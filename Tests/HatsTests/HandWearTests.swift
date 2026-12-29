@@ -20,6 +20,10 @@ final class HandWearTests: XCTestCase {
     private var lines: [[String: String]] = []
 
     private var usage = CodexUsageBook()
+    private var hold: (Account) -> HandWornHat? = {
+        .putOn($0.id, reading: nil, policy: AutoSwitchPolicy(), at: Date())
+    }
+    private var keep: (HandWornHat, Tool) -> Void = { _, _ in }
 
     private func createFlow(
         putting: ((Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void)? = nil
@@ -48,7 +52,11 @@ final class HandWearTests: XCTestCase {
                 operations.append(operation)
                 lines.append(line)
             },
-            keepOn: { [unowned self] in keptOn.append($0.id) }
+            hold: { [unowned self] hat in hold(hat) },
+            keepOn: { [unowned self] hold, tool in
+                keptOn.append(hold.hat)
+                keep(hold, tool)
+            }
         )
     }
 
@@ -114,6 +122,54 @@ final class HandWearTests: XCTestCase {
                 createFlow().wear(hat.id, from: from)
                 XCTAssertEqual(keptOn, [hat.id], "\(tool) \(from)")
             }
+        }
+    }
+
+    func testTheNumbersOfTheClickDecideWhenTheSwitchTakesTime() {
+        eachTool { tool in
+            let clicked = createHat("a", tool, onVacation: false)
+            let other = createHat("b", tool, onVacation: false)
+            var settings = AppSettings()
+            settings.autoSwitch = AutoSwitchPolicy(isOn: true, order: ["a", "b"])
+            settings.codexAutoSwitch = settings.autoSwitch
+            var now = since
+            var percent = 92
+            let window = { (used: Int) in
+                UsageReading(
+                    session: UsageWindow(used: used, limit: 100, resetsAt: self.since.addingTimeInterval(3600)),
+                    weekly: nil
+                )
+            }
+            let rows = {
+                [(clicked, percent), (other, 5)].map { hat, used in
+                    HatRowState(
+                        hat: hat,
+                        isWearing: hat.id == "a",
+                        usage: window(used),
+                        usageTrouble: nil,
+                        roomSeenAt: now,
+                        now: now
+                    )
+                }
+            }
+            hold = { settings.createHold(on: $0, claude: ["a": window(percent)], codexRows: rows(), at: now) }
+            keep = { settings.keepOn($0, on: $1) }
+            var finish: (Bool) -> Void = { _ in }
+
+            createFlow(putting: { _, _, done in finish = done }).click("a")
+            percent = 100
+            now = since.addingTimeInterval(30)
+            finish(true)
+
+            let world = CodexAutoSwitch.world(of: rows(), keychain: .answering, at: now)
+            let kept = tool == .codex ? settings.codexHandWorn : settings.handWorn
+            XCTAssertEqual(kept?.limits.map(\.wasFull), [false], "\(tool)")
+            let outcome = AutoSwitchEngine.outcome(
+                policy: settings.autoSwitch,
+                world: world.keeping(kept, at: now),
+                now: now
+            )
+            XCTAssertEqual(outcome.wearsHat, "b", "\(tool): the person saw 92%, not 100%")
         }
     }
 

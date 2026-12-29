@@ -13,6 +13,7 @@ final class HandWornHatTests: XCTestCase {
     private var endedLogin: EndedLogin?
     private var blindness = UsageBlindness()
     private var hold: AutoSwitchHold?
+    private var askedAt: Date?
 
     private func eachTool(_ body: (Tool) throws -> Void) rethrows {
         for tool in Tool.allCases {
@@ -25,6 +26,7 @@ final class HandWornHatTests: XCTestCase {
             worn = "a"
             endedLogin = nil
             blindness = UsageBlindness()
+            askedAt = nil
             try body(tool)
         }
     }
@@ -47,14 +49,18 @@ final class HandWornHatTests: XCTestCase {
                 isWearing: id == worn,
                 usage: numbers[id].map(reading),
                 usageTrouble: nil,
-                roomSeenAt: now,
+                roomSeenAt: askedAt ?? now,
                 now: now
             )
         }
     }
 
     private func putOnByHand(_ id: String, on tool: Tool, seeing numbers: (session: Int?, weekly: Int?)?) {
-        settings.keepOn(id, on: tool, reading: numbers.map(reading), at: now)
+        var hat = Account(id: id, email: "\(id)@example.com", tool: tool)
+        hat.hasStoredCredentials = true
+        let seen = numbers.map { [id: $0] } ?? [:]
+        let hold = settings.createHold(on: hat, claude: seen.mapValues(reading), codexRows: rows(seen), at: now)
+        settings.keepOn(hold, on: tool)
         worn = id
     }
 
@@ -76,9 +82,9 @@ final class HandWornHatTests: XCTestCase {
                 eligible: ["a", "b"],
                 onVacation: [],
                 blindness: blindness,
-                roomSeenAt: numbers.mapValues { _ in now },
+                roomSeenAt: numbers.mapValues { _ in askedAt ?? now },
                 keychain: .answering
-            ).after(endedLogin).keeping(settings.handWorn, policy: settings.autoSwitch, at: now)
+            ).after(endedLogin).keeping(settings.handWorn, at: now)
             settings.handWorn = world.handWorn
             outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
             hold = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
@@ -86,7 +92,6 @@ final class HandWornHatTests: XCTestCase {
             let rows = rows(numbers)
             settings.codexHandWorn = settings.codexHandWorn?.settled(
                 in: CodexAutoSwitch.world(of: rows, keychain: .answering, at: now),
-                policy: settings.codexAutoSwitch,
                 at: now
             )
             outcome = CodexAutoSwitch.outcome(
@@ -297,9 +302,9 @@ final class HandWornHatTests: XCTestCase {
                 keychain: .answering
             )
 
-            XCTAssertEqual(pending.settled(in: world, policy: settings.autoSwitch, at: now), pending)
+            XCTAssertEqual(pending.settled(in: world, at: now), pending)
             world.roomSeenAt["a"] = now.addingTimeInterval(1)
-            XCTAssertNil(pending.settled(in: world, policy: settings.autoSwitch, at: now))
+            XCTAssertNil(pending.settled(in: world, at: now))
         }
     }
 
@@ -325,8 +330,140 @@ final class HandWornHatTests: XCTestCase {
             )
 
             XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool))
-            XCTAssertEqual(hold, .putOnByHand)
-            XCTAssertEqual(wearsAfterAPoll(["a": (92, 94), "b": (5, 5)], on: tool), "b", "the week is another limit")
+            XCTAssertNil(wearsAfterAPoll(["a": (92, 94), "b": (5, 5)], on: tool), "94% was read, 95% was not")
+            XCTAssertEqual(hold, .putOnByHandAndBlind)
+            XCTAssertEqual(wearsAfterAPoll(["a": (92, 96), "b": (5, 5)], on: tool), "b", "the week is another limit")
+        }
+    }
+
+    func testAnAnswerWithoutTheKeptWindowDoesNotEndTheKeeping() {
+        for resets in [start.addingTimeInterval(3 * 3600), nil] {
+            for partial in [(session: nil, weekly: 10), (session: nil, weekly: nil)] as [(session: Int?, weekly: Int?)] {
+                eachTool { tool in
+                    sessionResets = resets
+                    putOnByHand("a", on: tool, seeing: (92, 10))
+                    _ = wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool)
+
+                    XCTAssertNil(wearsAfterAPoll(["a": partial, "b": (5, 5)], on: tool))
+                    XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool), "\(tool) \(partial)")
+                }
+            }
+        }
+    }
+
+    func testAnAnswerWithoutTheKeptWeekDoesNotEndTheKeeping() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (10, 96))
+
+            XCTAssertNil(wearsAfterAPoll(["a": (10, nil), "b": (5, 5)], on: tool))
+            XCTAssertNil(wearsAfterAPoll(["a": (10, 96), "b": (5, 5)], on: tool), "\(tool)")
+        }
+    }
+
+    func testAMissingWindowIsKeptOnlyUntilItsKnownReset() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (92, 10))
+            _ = wearsAfterAPoll(["a": (nil, 10), "b": (5, 5)], on: tool, after: 4 * 3600)
+
+            XCTAssertNil(kept(on: tool), "\(tool)")
+        }
+    }
+
+    func testTheLaterResetTimeOfTheSameWindowCounts() {
+        eachTool { tool in
+            let first = start.addingTimeInterval(3 * 3600)
+            for named in [[0, 40], [40, 0]] as [[TimeInterval]] {
+                now = start
+                sessionResets = first.addingTimeInterval(named[0])
+                putOnByHand("a", on: tool, seeing: (92, 10))
+                sessionResets = first.addingTimeInterval(named[1])
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 3 * 3600 - 60))
+
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 70), "\(tool) \(named)")
+                sessionResets = first.addingTimeInterval(40)
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 5), "\(tool) \(named)")
+
+                sessionResets = start.addingTimeInterval(8 * 3600)
+                XCTAssertEqual(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 60), "b", "\(tool)")
+            }
+        }
+    }
+
+    func testTheFirstAnswerAddsAnotherLimitAndTheNextAnswerDoesNot() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (92, nil))
+            XCTAssertNil(wearsAfterAPoll(["a": (93, 96), "b": (5, 5)], on: tool), "\(tool)")
+            XCTAssertEqual(kept(on: tool)?.limits.map(\.limit), [.session, .weekly])
+            XCTAssertNil(wearsAfterAPoll(["a": (93, 97), "b": (5, 5)], on: tool), "\(tool)")
+
+            now = start
+            worn = "a"
+            putOnByHand("a", on: tool, seeing: (89, 96))
+            XCTAssertNil(wearsAfterAPoll(["a": (91, 96), "b": (5, 5)], on: tool), "\(tool)")
+
+            now = start
+            putOnByHand("a", on: tool, seeing: (92, 10))
+            XCTAssertNil(wearsAfterAPoll(["a": (93, 10), "b": (5, 5)], on: tool), "\(tool)")
+            XCTAssertEqual(wearsAfterAPoll(["a": (93, 96), "b": (5, 5)], on: tool), "b", "\(tool)")
+        }
+    }
+
+    func testAnAnswerAskedBeforeTheClickDoesNotTakeTheHatOff() {
+        eachTool { tool in
+            for late in [92, 100] {
+                now = start
+                putOnByHand("a", on: tool, seeing: (89, 10))
+                askedAt = start.addingTimeInterval(-1)
+                XCTAssertNil(wearsAfterAPoll(["a": (late, 10), "b": (5, 5)], on: tool), "\(tool) \(late)")
+
+                askedAt = nil
+                XCTAssertNil(wearsAfterAPoll(["a": (93, 10), "b": (5, 5)], on: tool), "\(tool)")
+                XCTAssertEqual(kept(on: tool)?.limits.map(\.limit), [.session])
+            }
+        }
+    }
+
+    func testAnAnswerAskedBeforeTheClickDoesNotEndAKeptLimit() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (92, 10))
+            askedAt = start.addingTimeInterval(-1)
+            XCTAssertNil(wearsAfterAPoll(["a": (100, 10), "b": (5, 5)], on: tool), "\(tool)")
+
+            askedAt = nil
+            XCTAssertNil(wearsAfterAPoll(["a": (93, 10), "b": (5, 5)], on: tool), "\(tool)")
+        }
+    }
+
+    func testAnOldAnswerCountsAgainWhenNoNewOneCameInTime() {
+        eachTool { tool in
+            putOnByHand("a", on: tool, seeing: (89, 10))
+            askedAt = start.addingTimeInterval(-1)
+
+            XCTAssertEqual(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool, after: 16 * 60), "b", "\(tool)")
+        }
+    }
+
+    func testAThresholdMovedForAWhileDoesNotEndTheKeeping() {
+        for between in [95, nil] {
+            eachTool { tool in
+                putOnByHand("a", on: tool, seeing: (92, 10))
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool))
+
+                setTheSessionThreshold(between, on: tool)
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool))
+                setTheSessionThreshold(90, on: tool)
+                XCTAssertNil(wearsAfterAPoll(["a": (92, 10), "b": (5, 5)], on: tool), "\(tool) \(String(describing: between))")
+
+                XCTAssertNil(wearsAfterAPoll(["a": (89, 10), "b": (5, 5)], on: tool))
+                XCTAssertNil(kept(on: tool), "it fell below the threshold of the click")
+            }
+        }
+    }
+
+    private func setTheSessionThreshold(_ percent: Int?, on tool: Tool) {
+        switch tool {
+        case .claudeCode: settings.autoSwitch.sessionThresholdPercent = percent
+        case .codex: settings.codexAutoSwitch.sessionThresholdPercent = percent
         }
     }
 
@@ -358,13 +495,25 @@ final class HandWornHatTests: XCTestCase {
             try String(contentsOf: root.appendingPathComponent("Sources/Hats/\(name).swift"), encoding: .utf8)
         }
 
-        XCTAssertTrue(try source("AppDelegate+HandWear").contains("keepOn: { [weak self] in self?.keepOnTheHandWorn($0) }"))
+        XCTAssertTrue(try source("AppDelegate+HandWear").contains("keepOn: { [weak self] in self?.keepOnTheHandWorn($0, on: $1) }"))
         let claude = try source("AppDelegate+AutoSwitch")
-        XCTAssertTrue(claude.contains(".keeping(settings.handWorn, policy: settings.autoSwitch, at: now)"))
+        XCTAssertTrue(claude.contains(".keeping(settings.handWorn, at: now)"))
         XCTAssertTrue(claude.contains("noteTheHandWorn(world.handWorn, in: \\.handWorn)"))
         let codex = try source("AppDelegate+CodexAutoSwitch")
         XCTAssertTrue(codex.contains("let handWorn = settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now)"))
         XCTAssertEqual(codex.components(separatedBy: "handWorn: handWorn,").count, 3)
-        XCTAssertTrue(try source("AppDelegate+CodexAutoChoice").contains("handWorn: settings.codexHandWorn,"))
+        let settles = try XCTUnwrap(codex.range(of: "settleTheCodexHandWorn(")).lowerBound
+        let waits = try XCTUnwrap(codex.range(of: "guard !codexSwitch.isWearing else { return }")).lowerBound
+        XCTAssertLessThan(settles, waits, "an answer that lands during a switch settles the hold too")
+        XCTAssertTrue(try source("AppDelegate+CodexAutoChoice").contains("handWorn: settleTheCodexHandWorn(rows: rows"))
+        XCTAssertTrue(try source("AppDelegate+HandWear").contains("hold: { [weak self] in self?.createHold(on: $0) }"))
+        XCTAssertTrue(try source("AppDelegate+HandWorn").contains("claude: usage.readings,"))
+        XCTAssertTrue(try source("AppDelegate+Codex").contains(
+            "written: { [weak self] in self?.noteTheWrittenCodexWear($0, of: id, then: done) }"
+        ))
+        XCTAssertTrue(try source("AppDelegate+UsageHeaders").contains("handWorn: settings.handWorn"))
+        XCTAssertTrue(try source("AppDelegate+Redraw").contains(
+            "hasNoLimits: usage.withoutLimits.ids.contains(hat.id)"
+        ))
     }
 }
