@@ -5,6 +5,7 @@ struct Session: Equatable {
     let elapsed: String
     let isInteractive: Bool
     var route: SessionRoute = .unknown
+    var isServiceCommand = false
 
     static func parsedExecutables(psOutput: String) -> [Int32: String] {
         var executables: [Int32: String] = [:]
@@ -98,10 +99,11 @@ enum SessionDiscovery {
             .split(separator: "\n")
             .compactMap { line -> Session? in
                 let row = String(line).trimmingCharacters(in: .whitespaces)
-                guard let session = Session.parse(psLine: row, executables: byPID) else { return nil }
-                let isService = ServiceCommand.mayBe(row) && ServiceCommand.isOne(readingTheArguments(session.pid))
+                guard var session = Session.parse(psLine: row, executables: byPID) else { return nil }
+                session.isServiceCommand = ServiceCommand.mayBe(row)
+                    && ServiceCommand.isOne(readingTheArguments(session.pid))
 
-                return isService ? nil : session
+                return session
             }
             .map { routed($0, readingTheEnvironment: reading) }
     }

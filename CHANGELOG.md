@@ -13,7 +13,8 @@ what it shipped is folded into the single entry below, and public numbering star
 - **A service command of Claude Code no longer hides your usage.** Hats took every `claude` process for an open
   session. While a command such as `claude plugin test` ran with its own configuration folder, Hats could not tell which
   account to read: the usage of the worn hat was unknown and auto-switch waited. Now `claude plugin`, `doctor`,
-  `install` and `update` do not count as sessions. `claude plugin eval` still does: it holds conversations.
+  `install` and `update` have no say in which account Hats reads. `claude plugin eval` still does: it holds
+  conversations.
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now
