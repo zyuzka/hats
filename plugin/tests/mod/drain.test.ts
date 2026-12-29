@@ -419,6 +419,7 @@ describe('waiting at the anchor threshold', () => {
     ])
     expect(getStages(scene)).toEqual([
       ['warned', 0, 5],
+      ['warned', 0, 5],
       ['waiting', 1, 5],
       ['requested', 1, 5],
     ])
@@ -1031,7 +1032,7 @@ describe('the drain with the automatic clear', () => {
 
     expect(scene.world.logs.at(-1)).toContain('not anchoring within 10 minutes of the last automatic clear')
     expect(out.context ?? []).toEqual([])
-    expect(scene.world.getStage(`${STAGES}/${NEXT_SESSION}.json`)).toBe(null)
+    expect(scene.world.files.has(`${STAGES}/${NEXT_SESSION}.json`)).toBe(false)
   })
 
   test('the pause after an own clear drops the unsaid warning', async ($, on) => {

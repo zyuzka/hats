@@ -11,7 +11,9 @@ struct HatRowState: Identifiable, Equatable {
     let expiry: String?
     let usage: UsageReading?
     let usageTrouble: UsageTrouble?
+    let hasNoLimits: Bool
     let roomSeenAt: Date?
+    let askedAt: Date?
     let roseWhileParked: Int?
     let week: String?
     let weekSighting: WeekSighting?
@@ -27,7 +29,9 @@ struct HatRowState: Identifiable, Equatable {
         isWearing: Bool,
         usage: UsageReading?,
         usageTrouble: UsageTrouble?,
+        hasNoLimits: Bool = false,
         roomSeenAt: Date? = nil,
+        askedAt: Date? = nil,
         roseWhileParked: Int? = nil,
         week remembered: WeekSighting? = nil,
         chromeNames: [String: String] = [:],
@@ -44,9 +48,12 @@ struct HatRowState: Identifiable, Equatable {
         expiry = HatsCopy.expiry(for: hat, now: now)
         self.usage = usage
         self.usageTrouble = usageTrouble
+        self.hasNoLimits = hasNoLimits
         self.roomSeenAt = roomSeenAt
+        self.askedAt = askedAt
         self.roseWhileParked = roseWhileParked
-        let week = usageTrouble?.isAboutAnothersLogin == true ? nil : remembered
+        let hasNoWeek = usageTrouble?.isAboutAnothersLogin == true || usage?.isWithoutLimits == true
+        let week = hasNoWeek ? nil : remembered
         weekSighting = week
         self.week = week.map {
             HatsCopy.weekLine(
@@ -74,6 +81,8 @@ struct HatRowState: Identifiable, Equatable {
     }
 
     var isSkippedByTheSwitch: Bool { isOnVacation && !isWearing }
+
+    var usageForTheSwitch: UsageReading? { usage ?? (hasNoLimits ? .withoutLimits : nil) }
 }
 
 struct HatsSnapshot: Equatable {
@@ -154,7 +163,7 @@ struct HatsSnapshot: Equatable {
     }
 
     var readingByHat: [String: UsageReading] {
-        Dictionary(rows.compactMap { row in row.usage.map { (row.id, $0) } },
+        Dictionary(rows.compactMap { row in row.usageForTheSwitch.map { (row.id, $0) } },
                    uniquingKeysWith: { _, last in last })
     }
 

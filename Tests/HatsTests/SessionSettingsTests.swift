@@ -667,6 +667,48 @@ final class SessionSettingsTests: XCTestCase {
         XCTAssertNil(CLIState.findCredentialServices(world: unread.world()))
     }
 
+    func testAServiceCommandChoosesNoFolderButItsItemIsChecked() throws {
+        let system = createSystem(sessions: [alt, other])
+        let table = system.table
+        system.table = { table($0)?.replacingOccurrences(of: "101 01:00 claude", with: "101 01:00 claude plugin list") }
+        system.argumentsOf = { $0 == 101 ? ["claude", "plugin", "list"] : nil }
+        forgetTheSessions()
+
+        let expected = CLIState.credentialService(environment: alt)
+        XCTAssertEqual(try CLIState.configurationNow(world: system.world()).credentialService, expected)
+        XCTAssertEqual(try CLIState.configurationRemembered(world: system.world()).credentialService, expected)
+        XCTAssertEqual(
+            CLIState.findCredentialServices(world: system.world()),
+            [alt, other, [:]].map { CLIState.credentialService(environment: $0) }.sorted(),
+            "claude plugin list may renew the login of its folder"
+        )
+        XCTAssertEqual(try CLIState.configurationRemembered(world: system.world()).credentialService, expected)
+    }
+
+    func testTheItemOfACommandThatHatsStartedIsCheckedToo() {
+        let system = createSystem(sessions: [alt])
+        system.startedByHats = { $0 == 100 }
+
+        XCTAssertEqual(
+            CLIState.findCredentialServices(world: system.world()),
+            [alt, [:]].map { CLIState.credentialService(environment: $0) }.sorted(),
+            "claude plugin list of Hats may renew the login of that folder"
+        )
+    }
+
+    func testTheCheckBeforeARenewalRenewsTheRememberedFolder() throws {
+        let system = createSystem(sessions: [alt])
+        XCTAssertNotNil(try? CLIState.configurationNow(world: system.world()))
+        running.value = [other]
+
+        _ = CLIState.findCredentialServices(world: system.world())
+
+        XCTAssertEqual(
+            try CLIState.configurationRemembered(world: system.world()).credentialService,
+            CLIState.credentialService(environment: other)
+        )
+    }
+
     func testARenewalListsTheSessionsAnewEachTime() {
         let world = UsageWorld.real(keychain: keychain.world(), system: createSystem(sessions: [alt]).world())
         for sessions in [[alt], [other]] {

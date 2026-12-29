@@ -199,12 +199,22 @@ enum CLIState {
 
     static func swept(_ sessions: [Session]?, world: SystemWorld = .real) -> [[String: String]]? {
         guard let sessions else { return nil }
-        guard let found = configurations(of: sessions.map(\.pid).filter { !world.isStartedByHats($0) },
-                                         trusting: world.isTheRealCLI,
-                                         reading: { world.processEnvironment($0, configKeys) })
+        guard let found = findConfigurations(of: sessions.filter { choosesTheFolder($0, world: world) }, world: world)
         else { return nil }
         remembered.keep(found)
         return found
+    }
+
+    private static func choosesTheFolder(_ session: Session, world: SystemWorld) -> Bool {
+        !session.isServiceCommand && !world.isStartedByHats(session.pid)
+    }
+
+    private static func findConfigurations(of sessions: [Session], world: SystemWorld) -> [[String: String]]? {
+        configurations(
+            of: sessions.map(\.pid),
+            trusting: world.isTheRealCLI,
+            reading: { world.processEnvironment($0, configKeys) }
+        )
     }
 
     private static func sweptNow(
@@ -214,7 +224,8 @@ enum CLIState {
         swept(
             SessionDiscovery.everySessionThatHoldsAPort(
                 readingTheProcessTable: { world.processTable($0, budget) },
-                readingTheEnvironment: world.processEnvironment
+                readingTheEnvironment: world.processEnvironment,
+                readingTheArguments: world.processArguments
             ),
             world: world
         )
@@ -225,7 +236,8 @@ enum CLIState {
             SessionDiscovery.everySessionSeenRecently {
                 SessionDiscovery.everySessionThatHoldsAPort(
                     readingTheProcessTable: { world.processTable($0, SessionDiscovery.readerBudget) },
-                    readingTheEnvironment: world.processEnvironment
+                    readingTheEnvironment: world.processEnvironment,
+                    readingTheArguments: world.processArguments
                 )
             },
             world: world
@@ -250,8 +262,15 @@ enum CLIState {
     }
 
     static func findCredentialServices(world: SystemWorld) -> [String]? {
-        guard let live = sweptNow(world: world) else { return nil }
-        let inUse = live + [configuration(from: world.ownEnvironment())]
+        let everyProcess = SessionDiscovery.everySessionThatHoldsAPort(
+            readingTheProcessTable: { world.processTable($0, ProcessTable.budget) },
+            readingTheEnvironment: world.processEnvironment,
+            readingTheArguments: world.processArguments
+        )
+        let others = everyProcess?.filter { !choosesTheFolder($0, world: world) }
+        guard let chosen = swept(everyProcess, world: world),
+              let alsoInUse = others.flatMap({ findConfigurations(of: $0, world: world) }) else { return nil }
+        let inUse = chosen + alsoInUse + [configuration(from: world.ownEnvironment())]
 
         return Set(inUse.map { credentialService(environment: $0) }).sorted()
     }

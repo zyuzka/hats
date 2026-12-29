@@ -197,6 +197,7 @@ final class CodexKeychainSilenceTests: XCTestCase {
                 policy: shown.settings.codexAutoSwitch,
                 rows: shown.codexRows,
                 keychain: shown.codexKeychain,
+                handWorn: nil,
                 at: now
             )
 
@@ -208,6 +209,7 @@ final class CodexKeychainSilenceTests: XCTestCase {
                 policy: shown.settings.codexAutoSwitch,
                 rows: shown.codexRows,
                 keychain: shown.codexKeychain,
+                handWorn: nil,
                 at: now
             )
             let warning = CodexAutoSwitch.warning(

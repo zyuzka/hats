@@ -6,7 +6,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     var onWorn: ((String, CodexWorn, [CodexRenewed]) -> Void)?
     var onLogin: ((String, Data) -> Void)?
     var onNeedsSignIn: ((String, String) -> Void)?
-    var onAllAtLimit: (() -> Void)?
+    var onAllAtLimit: (([HatWithoutLimits]) -> Void)?
 
     static let allAtLimitQuiet: TimeInterval = 600
 
@@ -63,7 +63,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         Journal.log("codexGateway.allAtLimit", ["tried": String(tried.count)])
         if let told = lastToldAllAtLimit, now.timeIntervalSince(told) < Self.allAtLimitQuiet { return }
         lastToldAllAtLimit = now
-        world.onMain { self.onAllAtLimit?() }
+        world.onMain { self.onAllAtLimit?(hats.findPassedOver(tried)) }
     }
 
     func refusedAgain(_ login: CodexGatewayLogin) {

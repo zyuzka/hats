@@ -11,9 +11,14 @@ struct LastPoll: Equatable {
     let configuration: CLIConfiguration?
 }
 
+struct AnswerTime: Equatable {
+    let askedAt: Date
+    let readAt: Date
+}
+
 struct UsagePollBatch {
     var readings: [String: UsageReading] = [:]
-    var readAt: [String: Date] = [:]
+    var answered: [String: AnswerTime] = [:]
     var troubles: [String: UsageTrouble] = [:]
     var refused: Set<String> = []
     var refusedWhileParked: Set<String> = []
@@ -34,10 +39,16 @@ struct UsagePollBatch {
     var parkedSlots: Set<String> = []
     var refreshTokens: [String: String] = [:]
 
+    func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
+        readings.keys.reduce(into: answered) { times, id in
+            times[id] = times[id] ?? AnswerTime(askedAt: landed, readAt: landed)
+        }
+    }
+
     mutating func refuse(_ id: String, asTheLoginOf owner: String) {
         renewals.removeValue(forKey: id)
         readings.removeValue(forKey: id)
-        readAt.removeValue(forKey: id)
+        answered.removeValue(forKey: id)
         refusedWhileParked.remove(id)
         waiting.remove(id)
         troubles[id] = .anothersLogin(owner)
@@ -58,7 +69,7 @@ struct UsagePollBatch {
         liveCredential = nil
         guard let hat else { return }
         readings.removeValue(forKey: hat)
-        readAt.removeValue(forKey: hat)
+        answered.removeValue(forKey: hat)
         troubles.removeValue(forKey: hat)
         ownerships.removeValue(forKey: hat)
         refused.remove(hat)
@@ -68,7 +79,7 @@ struct UsagePollBatch {
     mutating func keepOnly(_ hats: Set<String>) {
         if let hat = liveLogin?.hat, !hats.contains(hat) { liveLogin = nil }
         readings = readings.kept(for: hats)
-        readAt = readAt.kept(for: hats)
+        answered = answered.kept(for: hats)
         troubles = troubles.kept(for: hats)
         ownerships = ownerships.kept(for: hats)
         logins = logins.kept(for: hats.union(waiting))

@@ -73,6 +73,7 @@ extension AppDelegate {
                 isWearing: isWearing,
                 usage: usage.readings[hat.id],
                 usageTrouble: usage.troubles[hat.id],
+                hasNoLimits: usage.withoutLimits.ids.contains(hat.id),
                 roomSeenAt: usage.getRoomSeenAt(hat.id),
                 roseWhileParked: usage.roseWhileParked[hat.id],
                 week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),

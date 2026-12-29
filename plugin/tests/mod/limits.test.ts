@@ -1140,6 +1140,7 @@ describe('the stage file and a reload', () => {
         save_percent: 80,
         warned: null,
         asked: null,
+        taken: null,
         waiting: null,
         failed_asks: 0,
         previous: {
@@ -1149,6 +1150,7 @@ describe('the stage file and a reload', () => {
           save_percent: 80,
           warned: { at: '2026-11-14T12:40:02.800Z', percent: 72.5, worn: 'work', reason: 'no_hat' },
           asked: null,
+          taken: null,
           waiting: null,
           failed_asks: 0,
         },
@@ -1361,7 +1363,7 @@ describe('a limit anchored before in the same window, with the clear action', ()
     expect(scene.world.logs.slice(before)).toEqual([
       getTakenLine(82, scene.world.clock.now()),
     ])
-    expect(getLimitStage(scene, `${STAGES}/${NEXT_SESSION}.json`).five_hour.asked).toMatchObject({ percent: 82 })
+    expect(getLimitStage(scene, `${STAGES}/${NEXT_SESSION}.json`).five_hour).toMatchObject({ warned: null, asked: null, taken: { percent: 82 } })
   })
 
   test('a new session after a reload of the plugin: the same one line, no request', async ($, on) => {

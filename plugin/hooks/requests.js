@@ -3,6 +3,7 @@ import {
   REASONS,
   STOPPED_SAVED_LINE,
   STOPPED_UNCHECKED_LINE,
+  WINDOW_OFF_REASON,
   createPrevious,
   findRefusalOutcome,
   getPauseLine,
@@ -10,6 +11,7 @@ import {
   getSavedLine,
   getStoppedFailedLine,
   getTurnFailure,
+  isBelowSave,
   isDrainOn,
   isSaveDue,
   isWarnDue,
@@ -17,7 +19,9 @@ import {
 } from './thresholds.js'
 import {
   findReading,
+  isPausedAfterClear,
   isWindowOff,
+  queueChanged,
   queueStage,
   setStage,
   tellUser,
@@ -28,6 +32,7 @@ import {
 } from './anchor-check.js'
 import {
   UNCHECKED_LINE,
+  countSaveRound,
   findFreshSnapshot,
   findListText,
   findWaitLine,
@@ -36,7 +41,6 @@ import {
   holdWindow,
   isRoundPassed,
   isSnapshotGood,
-  isWaiting,
   setPaused,
   setReading,
   settleRound,
@@ -57,13 +61,13 @@ import {
 } from './stages.js'
 import {
   TASK_NOTICE,
-  isPausedAfterClear,
   startClear,
   watchInputs,
 } from './clear-chain.js'
 import {
-  findRestart,
+  isNoteSaved,
   noteSaveReached,
+  settleRestart,
 } from './restart.js'
 import {
   findLimitAsks,
@@ -117,12 +121,18 @@ const setWindowSaved = (state, reading) => {
   state.drain = null
 }
 
+const setNote = (state, job) => {
+  state.note = isBelowSave(job.reading) ? null : job.turn.note
+}
+
 const countWindow = (state, job) => {
-  const { request, reading } = job
-  if (request.isWindow || reading === null || !isSaveDue(state.arm, reading)) return
+  const { request, reading, now } = job
+  setNote(state, job)
+  if (reading === null || !isSaveDue(state.arm, reading)) return
   setWindowSaved(state, reading)
-  state.saveReached = true
-  state.saveRound += 1
+  if (request.isWindow) return
+  if (!isPausedAfterClear(now, state.id)) state.saveReached = true
+  countSaveRound(state)
   request.isWindow = true
   request.percent = reading.percent
   request.save = reading.thresholds.save
@@ -151,9 +161,9 @@ const getStoppedLine = verdict => {
 }
 
 const setAbortedSaved = (state, job) => {
-  const { request, counted, reading, now } = job
+  const { request, counted, now } = job
   setAsked(counted, now)
-  countWindow(state, { request, reading })
+  countWindow(state, job)
   forgetCounted(state, { isWindow: request.isWindow, kinds: [...request.limits, ...counted].map(item => item.kind) })
 }
 
@@ -161,7 +171,6 @@ async function finishAborted($, job) {
   const { state, request, verdict, counted, now } = job
   state.request = null
   if (verdict === null) setAbortedSaved(state, job)
-  if (verdict === null && request.isWindow) state.stoppedSaveRound = state.saveRound
   if (verdict !== null) setAskFailed(request.limits)
   if (request.isWindow) setStage(state, { stage: 'interrupted' })
   await queueStage($, state)
@@ -172,6 +181,14 @@ async function finishAborted($, job) {
   if (verdict === null) await noteLimitSaves($, { items: limits, now })
   if (verdict === null && limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
   tellUser($, getStoppedLine(verdict))
+}
+
+const setRequestSaved = (state, marker) => {
+  if (!isWindowOff(state)) {
+    setStage(state, { stage: 'saved', marker })
+    return
+  }
+  setStage(state, { stage: 'interrupted', reason: WINDOW_OFF_REASON })
 }
 
 export async function finishRequest($, job) {
@@ -188,7 +205,7 @@ export async function finishRequest($, job) {
   const now = await $.clock.now()
   if (!(await isChainAlive($, { state, request }))) return
   if (reason === 'aborted') {
-    await finishAborted($, { state, request, verdict, counted, reading, now })
+    await finishAborted($, { state, request, verdict, counted, turn, reading, now })
     return
   }
   if (verdict !== null) {
@@ -197,9 +214,9 @@ export async function finishRequest($, job) {
   }
   state.request = null
   setAsked(counted, now)
-  countWindow(state, { request, reading })
+  countWindow(state, { request, turn, reading, now })
   forgetCounted(state, { isWindow: request.isWindow, kinds: [...request.limits, ...counted].map(item => item.kind) })
-  if (request.isWindow) setStage(state, { stage: 'saved', marker: turn.save.path })
+  if (request.isWindow) setRequestSaved(state, turn.save.path)
   await queueStage($, state)
   const limits = [
     ...request.limits,
@@ -207,7 +224,7 @@ export async function finishRequest($, job) {
   ]
   await noteLimitSaves($, { items: limits, now })
   if (limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
-  if (!request.isWindow) return
+  if (!request.isWindow || (isWindowOff(state) && limits.length > 0)) return
   if (request.after === 'clear' && !isWindowOff(state)) {
     await startClear($, { state, request, turn })
     return
@@ -281,13 +298,15 @@ async function askToAnchor($, job) {
     state.arm.save = false
     state.arm.warn = false
     state.pending = null
-    if (!isWaiting(state)) state.saveRound += 1
+    countSaveRound(state)
+    state.isSaveCounted = false
     setReading(state, reading)
     request.round = state.drain
     state.drain = null
     setStage(state, { stage: 'requested' })
   }
   state.request = request
+  state.nearestWait = null
   watchInputs()
   await queueStage($, state)
   if (limits.length > 0) tellUser($, getLimitRequestLine(getRequestItems(limits)))
@@ -299,11 +318,12 @@ async function askToAnchor($, job) {
 
 async function acceptManualSave($, job) {
   const { state, turn, reading, isWindow, limits } = job
-  if (turn === null || turn.save === null) return false
+  if (turn === null || turn.save === null || (!isWindow && limits.length === 0)) return false
   if ((await findVerdict($, { turn, askedAt: turn.startedAt })) !== null || !isCurrent(state)) return false
   const now = await $.clock.now()
   setAsked(limits, now)
   forgetCounted(state, { isWindow, kinds: limits.map(item => item.kind) })
+  setNote(state, { turn, reading })
   if (isWindow) setWindowSaved(state, reading)
   if (isWindow) setStage(state, { stage: 'saved', reason: REASONS.manual, marker: turn.save.path })
   await queueStage($, state)
@@ -312,13 +332,28 @@ async function acceptManualSave($, job) {
   return true
 }
 
-async function findCauses($, state) {
+const setMeasured = (state, job) => {
+  state.seen = job.reading
+  setArm(state.arm, job.reading)
+  if (isBelowSave(job.reading)) state.note = null
+  settleRound(state, job.reading)
+  noteSaveReached(state, job)
+}
+
+export async function takeReading($, state) {
   const reading = await findReading($, state)
+  const now = await $.clock.now()
   if (!isCurrent(state)) return null
-  if (reading !== null) setArm(state.arm, reading)
-  if (reading !== null) await settleRound($, { state, reading })
-  if (reading !== null) noteSaveReached(state, { reading, now: await $.clock.now() })
-  await findRestart($, { state, reading })
+  if (reading !== null) setMeasured(state, { reading, now })
+  await queueChanged($, state)
+  await settleRestart($, { state, reading })
+
+  return reading
+}
+
+async function findCauses($, state) {
+  const reading = await takeReading($, state)
+  if (!isCurrent(state)) return null
   const view = await findLimitView($, state)
   if (!isCurrent(state)) return null
   if (settleLimitWaits(state, { view, now: view.now })) await queueStage($, state)
@@ -333,6 +368,7 @@ async function isWindowWanted($, job) {
   if (!causes.isWindowDue) return false
   if (!isPausedAfterClear(await $.clock.now(), state.id)) return true
   setPaused(state)
+  await queueChanged($, state)
   if (causes.limits.length === 0) tellUser($, getPauseLine(causes.reading.percent, causes.reading.thresholds.save))
 
   return false
@@ -349,12 +385,18 @@ const isAnyReady = (state, job) => {
   return isWindowReady || isLimitReady
 }
 
+const getWaitDeadlines = state => [
+  ...getWindowDeadlines(state),
+  ...getLiveDeadlines(state),
+]
+
 async function holdCauses($, job) {
   const { state, causes, plans, holders, now } = job
+  if (getWaitDeadlines(state).length === 0) state.nearestWait = null
   if (causes.isWindowDue) holdWindow(state, { reading: causes.reading, now })
   for (const plan of plans) if (plan.isNew) setLimitWaiting(plan, { now, minutes: causes.view.drain.minutes })
   await queueStage($, state)
-  const line = findWaitLine(state, { deadlines: [...getWindowDeadlines(state), ...getLiveDeadlines(state)], holders, now })
+  const line = findWaitLine(state, { deadlines: getWaitDeadlines(state), holders, now })
   if (line !== null) tellUser($, line)
 }
 
@@ -375,16 +417,22 @@ async function decideDrain($, job) {
   await holdCauses($, { state, causes, plans, holders, now })
 }
 
+async function isPastUnsaved($, state, reading) {
+  const isPast = reading !== null && reading.thresholds.save !== null && !isBelowSave(reading)
+
+  return isPast && state.request === null && !(await isNoteSaved($, state))
+}
+
 export async function judgeTurnEnd($, job) {
   const { state, turn } = job
   const first = await findCauses($, state)
   if (first === null) return
+  const isWindowDue = first.isWindowDue || (await isPastUnsaved($, state, first.reading))
+  if (await acceptManualSave($, { state, turn, reading: first.reading, isWindow: isWindowDue, limits: first.limits })) return
   if (!first.isWindowDue && first.limits.length === 0) {
     if (first.reading !== null && isWarnDue(state.arm, first.reading)) await fireWarning($, { state, reading: first.reading })
     return
   }
-  const isWindowDue = first.isWindowDue
-  if (await acceptManualSave($, { state, turn, reading: first.reading, isWindow: isWindowDue, limits: first.limits })) return
   const isWindow = await isWindowWanted($, { state, causes: first })
   if (!isWindow && first.limits.length === 0) return
   if (!isDrainWanted(first, isWindow)) {

@@ -1,12 +1,13 @@
 import {
   getLowest,
+  isBelowSave,
   isDrainOn,
   isSaveDue,
 } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isPausedAfterClear,
   isWindowOff,
-  queueStage,
   setStage,
 } from './files.js'
 import { waitForSnapshot } from './clear-check.js'
@@ -48,6 +49,9 @@ export const UNCHECKED_LINE = 'background work could not be checked (drain).'
 
 export const RELOADED_WAIT_LINE = 'anchoring waited for background work and the plugin reloaded; say "anchor" to save.'
 
+export const WAIT_GOES_ON_LINE =
+  'the plugin reloaded while anchoring waited for background work; the session still anchors by itself at the end of a later turn.'
+
 const LIST_HEAD =
   'Hats drain: still running — they outlive /clear, and the next session is told when one ends ' +
   'but not what it was for, so list each in the note:'
@@ -66,6 +70,11 @@ export const isDrainCall = e =>
     isBackgroundFlag(e.run_in_background))
 
 const createRound = () => ({ isWaiting: false, deadline: null, minutes: null })
+
+export const findKeptRound = saved =>
+  saved.waitUntil === null || saved.drainMinutes === null ? null : { isWaiting: false, deadline: saved.waitUntil, minutes: saved.drainMinutes }
+
+export const isRoundSound = (round, now) => round === null || round.deadline - now <= round.minutes * MINUTE_MS
 
 export const isWaiting = state => state.drain !== null && state.drain.isWaiting
 
@@ -124,6 +133,7 @@ export const setPaused = state => {
 
 export async function findDenial($, state) {
   if (isWindowOff(state) || !isRequestAhead(state)) return null
+  if (isPausedAfterClear(await $.clock.now(), state.id)) return null
   const thresholds = await findCurrentThresholds($)
   if (thresholds === null || !isDrainOn(thresholds)) return null
   noteDenialTold(state)
@@ -131,37 +141,46 @@ export async function findDenial($, state) {
   return DENY_TEXT
 }
 
-async function cancelWait($, state) {
-  state.drain.isWaiting = false
-  state.drain.deadline = null
-  state.drain.minutes = null
-  setStage(state, { stage: 'warned', reason: WAIT_CANCELLED })
-  await queueStage($, state)
+const forgetWait = round => {
+  if (round === null) return
+  round.isWaiting = false
+  round.deadline = null
+  round.minutes = null
 }
 
-export async function settleRound($, job) {
-  const { state, reading } = job
+export function settleRound(state, reading) {
+  const isDue = isSaveDue(state.arm, reading)
+  if (!isDue) state.isSaveCounted = false
+  if (isBelowSave(reading)) forgetWait(state.request?.round ?? null)
   if (state.drain === null) return
   const lowest = getLowest(reading.thresholds)
   const isBelow = lowest === null || reading.percent < lowest
-  const isStillDue = !isBelow && isSaveDue(state.arm, reading)
-  if (state.drain.isWaiting && !isStillDue) await cancelWait($, state)
+  const isStillDue = !isBelow && isDue
+  if (state.drain.isWaiting && !isStillDue) setStage(state, { stage: 'warned', reason: WAIT_CANCELLED })
+  if (!isStillDue) forgetWait(state.drain)
   if (!isBelow) return
   noteWindowBelow(state, lowest)
   state.drain = null
+}
+
+export const countSaveRound = state => {
+  if (state.isSaveCounted !== true) state.saveRound += 1
 }
 
 export function holdWindow(state, job) {
   const { reading, now } = job
   if (isWaiting(state)) return
   const round = state.drain ?? createRound()
-  round.minutes = reading.thresholds.drainMinutes
-  round.deadline = now + round.minutes * MINUTE_MS
+  if (round.deadline === null) {
+    round.minutes = reading.thresholds.drainMinutes
+    round.deadline = now + round.minutes * MINUTE_MS
+  }
   round.isWaiting = true
   state.drain = round
   state.arm.warn = false
   state.pending = null
-  state.saveRound += 1
+  countSaveRound(state)
+  state.isSaveCounted = true
   setReading(state, reading)
   setStage(state, { stage: 'waiting' })
 }

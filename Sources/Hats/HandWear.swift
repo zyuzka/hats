@@ -96,9 +96,12 @@ struct HandWearFlow {
     let put: (Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
+    let noteTheClick: (Account) -> Void
+    let keepOn: (Account) -> Void
 
     func click(_ id: String) {
         guard let clicked = hat(id) else { return redraw() }
+        noteTheClick(clicked)
         let shown = shownIn()
         guard HandWear.shouldAsk(clicked, from: .menu) else {
             return wear(clicked, from: .menu, asked: .init(over: nil, shownIn: shown))
@@ -118,6 +121,7 @@ struct HandWearFlow {
 
     func wear(_ id: String, from: HandWear.From) {
         guard let chosen = hat(id) else { return redraw() }
+        noteTheClick(chosen)
         wear(chosen, from: from, asked: .init(over: nil, shownIn: shownIn()))
     }
 
@@ -126,6 +130,7 @@ struct HandWearFlow {
         put(chosen, asked) { hasChanged in
             guard hasChanged else { return }
             journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
+            keepOn(chosen)
         }
     }
 

@@ -9,6 +9,7 @@ extension AutoSwitchPolicy {
         at now: Date
     ) -> [String: UsageReading] {
         readings.filter { id, reading in
+            guard !reading.isWithoutLimits else { return true }
             guard crossedLimits(in: reading).isEmpty else {
                 return !runningLimits(in: reading, at: now).isEmpty
             }

@@ -1,10 +1,14 @@
 import {
+  KEPT,
   REASONS,
   findHandoffCommand,
   findNewNote,
   findNoteVerdict,
+  findReceiver,
   findSaveOutcome,
   findStepsOutcome,
+  getHandedKey,
+  getHandedPath,
   getMemoryLinkPaths,
   getNormalPath,
   getSha256,
@@ -17,7 +21,9 @@ import {
   hasStepsArgument,
 } from './thresholds.js'
 import {
+  UNREAD,
   findRealPath,
+  findRecordText,
   findSmallText,
   findTargetPath,
   findTextState,
@@ -35,6 +41,7 @@ export const createTurn = (id, startedAt) => ({
   snapshots: new Map(),
   ownWrites: new Map(),
   save: null,
+  note: null,
   steps: [],
 })
 
@@ -130,13 +137,16 @@ async function findNote($, path) {
   return text === null ? null : { stat, text }
 }
 
-export async function findAnchorFacts($, turn) {
-  const marker = turn.save?.kind === 'marker' ? await findMarker($, turn.save.path) : null
-  if (marker === null) return null
-  const note = await findNote($, marker.note)
-  const key = note?.stat.realPath ?? marker.note
+export async function findNoteBack($, note) {
+  const marker = await findMarker($, note.marker)
+  const found = marker === null ? null : await findNote($, marker.note)
+  if (found === null) return { reason: KEPT.noteUnread, text: '' }
+  const isSame = getHandedKey(marker) === note.key && (await getSha256(found.text)) === note.sha
+  if (!isSame) return { reason: KEPT.noteChanged, text: found.text }
+  const handed = await findRecordText($, getHandedPath(note.marker))
+  const isFree = handed !== UNREAD && findReceiver(handed ?? '', note.key) === null
 
-  return { markerPath: turn.save.path, marker, notePath: marker.note, own: turn.ownWrites.get(key) }
+  return { reason: isFree ? null : KEPT.noteGiven, text: found.text }
 }
 
 export async function findAskedNote($) {
@@ -149,12 +159,6 @@ export async function findAskedNote($) {
   const before = target === null ? null : await findTextState($, target)
 
   return before === null ? null : { key: target, before }
-}
-
-export async function findNoteText($, path) {
-  const note = await findNote($, path)
-
-  return note === null ? null : note.text
 }
 
 export async function findVerdict($, check) {
@@ -183,6 +187,7 @@ export async function findVerdict($, check) {
     saved: marker.sha256,
   })
   if (verdict === null && own === undefined) turn.ownWrites.set(key, sha)
+  if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker), sha }
 
   return verdict
 }

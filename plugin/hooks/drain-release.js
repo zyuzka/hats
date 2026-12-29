@@ -6,6 +6,7 @@ import {
 import {
   LIMIT_KINDS,
   LIMIT_WORDS,
+  isLimitAsked,
 } from './limit-rules.js'
 import { isLimitDrainCause } from './limit-drain.js'
 
@@ -74,7 +75,7 @@ const findLimitReason = (state, job) => {
   const word = LIMIT_WORDS[kind]
   const episode = state.limits[kind] ?? null
   if (episode !== told.episode) return `its ${word} limit reset`
-  if (episode.asked !== null) return null
+  if (isLimitAsked(episode)) return null
   if (episode.save === null) return `the anchor threshold of its ${word} limit is off`
   if (view.hat === null) return null
   const hatReason = findHatReason(view, told)

@@ -5,6 +5,8 @@ extension AppDelegate {
         let snapshot = popover.model.snapshot
         let now = Date()
         let world = getAutoSwitchWorld(from: call)
+        handWornClicks.settle(in: world, at: now)
+        noteTheHandWorn(world.handWorn, in: \.handWorn)
         let outcome = AutoSwitchEngine.outcome(policy: settings.autoSwitch, world: world, now: now)
         let holding = AutoSwitchEngine.reasonForHolding(policy: settings.autoSwitch, world: world, at: now)
         if world.blindness.landedAPoll {
@@ -63,6 +65,7 @@ extension AppDelegate {
 
         return AutoSwitchWorld.of(snapshot: snapshot, watch: usage, from: call)
             .after(loginEnd.findEnded())
+            .keeping(settings.handWorn, at: Date())
     }
 
     private func performAutoSwitch(_ outcome: AutoSwitchOutcome, from call: AutoSwitchCall) {

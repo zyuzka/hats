@@ -42,6 +42,10 @@ final class ContextThresholdNotices {
     }
 
     private func consider(_ stage: SessionStage, title: String?) {
+        guard stage.kind != .interrupted else {
+            told.formUnion(Self.getCrossings(of: stage))
+            return
+        }
         guard stage.kind != nil, let percent = stage.percent else { return }
         let label = HatsCopy.getContextLabel(title: title, cwd: stage.cwd, session: stage.session)
         let heading = HatsCopy.getContextNoticeTitle(tool: .claudeCode, label: label, percent: percent)

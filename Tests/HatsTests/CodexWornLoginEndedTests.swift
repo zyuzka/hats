@@ -33,7 +33,7 @@ final class CodexWornLoginEndedTests: XCTestCase {
     }
 
     private func outcome(_ rows: [HatRowState]) -> AutoSwitchOutcome {
-        CodexAutoSwitch.outcome(policy: policy, rows: rows, keychain: .answering, at: now)
+        CodexAutoSwitch.outcome(policy: policy, rows: rows, keychain: .answering, handWorn: nil, at: now)
     }
 
     func testAnEndedLoginDoesNotChangeTheCodexHat() {

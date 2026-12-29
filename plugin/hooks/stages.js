@@ -6,13 +6,19 @@ import {
   getWarningText,
 } from './thresholds.js'
 import {
+  UNREAD,
   findStageFile,
+  isPausedAfterClear,
+  isWindowOff,
+  noteLoaded,
+  queueChanged,
   queueStage,
   setStage,
   tellUser,
 } from './files.js'
 import {
   RELOADED_WAIT_LINE,
+  WAIT_GOES_ON_LINE,
   isWaiting,
   setReading,
   setRoundStarted,
@@ -26,7 +32,7 @@ export async function endChain($, job) {
   const isLimitOnly = state.request !== null && !state.request.isWindow && !isWaiting(state)
   state.request = null
   if (isLimitOnly) return
-  state.drain = null
+  if (state.drain !== null) state.drain.isWaiting = false
   setStage(state, { stage: 'interrupted', reason })
   await queueStage($, state)
 }
@@ -50,6 +56,7 @@ const isWindowRequest = state => state.request === null || state.request.isWindo
 
 const isRetryDue = (state, reason) =>
   isWindowRequest(state) &&
+  !isWindowOff(state) &&
   RETRY_REASONS.includes(reason) &&
   state.arm.failures < SAVE_RETRIES
 
@@ -80,25 +87,34 @@ export async function failRequest($, job) {
 
 export async function fireWarning($, job) {
   const { state, reading } = job
-  if (state.request !== null) return
+  const isPaused = isPausedAfterClear(await $.clock.now(), state.id)
+  if (state.request !== null || !state.arm.warn) return
   state.arm.warn = false
   state.warnRound += 1
   setRoundStarted(state)
   setReading(state, reading)
-  state.pending = getWarningText(reading)
+  state.pending = getWarningText(reading, isPaused)
   setStage(state, { stage: 'warned' })
   await queueStage($, state)
 }
 
+const getReloadedLine = saved => {
+  if (saved.stage !== 'waiting') return RELOADED_LINE
+
+  return saved.isSaveOwed ? WAIT_GOES_ON_LINE : RELOADED_WAIT_LINE
+}
+
 export async function restoreStage($, state) {
   const saved = await findStageFile($, state.id)
-  if (saved === null) return
-  state.warnRound = saved.warnRound
-  state.saveRound = saved.saveRound
-  state.limits = saved.limits
-  setLoaded(state, saved)
-  if (saved.stage !== 'requested' && saved.stage !== 'waiting') return
-  setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
-  await queueStage($, state)
-  tellUser($, saved.stage === 'waiting' ? RELOADED_WAIT_LINE : RELOADED_LINE)
+  const now = await $.clock.now()
+  if (saved === UNREAD || !state.isUnread) return
+  if (saved === null) {
+    noteLoaded(state, { at: null, now })
+    return
+  }
+  setLoaded(state, { saved, now })
+  const isCut = saved.stage === 'requested' || saved.stage === 'waiting'
+  if (isCut) setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
+  await queueChanged($, state)
+  if (isCut) tellUser($, getReloadedLine(saved))
 }

@@ -3,6 +3,7 @@ import XCTest
 
 final class GatewayListenerLifecycleTests: XCTestCase {
     private var portBeforeTheTest = 8787
+    private var readerBeforeTheTest = GatewayProcess.accountReader
 
     override func setUpWithError() throws {
         try XCTSkipIf(
@@ -10,11 +11,14 @@ final class GatewayListenerLifecycleTests: XCTestCase {
             "these tests write into the state folder of Hats"
         )
         portBeforeTheTest = GatewayProcess.port
+        readerBeforeTheTest = GatewayProcess.accountReader
+        GatewayProcess.accountReader = { nil }
     }
 
     override func tearDown() {
         GatewayProcess.stop()
         GatewayProcess.port = portBeforeTheTest
+        GatewayProcess.accountReader = readerBeforeTheTest
         super.tearDown()
     }
 

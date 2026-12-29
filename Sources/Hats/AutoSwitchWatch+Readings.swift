@@ -40,8 +40,4 @@ extension AutoSwitchWatch {
     }
 
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
-
-    static func stamps<Keys: Sequence>(for ids: Keys, at date: Date) -> [String: Date] where Keys.Element == String {
-        Dictionary(uniqueKeysWithValues: ids.map { ($0, date) })
-    }
 }
