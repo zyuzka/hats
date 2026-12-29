@@ -204,13 +204,13 @@ final class CodexUsagePollTests: XCTestCase {
         XCTAssertTrue(shown[0].hasPrefix("week: 27%"), shown[0])
     }
 
-    func testAnAnswerWithoutWindowsShowsNothingAndNoTrouble() throws {
+    func testAnAnswerWithoutWindowsSaysThatThereAreNoLimits() throws {
         var book = CodexUsageBook()
-        let body = CodexUsageFetchTests.answer(primary: nil, secondary: nil)
+        let body = CodexUsageFetchTests.answer(primary: nil, secondary: nil, hasCredits: true)
         book.record(CodexUsageFetch.outcome(status: 200, body: body), for: "hat", sentAt: now, every: 60)
 
         XCTAssertNil(book.troubles["hat"])
-        XCTAssertTrue(lines(try row("hat", book: book)).isEmpty)
+        XCTAssertEqual(lines(try row("hat", book: book)), [HatsCopy.hatHasNoLimits])
     }
 
     func testAWindowOfAnotherLengthIsLoggedOnceAndNotShown() throws {
@@ -305,6 +305,20 @@ final class CodexUsagePollTests: XCTestCase {
         poll.poll([work], worn: work.id) {}
 
         XCTAssertEqual(poll.book.sightings[work.id], gateway)
+    }
+
+    func testAFailedGatewayAnswerDuringTheRequestDoesNotHideThatTheHatHasNoLimits() {
+        var failed = sighting(reading((300, 100)), at: now.addingTimeInterval(1), .gateway)
+        failed.isFromASoundAnswer = false
+        let sound = sighting(reading((300, 20)), at: now.addingTimeInterval(1), .gateway)
+        for (held, hasNoLimits) in [(failed, true), (sound, false)] {
+            var book = CodexUsageBook()
+            book.note(held, for: "hat")
+
+            book.record(.reading(reading()), for: "hat", sentAt: now, every: 60)
+
+            XCTAssertEqual(book.hasNoLimits("hat"), hasNoLimits)
+        }
     }
 
     func testAGatewaySightingClearsAnEarlierTrouble() {

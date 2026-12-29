@@ -1,31 +1,33 @@
 import {
-  CLEAR_PAUSE_MS,
   CONTINUE_DROPPED,
   DRAFT_AFTER_LINE,
+  HOOK_FAILED_DROP,
   KEPT,
+  NOT_CONTINUED_LINE,
+  OTHER_SESSION_DROP,
   REASONS,
   findStepsReason,
   getClearRefusal,
   getClearingLine,
-  getHandedKey,
   getHandedPath,
   getInputKind,
   getInputReason,
   getKeptLine,
+  getKeyPath,
   getNotBackLine,
   isOwnOrigin,
 } from './thresholds.js'
 import { getContinueText } from './continue-text.js'
 import {
-  findStageFile,
+  forgetLastClear,
   isWindowOff,
+  noteLastClear,
   queueStage,
   setStage,
   tellUser,
 } from './files.js'
-import { findAnchorFacts } from './anchor-check.js'
+import { findNoteBack } from './anchor-check.js'
 import {
-  findNoteState,
   findPromptReason,
   findSessionReason,
   getSnapshotReason,
@@ -35,6 +37,7 @@ import {
   waitForSnapshot,
 } from './clear-check.js'
 
+const NOT_SUBMITTED = 'the prompt was not submitted'
 const NOT_WAITING = 'hats: no clear of this plugin is waiting to go on'
 export const TASK_NOTICE = 'task-notification'
 const NOTICE_BLOCK = /<task-notification>[\s\S]*?<\/task-notification>/g
@@ -42,7 +45,6 @@ const NOTICE_BLOCK = /<task-notification>[\s\S]*?<\/task-notification>/g
 let chain = null
 let foreign = null
 let tasks = new Map()
-let lastClear = null
 let lastToolEndAt = 0
 let lastMainToolEndAt = 0
 
@@ -110,13 +112,12 @@ export async function passAgentCall($, e, next) {
 
 export const forgetClear = () => {
   chain = null
+  forgetLastClear()
 }
 
 export const isClearOpen = () => chain !== null
 
 export const isClearBeforeRun = () => chain !== null && isBeforeClear(chain)
-
-export const isPausedAfterClear = (now, id) => lastClear !== null && lastClear.id === id && now - lastClear.at < CLEAR_PAUSE_MS
 
 export const markChainFailed = () => {
   if (chain !== null) chain.hasHookFailed = true
@@ -155,8 +156,7 @@ async function findKeptReason($, current) {
   if (!(await isPluginInPlace($))) return KEPT.noPlugin
   if (await isHandoffOff($)) return KEPT.handoffOff
   const snapshot = await waitForSnapshot($, { id: request.sessionId, getAfter: () => Math.max(current.turnAfterAt ?? 0, lastToolEndAt) })
-  current.facts = await findAnchorFacts($, turn)
-  const note = await findNoteState($, current.facts)
+  const note = await findNoteBack($, turn.note)
   if (note.reason !== null) return note.reason
   const background = getSnapshotReason(snapshot, note.text)
   if (background !== null) return background
@@ -166,21 +166,25 @@ async function findKeptReason($, current) {
 }
 
 const getHanded = current => ({
-  path: getHandedPath(current.facts.markerPath),
-  key: getHandedKey(current.facts.marker),
+  path: getHandedPath(current.turn.note.marker),
+  key: current.turn.note.key,
   session: current.newId,
 })
 
 async function tellCleared($, current) {
   const isBack = current.newId !== null && (await waitForHanded($, getHanded(current)))
   finish(current)
-  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(current.facts.notePath))
+  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(getKeyPath(current.turn.note.key)))
+}
+
+function noteOwnClear($, current, at) {
+  return noteLastClear($, { id: current.newId, at })
 }
 
 async function tellAfterFailure($, current) {
   const id = await $.session.id().catch(() => null)
   current.newId = typeof id === 'string' && id !== current.request.sessionId ? id : null
-  if (current.newId !== null) lastClear = { at: current.ranAt ?? (await $.clock.now()), id: current.newId }
+  if (current.newId !== null) await noteOwnClear($, current, current.ranAt ?? (await $.clock.now()))
   await tellCleared($, current)
 }
 
@@ -192,9 +196,9 @@ async function onClearDone($, current) {
     await keep($, current, KEPT.notCleared)
     return
   }
-  lastClear = { at: await $.clock.now(), id }
   current.stage = 'clearing'
   current.newId = id
+  await noteOwnClear($, current, await $.clock.now())
   await tellCleared($, current)
 }
 
@@ -210,7 +214,6 @@ export async function startClear($, job) {
     foreignAfter: null,
     turnAfterAt: null,
     tasks: [],
-    facts: null,
     newId: null,
   }
   chain = current
@@ -241,12 +244,10 @@ export async function endClearOnSessionEnd($, reason) {
 }
 
 export async function refuseLostClear($, state) {
-  const saved = await findStageFile($, state.id)
-  if (saved === null || saved.stage !== 'cleared') return {}
-  state.percent = saved.percent
+  if (state.stage !== 'cleared') return {}
   setStage(state, { stage: 'kept', reason: REASONS.reloaded })
   await queueStage($, state)
-  if (saved.percent !== null) tellUser($, getKeptLine(saved.percent, REASONS.reloaded))
+  if (state.percent !== null) tellUser($, getKeptLine(state.percent, REASONS.reloaded))
 
   return {}
 }
@@ -261,12 +262,24 @@ async function findRunReason($, current) {
   return reason
 }
 
+const TOLD_DROPS = [
+  CONTINUE_DROPPED,
+  HOOK_FAILED_DROP,
+  OTHER_SESSION_DROP,
+]
+
+function endContinuation($, current, drop) {
+  finish(current)
+  if (drop === null || TOLD_DROPS.includes(drop)) return
+  tellUser($, NOT_CONTINUED_LINE)
+}
+
 async function goOn($, current) {
   const isBack = await waitForHanded($, getHanded(current))
   if (current.stage !== 'clearing') return
   if (!isBack) {
     finish(current)
-    tellUser($, getNotBackLine(current.facts.notePath))
+    tellUser($, getNotBackLine(getKeyPath(current.turn.note.key)))
     return
   }
   const draft = await findPromptReason($)
@@ -279,7 +292,7 @@ async function goOn($, current) {
   current.stage = 'continuing'
   current.text = getContinueText(current.request.percent, current.tasks)
   $.prompt.submit({ text: current.text, asUser: true })
-    .then(() => finish(current), () => finish(current))
+    .then(out => endContinuation($, current, out?.drop ?? null), () => endContinuation($, current, NOT_SUBMITTED))
     .catch(() => {})
 }
 
@@ -303,8 +316,8 @@ export async function runOwnClear($, e, next) {
     await keep($, current, KEPT.notCleared)
     return out
   }
-  lastClear = { at: current.ranAt, id }
   current.newId = id
+  await noteOwnClear($, current, current.ranAt)
   await goOn($, current)
 
   return out
@@ -327,13 +340,20 @@ export function failOwnRun($, e, next) {
   return {}
 }
 
+const findContinueDrop = (current, id) => {
+  if (current.foreignAfter !== null) return CONTINUE_DROPPED
+  if (current.hasHookFailed) return HOOK_FAILED_DROP
+
+  return id === current.newId ? null : OTHER_SESSION_DROP
+}
+
 export async function passContinuation($, e, next) {
   const current = chain
   if (current === null || current.stage !== 'continuing' || e.text !== current.text) return { drop: NOT_WAITING }
-  const id = await $.session.id()
-  if (current.foreignAfter !== null || current.hasHookFailed || id !== current.newId) {
+  const drop = findContinueDrop(current, await $.session.id())
+  if (drop !== null) {
     finish(current)
-    return { drop: CONTINUE_DROPPED }
+    return { drop }
   }
 
   return next(e)

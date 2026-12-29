@@ -18,7 +18,7 @@ fi
 
 check() {  # check <folder with the hooks>; печатает строки FAIL и итог
   node --input-type=module - "$1" "$root/tests/fixtures/stage-limit-waiting.json" "$work/state" <<'EOF'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 const [hooks, sample, state] = process.argv.slice(2)
 const { findStageFile } = await import(`${hooks}/files.js`)
 const { getLimitsRecord, setEpisode, createLimits } = await import(`${hooks}/limit-rules.js`)
@@ -30,6 +30,7 @@ writeFileSync(`${state}/session-thresholds/${data.session}.json`, text)
 const $ = {
   env: { get: async name => (name === 'HATS_STATE_HOME' ? state : undefined) },
   fs: {
+    exists: async path => existsSync(path),
     stat: async path => {
       const stat = statSync(path)
       return { kind: stat.isFile() ? 'file' : 'dir', size: stat.size, isLink: false }

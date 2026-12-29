@@ -34,6 +34,7 @@ export const KEPT = {
   noSnapshot: 'background work could not be checked',
   noteUnread: 'the note could not be read',
   noteChanged: 'the note changed after this session wrote it',
+  noteGiven: 'the note was already given to another session',
   noPlugin: 'the plugin files are not in place',
   handoffOff: 'HANDOFF_OFF=1 keeps the note from coming back after /clear',
   sessionChanged: 'the session changed',
@@ -41,7 +42,10 @@ export const KEPT = {
   windowOff: 'context thresholds are off in this session',
 }
 export const CONTINUE_DROPPED = 'hats: other input came after /clear, so the session does not go on by itself'
-export const HOOK_FAILED_DROP = 'hats: a plugin hook failed, so the session does not go on by itself'
+export const HOOK_FAILED_DROP =
+  'hats: a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"'
+export const OTHER_SESSION_DROP =
+  'hats: another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"'
 export const REASONS = {
   off: 'handoff is off',
   noMarker: 'no marker this turn',
@@ -130,7 +134,7 @@ export const WINDOW = {
   unchecked: 'unchecked',
 }
 
-export const createWindowCheck = () => ({ verdict: null, isDue: true, isFresh: false })
+export const createWindowCheck = () => ({ verdict: null, isDue: true, isFresh: false, running: null })
 
 export const getHighest = thresholds => thresholds.save ?? thresholds.warn
 
@@ -198,6 +202,8 @@ export const isWarnDue = (arm, reading) =>
 export const isSaveDue = (arm, reading) =>
   reading.thresholds.save !== null && arm.save && reading.percent >= reading.thresholds.save
 
+export const isBelowSave = reading => reading !== null && reading.thresholds.save !== null && reading.percent < reading.thresholds.save
+
 const getDrainAnchorPart = ({ thresholds, percent }) => {
   const later = `, or, while its background work runs, at the end of a later turn within ${thresholds.drainMinutes} min. `
   if (percent >= thresholds.save) return `It anchors itself at the end of this turn${later}`
@@ -217,11 +223,11 @@ export const DRAIN_WARNING =
   ' Drain is on: do not start subagents, workflows, monitors or background commands; ' +
   'they are refused until the session is asked to anchor.'
 
-export const getWarningText = reading =>
+export const getWarningText = (reading, isPaused = false) =>
   `Hats context threshold: this session's context window is at ${reading.percent}% ` +
-  `(warning threshold ${reading.thresholds.warn}%). ${getAnchorPart(reading)}` +
+  `(warning threshold ${reading.thresholds.warn}%). ${isPaused ? '' : getAnchorPart(reading)}` +
   'Tell the user so in one short line in your reply, in their language, and go on with the task.' +
-  (isDrainOn(reading.thresholds) ? DRAIN_WARNING : '')
+  (isDrainOn(reading.thresholds) && !isPaused ? DRAIN_WARNING : '')
 
 export const getRequestLine = (percent, save) => `context ${percent}% (anchor threshold ${save}%) — anchoring this session.`
 
@@ -254,6 +260,8 @@ export const getKeptLine = (percent, reason) =>
 export const getNotBackLine = path => `cleared, but the note did not come back to this session; it is at ${path}.`
 
 export const DRAFT_AFTER_LINE = 'cleared; the note is in context — send your message.'
+
+export const NOT_CONTINUED_LINE = 'cleared; the note is in context, but the session did not go on by itself — type "continue".'
 
 export const getPauseLine = (percent, save) =>
   `context ${percent}% (anchor threshold ${save}%): not anchoring within 10 minutes of the last automatic clear. Say "anchor" to save.`
@@ -363,16 +371,20 @@ export const getHandedPath = markerPath => `${markerPath.slice(0, -'.json'.lengt
 
 export const getHandedKey = marker => `${marker.saved_at}|${marker.note}`
 
-export const isHandedTo = (text, handed) => {
+export const getKeyPath = key => key.slice(key.indexOf('|') + 1)
+
+export const findReceiver = (text, key) => {
   let data
   try {
     data = JSON.parse(text)
   } catch {
-    return false
+    return null
   }
 
-  return data !== null && typeof data === 'object' && data.key === handed.key && data.session === handed.session
+  return data !== null && typeof data === 'object' && data.key === key && typeof data.session === 'string' ? data.session : null
 }
+
+export const isHandedTo = (text, handed) => findReceiver(text, handed.key) === handed.session
 
 export const isSessionId = id => typeof id === 'string' && SESSION_ID.test(id)
 
@@ -499,6 +511,7 @@ export const createPrevious = state => ({
   thresholds: state.thresholds,
   drainMinutes: state.drainMinutes,
   drain: state.drain,
+  isSaveCounted: state.isSaveCounted,
 })
 
 export const findRefusalOutcome = (message, previous) => {
@@ -531,13 +544,17 @@ export const findNoteVerdict = note => {
   return null
 }
 
+export const HATS_SILENT_STAGE = 'interrupted'
+
+const getIsoStamp = ms => ((ms ?? null) === null ? null : new Date(ms).toISOString())
+
 export const createStageRecord = (state, now) => ({
   session: state.id,
   cwd: state.cwd,
   stage: state.stage,
   warn_round: state.warnRound,
   save_round: state.saveRound,
-  percent: state.percent,
+  percent: state.stage === HATS_SILENT_STAGE ? null : state.percent,
   warn_percent: state.thresholds.warn,
   save_percent: state.thresholds.save,
   after_save: state.thresholds.after,
@@ -547,7 +564,79 @@ export const createStageRecord = (state, now) => ({
   at: getStamp(now),
   limits: state.limits ?? { five_hour: null, seven_day: null },
   save_reached: state.saveReached === true,
+  seen_below: state.arm?.seenBelowLowest === true,
+  save_armed: state.arm?.save === true,
+  save_counted: state.isSaveCounted === true,
+  save_failures: state.arm?.failures ?? 0,
+  wait_until: getIsoStamp(state.drain?.deadline),
+  saved_note: state.note ?? null,
+  last_percent: state.seen?.percent ?? null,
+  cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
 })
+
+const VOLATILE_FIELDS = [
+  'at',
+  'limits',
+  'last_percent',
+]
+
+export const getRecordMark = record =>
+  JSON.stringify(record, (name, value) => (VOLATILE_FIELDS.includes(name) ? undefined : value))
+
+const UNSAVED_STAGES = [
+  'warned',
+  'waiting',
+]
+
+const isSaveOwed = data =>
+  typeof data.save_armed === 'boolean'
+    ? data.save_armed
+    : UNSAVED_STAGES.includes(data.stage) && isWholeIn(data.save_percent, SAVE_RANGE)
+
+const isSaveCounted = data => (typeof data.save_counted === 'boolean' ? data.save_counted : data.stage === 'waiting')
+
+const findText = value => (typeof value === 'string' ? value : null)
+
+const findWhole = (value, range) => (isWholeIn(value, range) ? value : null)
+
+const NOTE_FIELDS = [
+  'marker',
+  'key',
+  'sha',
+]
+
+const findSavedNote = value =>
+  NOTE_FIELDS.every(field => isUsableText(value?.[field])) ? Object.fromEntries(NOTE_FIELDS.map(field => [field, value[field]])) : null
+
+const findTime = value => {
+  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
+
+  return Number.isNaN(ms) ? null : ms
+}
+
+export const findKept = data => {
+  const clearedAt = getStampSeconds(data.cleared_at)
+
+  return {
+    reason: findText(data.reason),
+    marker: findText(data.marker),
+    thresholds: {
+      ...DEFAULTS,
+      warn: findWhole(data.warn_percent, WARN_RANGE),
+      save: findWhole(data.save_percent, SAVE_RANGE),
+      after: ACTIONS.includes(data.after_save) ? data.after_save : DEFAULTS.after,
+    },
+    drainMinutes: isDrainMinutes(data.drain_minutes) ? data.drain_minutes : null,
+    isSeenBelow: data.seen_below === true || isSaveOwed(data),
+    isSaveOwed: isSaveOwed(data),
+    isSaveCounted: isSaveCounted(data),
+    failures: findWhole(data.save_failures, ROUND_RANGE) ?? 0,
+    waitUntil: findTime(data.wait_until),
+    note: findSavedNote(data.saved_note),
+    clearedAt: clearedAt === null ? null : clearedAt * 1000,
+    lastPercent: findWhole(data.last_percent ?? data.percent, PERCENT_RANGE),
+  }
+}
 
 export const findRounds = (text, id) => {
   let data
@@ -559,7 +648,7 @@ export const findRounds = (text, id) => {
   if (data === null || typeof data !== 'object' || data.session !== id) return null
   if (!isWholeIn(data.warn_round, ROUND_RANGE) || !isWholeIn(data.save_round, ROUND_RANGE)) return null
 
-  const percent = isWholeIn(data.percent, PERCENT_RANGE) ? data.percent : null
+  const percent = findWhole(data.percent, PERCENT_RANGE)
 
   return { warnRound: data.warn_round, saveRound: data.save_round, stage: data.stage, percent, saveReached: data.save_reached === true }
 }

@@ -10,11 +10,14 @@ struct CodexAutoChoice {
 extension AppDelegate {
     func findFreshCodexAutoChoice() -> CodexAutoChoice? {
         let rows = codexRows(chromeNames: [:])
+        let now = Date()
+        let keychain = codex.usage.getKeychainStanding(of: rows.map(\.id))
         let outcome = CodexAutoSwitch.outcome(
             policy: settings.codexAutoSwitch,
             rows: rows,
-            keychain: codex.usage.getKeychainStanding(of: rows.map(\.id)),
-            at: Date()
+            keychain: keychain,
+            handWorn: settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now),
+            at: now
         )
 
         return createCodexAutoChoice(from: outcome, rows: rows, whenTheHatIsGone: nil)

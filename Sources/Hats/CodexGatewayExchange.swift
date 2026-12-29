@@ -34,6 +34,7 @@ final class CodexGatewayExchange: NSObject, URLSessionDataDelegate, @unchecked S
     var retriedAfter401: Set<String> = []
     var phase = Phase.waiting
     var attempt = 0
+    var askedAt: Date?
     var flight: CodexGatewayFlight?
     var isFirstAfterAWrite = false
     var onEnd: (() -> Void)?

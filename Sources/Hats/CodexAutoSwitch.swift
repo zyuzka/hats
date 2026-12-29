@@ -14,13 +14,18 @@ enum CodexAutoSwitch {
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
             roomSeenAt: AutoSwitchEngine.getRoomSeenAt(in: rows),
-            keychain: keychain
+            askedAt: Dictionary(
+                rows.compactMap { row in row.askedAt.map { (row.id, $0) } },
+                uniquingKeysWith: { _, last in last }
+            ),
+            keychain: keychain,
+            titles: AutoSwitchEngine.getTitles(in: rows)
         )
     }
 
     static func readings(of rows: [HatRowState], at now: Date) -> [String: UsageReading] {
         Dictionary(
-            rows.compactMap { row in row.usage.map { (row.id, afterTheResets($0, at: now)) } },
+            rows.compactMap { row in row.usageForTheSwitch.map { (row.id, afterTheResets($0, at: now)) } },
             uniquingKeysWith: { _, last in last }
         )
     }
@@ -29,13 +34,14 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
+        handWorn: HandWornHat?,
         at now: Date
     ) -> AutoSwitchOutcome {
         let world = world(
             of: rows,
             keychain: keychain,
             at: now
-        )
+        ).keeping(handWorn, at: now)
 
         return AutoSwitchEngine.outcome(
             policy: policy,
@@ -48,13 +54,14 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
+        handWorn: HandWornHat?,
         at now: Date
     ) -> AutoSwitchHold? {
         let world = world(
             of: rows,
             keychain: keychain,
             at: now
-        )
+        ).keeping(handWorn, at: now)
 
         return AutoSwitchEngine.reasonForHolding(
             policy: policy,

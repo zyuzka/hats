@@ -31,7 +31,8 @@ final class SessionStageContractTests: XCTestCase {
 
     private var script: String {
         """
-        import { writeStage } from '\(repository.appendingPathComponent("plugin/hooks/files.js").path)'
+        import { writeRecord } from '\(repository.appendingPathComponent("plugin/hooks/files.js").path)'
+        import { STAGE_FOLDER, createStageRecord } from '\(repository.appendingPathComponent("plugin/hooks/thresholds.js").path)'
         import {
           createEvent,
           createLimits,
@@ -62,13 +63,14 @@ final class SessionStageContractTests: XCTestCase {
                 if (path.endsWith('.json')) throw new Error('absent')
                 return { kind: 'dir', isLink: false }
               },
+              exists: async () => false,
               write: async (path, text) => { written.push({ path, text }) },
             },
             clock: { now: async () => input.now },
           }
-          await writeStage($, record)
+          await writeRecord($, createStageRecord(record, input.now))
         }
-        process.stdout.write(JSON.stringify(written))
+        process.stdout.write(JSON.stringify(written.filter(file => file.path.includes(`/${STAGE_FOLDER}/`))))
         """
     }
 
@@ -139,6 +141,7 @@ final class SessionStageContractTests: XCTestCase {
              expect(session, .failed, (1, 2), 58)),
             (record(session, stage: "interrupted", rounds: (1, 2), percent: nil, reason: "plugin reloaded"),
              expect(session, .interrupted, (1, 2), nil)),
+            (record(session, stage: "interrupted", rounds: (1, 2), percent: 58), expect(session, .interrupted, (1, 2), nil)),
             (record("warn-only", stage: "warned", rounds: (1, 0), percent: 47, thresholds: (45, nil)),
              expect("warn-only", .warned, (1, 0), 47, save: nil)),
             (record(session, stage: "cleared", rounds: (1, 3), percent: 56, after: .clear),

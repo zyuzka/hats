@@ -15,6 +15,33 @@ what it shipped is folded into the single entry below, and public numbering star
   account to read: the usage of the worn hat was unknown and auto-switch waited. Now `claude plugin`, `doctor`,
   `install` and `update` have no say in which account Hats reads. `claude plugin eval` still does: it holds
   conversations.
+- **The context thresholds of the Claude plugin keep their state after `/reload-plugins`, and in other rare cases.** A
+  session past the anchor threshold and not saved yet is now anchored after a reload, and cleared when you chose
+  that; one already saved is not anchored again. An anchor that a reload cut in the middle is not repeated by itself:
+  one line asks you to say "anchor". The 10 minutes without a new anchor after the plugin's own `/clear` outlive a
+  reload, and in them the window thresholds refuse no new background work. An "anchor" you say past the threshold counts
+  as the save in those 10 minutes too, and in a session that was never seen below the threshold. When a save fails and
+  background work runs again, the session waits only to the end of the first wait, and says so. The line that offers `/clear` no longer comes while the latest note is not saved, when
+  another session of the same Claude process has saved its own note since, when the note was changed after the save, or when
+  `/clear` already gave it to another session. A reload no longer starts the wait for
+  background work or the count of failed tries again. When
+  the session was cleared but its next prompt did not get through, one line says what to type. After another session
+  anchored for a hat limit and you change **After anchoring** from the clear action, this session is anchored for
+  that limit too. Hats no longer says that a session anchors at the end of its turn when that anchor was already
+  interrupted.
+- **Auto-switch does not put on a hat that has no limits.** An account without a 5-hour and a weekly limit may be
+  charged for what it uses. Auto-switch could put such a hat on when the others were spent, said nothing about it,
+  and never took it off. Now it passes over it, for Codex too, also when the Codex gateway changes the hat at a limit,
+  and also while the usage of that hat cannot be read. When no other hat has room, the message names the hat and says
+  why, and so does the notification of the Codex gateway. You can still put it on yourself. In the menu
+  its row says that there is no limit; for Claude it used to say "unreadable", and for Codex nothing. An answer that
+  does not clearly say so is still an unreadable one, now for Codex too.
+- **A hat that you put on yourself above its threshold stays on.** After "Switch back now", or a click on a hat above
+  its threshold, the next usage check took the hat off again. Now it stays until that limit resets, also after Hats
+  restarts. Auto-switch still takes it off when another limit crosses its threshold, when the limit reaches 100%, or
+  when its Claude login ends. It does not take the hat off only because its usage cannot be read; for a Claude hat it
+  then warns you. A hat that was already at 100% when you put it on stays until the reset. The Codex
+  gateway still changes the hat when Codex refuses a request at the limit.
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now

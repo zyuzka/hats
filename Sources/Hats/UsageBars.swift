@@ -71,6 +71,7 @@ enum RowDetail {
         let week = weekLines(of: row, display: display, timeZone: timeZone, now: now)
         let stale = HatsCopy.staleReading(row.usageTrouble, timeZone: timeZone, now: now)
             .map { [RowDetailLine.text($0)] } ?? []
+        if row.usage?.isWithoutLimits == true { return [.text(HatsCopy.hatHasNoLimits)] + stale }
         if row.isWearing, let usage = row.usage {
             let session = sessionLines(usage, rose: nil, display: display, timeZone: timeZone, now: now)
             return session + week + stale + (handover.map { [.text($0)] } ?? [])

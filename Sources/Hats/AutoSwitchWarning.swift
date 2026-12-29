@@ -9,6 +9,7 @@ enum AutoSwitchWarning: Equatable {
     case everyOtherHatIsSpentOrOnVacation([HatOnVacation])
     case unreadableAndOthersAreOnVacation([HatOnVacation])
     case unreadableAndStranded(AutoSwitchDeadEnd.StrandedBy)
+    case unreadableAndPutOnByHand
     case nowhereToGoAtALimit(UsageLimit, AutoSwitchDeadEnd.StrandedBy)
     case loginEnded(EndedLogin, AfterTheEnd)
 
@@ -42,17 +43,21 @@ enum AutoSwitchWarning: Equatable {
         switch holding {
         case .blindAndNear, .keychainSilent:
             return .willSwitchWhenItCan
+        case .putOnByHandAndBlind:
+            return .unreadableAndPutOnByHand
         case .hatsWaitForTheKeychain:
             return .hatsWaitForTheKeychain
         case .hatsWaitForARenewedLogin:
             return .hatsWaitForARenewedLogin
         case .blindTargetSpent:
+            if let stranded, !stranded.hatsWithoutLimits.isEmpty { return .unreadableAndStranded(stranded) }
+
             return onVacation.isEmpty ? .everyOtherHatIsSpent : .everyOtherHatIsSpentOrOnVacation(onVacation)
         case .blindAndOthersAreOnVacation:
             return .unreadableAndOthersAreOnVacation(onVacation)
         case .blindAndNowhereToGo:
             return stranded.map { .unreadableAndStranded($0) } ?? .nowhereFreshToGo
-        case .off, .noHatOn, .noReading, .underTheThresholds, .blindAndFar, .none:
+        case .off, .noHatOn, .noReading, .underTheThresholds, .putOnByHand, .blindAndFar, .none:
             return nil
         }
     }
@@ -89,7 +94,8 @@ enum AutoSwitchWarning: Equatable {
              .everyOtherHatIsSpent,
              .everyOtherHatIsSpentOrOnVacation,
              .unreadableAndOthersAreOnVacation,
-             .unreadableAndStranded:
+             .unreadableAndStranded,
+             .unreadableAndPutOnByHand:
             return HatsCopy.theWornUsageCannotBeReadAloud
         case .hatsWaitForTheKeychain:
             return HatsCopy.theKeychainIsSilentAloud
@@ -105,6 +111,7 @@ enum AutoSwitchWarning: Equatable {
     func text(hat: String, now: Date, timeZone: TimeZone = .current) -> (String, String) {
         switch self {
         case .willSwitchWhenItCan: return HatsCopy.cannotReadTheUsage(of: hat)
+        case .unreadableAndPutOnByHand: return HatsCopy.getCannotReadTheUsageOfAHatPutOnByHand(hat)
         case .hatsWaitForTheKeychain: return HatsCopy.cannotSwitchBecauseOfTheKeychain(from: hat)
         case .hatsWaitForARenewedLogin: return HatsCopy.cannotSwitchBecauseOfARenewedLogin(from: hat)
         case .nowhereFreshToGo: return HatsCopy.cannotReadTheUsageAndHasNowhereToGo(of: hat)

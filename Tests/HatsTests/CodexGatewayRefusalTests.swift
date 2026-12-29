@@ -65,6 +65,67 @@ final class CodexGatewayRefusalTests: CodexGatewayTestCase {
         XCTAssertEqual(broker.unauthorizedCalls.value, [])
     }
 
+    private func getNextHats(afterAnAnswerWith status: Int) -> [String] {
+        let landed = expectation(description: "the reading of a \(status) landed")
+        var book = CodexUsageBook()
+        book.record(
+            .reading(CodexUsageReading(windows: [], plan: nil)),
+            for: "hat-work",
+            sentAt: Date().addingTimeInterval(-60),
+            every: 60
+        )
+        state.onReading = {
+            book.note($1, for: $0)
+            landed.fulfill()
+        }
+        wear("hat-work", workLogin)
+        refusingWork(status: status, body: "{}")
+        XCTAssertEqual(ask().status, status)
+        wait(for: [landed], timeout: 5)
+        let hats = [CodexFixture.ticket("hat-personal", CodexFixture.personal), CodexFixture.ticket("hat-work", CodexFixture.work)]
+
+        return CodexGatewayHats(
+            all: hats,
+            candidates: hats,
+            withoutLimits: CodexGatewayHats.findWithoutLimits(among: hats, usage: book)
+        ).next(after: "hat-personal", skipping: []).map(\.id)
+    }
+
+    func testOnlyASoundAnswerEndsTheKnowledgeThatAHatHasNoLimits() {
+        for status in [503, 429, 403] {
+            XCTAssertEqual(getNextHats(afterAnAnswerWith: status), [], "\(status)")
+        }
+        XCTAssertEqual(getNextHats(afterAnAnswerWith: 200), ["hat-work"])
+    }
+
+    func testAnAnswerOfTheGatewayCarriesTheTimeItsRequestWasSent() throws {
+        let landed = expectation(description: "the reading landed")
+        var book = CodexUsageBook()
+        state.onReading = {
+            book.note($1, for: $0)
+            landed.fulfill()
+        }
+        wear("hat-work", workLogin)
+        let clicked = Locked<Date?>(nil)
+        answers = { _ in
+            clicked.mutate { $0 = Date() }
+            Thread.sleep(forTimeInterval: 0.02)
+            return .fixed(status: 200, headers: ["x-codex-primary-window-minutes": "300",
+                                                 "x-codex-primary-used-percent": "100"], body: "{}")
+        }
+
+        XCTAssertEqual(ask().status, 200)
+        wait(for: [landed], timeout: 5)
+
+        let click = try XCTUnwrap(clicked.value)
+        var hat = Account(id: "hat-work", email: "work@example.com", tool: .codex)
+        hat.hasStoredCredentials = true
+        let rows = ClaudeDoors.codexRows([hat], worn: "hat-work", usage: book)
+        let asked = CodexAutoSwitch.world(of: rows, keychain: .answering, at: Date()).askedAt["hat-work"]
+        XCTAssertLessThan(try XCTUnwrap(asked), click, "asked before the click, landed after it")
+        XCTAssertGreaterThan(try XCTUnwrap(book.sightings["hat-work"]).at, click)
+    }
+
     func testAnUnauthorizedAnswerIsRecoveredOnceAndNeverReachesCodex() {
         wear("hat-work", workLogin)
         let renewed = CodexFixture.login(CodexFixture.work, refresh: "work-2")

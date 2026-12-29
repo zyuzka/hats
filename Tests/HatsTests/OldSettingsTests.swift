@@ -93,8 +93,25 @@ final class OldSettingsTests: XCTestCase {
         settings.pluginVersionToldAbout = "1.2.3"
         settings.autoSwitchRecord = .afterTheEnd(of: EndedLogin(hat: "a", title: "A"), to: "b", at: Date())
 
+        for (id, tool) in [("a", Tool.claudeCode), ("c", .codex)] {
+            settings.keepOn(
+                .putOn(
+                    id,
+                    reading: Self.nearlySpent,
+                    policy: settings.autoSwitch,
+                    at: Date(timeIntervalSince1970: 1_800_000_000)
+                ),
+                on: tool
+            )
+        }
+
         return settings
     }
+
+    private static let nearlySpent = UsageReading(
+        session: UsageWindow(used: 92, limit: 100, resetsAt: Date(timeIntervalSince1970: 1_800_003_600)),
+        weekly: nil
+    )
 
     func testOlderVersionsReadTheFileWrittenAfterAnEnd() throws {
         let data = try JSONEncoder().encode(create())
@@ -109,6 +126,8 @@ final class OldSettingsTests: XCTestCase {
 
         let again = try JSONDecoder().decode(AppSettings.self, from: data)
         XCTAssertEqual(again, create().withTheRecord(of: again))
+        XCTAssertEqual(again.handWorn?.limits.filter(\.hasCrossed).map(\.limit), [.session])
+        XCTAssertEqual(again.codexHandWorn?.hat, "c")
         XCTAssertEqual(again.autoSwitchRecord?.journalReason, "loginEnded")
         XCTAssertEqual(again.autoSwitchRecord?.offersToSwitchBack, false)
     }
