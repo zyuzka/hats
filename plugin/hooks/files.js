@@ -354,7 +354,7 @@ async function writeAt($, place, text) {
 
 const isForHats = record => (record.stage ?? null) !== null || hasLimitEvent(record.limits)
 
-async function writeRecord($, record) {
+export async function writeRecord($, record) {
   const places = await findPlaces($, record.session)
   if (places === null) return false
   const text = `${JSON.stringify({ ...record, at: getStamp(await $.clock.now()) }, null, 1)}\n`
