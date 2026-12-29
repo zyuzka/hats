@@ -16,20 +16,23 @@ extension AppDelegate {
     }
 
     func decideCodexAutoSwitch(from call: AutoSwitchCall) {
-        guard !codexSwitch.isWearing else { return }
         let rows = codexRows(chromeNames: [:])
         let now = Date()
         let keychain = codex.usage.getKeychainStanding(of: rows.map(\.id))
+        let handWorn = settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now)
+        guard !codexSwitch.isWearing else { return }
         let outcome = CodexAutoSwitch.outcome(
             policy: settings.codexAutoSwitch,
             rows: rows,
             keychain: keychain,
+            handWorn: handWorn,
             at: now
         )
         let reason = CodexAutoSwitch.reasonForHolding(
             policy: settings.codexAutoSwitch,
             rows: rows,
             keychain: keychain,
+            handWorn: handWorn,
             at: now
         )
         let ended = CodexAutoSwitch.findEndedLogin(in: rows, book: codex.usage.book)

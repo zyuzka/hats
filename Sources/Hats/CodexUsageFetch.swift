@@ -36,7 +36,10 @@ enum CodexUsageFetch {
             return .failed(.unreadable)
         }
 
-        return .reading(reading(in: payload))
+        let reading = reading(in: payload)
+        guard !reading.windows.isEmpty || hasNoLimits(payload) else { return .failed(.unreadable) }
+
+        return .reading(reading)
     }
 
     static func reading(in payload: [String: Any]) -> CodexUsageReading {
@@ -69,6 +72,7 @@ extension CodexUsageReading {
     static let week = 10080
 
     var shown: UsageReading? {
+        guard !windows.isEmpty else { return .withoutLimits }
         let reading = UsageReading(
             session: window(minutes: Self.fiveHours).map(Self.usageWindow),
             weekly: window(minutes: Self.week).map(Self.usageWindow)

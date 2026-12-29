@@ -21,6 +21,16 @@ extension HatsCopy {
             return "\(reached), and no other hat has room; \(getAlsoOnVacation(away))." + frees(freesUpAt)
         case .othersAreOnVacation(let away):
             return "\(reached), and \(getOthersOnVacation(away))"
+        case .othersHaveNoLimits(let hats, .noOtherHat):
+            return "\(reached). " + getOthersWithoutLimits(hats)
+        case .othersHaveNoLimits(let hats, let besides):
+            let rest = getNowhereToGo(
+                after: reached,
+                strandedBy: besides,
+                now: now,
+                timeZone: timeZone
+            )
+            return "\(rest) " + getOthersWithoutLimits(hats)
         }
     }
 

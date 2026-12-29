@@ -24,6 +24,19 @@ what it shipped is folded into the single entry below, and public numbering star
   anchored for a hat limit and you change **After anchoring** from the clear action, this session is anchored for
   that limit too. Hats no longer says that a session anchors at the end of its turn when that anchor was already
   interrupted.
+- **Auto-switch does not put on a hat that has no limits.** An account without a 5-hour and a weekly limit may be
+  charged for what it uses. Auto-switch could put such a hat on when the others were spent, said nothing about it,
+  and never took it off. Now it passes over it, for Codex too, also when the Codex gateway changes the hat at a limit,
+  and also while the usage of that hat cannot be read. When no other hat has room, the message names the hat and says
+  why, and so does the notification of the Codex gateway. You can still put it on yourself. In the menu
+  its row says that there is no limit; for Claude it used to say "unreadable", and for Codex nothing. An answer that
+  does not clearly say so is still an unreadable one, now for Codex too.
+- **A hat that you put on yourself above its threshold stays on.** After "Switch back now", or a click on a hat above
+  its threshold, the next usage check took the hat off again. Now it stays until that limit resets, also after Hats
+  restarts. Auto-switch still takes it off when another limit crosses its threshold, when the limit reaches 100%, or
+  when its Claude login ends. It does not take the hat off only because its usage cannot be read; for a Claude hat it
+  then warns you. A hat that was already at 100% when you put it on stays until the reset. The Codex
+  gateway still changes the hat when Codex refuses a request at the limit.
 - **Hats changes the hat when the login of the worn one ends, and warns you a day before.** A Claude login lives for
   about a month and cannot be renewed after that. When it ended on the hat you wear, Claude Code removed it and Hats
   said nothing, although other hats had room; with nobody logged in, a click on another hat was refused too. Now

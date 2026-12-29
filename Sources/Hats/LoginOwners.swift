@@ -12,6 +12,12 @@ enum LoginOwnership: Equatable {
         return true
     }
 
+    var isUnanswered: Bool {
+        guard case .unanswered = self else { return false }
+
+        return true
+    }
+
     var isOfAnotherAccount: Bool {
         switch self {
         case .anothers, .stranger: return true

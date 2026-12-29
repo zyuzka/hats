@@ -45,6 +45,8 @@ struct AppSettings: Codable, Equatable {
     var codexContextWindow = CodexCompactLimit.defaultWindow
     var wornLogin: WornLogin?
     var toldLoginEnds: ToldLoginEnds?
+    var handWorn: HandWornHat?
+    var codexHandWorn: HandWornHat?
 
     init(gatewayPort: Int = 8787) {
         self.gatewayPort = gatewayPort
@@ -75,6 +77,8 @@ struct AppSettings: Codable, Equatable {
             (try? c.decodeIfPresent(Bool.self, forKey: .keepsSessionsOnAccountChange)) ?? false
         wornLogin = try? c.decodeIfPresent(WornLogin.self, forKey: .wornLogin)
         toldLoginEnds = try? c.decodeIfPresent(ToldLoginEnds.self, forKey: .toldLoginEnds)
+        handWorn = try? c.decodeIfPresent(HandWornHat.self, forKey: .handWorn)
+        codexHandWorn = try? c.decodeIfPresent(HandWornHat.self, forKey: .codexHandWorn)
         try decodeTheCodexGateway(from: decoder)
     }
 
