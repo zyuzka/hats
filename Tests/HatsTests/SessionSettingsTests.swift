@@ -686,6 +686,30 @@ final class SessionSettingsTests: XCTestCase {
         XCTAssertEqual(try CLIState.configurationRemembered(world: system.world()).credentialService, expected)
     }
 
+    func testTheItemOfACommandThatHatsStartedIsCheckedToo() {
+        let system = createSystem(sessions: [alt])
+        system.startedByHats = { $0 == 100 }
+
+        XCTAssertEqual(
+            CLIState.findCredentialServices(world: system.world()),
+            [alt, [:]].map { CLIState.credentialService(environment: $0) }.sorted(),
+            "claude plugin list of Hats may renew the login of that folder"
+        )
+    }
+
+    func testTheCheckBeforeARenewalRenewsTheRememberedFolder() throws {
+        let system = createSystem(sessions: [alt])
+        XCTAssertNotNil(try? CLIState.configurationNow(world: system.world()))
+        running.value = [other]
+
+        _ = CLIState.findCredentialServices(world: system.world())
+
+        XCTAssertEqual(
+            try CLIState.configurationRemembered(world: system.world()).credentialService,
+            CLIState.credentialService(environment: other)
+        )
+    }
+
     func testARenewalListsTheSessionsAnewEachTime() {
         let world = UsageWorld.real(keychain: keychain.world(), system: createSystem(sessions: [alt]).world())
         for sessions in [[alt], [other]] {
