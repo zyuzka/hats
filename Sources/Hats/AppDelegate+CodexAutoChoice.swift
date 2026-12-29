@@ -14,6 +14,7 @@ extension AppDelegate {
             policy: settings.codexAutoSwitch,
             rows: rows,
             keychain: codex.usage.getKeychainStanding(of: rows.map(\.id)),
+            handWorn: settings.codexHandWorn,
             at: Date()
         )
 

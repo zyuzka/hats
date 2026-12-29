@@ -30,7 +30,8 @@ extension AppDelegate {
             confirm: { HatDialogs.hasConfirmedWearingOnVacation($0) },
             put: { [weak self] hat, asked, done in self?.putOn(hat, asked: asked, then: done) },
             redraw: { [weak self] in self?.redraw() },
-            journaling: { [weak self] operation, line in self?.store.journaling(operation, line) }
+            journaling: { [weak self] operation, line in self?.store.journaling(operation, line) },
+            keepOn: { [weak self] in self?.keepOnTheHandWorn($0) }
         )
     }
 

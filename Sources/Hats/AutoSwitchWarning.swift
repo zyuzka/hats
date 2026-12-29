@@ -54,7 +54,7 @@ enum AutoSwitchWarning: Equatable {
             return .unreadableAndOthersAreOnVacation(onVacation)
         case .blindAndNowhereToGo:
             return stranded.map { .unreadableAndStranded($0) } ?? .nowhereFreshToGo
-        case .off, .noHatOn, .noReading, .underTheThresholds, .blindAndFar, .none:
+        case .off, .noHatOn, .noReading, .underTheThresholds, .putOnByHand, .blindAndFar, .none:
             return nil
         }
     }

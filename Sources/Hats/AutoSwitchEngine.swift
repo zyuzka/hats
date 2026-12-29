@@ -28,6 +28,7 @@ struct AutoSwitchWorld: Equatable {
     var keychain: KeychainStanding
     var endedLogin: EndedLogin?
     var titles: [String: String] = [:]
+    var handWorn: HandWornHat?
 
     var withEveryRenewedLoginStored: AutoSwitchWorld {
         var world = self
@@ -156,7 +157,7 @@ enum AutoSwitchEngine {
         }
 
         return policy.decide(
-            reading: world.wearing.flatMap { world.readings[$0] },
+            reading: world.readingOfTheWornHat,
             wearing: world.wearing,
             eligible: world.eligible,
             readings: world.readings,
@@ -176,10 +177,11 @@ enum AutoSwitchEngine {
         guard policy.isOn else { return .off }
         guard world.endedLogin == nil else { return nil }
         guard let wearing = world.wearing else { return .noHatOn }
-        guard let reading = world.readings[wearing] else { return .noReading }
+        guard let whole = world.readings[wearing], let reading = world.readingOfTheWornHat else { return .noReading }
         guard policy.runningLimits(in: reading, at: now).isEmpty else { return nil }
-        guard world.blindness.isBlind else { return .underTheThresholds }
-        guard policy.isNearAThreshold(reading, at: now) else { return .blindAndFar }
+        let isKeptOn = !policy.runningLimits(in: whole, at: now).isEmpty
+        guard world.blindness.isBlind else { return isKeptOn ? .putOnByHand : .underTheThresholds }
+        guard policy.isNearAThreshold(reading, at: now) else { return isKeptOn ? .putOnByHand : .blindAndFar }
         guard policy.findEveryOtherHatOnVacation(
             after: wearing,
             among: world.eligible,

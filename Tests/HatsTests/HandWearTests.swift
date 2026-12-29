@@ -10,6 +10,7 @@ final class HandWearTests: XCTestCase {
     private var settled = 0
     private var onConfirm: () -> Void = {}
     private var put: [String] = []
+    private var keptOn: [String] = []
     private var putOver: [String?] = []
     private var shown: CLIConfiguration?
     private var putShownIn: [CLIConfiguration?] = []
@@ -46,7 +47,8 @@ final class HandWearTests: XCTestCase {
             journaling: { [unowned self] operation, line in
                 operations.append(operation)
                 lines.append(line)
-            }
+            },
+            keepOn: { [unowned self] in keptOn.append($0.id) }
         )
     }
 
@@ -69,6 +71,7 @@ final class HandWearTests: XCTestCase {
             worn = [:]
             asked = []
             put = []
+            keptOn = []
             putOver = []
             operations = []
             lines = []
@@ -96,6 +99,21 @@ final class HandWearTests: XCTestCase {
                 "onVacation": "false",
                 "tool": HandWear.toolName(tool),
             ]])
+        }
+    }
+
+    func testAClickAndASwitchBackKeepTheHatOnOnlyWhenItWentOn() {
+        for from in [HandWear.From.menu, .switchBack] {
+            eachTool { tool in
+                let hat = createHat("0123456789ab-\(tool.rawValue)", tool, onVacation: false)
+                changes = false
+                createFlow().wear(hat.id, from: from)
+                XCTAssertEqual(keptOn, [], "\(tool) \(from)")
+
+                changes = true
+                createFlow().wear(hat.id, from: from)
+                XCTAssertEqual(keptOn, [hat.id], "\(tool) \(from)")
+            }
         }
     }
 

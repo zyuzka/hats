@@ -30,13 +30,14 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
+        handWorn: HandWornHat?,
         at now: Date
     ) -> AutoSwitchOutcome {
         let world = world(
             of: rows,
             keychain: keychain,
             at: now
-        )
+        ).keeping(handWorn, policy: policy, at: now)
 
         return AutoSwitchEngine.outcome(
             policy: policy,
@@ -49,13 +50,14 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
+        handWorn: HandWornHat?,
         at now: Date
     ) -> AutoSwitchHold? {
         let world = world(
             of: rows,
             keychain: keychain,
             at: now
-        )
+        ).keeping(handWorn, policy: policy, at: now)
 
         return AutoSwitchEngine.reasonForHolding(
             policy: policy,

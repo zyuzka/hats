@@ -32,7 +32,7 @@ final class CodexAutoSwitchTests: XCTestCase {
     }
 
     private func outcome(_ rows: [HatRowState], policy: AutoSwitchPolicy? = nil) -> AutoSwitchOutcome {
-        CodexAutoSwitch.outcome(policy: policy ?? self.policy, rows: rows, keychain: .answering, at: now)
+        CodexAutoSwitch.outcome(policy: policy ?? self.policy, rows: rows, keychain: .answering, handWorn: nil, at: now)
     }
 
     func testThe5HourThresholdPutsOnTheHatWithRoomAndNamesTheSessionLimit() {
@@ -64,7 +64,7 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["business": [window(10080, 60)], "plus": [window(300, 10), window(10080, 30)]])
 
         XCTAssertEqual(outcome(shown, policy: low).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: low, rows: shown, keychain: .answering, at: now), .underTheThresholds)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: low, rows: shown, keychain: .answering, handWorn: nil, at: now), .underTheThresholds)
     }
 
     func testUnderTheThresholdsItHoldsAndSaysWhy() {
@@ -72,7 +72,7 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["plus": [window(300, 50), window(10080, 10)], "business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, at: now), .underTheThresholds)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, handWorn: nil, at: now), .underTheThresholds)
     }
 
     func testWhenTheOtherHatIsSpentThereIsNowhereToGo() throws {
@@ -122,14 +122,14 @@ final class CodexAutoSwitchTests: XCTestCase {
                          ["plus": [window(300, 91), window(10080, 10)], "business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown, policy: AutoSwitchPolicy()).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: AutoSwitchPolicy(), rows: shown, keychain: .answering, at: now), .off)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: AutoSwitchPolicy(), rows: shown, keychain: .answering, handWorn: nil, at: now), .off)
     }
 
     func testWithoutAReadingOfTheWornHatThereIsNoBlindSwitch() {
         let shown = rows([hat("plus"), hat("business")], ["business": [window(10080, 20)]])
 
         XCTAssertEqual(outcome(shown).decision, .hold)
-        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, at: now), .noReading)
+        XCTAssertEqual(CodexAutoSwitch.reasonForHolding(policy: policy, rows: shown, keychain: .answering, handWorn: nil, at: now), .noReading)
         XCTAssertEqual(CodexAutoSwitch.world(of: shown, keychain: .answering, at: now).blindness, UsageBlindness())
     }
 

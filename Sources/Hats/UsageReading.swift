@@ -10,6 +10,8 @@ struct UsageWindow: Codable, Equatable {
         return min(max(used, 0), limit) * 100 / limit
     }
 
+    var isFull: Bool { percent >= 100 }
+
     func hasReset(by now: Date) -> Bool { resetsAt.map { $0 <= now } ?? false }
 
     static func parsed(_ bucket: Any?) -> UsageWindow? {

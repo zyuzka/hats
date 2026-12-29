@@ -230,6 +230,7 @@ final class CodexHatWithoutLimitsTests: XCTestCase {
             policy: policy,
             rows: ClaudeDoors.codexRows(answers.keys.sorted().map(hat), worn: worn, usage: createBook(answers), now: now),
             keychain: .answering,
+            handWorn: nil,
             at: now
         )
     }

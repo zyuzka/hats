@@ -10,6 +10,7 @@ final class HandWearCodexTests: XCTestCase {
     private lazy var desk = CodexDesk(world: server.world(home: home, keychain: keychain))
     private var codexActiveID: String?
     private var answer = false
+    private var keptOn: [String] = []
     private var operations: [String] = []
     private var onConfirm: () throws -> Void = {}
     private var outcome: Result<CodexWorn, Error>?
@@ -38,7 +39,8 @@ final class HandWearCodexTests: XCTestCase {
                 }
             },
             redraw: {},
-            journaling: { [unowned self] operation, _ in operations.append(operation) }
+            journaling: { [unowned self] operation, _ in operations.append(operation) },
+            keepOn: { [unowned self] in keptOn.append($0.id) }
         )
     }
 
@@ -81,6 +83,7 @@ final class HandWearCodexTests: XCTestCase {
         XCTAssertEqual(CodexFixture.refreshToken(in: try Data(contentsOf: home.auth)), "p-1")
         XCTAssertEqual(codexActiveID, personal.id)
         XCTAssertEqual(operations, ["wear.byHand"])
+        XCTAssertEqual(keptOn, [personal.id])
     }
 
     func testWearItAfterTheGatewayMovedTheLoginLeavesTheGatewaysChoice() throws {
@@ -96,5 +99,6 @@ final class HandWearCodexTests: XCTestCase {
                        "the hat the gateway put on while the question was open stays on")
         guard case .failure(CodexError.liveMoved)? = outcome else { return XCTFail("\(String(describing: outcome))") }
         XCTAssertEqual(operations, [])
+        XCTAssertEqual(keptOn, [])
     }
 }

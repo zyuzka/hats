@@ -462,6 +462,17 @@ by the switch until you clear the mark; you can still put it on yourself from th
 that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
 shown in pink in the menu and in Settings.
 
+A hat whose account has no 5-hour and no weekly limit is never put on by the switch, because such an account may be
+charged for what it uses. The menu says so in its row, and when no other hat has room the message names it. You can
+put it on yourself; the switch then leaves it on. The same goes for Codex, also when the Codex gateway changes the
+hat at a limit.
+
+A hat that you put on yourself, from the menu or with "Switch back now", while it is above a threshold stays on until
+that limit resets, also after Hats restarts. The switch takes it off earlier in three cases: another limit crosses its
+threshold, the limit reaches 100% (unless it was already at 100% when you put the hat on), or its Claude login ends.
+When the reset time is not known, the hat stays on until the number falls below the threshold. The Codex gateway does
+not follow this rule: when Codex refuses a request at the limit, the gateway changes the hat.
+
 A Claude login lives for about a month and then needs a new one. A day before the end you get one
 notification for each login whose end date Hats knows. When Claude Code has removed the login of the
 worn hat and its end date has passed, the switch puts on the next hat by the same rules and names the
