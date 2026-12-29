@@ -127,7 +127,7 @@ func credential(access: String = "a-1",
     if let refresh { oauth["refreshToken"] = refresh }
     if let refreshExpiresAt { oauth["refreshTokenExpiresAt"] = refreshExpiresAt }
 
-    return (try? JSONSerialization.data(withJSONObject: ["claudeAiOauth": oauth])) ?? Data()
+    return (try? JSONSerialization.data(withJSONObject: ["claudeAiOauth": oauth], options: .sortedKeys)) ?? Data()
 }
 
 func milliseconds(_ date: Date) -> Double { date.timeIntervalSince1970 * 1000 }
