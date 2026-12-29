@@ -389,6 +389,7 @@ describe('the stage file', () => {
       saveRound: 2,
       percent: 56,
       thresholds: BOTH,
+      seen: { thresholds: BOTH, percent: 57 },
       reason: null,
       marker: null,
     }
@@ -414,9 +415,8 @@ describe('the stage file', () => {
       save_failures: 0,
       wait_until: null,
       saved_note: null,
-      last_percent: 56,
+      last_percent: 57,
       cleared_at: null,
-      revision: 0,
     }
     expect(json(createStageRecord(state, ASKED_AT))).toBe(json(record))
     expect(createStageRecord({ ...state, saveReached: true }, ASKED_AT).save_reached).toBe(true)

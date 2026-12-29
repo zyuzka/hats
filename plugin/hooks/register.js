@@ -8,11 +8,8 @@ import {
   isWarnDue,
 } from './thresholds.js'
 import {
-  findReading,
-  findStageFile,
   markTurnStart,
   markWindowDue,
-  noteOnFile,
   queueStage,
   tellUser,
 } from './files.js'
@@ -86,7 +83,6 @@ import {
   findRestart,
   isRestartCall,
   isUserInput,
-  setLoaded,
 } from './restart.js'
 
 const WRITE_TOOLS = [
@@ -126,32 +122,24 @@ const createSession = id => ({
   note: null,
   isSaveCounted: false,
   isRestartOn: false,
-  seen: null,
-  onFile: null,
+  seen: { thresholds: null, percent: null },
+  isUnread: true,
+  queued: null,
   window: createWindowCheck(),
 })
 
-const createFresh = id => {
-  const fresh = createSession(id)
-  noteOnFile(fresh, null)
-
-  return fresh
-}
-
 const findState = async $ => {
   const id = await $.session.id()
-  if (session !== null && session.id === id) return session
   const old = session
-  const fresh = createFresh(id)
-  const saved = await findStageFile($, id)
-  const now = await $.clock.now()
-  if (session !== old) return session
-  session = fresh
-  if (saved !== null) setLoaded(fresh, { saved, now })
-  if (old !== null) await endChain($, { state: old, reason: REASONS.sessionChanged })
-  if (old !== null) await endClearBeforeRun($, KEPT.sessionChanged)
+  if (old?.id !== id) session = createSession(id)
+  const state = session
+  if (state.isUnread) await restoreStage($, state)
+  if (old !== null && old !== state) {
+    await endChain($, { state: old, reason: REASONS.sessionChanged })
+    await endClearBeforeRun($, KEPT.sessionChanged)
+  }
 
-  return fresh
+  return state
 }
 
 const markHookFailed = () => {
@@ -280,7 +268,7 @@ const onSessionStart = async (
   if (!isActive) return next(e)
   forgetClear()
   forgetCell()
-  session = createFresh(await $.session.id())
+  session = createSession(await $.session.id())
   await restoreStage($, session)
 
   return next(e)
@@ -315,8 +303,8 @@ const onPromptSubmit = async (
   if (e.turnId === undefined) markWindowDue(state)
   if (isOwnAnchor(e)) return submitOwnAnchor($, { state, e, next })
   if (e.origin?.kind === 'plugin' || e.command !== undefined) return next(e)
-  const reading = await findReading($, state)
-  const restart = await findRestart($, { state, reading })
+  const reading = await takeReading($, state)
+  const restart = await findRestart($, state)
   const isRestart = restart !== null
   const news = await findLimitNews($, state)
   const { warning, release } = findNews(state, { news, reading, isRestart })

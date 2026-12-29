@@ -1,5 +1,6 @@
 import {
   getLowest,
+  isBelowSave,
   isDrainOn,
   isSaveDue,
 } from './thresholds.js'
@@ -141,6 +142,7 @@ export async function findDenial($, state) {
 }
 
 const forgetWait = round => {
+  if (round === null) return
   round.isWaiting = false
   round.deadline = null
   round.minutes = null
@@ -149,6 +151,7 @@ const forgetWait = round => {
 export function settleRound(state, reading) {
   const isDue = isSaveDue(state.arm, reading)
   if (!isDue) state.isSaveCounted = false
+  if (isBelowSave(reading)) forgetWait(state.request?.round ?? null)
   if (state.drain === null) return
   const lowest = getLowest(reading.thresholds)
   const isBelow = lowest === null || reading.percent < lowest

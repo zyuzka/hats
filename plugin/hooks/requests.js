@@ -11,6 +11,7 @@ import {
   getSavedLine,
   getStoppedFailedLine,
   getTurnFailure,
+  isBelowSave,
   isDrainOn,
   isSaveDue,
   isWarnDue,
@@ -119,8 +120,6 @@ const setWindowSaved = (state, reading) => {
   setReading(state, reading)
   state.drain = null
 }
-
-const isBelowSave = reading => reading !== null && reading.thresholds.save !== null && reading.percent < reading.thresholds.save
 
 const setNote = (state, job) => {
   state.note = isBelowSave(job.reading) ? null : job.turn.note
@@ -334,6 +333,7 @@ async function acceptManualSave($, job) {
 }
 
 const setMeasured = (state, job) => {
+  state.seen = job.reading
   setArm(state.arm, job.reading)
   if (isBelowSave(job.reading)) state.note = null
   settleRound(state, job.reading)

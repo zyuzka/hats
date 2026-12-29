@@ -273,8 +273,8 @@ describe('the end of a wait and the failed tries', () => {
   test('a deadline further than the minutes of the wait is not taken, the clock went back', async ($, on) => {
     const scene = createScene($, { on })
     await waitForWork(scene)
-    const record = scene.world.getStage()
-    scene.world.setFile(STAGE_FILE, JSON.stringify({ ...record, wait_until: '2026-11-14T18:00:00.000Z' }))
+    const record = scene.world.getStage(OWN_FILE)
+    scene.world.setFile(OWN_FILE, JSON.stringify({ ...record, wait_until: '2026-11-14T18:00:00.000Z' }))
     await scene.start()
     await runTurn(scene, 56, 56, HOLDERS)
     await scene.world.clock.advance(6 * MINUTE)

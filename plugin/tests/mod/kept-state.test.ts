@@ -116,7 +116,7 @@ describe('the file of a session that has nothing to tell Hats', () => {
     expect(scene.world.getStage(NEXT_FILE)).toMatchObject({ stage: 'warned', warn_round: 1, cleared_at: expect.stringMatching(/^2026-11-14T12:/) })
   })
 
-  test('the stage file wins over the file of the mod', async ($, on) => {
+  test('the file of the mod wins over the stage file', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene)
     await scene.start()
@@ -128,7 +128,7 @@ describe('the file of a session that has nothing to tell Hats', () => {
     await scene.start()
     await runTurn(scene, 57, 57)
 
-    expect(scene.world.runs).toEqual([])
+    expect(scene.world.runs).toEqual([ANCHOR])
   })
 
   test('its name is one that the snapshot hook removes with its own old files', () => {

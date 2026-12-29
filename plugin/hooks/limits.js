@@ -28,6 +28,7 @@ import {
 } from './limit-rules.js'
 import {
   findSmallText,
+  findUsage,
   getStateRoot,
   queueStage,
   tellUser,
@@ -107,7 +108,7 @@ export const setPacePoints = (state, job) => {
 }
 
 export async function notePace($, state) {
-  const usage = await $.session.usage().catch(() => null)
+  const usage = await findUsage($, state)
   setPacePoints(state, { rateLimits: usage?.rateLimits, now: await $.clock.now() })
 }
 
@@ -127,7 +128,7 @@ const createView = (now, fields) => ({
 })
 
 export async function findLimitView($, state) {
-  const usage = await $.session.usage().catch(() => null)
+  const usage = await findUsage($, state)
   const now = await $.clock.now()
   setPacePoints(state, { rateLimits: usage?.rateLimits, now })
   const root = await getStateRoot($)

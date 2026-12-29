@@ -6,9 +6,12 @@ import {
   getWarningText,
 } from './thresholds.js'
 import {
+  UNREAD,
   findStageFile,
   isPausedAfterClear,
   isWindowOff,
+  noteLoaded,
+  queueChanged,
   queueStage,
   setStage,
   tellUser,
@@ -103,10 +106,15 @@ const getReloadedLine = saved => {
 
 export async function restoreStage($, state) {
   const saved = await findStageFile($, state.id)
-  if (saved === null) return
-  setLoaded(state, { saved, now: await $.clock.now() })
-  if (saved.stage !== 'requested' && saved.stage !== 'waiting') return
-  setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
-  await queueStage($, state)
-  tellUser($, getReloadedLine(saved))
+  const now = await $.clock.now()
+  if (saved === UNREAD || !state.isUnread) return
+  if (saved === null) {
+    noteLoaded(state, { at: null, now })
+    return
+  }
+  setLoaded(state, { saved, now })
+  const isCut = saved.stage === 'requested' || saved.stage === 'waiting'
+  if (isCut) setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
+  await queueChanged($, state)
+  if (isCut) tellUser($, getReloadedLine(saved))
 }

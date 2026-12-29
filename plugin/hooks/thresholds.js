@@ -202,6 +202,8 @@ export const isWarnDue = (arm, reading) =>
 export const isSaveDue = (arm, reading) =>
   reading.thresholds.save !== null && arm.save && reading.percent >= reading.thresholds.save
 
+export const isBelowSave = reading => reading !== null && reading.thresholds.save !== null && reading.percent < reading.thresholds.save
+
 const getDrainAnchorPart = ({ thresholds, percent }) => {
   const later = `, or, while its background work runs, at the end of a later turn within ${thresholds.drainMinutes} min. `
   if (percent >= thresholds.save) return `It anchors itself at the end of this turn${later}`
@@ -368,6 +370,8 @@ export const isBoxShape = box => box !== null && typeof box === 'object' && type
 export const getHandedPath = markerPath => `${markerPath.slice(0, -'.json'.length)}.handed`
 
 export const getHandedKey = marker => `${marker.saved_at}|${marker.note}`
+
+export const getKeyPath = key => key.slice(key.indexOf('|') + 1)
 
 export const findReceiver = (text, key) => {
   let data
@@ -566,19 +570,18 @@ export const createStageRecord = (state, now) => ({
   save_failures: state.arm?.failures ?? 0,
   wait_until: getIsoStamp(state.drain?.deadline),
   saved_note: state.note ?? null,
-  last_percent: state.percent,
+  last_percent: state.seen?.percent ?? null,
   cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
-  revision: state.revision ?? 0,
 })
 
 const VOLATILE_FIELDS = [
   'at',
   'limits',
-  'revision',
+  'last_percent',
 ]
 
-export const getRecordMark = state =>
-  JSON.stringify(createStageRecord(state, 0), (name, value) => (VOLATILE_FIELDS.includes(name) ? undefined : value))
+export const getRecordMark = record =>
+  JSON.stringify(record, (name, value) => (VOLATILE_FIELDS.includes(name) ? undefined : value))
 
 const UNSAVED_STAGES = [
   'warned',
@@ -599,7 +602,6 @@ const findWhole = (value, range) => (isWholeIn(value, range) ? value : null)
 const NOTE_FIELDS = [
   'marker',
   'key',
-  'path',
   'sha',
 ]
 
@@ -632,7 +634,7 @@ export const findKept = data => {
     waitUntil: findTime(data.wait_until),
     note: findSavedNote(data.saved_note),
     clearedAt: clearedAt === null ? null : clearedAt * 1000,
-    revision: findWhole(data.revision, ROUND_RANGE),
+    lastPercent: findWhole(data.last_percent ?? data.percent, PERCENT_RANGE),
   }
 }
 
@@ -646,7 +648,7 @@ export const findRounds = (text, id) => {
   if (data === null || typeof data !== 'object' || data.session !== id) return null
   if (!isWholeIn(data.warn_round, ROUND_RANGE) || !isWholeIn(data.save_round, ROUND_RANGE)) return null
 
-  const percent = findWhole(data.percent ?? data.last_percent, PERCENT_RANGE)
+  const percent = findWhole(data.percent, PERCENT_RANGE)
 
   return { warnRound: data.warn_round, saveRound: data.save_round, stage: data.stage, percent, saveReached: data.save_reached === true }
 }

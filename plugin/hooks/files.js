@@ -34,10 +34,10 @@ import {
 } from './limit-rules.js'
 
 const OWN_FILE_END = '-mod.json'
+export const UNREAD = Symbol('unread')
 
 let writes = Promise.resolve()
 let lastClear = null
-const revisions = new Map()
 
 export const setStage = (state, stage) => {
   state.stage = stage.stage
@@ -51,29 +51,24 @@ const queueWrite = write => {
   return writes
 }
 
-const getRecord = state => ({
-  ...state,
-  arm: { ...state.arm },
-  clearedAt: lastClear?.id === state.id ? lastClear.at : null,
-  limits: getLimitsRecord(state.limits ?? createLimits()),
-})
+const createRecord = (state, clearedAt) =>
+  createStageRecord({ ...state, clearedAt, limits: getLimitsRecord(state.limits ?? createLimits()) }, 0)
 
-export const noteOnFile = (state, clearedAt) => {
-  state.onFile = getRecordMark({ ...state, clearedAt })
-}
+const findRecord = state => createRecord(state, lastClear?.id === state.id ? lastClear.at : null)
 
-export function queueStage($, state) {
-  const record = getRecord(state)
+export async function queueStage($, state) {
+  if (state.isUnread) return
+  const record = findRecord(state)
   const mark = getRecordMark(record)
-
-  return queueWrite(async () => {
-    const isWritten = await writeStage($, record).catch(() => false)
-    state.onFile = isWritten ? mark : null
+  state.queued = mark
+  await queueWrite(async () => {
+    const isWhole = await writeRecord($, record).catch(() => false)
+    if (!isWhole && state.queued === mark) state.queued = null
   })
 }
 
 export async function queueChanged($, state) {
-  if (state.onFile !== getRecordMark(getRecord(state))) await queueStage($, state)
+  if (state.queued !== getRecordMark(findRecord(state))) await queueStage($, state)
 }
 
 export const isPausedAfterClear = (now, id) =>
@@ -86,23 +81,20 @@ export const forgetLastClear = () => {
   lastClear = null
 }
 
-export const takeLastClear = (id, clear) => {
-  const { at, now } = clear
-  if (at !== null && at <= now && lastClear?.id !== id) lastClear = { id, at }
-}
-
-async function writeClear($, clear) {
-  const { id, at, cwd } = clear
-  const saved = await findSaved($, id)
-  const blank = { id, cwd, stage: null, reason: null, marker: null, warnRound: 0, saveRound: 0, percent: null, thresholds: DEFAULTS }
-  const record = saved === null ? createStageRecord(blank, at) : saved.data
-  await writeRecord($, { ...record, cleared_at: getStamp(at) })
+export const noteLoaded = (state, job) => {
+  const { at, now } = job
+  state.isUnread = false
+  state.queued = getRecordMark(createRecord(state, at))
+  if (at !== null && at <= now && lastClear?.id !== state.id) lastClear = { id: state.id, at }
 }
 
 export function noteLastClear($, clear) {
-  lastClear = { id: clear.id, at: clear.at }
+  lastClear = clear
+  const record = { session: clear.id, warn_round: 0, save_round: 0, cleared_at: getStamp(clear.at) }
 
-  return queueWrite(() => writeClear($, clear))
+  return queueWrite(async () => {
+    if ((await findStageFile($, clear.id)) === null) await writeRecord($, record)
+  })
 }
 
 export function tellUser($, text) {
@@ -192,7 +184,7 @@ async function isOpen($, id) {
   return (await $.session.id().catch(() => null)) === id
 }
 
-async function findUsage($, state) {
+export async function findUsage($, state) {
   const usage = await $.session.usage().catch(() => null)
 
   return (await isOpen($, state.id)) ? usage : null
@@ -313,36 +305,29 @@ async function findPlaces($, id) {
   }
 }
 
+async function findRecordText($, path) {
+  const stat = await $.fs.stat(path).catch(() => null)
+  if (stat === null) return (await $.fs.exists(path).catch(() => true)) ? UNREAD : null
+  if (stat.isLink || stat.kind !== 'file' || stat.size > FILE_LIMIT) return null
+
+  return $.fs.read(path).catch(() => UNREAD)
+}
+
 async function findSavedAt($, place, id) {
-  const text = await findSmallText($, place.file)
+  const text = await findRecordText($, place.file)
+  if (text === UNREAD) return UNREAD
   const rounds = text === null ? null : findRounds(text, id)
   if (rounds === null) return null
   const data = JSON.parse(text)
 
-  return { data, rounds, kept: findKept(data) }
-}
-
-const isNewer = (own, stage) => stage === null || (stage.kept.revision !== null && (own.kept.revision ?? 0) > stage.kept.revision)
-
-async function findSaved($, id) {
-  const places = await findPlaces($, id)
-  if (places === null) return null
-  const stage = await findSavedAt($, places.stage, id)
-  const own = await findSavedAt($, places.own, id)
-
-  return own !== null && isNewer(own, stage) ? own : stage
-}
-
-const noteRevision = (id, revision) => {
-  revisions.set(id, Math.max(revisions.get(id) ?? 0, revision ?? 0))
+  return { ...rounds, ...findKept(data), limits: findLimits(data.limits) }
 }
 
 export async function findStageFile($, id) {
-  const saved = await findSaved($, id)
-  if (saved === null) return null
-  noteRevision(id, saved.kept.revision)
+  const places = await findPlaces($, id)
+  if (places === null) return null
 
-  return { ...saved.rounds, ...saved.kept, limits: findLimits(saved.data.limits) }
+  return (await findSavedAt($, places.own, id)) ?? findSavedAt($, places.stage, id)
 }
 
 export async function isWritablePlace($, place) {
@@ -359,22 +344,14 @@ async function writeAt($, place, text) {
   return $.fs.write(place.file, text).then(() => true, () => false)
 }
 
-const isForHats = record => record.stage !== null || hasLimitEvent(record.limits)
+const isForHats = record => (record.stage ?? null) !== null || hasLimitEvent(record.limits)
 
 async function writeRecord($, record) {
-  const id = record.session
-  const places = await findPlaces($, id)
+  const places = await findPlaces($, record.session)
   if (places === null) return false
-  noteRevision(id, record.revision)
-  const revision = revisions.get(id) + 1
-  revisions.set(id, revision)
-  const text = `${JSON.stringify({ ...record, revision }, null, 1)}\n`
-  const isStageFirst = isForHats(record) || (await $.fs.exists(places.stage.file).catch(() => true))
-  if (isStageFirst && (await writeAt($, places.stage, text))) return true
+  const text = `${JSON.stringify({ ...record, at: getStamp(await $.clock.now()) }, null, 1)}\n`
+  const isKept = await writeAt($, places.own, text)
+  const isCopied = isForHats(record) || (await $.fs.exists(places.stage.file).catch(() => true))
 
-  return writeAt($, places.own, text)
-}
-
-export async function writeStage($, record) {
-  return writeRecord($, createStageRecord(record, await $.clock.now()))
+  return (!isCopied || (await writeAt($, places.stage, text))) && isKept
 }

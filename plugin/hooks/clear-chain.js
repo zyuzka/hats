@@ -13,12 +13,12 @@ import {
   getInputKind,
   getInputReason,
   getKeptLine,
+  getKeyPath,
   getNotBackLine,
   isOwnOrigin,
 } from './thresholds.js'
 import { getContinueText } from './continue-text.js'
 import {
-  findStageFile,
   forgetLastClear,
   isWindowOff,
   noteLastClear,
@@ -174,11 +174,11 @@ const getHanded = current => ({
 async function tellCleared($, current) {
   const isBack = current.newId !== null && (await waitForHanded($, getHanded(current)))
   finish(current)
-  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(current.turn.note.path))
+  tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(getKeyPath(current.turn.note.key)))
 }
 
 function noteOwnClear($, current, at) {
-  return noteLastClear($, { id: current.newId, at, cwd: current.state.cwd })
+  return noteLastClear($, { id: current.newId, at })
 }
 
 async function tellAfterFailure($, current) {
@@ -244,12 +244,10 @@ export async function endClearOnSessionEnd($, reason) {
 }
 
 export async function refuseLostClear($, state) {
-  const saved = await findStageFile($, state.id)
-  if (saved === null || saved.stage !== 'cleared') return {}
-  state.percent = saved.percent
+  if (state.stage !== 'cleared') return {}
   setStage(state, { stage: 'kept', reason: REASONS.reloaded })
   await queueStage($, state)
-  if (saved.percent !== null) tellUser($, getKeptLine(saved.percent, REASONS.reloaded))
+  if (state.percent !== null) tellUser($, getKeptLine(state.percent, REASONS.reloaded))
 
   return {}
 }
@@ -281,7 +279,7 @@ async function goOn($, current) {
   if (current.stage !== 'clearing') return
   if (!isBack) {
     finish(current)
-    tellUser($, getNotBackLine(current.turn.note.path))
+    tellUser($, getNotBackLine(getKeyPath(current.turn.note.key)))
     return
   }
   const draft = await findPromptReason($)

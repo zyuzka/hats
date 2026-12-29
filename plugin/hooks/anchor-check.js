@@ -184,7 +184,7 @@ export async function findVerdict($, check) {
     saved: marker.sha256,
   })
   if (verdict === null && own === undefined) turn.ownWrites.set(key, sha)
-  if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker), path: marker.note, sha }
+  if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker), sha }
 
   return verdict
 }

@@ -3,8 +3,7 @@ import {
   findCurrentThresholds,
   isPausedAfterClear,
   isWindowOff,
-  noteOnFile,
-  takeLastClear,
+  noteLoaded,
   tellUser,
 } from './files.js'
 import { findNoteBack } from './anchor-check.js'
@@ -60,9 +59,7 @@ export async function isNoteSaved($, state) {
 }
 
 async function findLastReading($, state) {
-  const thresholds = (await findCurrentThresholds($)) ?? state.seen?.thresholds ?? null
-
-  return { thresholds, percent: state.seen?.percent ?? state.percent ?? null }
+  return { thresholds: (await findCurrentThresholds($)) ?? state.seen.thresholds, percent: state.seen.percent }
 }
 
 export const setLoaded = (state, job) => {
@@ -76,6 +73,7 @@ export const setLoaded = (state, job) => {
   state.marker = saved.marker
   state.percent = saved.percent
   state.thresholds = saved.thresholds
+  state.seen = { thresholds: saved.thresholds, percent: saved.lastPercent }
   state.drainMinutes = saved.drainMinutes
   state.drain = findKeptRound(saved)
   state.arm.seenBelowLowest = saved.isSeenBelow
@@ -83,28 +81,22 @@ export const setLoaded = (state, job) => {
   state.arm.failures = saved.failures
   state.isSaveCounted = saved.isSaveCounted
   state.note = saved.note
-  noteOnFile(state, saved.clearedAt)
-  takeLastClear(state.id, { at: saved.clearedAt, now })
+  noteLoaded(state, { at: saved.clearedAt, now })
   if (!isRoundSound(state.drain, now)) state.drain = null
 }
 
 export async function settleRestart($, job) {
   const { state, reading } = job
-  if (reading !== null) state.seen = { thresholds: reading.thresholds, percent: reading.percent }
   if (state.saveReached !== true || isWindowOff(state)) {
     state.isRestartOn = false
-    return null
+    return
   }
   const last = reading ?? (await findLastReading($, state))
   const isOn = isRestartDue(state, last)
   if (isOn && state.isRestartOn !== true) tellUser($, getRestartLine(last.percent))
   state.isRestartOn = isOn
-
-  return isOn ? last.percent : null
 }
 
-export async function findRestart($, job) {
-  const percent = await settleRestart($, job)
-
-  return percent === null ? null : getRestartText(percent, await isNoteSaved($, job.state))
+export async function findRestart($, state) {
+  return state.isRestartOn ? getRestartText(state.seen.percent, await isNoteSaved($, state)) : null
 }
