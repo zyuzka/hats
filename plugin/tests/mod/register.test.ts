@@ -18,6 +18,7 @@ import {
 } from './world.ts'
 import { onRunRefused, setCurrentGetter } from '../../hooks/requests.js'
 import {
+  DEFAULTS,
   STOPPED,
   WINDOW_MODEL_LINE,
   WINDOW_ON_LINE,
@@ -314,7 +315,7 @@ describe('the save threshold', () => {
     await scene.endTurn(turnId, { percent: 56, reason: 'aborted' })
 
     expect(scene.world.runs).toEqual([])
-    expect(scene.world.writeAttempts).toBe(0)
+    expect(scene.world.stageWriteAttempts).toBe(0)
     const next = await scene.startTurn(56)
     await scene.endTurn(next, { percent: 56 })
     expect(scene.world.runs).toEqual(ONE_RUN)
@@ -811,7 +812,7 @@ describe('the check of the anchor turn', () => {
   test('the own anchor command refused as stopped before it ran: the line says the context was not saved', async () => {
     const plugin = createRefusalPlugin()
     const request = { sessionId: SESSION, isWindow: false, limits: [], previous: null }
-    const state = { id: SESSION, request, limits: createLimits() }
+    const state = { id: SESSION, request, limits: createLimits(), thresholds: DEFAULTS }
     setCurrentGetter(() => state)
 
     await onRunRefused(plugin.$, { state, request, error: new Error(`hats: $.command.run: ${STOPPED}`) })
@@ -825,7 +826,7 @@ describe('the check of the anchor turn', () => {
   test('the own anchor command refused for another reason: the failed line, no line about a cancel', async () => {
     const plugin = createRefusalPlugin()
     const request = { sessionId: SESSION, isWindow: false, limits: [], previous: null }
-    const state = { id: SESSION, request, limits: createLimits(), stage: null }
+    const state = { id: SESSION, request, limits: createLimits(), stage: null, thresholds: DEFAULTS }
     setCurrentGetter(() => state)
 
     await onRunRefused(plugin.$, { state, request, error: new Error('hats: $.command.run: busy') })
@@ -967,7 +968,7 @@ describe('the request command', () => {
 })
 
 describe('sessions', () => {
-  test('a resume between the request and the end of the turn ends the chain without a line or a save', async ($, on) => {
+  test('a resume between the request and the end of the turn ends the chain without a line; the note counts as saved by hand in the other session', async ($, on) => {
     const scene = createScene($, { on })
     await scene.askToAnchor()
 
@@ -979,7 +980,7 @@ describe('sessions', () => {
     expect(scene.world.logs).toEqual([
       REQUEST_56,
     ])
-    expect(scene.world.files.has(`${STAGES}/${OTHER_SESSION}.json`)).toBe(false)
+    expect(scene.world.getStage(`${STAGES}/${OTHER_SESSION}.json`)).toMatchObject({ stage: 'saved', reason: 'manual', save_round: 0 })
   })
 
   test('a new session id seen without session.end ends the chain the same way', async ($, on) => {
@@ -1058,7 +1059,7 @@ describe('sessions', () => {
 
     expect(getContext(out)).toEqual([])
     expect(scene.world.runs).toEqual([])
-    expect(scene.world.writeAttempts).toBe(0)
+    expect(scene.world.stageWriteAttempts).toBe(0)
     await scene.endTurn(main, { percent: 56 })
     expect(scene.world.runs).toEqual(ONE_RUN)
   })
@@ -1170,7 +1171,7 @@ describe('the thresholds file', () => {
 describe('the stage file', () => {
   const isNotWritten = async (scene: any) => {
     await scene.askToAnchor()
-    expect(scene.world.writeAttempts).toBe(0)
+    expect(scene.world.stageWriteAttempts).toBe(0)
     expect(scene.world.runs).toEqual(ONE_RUN)
   }
 
@@ -1198,15 +1199,15 @@ describe('the stage file', () => {
     await isNotWritten(scene)
   })
 
-  test('a refused stage write is not retried; the next change of the stage writes again', async ($, on) => {
+  test('a refused stage write is made again at the next reading', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.isWriteDenied = true
     await scene.askToAnchor()
 
-    expect(scene.world.writeAttempts).toBe(1)
+    expect(scene.world.stageWriteAttempts).toBe(1)
     scene.world.isWriteDenied = false
     await scene.runAnchorTurn({ steps: getFullSave(scene) })
-    expect(scene.world.writeAttempts).toBe(2)
+    expect(scene.world.getStageWrites().map((record: any) => record.stage)).toEqual(['requested', 'saved'])
     expect(scene.world.getStage()).toMatchObject({ stage: 'saved', save_round: 1 })
   })
 })
@@ -1293,7 +1294,7 @@ describe('the request and the anchor turn', () => {
     ])
   })
 
-  test('after a reload the thresholds are unarmed: a turn past them asks nothing', async ($, on) => {
+  test('after a reload the thresholds stay armed: a turn past them asks', async ($, on) => {
     const scene = createScene($, { on })
     await scene.start()
     const first = await scene.startTurn(10)
@@ -1303,7 +1304,7 @@ describe('the request and the anchor turn', () => {
     const second = await scene.startTurn(56)
     await scene.endTurn(second, { percent: 56 })
 
-    expect(scene.world.runs).toEqual([])
+    expect(scene.world.runs).toEqual(ONE_RUN)
   })
 })
 
@@ -1675,7 +1676,7 @@ describe('the review round', () => {
 
     await scene.askToAnchor()
 
-    expect(scene.world.writeAttempts).toBe(0)
+    expect(scene.world.writes.filter(write => write.path === STAGE_FILE)).toEqual([])
     expect(scene.world.files.get('/elsewhere/target.json')!.text).toBe('keep')
   })
 
@@ -1989,7 +1990,7 @@ describe('the window check in a session', () => {
     expect(scene.world.logs).toEqual([OFF_367K])
   })
 
-  test('a request with clear after it, and the window falls to 400k before the anchor turn ends: saved, and /clear does not run', async ($, on) => {
+  test('a request with clear after it, and the window falls to 400k before the anchor turn ends: interrupted, and /clear does not run', async ($, on) => {
     const scene = await createWindowScene($, on, { file: { ...FILE_80_90, after_save: 'clear' } })
     await runTurn(scene, { start: 50, end: 95 })
     scene.world.breakdown = WINDOW_400K
@@ -1997,7 +1998,7 @@ describe('the window check in a session', () => {
     await scene.runAnchorTurn({ steps: getFullSave(scene) })
 
     expect(scene.world.runs).toEqual(ANCHOR_RUN)
-    expect(scene.world.getStage()).toMatchObject({ stage: 'saved' })
+    expect(scene.world.getStage()).toMatchObject({ stage: 'interrupted', reason: 'context thresholds are off in this session' })
     expect(scene.world.logs).toEqual([
       'context 95% — this session restarts after saving; new work waits for the next session.',
       REQUEST_95,

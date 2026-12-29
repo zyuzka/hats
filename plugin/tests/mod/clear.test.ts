@@ -1270,7 +1270,7 @@ describe('after the own /clear', () => {
     expect(getContinuations(scene)).toEqual([])
   })
 
-  test('the plugin prompt dropped beneath: nothing more', async ($, on) => {
+  test('the plugin prompt dropped beneath: a line with what to type', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.onClear = async () => {
       scene.world.dropNextPrompt = 'Esc'
@@ -1282,6 +1282,7 @@ describe('after the own /clear', () => {
       RESTART_56,
       REQUEST_56,
       CLEARING,
+      'cleared; the note is in context, but the session did not go on by itself — type "continue".',
     ])
     expect(scene.world.getStage()).toMatchObject({ stage: 'cleared' })
   })

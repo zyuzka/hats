@@ -677,7 +677,10 @@ offers `/clear` (the note comes back after it) only once it has checked the save
 that turn, and the note rewritten in it and not changed by anyone since. Otherwise it says why the
 session was not anchored, and nothing else happens. A threshold fires once, and again only after the
 window has been below it; a session never seen below 80% — one already fuller at its first answer —
-gets neither. «анкор» said by you in a
+gets neither. A reload of the plugin keeps what the session has seen and saved: one past 90% and not yet
+saved is anchored at the end of its next turn, and one already saved is not anchored again. The exception is an
+anchor that the reload cut in the middle: its turn may have saved the note, so the plugin does not repeat it and
+one line asks you to say «анкор». «анкор» said by you in a
 turn that ends past 90% counts as that save. If the session wrote to another repository, Claude Code
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
@@ -706,7 +709,9 @@ over the shared key, and the managed settings win over yours. When it saw no suc
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder
-Hats made. A running Hats reads those files and shows one notification for each threshold a session
+Hats made. That file is a copy for Hats. The plugin keeps its own state in `stop-snapshots/<session>-mod.json`,
+which Hats does not read and which is removed after 7 days; after a reload the plugin reads that one, and the copy only when
+its own file is not there. A running Hats reads the stage files and shows one notification for each threshold a session
 crosses, titled with the tool, the percent and the session's name — the title you gave it, else its
 folder, else the start of its id: `Claude Code · context 82% — hats` with «Past the warning
 threshold of 80%. The session anchors at 90%.», or «Past 90%: the session anchors at the end of its
@@ -724,7 +729,8 @@ skill that runs in the background — both are waited for; a command detached wi
 neither waited for nor listed. When a turn ends past the anchor threshold while background commands,
 subagents or workflows still run, the plugin says `anchoring waits for 2 background jobs, up to 10 min
 (drain).` and does not ask to anchor yet; it asks at the end of a later turn, once they have ended
-or **Wait up to** (1 to 60 minutes, 10 until you change it) has passed. It never wakes an idle session:
+or **Wait up to** (1 to 60 minutes, 10 until you change it) has passed; a reload of the plugin does not
+start that time again. It never wakes an idle session:
 the next turn comes with your message or with Claude Code's notice that a job ended. When it asks, it
 gives the model the id, kind and description of everything still running, so the note names each —
 they outlive `/clear`, and the next session is told when one ends but not what it was for. A monitor
@@ -732,7 +738,7 @@ that runs a command is a background command to Claude Code (2.1.327) and is wait
 monitor on a socket and a teammate are listed but not waited for. If the list cannot be read it asks at
 once and says `background work could not be checked (drain).` The refusals end once it asks, after an
 «анкор» you said past the threshold, or when the window falls below the lowest threshold; they also end
-when the plugin reloads, when the session changes and during the pause after the plugin's own clear.
+when the plugin reloads before anchoring began to wait, when the session changes and during the pause after the plugin's own clear.
 When they end while no anchor is asked — the window fell below its lowest threshold, **Drain background
 work** was turned off, or, for a hat limit, Hats moves the session again, the limit resets, its
 **Anchor at** is turned off, the hat changes or the session is no longer under Hats — and the model has
@@ -856,8 +862,8 @@ after the anchor still reads the anchor turn. A turn started by a notice before 
 taken for the anchor turn. While its `/clear` waits in the queue, the plugin opens no new request to
 anchor. Otherwise it says `anchored at 56%, not cleared: <why>. Type /clear when ready: the plugin
 gives the note back.` When the note does not come back, or something was typed after `/clear`, it
-sends no prompt and says so. For 10 minutes after its own clear it does not ask to anchor again; it
-says so, and «анкор» still works. These 10 minutes count only when the clear gave a new session: a
+sends no prompt and says so; when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
+says so, and «анкор» still works. A reload of the plugin does not end these 10 minutes. They count only when the clear gave a new session: a
 `/clear` after which the session is the same one starts no pause. To see the background work it reads
 `stop-snapshots/<session>.json` beside the stage files, which a hook on Claude Code's `Stop` writes at
 the end of every turn — the id, kind, state and description of each background task still running and
@@ -873,9 +879,10 @@ subagent starts, and one an own step of the anchor asks for: the anchor skips th
 its summary. Work in the foreground, `TaskStop` and messages to teammates still run. Each message you send
 meanwhile reaches the model with a line telling it to save only and leave new work to the next session,
 in place of the warnings of that turn: when the note is not saved yet, it asks you to say «анкор»; when it
-is saved but the session was not cleared, to type `/clear`. A notice of a background task gets no such
+is saved but the session was not cleared, to type `/clear` — unless another session of the same Claude process
+has anchored since, the note was changed after the save, or `/clear` already gave it to another session. A notice of a background task gets no such
 line. The state ends with a new session, when the window falls below the anchor threshold, or when
-**After anchoring** or **Anchor at** changes in Hats; it is kept in the stage file, so a reload of the
+**After anchoring** or **Anchor at** changes in Hats; a reload of the
 plugin keeps it, and it does not start in the 10 minutes after the plugin's own clear.
 
 ## Supported CLIs

@@ -1,23 +1,22 @@
 import { isSaveDue } from './thresholds.js'
 import {
   findCurrentThresholds,
+  isPausedAfterClear,
   isWindowOff,
+  noteLoaded,
   tellUser,
 } from './files.js'
-import { isDrainCall } from './drain.js'
+import { findNoteBack } from './anchor-check.js'
 import {
-  TASK_NOTICE,
-  isPausedAfterClear,
-} from './clear-chain.js'
+  findKeptRound,
+  isDrainCall,
+  isRoundSound,
+} from './drain.js'
+import { TASK_NOTICE } from './clear-chain.js'
 
 const RESTART_ONLY_TOOLS = [
   'CronCreate',
   'ScheduleWakeup',
-]
-const SAVED_STAGES = [
-  'saved',
-  'kept',
-  'cleared',
 ]
 
 export const RESTART_DENY_TEXT =
@@ -52,38 +51,53 @@ export const isRestartDue = (state, job) => {
 
 export const noteSaveReached = (state, job) => {
   const { reading, now } = job
-  if (state.saveReached === true || !isSaveDue(state.arm, reading) || isPausedAfterClear(now, state.id)) return false
-  state.saveReached = true
-
-  return true
+  if (isSaveDue(state.arm, reading) && !isPausedAfterClear(now, state.id)) state.saveReached = true
 }
 
-const isStoppedSaved = state => state.stage === 'interrupted' && state.stoppedSaveRound === state.saveRound
-
-const isNoteSaved = state => SAVED_STAGES.includes(state.stage ?? state.loaded?.stage ?? null) || isStoppedSaved(state)
+export async function isNoteSaved($, state) {
+  return state.note !== null && (await findNoteBack($, state.note)).reason === null
+}
 
 async function findLastReading($, state) {
-  const thresholds = (await findCurrentThresholds($)) ?? state.seen?.thresholds ?? null
-
-  return { thresholds, percent: state.seen?.percent ?? state.percent ?? state.loaded?.percent ?? null }
+  return { thresholds: (await findCurrentThresholds($)) ?? state.seen.thresholds, percent: state.seen.percent }
 }
 
-export const setLoaded = (state, saved) => {
+export const setLoaded = (state, job) => {
+  const { saved, now } = job
+  const hasFallenSince = state.arm.save
+  state.warnRound = saved.warnRound
+  state.saveRound = saved.saveRound
+  state.limits = saved.limits
   state.saveReached = saved.saveReached
-  state.loaded = { stage: saved.stage, percent: saved.percent }
+  state.stage = saved.stage ?? null
+  state.reason = saved.reason
+  state.marker = saved.marker
+  state.percent = saved.percent
+  state.thresholds = saved.thresholds
+  state.seen = { thresholds: saved.thresholds, percent: saved.lastPercent }
+  state.drainMinutes = saved.drainMinutes
+  state.drain = findKeptRound(saved)
+  state.arm.seenBelowLowest = saved.isSeenBelow || hasFallenSince
+  state.arm.save = saved.isSaveOwed || hasFallenSince
+  state.arm.failures = hasFallenSince ? 0 : saved.failures
+  state.isSaveCounted = saved.isSaveCounted && !hasFallenSince
+  state.note = hasFallenSince ? null : saved.note
+  noteLoaded(state, { at: saved.clearedAt, now })
+  if (!isRoundSound(state.drain, now)) state.drain = null
 }
 
-export async function findRestart($, job) {
+export async function settleRestart($, job) {
   const { state, reading } = job
-  if (reading !== null) state.seen = { thresholds: reading.thresholds, percent: reading.percent }
   if (state.saveReached !== true || isWindowOff(state)) {
     state.isRestartOn = false
-    return null
+    return
   }
   const last = reading ?? (await findLastReading($, state))
   const isOn = isRestartDue(state, last)
   if (isOn && state.isRestartOn !== true) tellUser($, getRestartLine(last.percent))
   state.isRestartOn = isOn
+}
 
-  return isOn ? getRestartText(last.percent, isNoteSaved(state)) : null
+export async function findRestart($, state) {
+  return state.isRestartOn ? getRestartText(state.seen.percent, await isNoteSaved($, state)) : null
 }

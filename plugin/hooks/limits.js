@@ -19,13 +19,16 @@ import {
   getLimitWarningText,
   isHatsLogin,
   isLimitAskDue,
+  isLimitAsked,
   isLimitWarnDue,
+  isLimitWarned,
   isSameEpisode,
   isUnderHats,
   setEpisode,
 } from './limit-rules.js'
 import {
   findSmallText,
+  findUsage,
   getStateRoot,
   queueStage,
   tellUser,
@@ -105,7 +108,7 @@ export const setPacePoints = (state, job) => {
 }
 
 export async function notePace($, state) {
-  const usage = await $.session.usage().catch(() => null)
+  const usage = await findUsage($, state)
   setPacePoints(state, { rateLimits: usage?.rateLimits, now: await $.clock.now() })
 }
 
@@ -125,7 +128,7 @@ const createView = (now, fields) => ({
 })
 
 export async function findLimitView($, state) {
-  const usage = await $.session.usage().catch(() => null)
+  const usage = await findUsage($, state)
   const now = await $.clock.now()
   setPacePoints(state, { rateLimits: usage?.rateLimits, now })
   const root = await getStateRoot($)
@@ -164,8 +167,7 @@ async function takeEarlierSaves($, job) {
       target: item.episode.save,
       lead: item.episode.lead,
     })
-    if (item.episode.warned === null) item.episode.warned = event
-    item.episode.asked = event
+    item.episode.taken = event
   }
   await queueStage($, state)
   tellUser($, getLimitTakenLine(taken, view.now))
@@ -175,9 +177,9 @@ export async function noteLimitSaves($, job) {
   await queueLimitSaves($, { cell: await findCell($), items: job.items, now: job.now })
 }
 
-const isWarningDue = item => isLimitWarnDue(item.episode) || (item.early !== null && item.episode.warned === null)
+const isWarningDue = item => isLimitWarnDue(item.episode) || (item.early !== null && !isLimitWarned(item.episode))
 
-const isAskAhead = item => item.episode.save !== null && item.episode.asked === null
+const isAskAhead = item => item.episode.save !== null && !isLimitAsked(item.episode)
 
 const getLimitWarning = view => {
   const items = view.items.filter(isWarningDue)
