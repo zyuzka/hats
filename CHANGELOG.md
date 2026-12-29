@@ -16,8 +16,9 @@ what it shipped is folded into the single entry below, and public numbering star
   one line asks you to say "anchor". The 10 minutes without a new anchor after the plugin's own `/clear` outlive a
   reload, and in them the window thresholds refuse no new background work. An "anchor" you say past the threshold counts
   as the save in those 10 minutes too, and in a session that was never seen below the threshold. When a save fails and
-  background work runs again, the session waits only to the end of the first wait, and says so. The line that offers `/clear` no longer comes while the latest note is not saved, or when
-  another session of the same Claude process has saved its own note since. A reload no longer starts the wait for
+  background work runs again, the session waits only to the end of the first wait, and says so. The line that offers `/clear` no longer comes while the latest note is not saved, when
+  another session of the same Claude process has saved its own note since, when the note was changed after the save, or when
+  `/clear` already gave it to another session. A reload no longer starts the wait for
   background work or the count of failed tries again. When
   the session was cleared but its next prompt did not get through, one line says what to type. After another session
   anchored for a hat limit and you change **After anchoring** from the clear action, this session is anchored for

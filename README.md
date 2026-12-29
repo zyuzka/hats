@@ -689,8 +689,9 @@ over the shared key, and the managed settings win over yours. When it saw no suc
 environment, which rarely holds your shell's variables because launchd starts it, and it does not read a
 project's `.claude/settings*.json`; the plugin checks each running session, with its flags and variables.
 Each session's stage goes to `session-thresholds/<session>.json` beside it, but only into a folder
-Hats made. Until a session has a stage, or when that folder cannot be
-written to, what the plugin needs after a reload is in `stop-snapshots/<session>-mod.json`, which Hats does not read and which is removed after 7 days. A running Hats reads those files and shows one notification for each threshold a session
+Hats made. That file is a copy for Hats. The plugin keeps its own state in `stop-snapshots/<session>-mod.json`,
+which Hats does not read and which is removed after 7 days; after a reload the plugin reads that one, and the copy only when
+its own file is not there. A running Hats reads the stage files and shows one notification for each threshold a session
 crosses, titled with the tool, the percent and the session's name — the title you gave it, else its
 folder, else the start of its id: `Claude Code · context 82% — hats` with «Past the warning
 threshold of 80%. The session anchors at 90%.», or «Past 90%: the session anchors at the end of its
@@ -859,9 +860,9 @@ its summary. Work in the foreground, `TaskStop` and messages to teammates still 
 meanwhile reaches the model with a line telling it to save only and leave new work to the next session,
 in place of the warnings of that turn: when the note is not saved yet, it asks you to say «анкор»; when it
 is saved but the session was not cleared, to type `/clear` — unless another session of the same Claude process
-has anchored since, because `/clear` would give back that other note. A notice of a background task gets no such
+has anchored since, the note was changed after the save, or `/clear` already gave it to another session. A notice of a background task gets no such
 line. The state ends with a new session, when the window falls below the anchor threshold, or when
-**After anchoring** or **Anchor at** changes in Hats; it is kept in the stage file, so a reload of the
+**After anchoring** or **Anchor at** changes in Hats; a reload of the
 plugin keeps it, and it does not start in the 10 minutes after the plugin's own clear.
 
 ## Supported CLIs
