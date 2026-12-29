@@ -7,7 +7,6 @@ import {
   findCurrentThresholds,
   isPausedAfterClear,
   isWindowOff,
-  queueStage,
   setStage,
 } from './files.js'
 import { waitForSnapshot } from './clear-check.js'
@@ -70,6 +69,11 @@ export const isDrainCall = e =>
     isBackgroundFlag(e.run_in_background))
 
 const createRound = () => ({ isWaiting: false, deadline: null, minutes: null })
+
+export const findKeptRound = saved =>
+  saved.waitUntil === null || saved.drainMinutes === null ? null : { isWaiting: false, deadline: saved.waitUntil, minutes: saved.drainMinutes }
+
+export const isRoundSound = (round, now) => round === null || round.deadline - now <= round.minutes * MINUTE_MS
 
 export const isWaiting = state => state.drain !== null && state.drain.isWaiting
 
@@ -136,27 +140,21 @@ export async function findDenial($, state) {
   return DENY_TEXT
 }
 
-const forgetDeadline = round => {
+const forgetWait = round => {
+  round.isWaiting = false
   round.deadline = null
   round.minutes = null
 }
 
-async function cancelWait($, state) {
-  state.drain.isWaiting = false
-  forgetDeadline(state.drain)
-  setStage(state, { stage: 'warned', reason: WAIT_CANCELLED })
-  await queueStage($, state)
-}
-
-export async function settleRound($, job) {
-  const { state, reading } = job
-  if (!isSaveDue(state.arm, reading)) state.isSaveCounted = false
+export function settleRound(state, reading) {
+  const isDue = isSaveDue(state.arm, reading)
+  if (!isDue) state.isSaveCounted = false
   if (state.drain === null) return
   const lowest = getLowest(reading.thresholds)
   const isBelow = lowest === null || reading.percent < lowest
-  const isStillDue = !isBelow && isSaveDue(state.arm, reading)
-  if (state.drain.isWaiting && !isStillDue) await cancelWait($, state)
-  if (!isStillDue) forgetDeadline(state.drain)
+  const isStillDue = !isBelow && isDue
+  if (state.drain.isWaiting && !isStillDue) setStage(state, { stage: 'warned', reason: WAIT_CANCELLED })
+  if (!isStillDue) forgetWait(state.drain)
   if (!isBelow) return
   noteWindowBelow(state, lowest)
   state.drain = null

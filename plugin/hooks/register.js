@@ -6,14 +6,13 @@ import {
   createArm,
   createWindowCheck,
   isWarnDue,
-  setArm,
 } from './thresholds.js'
 import {
   findReading,
   findStageFile,
   markTurnStart,
   markWindowDue,
-  queueArm,
+  noteOnFile,
   queueStage,
   tellUser,
 } from './files.js'
@@ -28,7 +27,6 @@ import {
   findDenial,
   getDrainList,
   isDrainCall,
-  settleRound,
 } from './drain.js'
 import {
   endChain,
@@ -46,6 +44,7 @@ import {
   noteAnchorArrival,
   noteNoticeArrival,
   setCurrentGetter,
+  takeReading,
 } from './requests.js'
 import {
   findLimitDenial,
@@ -87,7 +86,6 @@ import {
   findRestart,
   isRestartCall,
   isUserInput,
-  noteSaveReached,
   setLoaded,
 } from './restart.js'
 
@@ -125,23 +123,31 @@ const createSession = id => ({
   drainTold: createTold(),
   released: [],
   saveReached: false,
-  stoppedSaveRound: null,
+  note: null,
   isSaveCounted: false,
   isRestartOn: false,
   seen: null,
-  armOnFile: null,
+  onFile: null,
   window: createWindowCheck(),
 })
+
+const createFresh = id => {
+  const fresh = createSession(id)
+  noteOnFile(fresh, null)
+
+  return fresh
+}
 
 const findState = async $ => {
   const id = await $.session.id()
   if (session !== null && session.id === id) return session
   const old = session
-  const fresh = createSession(id)
+  const fresh = createFresh(id)
   const saved = await findStageFile($, id)
+  const now = await $.clock.now()
   if (session !== old) return session
   session = fresh
-  if (saved !== null) setLoaded(fresh, saved)
+  if (saved !== null) setLoaded(fresh, { saved, now })
   if (old !== null) await endChain($, { state: old, reason: REASONS.sessionChanged })
   if (old !== null) await endClearBeforeRun($, KEPT.sessionChanged)
 
@@ -168,25 +174,9 @@ const findNews = (state, job) => {
   return { warning, release: isDrainWarning(warning) ? null : found }
 }
 
-const noteReached = async ($, state, reading) => {
-  const isNew = noteSaveReached(state, { reading, now: await $.clock.now() })
-  if (isNew) await queueStage($, state)
-}
-
-const updateArm = async ($, state) => {
-  const reading = await findReading($, state)
-  if (reading !== null) setArm(state.arm, reading)
-  if (reading !== null) await settleRound($, { state, reading })
-  if (reading !== null) await noteReached($, state, reading)
-  if (reading !== null) await queueArm($, state)
-  await findRestart($, { state, reading })
-
-  return reading
-}
-
 const findDelivered = async ($, job) => {
   const { state, out } = job
-  const reading = await updateArm($, state)
+  const reading = await takeReading($, state)
   if (reading !== null && isCurrent(state) && isWarnDue(state.arm, reading)) await fireWarning($, { state, reading })
   if (out.deny !== undefined) await notePace($, state)
   const news = out.deny === undefined ? await findLimitNews($, state) : null
@@ -290,7 +280,7 @@ const onSessionStart = async (
   if (!isActive) return next(e)
   forgetClear()
   forgetCell()
-  session = createSession(await $.session.id())
+  session = createFresh(await $.session.id())
   await restoreStage($, session)
 
   return next(e)
@@ -366,7 +356,7 @@ const onTurnStart = async (
   noteMainTurnStart(startedAt)
   state.turn = createTurn(e.turnId, startedAt)
   markTurnStart(state)
-  await updateArm($, state)
+  await takeReading($, state)
   await notePace($, state)
 
   return next(e)
@@ -375,7 +365,7 @@ const onTurnStart = async (
 const findCallDenial = async ($, e) => {
   if (!isRestartCall(e)) return null
   const state = await findState($)
-  await updateArm($, state)
+  await takeReading($, state)
   if (state.isRestartOn) return RESTART_DENY_TEXT
   if (!isDrainCall(e)) return null
   const limit = await findLimitDenial($, state)
@@ -428,7 +418,7 @@ const onTurnComplete = async (
   const turn = state.turn?.id === e.turnId ? state.turn : null
   state.turn = null
   if (state.request !== null && state.request.turnId === e.turnId) {
-    const reading = await updateArm($, state)
+    const reading = await takeReading($, state)
     await finishRequest($, { state, reason: e.reason, turn, turnId: e.turnId, reading })
   } else if (e.reason === 'answer' && !isClearBeforeRun()) {
     await judgeTurnEnd($, { state, turn })

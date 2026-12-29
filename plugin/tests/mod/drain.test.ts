@@ -419,6 +419,7 @@ describe('waiting at the anchor threshold', () => {
     ])
     expect(getStages(scene)).toEqual([
       ['warned', 0, 5],
+      ['warned', 0, 5],
       ['waiting', 1, 5],
       ['requested', 1, 5],
     ])

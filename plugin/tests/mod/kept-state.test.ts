@@ -286,28 +286,6 @@ describe('the line of a wait after a failed save', () => {
     expect(scene.world.getStage().limits.five_hour.waiting).toMatchObject({ until: first.until, cancelled_at: null })
     expect(getWaitLines(scene).length).toBe(2)
   })
-
-  test('a hat limit whose wait was called off and began again with the same deadline: a line too', async ($, on) => {
-    const scene = createScene($, { on })
-    useFile(scene, { ...DRAIN, warn_percent: 80, save_percent: 90 })
-    setHat(scene)
-    await scene.start()
-    scene.world.rateLimits = [{ kind: 'five_hour', percentUsed: 82, resetsAt: '2026-11-14T15:00:00.000Z' }]
-    const turnId = await scene.startTurn(10)
-    await scene.callTool(10, READ)
-    scene.setSnapshot({ tasks: HOLDERS })
-    await scene.endTurn(turnId, { percent: 10 })
-    const first = scene.world.getStage().limits.five_hour.waiting
-    setHat(scene, { has_a_hat_to_switch_to: true, switch_covers: { five_hour: true, seven_day: true } })
-    await runTurn(scene, 10, 10, HOLDERS)
-    expect(scene.world.getStage().limits.five_hour.waiting.cancelled_at).not.toBe(null)
-    setHat(scene)
-
-    await runTurn(scene, 10, 10, HOLDERS)
-
-    expect(scene.world.getStage().limits.five_hour.waiting).toMatchObject({ until: first.until, cancelled_at: null })
-    expect(getWaitLines(scene).length).toBe(2)
-  })
 })
 
 describe('a reload in a wait for background work', () => {

@@ -18,6 +18,7 @@ import {
 } from './world.ts'
 import { onRunRefused, setCurrentGetter } from '../../hooks/requests.js'
 import {
+  DEFAULTS,
   STOPPED,
   WINDOW_MODEL_LINE,
   WINDOW_ON_LINE,
@@ -811,7 +812,7 @@ describe('the check of the anchor turn', () => {
   test('the own anchor command refused as stopped before it ran: the line says the context was not saved', async () => {
     const plugin = createRefusalPlugin()
     const request = { sessionId: SESSION, isWindow: false, limits: [], previous: null }
-    const state = { id: SESSION, request, limits: createLimits() }
+    const state = { id: SESSION, request, limits: createLimits(), thresholds: DEFAULTS }
     setCurrentGetter(() => state)
 
     await onRunRefused(plugin.$, { state, request, error: new Error(`hats: $.command.run: ${STOPPED}`) })
@@ -825,7 +826,7 @@ describe('the check of the anchor turn', () => {
   test('the own anchor command refused for another reason: the failed line, no line about a cancel', async () => {
     const plugin = createRefusalPlugin()
     const request = { sessionId: SESSION, isWindow: false, limits: [], previous: null }
-    const state = { id: SESSION, request, limits: createLimits(), stage: null }
+    const state = { id: SESSION, request, limits: createLimits(), stage: null, thresholds: DEFAULTS }
     setCurrentGetter(() => state)
 
     await onRunRefused(plugin.$, { state, request, error: new Error('hats: $.command.run: busy') })
@@ -1198,7 +1199,7 @@ describe('the stage file', () => {
     await isNotWritten(scene)
   })
 
-  test('a refused stage write is not retried; the next change of the stage writes again', async ($, on) => {
+  test('a refused stage write is made again at the next reading', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.isWriteDenied = true
     await scene.askToAnchor()
@@ -1206,7 +1207,7 @@ describe('the stage file', () => {
     expect(scene.world.stageWriteAttempts).toBe(1)
     scene.world.isWriteDenied = false
     await scene.runAnchorTurn({ steps: getFullSave(scene) })
-    expect(scene.world.stageWriteAttempts).toBe(2)
+    expect(scene.world.getStageWrites().map((record: any) => record.stage)).toEqual(['requested', 'saved'])
     expect(scene.world.getStage()).toMatchObject({ stage: 'saved', save_round: 1 })
   })
 })
@@ -1675,7 +1676,7 @@ describe('the review round', () => {
 
     await scene.askToAnchor()
 
-    expect(scene.world.writeAttempts).toBe(0)
+    expect(scene.world.writes.filter(write => write.path === STAGE_FILE)).toEqual([])
     expect(scene.world.files.get('/elsewhere/target.json')!.text).toBe('keep')
   })
 

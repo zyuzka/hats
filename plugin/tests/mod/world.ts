@@ -143,6 +143,7 @@ const createWorld = (options: SceneOptions) => {
     rateLimits: [] as unknown[],
     breakdown: { rawMaxTokens: 1000000, autoCompactThreshold: 967000, isAutoCompactEnabled: true } as Record<string, unknown> | null,
     isBreakdownRefused: false,
+    onUsage: null as null | (() => Promise<unknown>),
     onBreakdown: null as null | (() => Promise<unknown>),
     modelWindow: 1000000,
     usageAsks: [] as unknown[],
@@ -155,6 +156,8 @@ const createWorld = (options: SceneOptions) => {
     writeAttempts: 0,
     stageWriteAttempts: 0,
     isWriteDenied: false,
+    writeDeniedIn: null as string | null,
+    onWrite: null as null | ((path: string) => Promise<unknown>),
     isStatDenied: false,
     unreadableUntilWrite: null as string | null,
     otherReads: 0,
@@ -244,7 +247,8 @@ const answerFiles = (world: World, on: any) => {
   on('fs.write', async (_: any, e: any) => {
     world.writeAttempts += 1
     if (e.path.startsWith(`${STAGES}/`)) world.stageWriteAttempts += 1
-    if (world.isWriteDenied) return { deny: 'EACCES: permission denied' }
+    if (world.onWrite !== null) await world.onWrite(e.path)
+    if (world.isWriteDenied || (world.writeDeniedIn !== null && e.path.startsWith(`${world.writeDeniedIn}/`))) return { deny: 'EACCES: permission denied' }
     world.writes.push({ path: e.path, text: e.text })
     world.setFile(e.path, e.text)
     if (e.path === STAGE_FILE && world.onStageWrite !== null) await world.onStageWrite(JSON.parse(e.text).stage)
@@ -315,6 +319,7 @@ const answerEngine = (world: World, options: SceneOptions) => {
   on('session.usage', async (_: any, e: any) => {
     world.usageAsks.push(e ?? null)
     const isAsked = e?.breakdown === 'summary'
+    if (world.onUsage !== null) await world.onUsage()
     if (isAsked && world.onBreakdown !== null) await world.onBreakdown()
     if (isAsked && world.isBreakdownRefused) return { deny: 'breakdown is not known to this Claude Code' }
     const fill = world.percent === undefined ? {} : { tokens: world.percent * 10000, percent: world.percent }

@@ -139,6 +139,7 @@ final class SessionStageContractTests: XCTestCase {
              expect(session, .failed, (1, 2), 58)),
             (record(session, stage: "interrupted", rounds: (1, 2), percent: nil, reason: "plugin reloaded"),
              expect(session, .interrupted, (1, 2), nil)),
+            (record(session, stage: "interrupted", rounds: (1, 2), percent: 58), expect(session, .interrupted, (1, 2), nil)),
             (record("warn-only", stage: "warned", rounds: (1, 0), percent: 47, thresholds: (45, nil)),
              expect("warn-only", .warned, (1, 0), 47, save: nil)),
             (record(session, stage: "cleared", rounds: (1, 3), percent: 56, after: .clear),

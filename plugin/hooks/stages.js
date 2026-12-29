@@ -7,6 +7,7 @@ import {
 } from './thresholds.js'
 import {
   findStageFile,
+  isPausedAfterClear,
   isWindowOff,
   queueStage,
   setStage,
@@ -28,7 +29,7 @@ export async function endChain($, job) {
   const isLimitOnly = state.request !== null && !state.request.isWindow && !isWaiting(state)
   state.request = null
   if (isLimitOnly) return
-  state.drain = null
+  if (state.drain !== null) state.drain.isWaiting = false
   setStage(state, { stage: 'interrupted', reason })
   await queueStage($, state)
 }
@@ -83,12 +84,13 @@ export async function failRequest($, job) {
 
 export async function fireWarning($, job) {
   const { state, reading } = job
-  if (state.request !== null) return
+  const isPaused = isPausedAfterClear(await $.clock.now(), state.id)
+  if (state.request !== null || !state.arm.warn) return
   state.arm.warn = false
   state.warnRound += 1
   setRoundStarted(state)
   setReading(state, reading)
-  state.pending = getWarningText(reading)
+  state.pending = getWarningText(reading, isPaused)
   setStage(state, { stage: 'warned' })
   await queueStage($, state)
 }
@@ -102,7 +104,7 @@ const getReloadedLine = saved => {
 export async function restoreStage($, state) {
   const saved = await findStageFile($, state.id)
   if (saved === null) return
-  setLoaded(state, saved)
+  setLoaded(state, { saved, now: await $.clock.now() })
   if (saved.stage !== 'requested' && saved.stage !== 'waiting') return
   setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
   await queueStage($, state)

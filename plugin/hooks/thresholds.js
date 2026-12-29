@@ -220,11 +220,11 @@ export const DRAIN_WARNING =
   ' Drain is on: do not start subagents, workflows, monitors or background commands; ' +
   'they are refused until the session is asked to anchor.'
 
-export const getWarningText = reading =>
+export const getWarningText = (reading, isPaused = false) =>
   `Hats context threshold: this session's context window is at ${reading.percent}% ` +
-  `(warning threshold ${reading.thresholds.warn}%). ${getAnchorPart(reading)}` +
+  `(warning threshold ${reading.thresholds.warn}%). ${isPaused ? '' : getAnchorPart(reading)}` +
   'Tell the user so in one short line in your reply, in their language, and go on with the task.' +
-  (isDrainOn(reading.thresholds) ? DRAIN_WARNING : '')
+  (isDrainOn(reading.thresholds) && !isPaused ? DRAIN_WARNING : '')
 
 export const getRequestLine = (percent, save) => `context ${percent}% (anchor threshold ${save}%) — anchoring this session.`
 
@@ -537,13 +537,17 @@ export const findNoteVerdict = note => {
   return null
 }
 
+export const HATS_SILENT_STAGE = 'interrupted'
+
+const getIsoStamp = ms => ((ms ?? null) === null ? null : new Date(ms).toISOString())
+
 export const createStageRecord = (state, now) => ({
   session: state.id,
   cwd: state.cwd,
   stage: state.stage,
   warn_round: state.warnRound,
   save_round: state.saveRound,
-  percent: state.percent,
+  percent: state.stage === HATS_SILENT_STAGE ? null : state.percent,
   warn_percent: state.thresholds.warn,
   save_percent: state.thresholds.save,
   after_save: state.thresholds.after,
@@ -556,9 +560,22 @@ export const createStageRecord = (state, now) => ({
   seen_below: state.arm?.seenBelowLowest === true,
   save_armed: state.arm?.save === true,
   save_counted: state.isSaveCounted === true,
-  stopped_save_round: state.stoppedSaveRound ?? null,
+  save_failures: state.arm?.failures ?? 0,
+  wait_until: getIsoStamp(state.drain?.deadline),
+  saved_note: state.note ?? null,
+  last_percent: state.percent,
   cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
+  revision: state.revision ?? 0,
 })
+
+const VOLATILE_FIELDS = [
+  'at',
+  'limits',
+  'revision',
+]
+
+export const getRecordMark = state =>
+  JSON.stringify(createStageRecord(state, 0), (name, value) => (VOLATILE_FIELDS.includes(name) ? undefined : value))
 
 const UNSAVED_STAGES = [
   'warned',
@@ -574,7 +591,16 @@ const isSaveCounted = data => (typeof data.save_counted === 'boolean' ? data.sav
 
 const findText = value => (typeof value === 'string' ? value : null)
 
-const findThreshold = (value, range) => (isWholeIn(value, range) ? value : null)
+const findWhole = (value, range) => (isWholeIn(value, range) ? value : null)
+
+const findSavedNote = value =>
+  isUsableText(value?.marker) && isUsableText(value?.key) ? { marker: value.marker, key: value.key } : null
+
+const findTime = value => {
+  const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN
+
+  return Number.isNaN(ms) ? null : ms
+}
 
 export const findKept = data => {
   const clearedAt = getStampSeconds(data.cleared_at)
@@ -584,16 +610,19 @@ export const findKept = data => {
     marker: findText(data.marker),
     thresholds: {
       ...DEFAULTS,
-      warn: findThreshold(data.warn_percent, WARN_RANGE),
-      save: findThreshold(data.save_percent, SAVE_RANGE),
+      warn: findWhole(data.warn_percent, WARN_RANGE),
+      save: findWhole(data.save_percent, SAVE_RANGE),
       after: ACTIONS.includes(data.after_save) ? data.after_save : DEFAULTS.after,
     },
     drainMinutes: isDrainMinutes(data.drain_minutes) ? data.drain_minutes : null,
     isSeenBelow: data.seen_below === true || isSaveOwed(data),
     isSaveOwed: isSaveOwed(data),
     isSaveCounted: isSaveCounted(data),
-    stoppedSaveRound: isWholeIn(data.stopped_save_round, ROUND_RANGE) ? data.stopped_save_round : null,
+    failures: findWhole(data.save_failures, ROUND_RANGE) ?? 0,
+    waitUntil: findTime(data.wait_until),
+    note: findSavedNote(data.saved_note),
     clearedAt: clearedAt === null ? null : clearedAt * 1000,
+    revision: findWhole(data.revision, ROUND_RANGE),
   }
 }
 
@@ -607,7 +636,7 @@ export const findRounds = (text, id) => {
   if (data === null || typeof data !== 'object' || data.session !== id) return null
   if (!isWholeIn(data.warn_round, ROUND_RANGE) || !isWholeIn(data.save_round, ROUND_RANGE)) return null
 
-  const percent = isWholeIn(data.percent, PERCENT_RANGE) ? data.percent : null
+  const percent = findWhole(data.percent ?? data.last_percent, PERCENT_RANGE)
 
   return { warnRound: data.warn_round, saveRound: data.save_round, stage: data.stage, percent, saveReached: data.save_reached === true }
 }

@@ -5,6 +5,7 @@ import {
   findNoteVerdict,
   findSaveOutcome,
   findStepsOutcome,
+  getHandedKey,
   getMemoryLinkPaths,
   getNormalPath,
   getSha256,
@@ -35,6 +36,7 @@ export const createTurn = (id, startedAt) => ({
   snapshots: new Map(),
   ownWrites: new Map(),
   save: null,
+  note: null,
   steps: [],
 })
 
@@ -139,6 +141,12 @@ export async function findAnchorFacts($, turn) {
   return { markerPath: turn.save.path, marker, notePath: marker.note, own: turn.ownWrites.get(key) }
 }
 
+export async function isNoteInPlace($, note) {
+  const marker = await findMarker($, note.marker)
+
+  return marker !== null && getHandedKey(marker) === note.key
+}
+
 export async function findAskedNote($) {
   const config = processMarker === null ? null : await getConfigRoot($)
   if (config === null || !isMarkerPlace(processMarker, `${config}/state/handoff`)) return null
@@ -183,6 +191,7 @@ export async function findVerdict($, check) {
     saved: marker.sha256,
   })
   if (verdict === null && own === undefined) turn.ownWrites.set(key, sha)
+  if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker) }
 
   return verdict
 }

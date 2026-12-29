@@ -20,6 +20,7 @@ import {
   findWindowCheck,
   getHighest,
   getPercent,
+  getRecordMark,
   getStamp,
   getWindowOffLine,
   getSha256,
@@ -36,6 +37,7 @@ const OWN_FILE_END = '-mod.json'
 
 let writes = Promise.resolve()
 let lastClear = null
+const revisions = new Map()
 
 export const setStage = (state, stage) => {
   state.stage = stage.stage
@@ -43,34 +45,35 @@ export const setStage = (state, stage) => {
   state.marker = stage.marker ?? null
 }
 
-const getArmMark = state => [state.arm?.seenBelowLowest, state.arm?.save, state.isSaveCounted].map(value => value === true).join('|')
-
-const NO_ARM_MARK = getArmMark({})
-
 const queueWrite = write => {
   writes = writes.then(write).catch(() => {})
 
   return writes
 }
 
+const getRecord = state => ({
+  ...state,
+  arm: { ...state.arm },
+  clearedAt: lastClear?.id === state.id ? lastClear.at : null,
+  limits: getLimitsRecord(state.limits ?? createLimits()),
+})
+
+export const noteOnFile = (state, clearedAt) => {
+  state.onFile = getRecordMark({ ...state, clearedAt })
+}
+
 export function queueStage($, state) {
-  const record = {
-    ...state,
-    arm: { ...state.arm },
-    clearedAt: lastClear?.id === state.id ? lastClear.at : null,
-    limits: getLimitsRecord(state.limits ?? createLimits()),
-  }
-  setArmOnFile(state)
+  const record = getRecord(state)
+  const mark = getRecordMark(record)
 
-  return queueWrite(() => writeStage($, record))
+  return queueWrite(async () => {
+    const isWritten = await writeStage($, record).catch(() => false)
+    state.onFile = isWritten ? mark : null
+  })
 }
 
-export const setArmOnFile = state => {
-  state.armOnFile = getArmMark(state)
-}
-
-export async function queueArm($, state) {
-  if ((state.armOnFile ?? NO_ARM_MARK) !== getArmMark(state)) await queueStage($, state)
+export async function queueChanged($, state) {
+  if (state.onFile !== getRecordMark(getRecord(state))) await queueStage($, state)
 }
 
 export const isPausedAfterClear = (now, id) =>
@@ -83,22 +86,17 @@ export const forgetLastClear = () => {
   lastClear = null
 }
 
-export const takeLastClear = (id, at) => {
-  if (at !== null && lastClear?.id !== id) lastClear = { id, at }
+export const takeLastClear = (id, clear) => {
+  const { at, now } = clear
+  if (at !== null && at <= now && lastClear?.id !== id) lastClear = { id, at }
 }
 
 async function writeClear($, clear) {
   const { id, at, cwd } = clear
-  const places = await findPlaces($, id)
-  if (places === null) return
-  const { folder, file } = await findKeptPlace($, places)
-  const text = await findSmallText($, file)
-  if (text === null || findRounds(text, id) === null) {
-    await writeStage($, { id, cwd, stage: null, reason: null, marker: null, warnRound: 0, saveRound: 0, percent: null, thresholds: DEFAULTS, clearedAt: at })
-    return
-  }
-  if (!(await isWritablePlace($, { folder, file }))) return
-  await $.fs.write(file, `${JSON.stringify({ ...JSON.parse(text), cleared_at: getStamp(at) }, null, 1)}\n`)
+  const saved = await findSaved($, id)
+  const blank = { id, cwd, stage: null, reason: null, marker: null, warnRound: 0, saveRound: 0, percent: null, thresholds: DEFAULTS }
+  const record = saved === null ? createStageRecord(blank, at) : saved.data
+  await writeRecord($, { ...record, cleared_at: getStamp(at) })
 }
 
 export function noteLastClear($, clear) {
@@ -190,8 +188,14 @@ export async function findCurrentThresholds($) {
   return text === null ? null : findThresholds(text)
 }
 
-function findUsage($) {
-  return $.session.usage().catch(() => null)
+async function isOpen($, id) {
+  return (await $.session.id().catch(() => null)) === id
+}
+
+async function findUsage($, state) {
+  const usage = await $.session.usage().catch(() => null)
+
+  return (await isOpen($, state.id)) ? usage : null
 }
 
 function findBreakdownUsage($) {
@@ -201,19 +205,13 @@ function findBreakdownUsage($) {
   )
 }
 
-async function setWindowOff($, state) {
-  const isWaiting = state.drain !== null && state.drain.isWaiting
+function setWindowOff(state) {
+  if (state.drain?.isWaiting === true) setStage(state, { stage: 'interrupted', reason: WINDOW_OFF_REASON })
   state.arm.save = false
   state.arm.warn = false
   state.pending = null
   state.drain = null
   state.isRestartOn = false
-  if (!isWaiting) {
-    await queueArm($, state)
-    return
-  }
-  setStage(state, { stage: 'interrupted', reason: WINDOW_OFF_REASON })
-  await queueStage($, state)
 }
 
 const getWindowLine = (check, job) => {
@@ -229,7 +227,10 @@ async function noteWindowCheck($, state, job) {
   const previous = state.window.verdict
   state.window.verdict = check.verdict
   if (previous === check.verdict) return
-  if (check.verdict === WINDOW.off) await setWindowOff($, state)
+  if (check.verdict === WINDOW.off) {
+    setWindowOff(state)
+    await queueChanged($, state)
+  }
   const line = getWindowLine(check, { previous, top: job.top })
   if (line !== null) tellUser($, line)
 }
@@ -239,10 +240,14 @@ async function checkWindow($, state) {
   const top = thresholds === null ? null : getHighest(thresholds)
   if (top === null) {
     state.window.isDue = true
-    return { usage: await findUsage($), thresholds }
+    return { usage: await findUsage($, state), thresholds }
   }
   const asked = await findBreakdownUsage($)
-  const usage = asked.isAnswered ? asked.usage : await findUsage($)
+  const usage = asked.isAnswered ? asked.usage : await findUsage($, state)
+  if (!(await isOpen($, state.id))) {
+    state.window.isDue = true
+    return { usage: null, thresholds }
+  }
   const check = findWindowCheck(usage?.context, thresholds)
   const isKept = check.verdict === WINDOW.unchecked && (state.window.verdict === WINDOW.on || state.window.verdict === WINDOW.off)
   if (!isKept) await noteWindowCheck($, state, { check, top })
@@ -271,7 +276,7 @@ function startCheck($, state) {
 async function findChecked($, state) {
   if (state.window.isDue) return startCheck($, state)
 
-  return state.window.running ?? { usage: await findUsage($), thresholds: undefined }
+  return state.window.running ?? { usage: await findUsage($, state), thresholds: undefined }
 }
 
 export const isWindowOff = state => state?.window?.verdict === WINDOW.off
@@ -308,20 +313,36 @@ async function findPlaces($, id) {
   }
 }
 
-async function findKeptPlace($, places) {
-  return (await $.fs.exists(places.stage.file).catch(() => true)) ? places.stage : places.own
-}
-
-export async function findStageFile($, id) {
-  const places = await findPlaces($, id)
-  if (places === null) return null
-  const text = await findSmallText($, (await findKeptPlace($, places)).file)
+async function findSavedAt($, place, id) {
+  const text = await findSmallText($, place.file)
   const rounds = text === null ? null : findRounds(text, id)
-
   if (rounds === null) return null
   const data = JSON.parse(text)
 
-  return { ...rounds, ...findKept(data), limits: findLimits(data.limits) }
+  return { data, rounds, kept: findKept(data) }
+}
+
+const isNewer = (own, stage) => stage === null || (stage.kept.revision !== null && (own.kept.revision ?? 0) > stage.kept.revision)
+
+async function findSaved($, id) {
+  const places = await findPlaces($, id)
+  if (places === null) return null
+  const stage = await findSavedAt($, places.stage, id)
+  const own = await findSavedAt($, places.own, id)
+
+  return own !== null && isNewer(own, stage) ? own : stage
+}
+
+const noteRevision = (id, revision) => {
+  revisions.set(id, Math.max(revisions.get(id) ?? 0, revision ?? 0))
+}
+
+export async function findStageFile($, id) {
+  const saved = await findSaved($, id)
+  if (saved === null) return null
+  noteRevision(id, saved.kept.revision)
+
+  return { ...saved.rounds, ...saved.kept, limits: findLimits(saved.data.limits) }
 }
 
 export async function isWritablePlace($, place) {
@@ -332,13 +353,28 @@ export async function isWritablePlace($, place) {
   return own === null || (!own.isLink && own.kind === 'file')
 }
 
+async function writeAt($, place, text) {
+  if (!(await isWritablePlace($, place))) return false
+
+  return $.fs.write(place.file, text).then(() => true, () => false)
+}
+
 const isForHats = record => record.stage !== null || hasLimitEvent(record.limits)
 
+async function writeRecord($, record) {
+  const id = record.session
+  const places = await findPlaces($, id)
+  if (places === null) return false
+  noteRevision(id, record.revision)
+  const revision = revisions.get(id) + 1
+  revisions.set(id, revision)
+  const text = `${JSON.stringify({ ...record, revision }, null, 1)}\n`
+  const isStageFirst = isForHats(record) || (await $.fs.exists(places.stage.file).catch(() => true))
+  if (isStageFirst && (await writeAt($, places.stage, text))) return true
+
+  return writeAt($, places.own, text)
+}
+
 export async function writeStage($, record) {
-  const places = await findPlaces($, record.id)
-  if (places === null) return
-  const place = isForHats(record) ? places.stage : await findKeptPlace($, places)
-  if (!(await isWritablePlace($, place))) return
-  const now = await $.clock.now()
-  await $.fs.write(place.file, `${JSON.stringify(createStageRecord(record, now), null, 1)}\n`)
+  return writeRecord($, createStageRecord(record, await $.clock.now()))
 }
