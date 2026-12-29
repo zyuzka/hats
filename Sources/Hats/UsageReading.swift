@@ -10,6 +10,8 @@ struct UsageWindow: Codable, Equatable {
         return min(max(used, 0), limit) * 100 / limit
     }
 
+    var isFull: Bool { percent >= 100 }
+
     func hasReset(by now: Date) -> Bool { resetsAt.map { $0 <= now } ?? false }
 
     static func parsed(_ bucket: Any?) -> UsageWindow? {
@@ -41,10 +43,12 @@ struct UsageReading: Equatable {
             session: UsageWindow.parsed(payload["five_hour"]),
             weekly: UsageWindow.parsed(payload["seven_day"])
         )
-        return reading.hasAnyWindow ? reading : nil
+
+        return reading.hasAnyWindow || hasNoLimits(payload) ? reading : nil
     }
 
     var journalLine: String {
+        guard hasAnyWindow else { return "no limits" }
         var parts: [String] = []
         if let session { parts.append("session=\(session.used)/\(session.limit)") }
         if let weekly { parts.append("weekly=\(weekly.used)/\(weekly.limit)") }

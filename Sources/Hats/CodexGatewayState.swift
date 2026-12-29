@@ -88,8 +88,20 @@ final class CodexGatewayState: @unchecked Sendable {
         set { locked { readingSink = newValue } }
     }
 
-    func noteReading(_ reading: CodexUsageReading, for hatID: String, at now: Date = Date()) {
-        let sighting = CodexUsageSighting(reading: reading, at: now, source: .gateway)
+    func noteReading(
+        _ reading: CodexUsageReading,
+        for hatID: String,
+        at now: Date = Date(),
+        askedAt: Date? = nil,
+        isSound: Bool = true
+    ) {
+        let sighting = CodexUsageSighting(
+            reading: reading,
+            at: now,
+            source: .gateway,
+            askedAt: askedAt,
+            isFromASoundAnswer: isSound
+        )
         let sink: ((String, CodexUsageSighting) -> Void)? = locked {
             readings[hatID] = sighting
             return readingSink

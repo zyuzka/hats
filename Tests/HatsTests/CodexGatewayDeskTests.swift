@@ -14,6 +14,7 @@ final class CodexGatewayDeskTests: XCTestCase {
     private lazy var broker = CodexGatewayDesk(desk: desk, state: state)
     private var toldAllAtLimit = 0
     private var worn: [String] = []
+    private var passedOver: [HatWithoutLimits] = []
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -22,7 +23,10 @@ final class CodexGatewayDeskTests: XCTestCase {
         keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
         keychain.contents[Slot.codexParked(third.id)] = CodexFixture.login(spare, refresh: "s-1")
         broker.hats = CodexGatewayHats(all: [work, personal, third], candidates: [work, personal, third])
-        broker.onAllAtLimit = { [unowned self] in toldAllAtLimit += 1 }
+        broker.onAllAtLimit = { [unowned self] in
+            toldAllAtLimit += 1
+            passedOver = $0
+        }
         broker.onWorn = { [unowned self] id, _, _ in worn.append(id) }
         broker.noticeTheLiveFile()
     }
@@ -116,6 +120,49 @@ final class CodexGatewayDeskTests: XCTestCase {
         XCTAssertEqual(toldAllAtLimit, 1)
         XCTAssertNil(limit(state.login, tried: [work.id, personal.id]))
         XCTAssertEqual(toldAllAtLimit, 1, "told once, not on every refused request")
+    }
+
+    private func setHats(worn: String, paid: CodexTicket) {
+        let empty = CodexUsageReading(windows: [], plan: nil)
+        var book = CodexUsageBook()
+        book.note(CodexUsageSighting(reading: empty, at: CodexFixture.now, source: .wham), for: paid.id)
+        book.record(.failed(.loginRefused), for: paid.id, sentAt: CodexFixture.now.addingTimeInterval(1), every: 60)
+        let hats = [paid, work].map { ticket in
+            var hat = Account(id: ticket.id, email: "\(ticket.title)@example.com", tool: .codex)
+            hat.codexOwner = ticket.owner
+            return hat
+        }
+        let candidates = CodexGatewayHats.findCandidates(in: hats, worn: worn, usage: book) { hat in
+            [paid, work].first { $0.id == hat.id }
+        }
+        broker.hats = CodexGatewayHats(
+            all: [paid, work],
+            candidates: candidates,
+            withoutLimits: CodexGatewayHats.findWithoutLimits(among: candidates, usage: book)
+        )
+    }
+
+    func testAWornHatWithoutLimitsIsNotPutBackAfterALoginFromOutside() {
+        for listed in [personal.id, work.id] {
+            setHats(worn: listed, paid: personal)
+
+            XCTAssertNil(limit(state.login, tried: []), "the list was made while \(listed) was worn")
+            XCTAssertEqual(liveOwner, CodexFixture.work.owner)
+            XCTAssertEqual(worn, [])
+        }
+    }
+
+    func testTheMessageOfTheGatewayNamesTheHatItPassedOver() {
+        setHats(worn: work.id, paid: personal)
+
+        XCTAssertNil(limit(state.login, tried: []))
+
+        XCTAssertEqual(toldAllAtLimit, 1)
+        XCTAssertEqual(passedOver.map(\.id), [personal.id])
+        let text = HatsCopy.getCodexAllAtLimit(passingOver: passedOver)
+        XCTAssertEqual(text.0, "No other Codex hat has room")
+        XCTAssertTrue(text.1.contains("\(personal.title) has no 5-hour or weekly limit"), text.1)
+        XCTAssertEqual(HatsCopy.getCodexAllAtLimit(passingOver: []).0, "All Codex hats are at their limit")
     }
 
     func testWearingByHandMovesTheGatewayBeforeTheParkedHatIsRenewed() throws {

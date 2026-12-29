@@ -344,7 +344,8 @@ final class AutoSwitchEngineTests: XCTestCase {
             onVacation: [HatOnVacation(id: "spare", title: "Spare")],
             blindness: UsageBlindness(missedPolls: 2, hasReadTheWornHatSinceItWentOn: true,
                                       fresh: ["personal"], landedAPoll: true, weeklyEverRead: ["team"]),
-            keychain: .answering
+            keychain: .answering,
+            titles: Dictionary(uniqueKeysWithValues: snapshot.rows.map { ($0.id, $0.title) })
         ),
                        "the WHOLE world is compared, field by field, because this adapter is the "
                            + "only door everything takes into the decision and it has now dropped "

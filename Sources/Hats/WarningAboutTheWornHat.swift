@@ -48,19 +48,15 @@ extension HatsSnapshot {
         var ended: String?
         if case .loginEnded(let login, _) = warning { ended = login.hat }
         guard ended == nil || rows.contains(where: { $0.id == ended }) else { return false }
+        let withoutLimits = warning?.strandedBy?.hatsWithoutLimits ?? []
+        guard withoutLimits.allSatisfy({ named in
+            rows.contains { $0.id == named.id && !$0.isSkippedByTheSwitch }
+        }) else { return false }
         if let warning, let away = findHatsNamedOnVacation(in: warning) {
             return Set(away.map(\.id)) == Set(rows.filter { $0.isSkippedByTheSwitch && $0.id != ended }.map(\.id))
         }
-        let shutOut: (ShutOutHat, [ShutOutHat])
-        switch warning {
-        case .nowhereToGoAtALimit(_, .othersNeedSigningIn(let first, let also)),
-             .unreadableAndStranded(.othersNeedSigningIn(let first, let also)),
-             .loginEnded(_, .nowhereToGo(.othersNeedSigningIn(let first, let also))):
-            shutOut = (first, also)
-        default:
-            return true
-        }
-        let (first, also) = shutOut
+        let others = warning?.strandedBy?.withoutThoseWithNoLimits
+        guard case .othersNeedSigningIn(let first, let also) = others else { return true }
 
         return ([first] + also).allSatisfy { named in
             rows.contains { $0.id == named.id && !$0.isSkippedByTheSwitch }
@@ -72,14 +68,13 @@ extension HatsSnapshot {
         case .unreadableAndOthersAreOnVacation(let away),
              .everyOtherHatIsSpentOrOnVacation(let away):
             return away
-        case .nowhereToGoAtALimit(_, let by), .unreadableAndStranded(let by):
-            return by.hatsOnVacation
-        case .loginEnded(_, let then):
-            return then.strandedBy?.hatsOnVacation
+        case .nowhereToGoAtALimit, .unreadableAndStranded, .loginEnded:
+            return warning.strandedBy?.hatsOnVacation
         case .willSwitchWhenItCan,
              .hatsWaitForTheKeychain,
              .hatsWaitForARenewedLogin,
              .nowhereFreshToGo,
+             .unreadableAndPutOnByHand,
              .everyOtherHatIsSpent:
             return nil
         }
@@ -92,7 +87,8 @@ extension HatsSnapshot {
     }
 
     private func theOneHatToSignInTo(_ by: AutoSwitchDeadEnd.StrandedBy) -> ShutOutHat? {
-        guard case .othersNeedSigningIn(let only, let also) = by, also.isEmpty else { return nil }
+        guard case .othersNeedSigningIn(let only, let also) = by.withoutThoseWithNoLimits,
+              also.isEmpty else { return nil }
 
         return only
     }

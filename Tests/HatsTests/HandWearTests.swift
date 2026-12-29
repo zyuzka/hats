@@ -10,6 +10,7 @@ final class HandWearTests: XCTestCase {
     private var settled = 0
     private var onConfirm: () -> Void = {}
     private var put: [String] = []
+    private var keptOn: [String] = []
     private var putOver: [String?] = []
     private var shown: CLIConfiguration?
     private var putShownIn: [CLIConfiguration?] = []
@@ -19,6 +20,9 @@ final class HandWearTests: XCTestCase {
     private var lines: [[String: String]] = []
 
     private var usage = CodexUsageBook()
+    private var clickedOn: [String] = []
+    private var noteTheClick: (Account) -> Void = { _ in }
+    private var keep: (Account) -> Void = { _ in }
 
     private func createFlow(
         putting: ((Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void)? = nil
@@ -46,6 +50,14 @@ final class HandWearTests: XCTestCase {
             journaling: { [unowned self] operation, line in
                 operations.append(operation)
                 lines.append(line)
+            },
+            noteTheClick: { [unowned self] hat in
+                clickedOn.append(hat.id)
+                noteTheClick(hat)
+            },
+            keepOn: { [unowned self] hat in
+                keptOn.append(hat.id)
+                keep(hat)
             }
         )
     }
@@ -69,6 +81,8 @@ final class HandWearTests: XCTestCase {
             worn = [:]
             asked = []
             put = []
+            keptOn = []
+            clickedOn = []
             putOver = []
             operations = []
             lines = []
@@ -96,6 +110,74 @@ final class HandWearTests: XCTestCase {
                 "onVacation": "false",
                 "tool": HandWear.toolName(tool),
             ]])
+        }
+    }
+
+    func testAClickAndASwitchBackKeepTheHatOnOnlyWhenItWentOn() {
+        for from in [HandWear.From.menu, .switchBack] {
+            eachTool { tool in
+                let hat = createHat("0123456789ab-\(tool.rawValue)", tool, onVacation: false)
+                changes = false
+                createFlow().wear(hat.id, from: from)
+                XCTAssertEqual(keptOn, [], "\(tool) \(from)")
+
+                changes = true
+                createFlow().wear(hat.id, from: from)
+                XCTAssertEqual(keptOn, [hat.id], "\(tool) \(from)")
+                XCTAssertEqual(clickedOn, [hat.id, hat.id], "\(tool) \(from)")
+            }
+        }
+    }
+
+    func testTheNumbersOfTheClickDecideWhenTheSwitchTakesTime() {
+        eachTool { tool in
+            let clicked = createHat("a", tool, onVacation: false)
+            let other = createHat("b", tool, onVacation: false)
+            var settings = AppSettings()
+            settings.autoSwitch = AutoSwitchPolicy(isOn: true, order: ["a", "b"])
+            settings.codexAutoSwitch = settings.autoSwitch
+            var now = since
+            var percent = 92
+            let window = { (used: Int) in
+                UsageReading(
+                    session: UsageWindow(used: used, limit: 100, resetsAt: self.since.addingTimeInterval(3600)),
+                    weekly: nil
+                )
+            }
+            let rows = {
+                [(clicked, percent), (other, 5)].map { hat, used in
+                    HatRowState(
+                        hat: hat,
+                        isWearing: hat.id == "a",
+                        usage: window(used),
+                        usageTrouble: nil,
+                        roomSeenAt: now,
+                        askedAt: now,
+                        now: now
+                    )
+                }
+            }
+            var clicks = HandWornClicks()
+            noteTheClick = {
+                clicks.note(settings.createHold(on: $0, claude: ["a": window(percent)], codexRows: rows(), at: now))
+            }
+            keep = { settings.keepOn(clicks.take($0.id), on: $0.wornTool) }
+            var finish: (Bool) -> Void = { _ in }
+
+            createFlow(putting: { _, _, done in finish = done }).click("a")
+            percent = 100
+            now = since.addingTimeInterval(30)
+            finish(true)
+
+            let world = CodexAutoSwitch.world(of: rows(), keychain: .answering, at: now)
+            let kept = tool == .codex ? settings.codexHandWorn : settings.handWorn
+            XCTAssertEqual(kept?.limits.map(\.wasFull), [false, false], "\(tool)")
+            let outcome = AutoSwitchEngine.outcome(
+                policy: settings.autoSwitch,
+                world: world.keeping(kept, at: now),
+                now: now
+            )
+            XCTAssertEqual(outcome.wearsHat, "b", "\(tool): the person saw 92%, not 100%")
         }
     }
 

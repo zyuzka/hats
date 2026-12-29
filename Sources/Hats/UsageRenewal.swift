@@ -39,7 +39,13 @@ extension AutoSwitchWatch {
                 return
             }
             batch.renewals[id] = login
-            Self.record(world.usage(login.accessToken), for: id, in: &batch, isWearing: false)
+            Self.askForTheUsage(
+                with: login.accessToken,
+                of: id,
+                in: &batch,
+                isWearing: false,
+                world: world
+            )
         case .notStored(_, let trouble, _), .carriedByTheLiveSlot(_, let trouble), .slotMoved(_, let trouble):
             batch.troubles[id] = trouble
         case .trouble(let trouble):

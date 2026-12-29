@@ -106,6 +106,7 @@ final class PollRig {
                 isWearing: hat.id == worn,
                 usage: watch.readings[hat.id],
                 usageTrouble: watch.troubles[hat.id],
+                hasNoLimits: watch.withoutLimits.ids.contains(hat.id),
                 roomSeenAt: watch.getRoomSeenAt(hat.id),
                 now: now
             )

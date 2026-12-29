@@ -314,6 +314,7 @@ final class HatsCopyTests: XCTestCase {
 
         let everyWarning: [AutoSwitchWarning] = [
             .willSwitchWhenItCan,
+            .unreadableAndPutOnByHand,
             .nowhereFreshToGo,
             .everyOtherHatIsSpent,
             .everyOtherHatIsSpentOrOnVacation([HatOnVacation(id: "personal", title: "Personal")]),

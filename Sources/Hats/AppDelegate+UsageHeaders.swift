@@ -8,12 +8,15 @@ extension AppDelegate {
     }
 
     private func noticeUsageHeaders(credential: String, reading: UsageReading) {
+        let wearing = popover.model.snapshot.wearing?.id
         let world = HeaderSightingWorld(
             policy: settings.autoSwitch,
-            wearing: popover.model.snapshot.wearing?.id,
+            wearing: wearing,
             liveCredential: usage.liveCredential,
             readings: usage.readings,
-            interval: usage.interval
+            interval: usage.interval,
+            handWorn: settings.handWorn,
+            askedAt: wearing.flatMap { usage.askedAt[$0] }
         )
         let sighting = pollsOnHeaders.getDecision(
             credential: credential,

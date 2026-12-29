@@ -6,7 +6,12 @@ final class CodexUsageFetchTests: XCTestCase {
         ["used_percent": percent, "limit_window_seconds": seconds, "reset_after_seconds": 51_633, "reset_at": resetAt]
     }
 
-    static func answer(primary: [String: Any]?, secondary: [String: Any]?, plan: String = "plus") -> Data {
+    static func answer(
+        primary: [String: Any]?,
+        secondary: [String: Any]?,
+        plan: String = "plus",
+        hasCredits: Bool = false
+    ) -> Data {
         let limit: [String: Any] = [
             "allowed": true,
             "limit_reached": false,
@@ -16,7 +21,7 @@ final class CodexUsageFetchTests: XCTestCase {
         let payload: [String: Any] = [
             "plan_type": plan,
             "rate_limit": limit,
-            "credits": ["has_credits": false],
+            "credits": ["has_credits": hasCredits],
             "additional_rate_limits": [] as [Any],
         ]
         return (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
@@ -76,13 +81,14 @@ final class CodexUsageFetchTests: XCTestCase {
         XCTAssertEqual(CodexUsageFetch.outcome(status: 200, body: nil), .failed(.unreadable))
     }
 
-    func testAnAnswerWithoutWindowsIsAReadingWithNothingToShow() throws {
-        let nulls = CodexUsageFetch.outcome(status: 200, body: Self.answer(primary: nil, secondary: nil))
-        let noLimit = CodexUsageFetch.outcome(status: 200, body: Data(#"{"rate_limit":null}"#.utf8))
+    func testAnAnswerWithoutWindowsIsAReadingWithoutLimits() throws {
+        let nulls = CodexUsageFetch.outcome(status: 200, body: Self.answer(primary: nil, secondary: nil, hasCredits: true))
+        let noLimit = CodexUsageFetch.outcome(status: 200, body: Data(#"{"rate_limit":null,"credits":{"has_credits":true}}"#.utf8))
 
         XCTAssertEqual(nulls.reading?.windows, [])
-        XCTAssertNil(nulls.reading?.shown)
+        XCTAssertEqual(nulls.reading?.shown, .withoutLimits)
         XCTAssertEqual(noLimit.reading?.windows, [])
+        XCTAssertEqual(noLimit.reading?.shown, .withoutLimits)
     }
 
     func testThePercentIsClampedToZeroToAHundred() {

@@ -31,6 +31,7 @@ extension CodexGatewayExchange {
         attempt += 1
         let task = session.dataTask(with: upstreamRequest(to: target, as: login))
         self.task = task
+        askedAt = Date()
         task.resume()
     }
 
