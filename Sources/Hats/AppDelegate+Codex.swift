@@ -105,7 +105,7 @@ extension AppDelegate {
         done(HandWear.hasChanged(by: .success(worn)))
         switch recorded {
         case .success: dropTheCodexSwitchBack()
-        case .failure(let error): HatDialogs.present(error)
+        case .failure(let error): RunLoop.main.perform { HatDialogs.present(error) }
         }
         redraw()
     }

@@ -20,7 +20,12 @@ extension CodexDesk {
             return { [self] in
                 switch result {
                 case .success(let worn):
-                    if let written { world.onMain { written(worn) } }
+                    if let written {
+                        _ = world.askOnMain {
+                            written(worn)
+                            return true
+                        }
+                    }
                     let renewed = getRenewalsOfTheParked(after: worn, among: hats)
                     world.onMain { then(.success(worn), renewed) }
                 case .failure(let error): world.onMain { then(.failure(error), []) }
