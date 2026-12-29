@@ -282,7 +282,7 @@ final class ContextThresholdNoticesTests: XCTestCase {
     }
 
     func testEveryStageFromRequestedOnTellsANewAnchorRound() {
-        for kind in [SessionStageKind.requested, .saved, .failed, .interrupted, .kept, .cleared] {
+        for kind in [SessionStageKind.requested, .saved, .failed, .kept, .cleared] {
             told = []
             let notices = createNotices()
             notices.noteARead(read([]), windows: [])
@@ -291,6 +291,19 @@ final class ContextThresholdNoticesTests: XCTestCase {
 
             XCTAssertEqual(bodies, [HatsCopy.getAnchorNoticeBody(save: 55, drainMinutes: nil)], kind.rawValue)
         }
+    }
+
+    func testAnAnchorRoundFirstSeenInterruptedTellsNothingAndTheNextRoundIsTold() {
+        let notices = createNotices()
+        notices.noteARead(read([]), windows: [])
+
+        notices.noteARead(read([stage(.interrupted, warn: 1, save: 1)]), windows: [])
+        XCTAssertEqual(bodies, [], "nobody anchors at the end of an interrupted round")
+        notices.noteARead(read([stage(.kept, warn: 1, save: 1)]), windows: [])
+        XCTAssertEqual(bodies, [], "the interrupted round is remembered")
+        notices.noteARead(read([stage(.requested, warn: 1, save: 2)]), windows: [])
+
+        XCTAssertEqual(bodies, [HatsCopy.getAnchorNoticeBody(save: 55, drainMinutes: nil)])
     }
 
     func testTheNextRoundOfEachThresholdIsASecondNotice() {

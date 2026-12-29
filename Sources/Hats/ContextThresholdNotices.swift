@@ -48,6 +48,10 @@ final class ContextThresholdNotices {
         let warn = ThresholdCrossing(session: stage.session, kind: .warn, round: stage.warnRound)
         let save = ThresholdCrossing(session: stage.session, kind: .save, round: stage.saveRound)
         if stage.kind != .warned, isNew(save) {
+            guard stage.kind != .interrupted else {
+                told.formUnion(Self.getCrossings(of: stage))
+                return
+            }
             guard let savePercent = stage.savePercent else { return }
             let body = stage.afterSave == .clear
                 ? HatsCopy.getClearNoticeBody(save: savePercent, drainMinutes: stage.drainMinutes)
