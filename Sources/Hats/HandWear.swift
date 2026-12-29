@@ -30,6 +30,12 @@ enum HandWear {
 
     static func hasChanged(after error: Error) -> Bool { error is WornButNotSaved }
 
+    static func isWorn(after result: Result<Bool, Error>) -> Bool {
+        guard case .failure(let error) = result else { return true }
+
+        return hasChanged(after: error)
+    }
+
     static func wornLine(_ hat: Account, from: From) -> [String: String] {
         [
             "from": from.rawValue,

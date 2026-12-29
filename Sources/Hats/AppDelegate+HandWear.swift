@@ -97,12 +97,13 @@ extension AppDelegate {
                 switch result {
                 case .success(let hasChanged):
                     done(hasChanged)
-                    settings.autoSwitchRecord = nil
-                    saveSettings()
                 case .failure(let error):
                     done(HandWear.hasChanged(after: error))
                     putBackWhatTheWearTookAway(takenAway)
                 }
+                guard HandWear.isWorn(after: result) else { return }
+                settings.autoSwitchRecord = nil
+                saveSettings()
             },
             refusing: { [self] error in createRefusalFlow(polling: .person).take(error, of: id) },
             done: { [self] result in

@@ -7,6 +7,10 @@ enum GatewayProcess {
 
     static var usageSink: ((String, UsageReading) -> Void)?
 
+    static var accountReader: () -> String? = GatewayServer.liveAccountAddress
+
+    static var lastKnownAccount: () -> String? = { nil }
+
     static var baseURL: String { baseURL(port: port) }
 
     static func baseURL(port: Int) -> String { "http://127.0.0.1:\(port)" }
@@ -74,9 +78,10 @@ enum GatewayProcess {
 
     @discardableResult
     static func restart(on newPort: Int, settle: TimeInterval = GatewayRefusal.defaultSettle) -> Status {
+        let account = knownAccount
         stop()
         port = newPort
-        return start(settle: settle)
+        return start(settle: settle, account: account)
     }
 
     @discardableResult
@@ -99,11 +104,18 @@ enum GatewayProcess {
         }
     }
 
-    private static func attempted(on candidatePort: Int, settle: TimeInterval) -> (GatewayServer, Status) {
+    private static var knownAccount: String? { server?.refusal?.snapshot().account ?? lastKnownAccount() }
+
+    private static func attempted(
+        on candidatePort: Int,
+        settle: TimeInterval,
+        account: String?
+    ) -> (GatewayServer, Status) {
         let candidate = GatewayServer(
             port: candidatePort,
-            refusal: GatewayRefusal(settle: settle, account: nil),
-            usageSink: usageSink
+            refusal: GatewayRefusal(settle: settle, account: account),
+            usageSink: usageSink,
+            accountReader: accountReader
         )
         var started = true
         do {
@@ -116,7 +128,11 @@ enum GatewayProcess {
     }
 
     private static func bound(alongsideOn newPort: Int, settle: TimeInterval) -> Status {
-        let (candidate, attempt) = attempted(on: newPort, settle: settle)
+        let (candidate, attempt) = attempted(
+            on: newPort,
+            settle: settle,
+            account: knownAccount
+        )
         guard attempt.isServing else {
             candidate.stop()
             lastPortRefusal = refusalReason(of: attempt)
@@ -139,11 +155,19 @@ enum GatewayProcess {
 
     @discardableResult
     static func start(settle: TimeInterval = GatewayRefusal.defaultSettle) -> Status {
+        start(settle: settle, account: knownAccount)
+    }
+
+    private static func start(settle: TimeInterval, account: String?) -> Status {
         if let server, server.isServing { return .running }
         lastPortRefusal = nil
         stopTheCurrentListener()
 
-        let (candidate, status) = attempted(on: port, settle: settle)
+        let (candidate, status) = attempted(
+            on: port,
+            settle: settle,
+            account: account
+        )
         lastOutcome = status
         if status.isServing {
             server = candidate
@@ -183,6 +207,8 @@ enum GatewayProcess {
     static var status: Status {
         reported(serving: server?.isServing ?? false, last: lastOutcome)
     }
+
+    static var accountInForce: String? { server?.refusal?.snapshot().account }
 
     static var refusalsSoFar: Int { server?.refusal?.refusals ?? 0 }
 

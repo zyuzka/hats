@@ -113,4 +113,16 @@ final class ChangesOfAPersonOffMainTests: OffMainCase {
         open.showTheBanners(of: settings, keeping: open)
         XCTAssertNil(open.banner, "the switch back is done")
     }
+
+    func testAHatThatIsOnWithoutASavedListCountsAsWorn() {
+        let results: [(Result<Bool, Error>, Bool)] = [
+            (.success(true), true),
+            (.success(false), true),
+            (.failure(WornButNotSaved(cause: SwitchError.identityUnknown)), true),
+            (.failure(SwitchError.liveChangedDuringTheCheck), false),
+        ]
+        for (result, isWorn) in results {
+            XCTAssertEqual(HandWear.isWorn(after: result), isWorn, "\(result)")
+        }
+    }
 }

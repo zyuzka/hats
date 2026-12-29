@@ -34,7 +34,7 @@ final class OffMainWiringTests: XCTestCase {
                 "LoginFlow+Begin.swift",
                 "ShownLoginDesk+SignIn.swift",
             ]),
-            ("liveAccountAddress", ["GatewayServer.swift"]),
+            ("liveAccountAddress", ["GatewayProcess.swift", "GatewayServer.swift"]),
             ("SessionDiscovery.everySessionSeenRecently", [
                 "CLIState.swift",
                 "GatewayServer.swift",
@@ -87,7 +87,7 @@ final class OffMainWiringTests: XCTestCase {
         XCTAssertFalse(back.contains("autoSwitchRecord = nil"))
         XCTAssertTrue(back.contains("settings.autoSwitchRecord?.seenInPopover = false"))
         XCTAssertTrue(try source("AppDelegate+HandWear.swift").contains(
-            "done(hasChanged)\n                    settings.autoSwitchRecord = nil"
+            "guard HandWear.isWorn(after: result) else { return }\n                settings.autoSwitchRecord = nil"
         ))
     }
 

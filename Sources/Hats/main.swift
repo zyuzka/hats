@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         GatewayProcess.port = settings.gatewayPort
         GatewayProcess.keepsSessionsOnAccountChange = settings.keepsSessionsOnAccountChange
         listenToUsageHeaders()
+        GatewayProcess.lastKnownAccount = { [store] in store.lastWornAddress }
         startOrStopTheGateway()
 
         popover.model.actions = self

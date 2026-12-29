@@ -27,7 +27,7 @@ final class UsageHeadersWiringTests: XCTestCase {
         let attempted = try XCTUnwrap(process.range(of: "private static func attempted("))
         let body = String(process[attempted.lowerBound...].prefix(400))
 
-        XCTAssertTrue(body.contains("usageSink: usageSink\n"),
+        XCTAssertTrue(body.contains("usageSink: usageSink,\n"),
                       "usageSink: nil here switches the header signal off with every test green")
         XCTAssertEqual(process.components(separatedBy: "GatewayServer(").count - 1, 1,
                        "attempted is the only place a server is built, so the check above covers them all")
