@@ -127,20 +127,40 @@ final class ComparedBeforeEveryPassTests: OffMainCase {
         }
     }
 
-    func testALiveLoginThatGoesRightAfterTheLookMakesNoHatActive() throws {
-        keychain.contents[own] = keychain.contents[Slot.parked(b.id)]
-        try setName(b.email)
-        var isGone = false
+    func testARenewalBetweenTheComparisonAndTheWriteIsNotWrittenOver() throws {
+        var reads = 0
         keychain.whenRead = { [unowned self] slot in
-            guard Thread.isMainThread, slot == own, !isGone else { return }
-            isGone = true
-            keychain.contents[own] = nil
+            guard Thread.isMainThread, slot == Slot.parked(a.id) else { return }
+            reads += 1
+            guard reads == 3 else { return }
+            renewals.noteExchanged("r-\(a.email)", in: slot)
+            keychain.contents[slot] = login("renewed-a")
         }
 
-        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
+        let putting = putOn(b)
+        finish(putting)
 
-        XCTAssertTrue(isGone)
-        XCTAssertEqual(store.activeID, a.id)
+        XCTAssertGreaterThan(reads, 3, "read by two comparisons, after the claim, and before the write")
+        assertRefused(putting) { if case .liveChangedDuringTheCheck = $0 { true } else { false } }
+        XCTAssertEqual(token(of: a), "renewed-a")
+    }
+
+    func testALiveLoginThatGoesDuringASyncMakesNoHatActive() throws {
+        for (moment, what) in [(1, "after the look"), (2, "after the comparison")] {
+            keychain.contents[own] = keychain.contents[Slot.parked(b.id)]
+            try setName(b.email)
+            var reads = 0
+            keychain.whenRead = { [unowned self] slot in
+                guard Thread.isMainThread, slot == own else { return }
+                reads += 1
+                if reads == moment { keychain.contents[own] = nil }
+            }
+
+            desk.syncWithTheCurrentConfiguration(reportingErrors: false)
+
+            XCTAssertGreaterThan(reads, moment, what)
+            XCTAssertEqual(store.activeID, a.id, what)
+        }
     }
 
     private func cancelTheQuit(of putting: Putting, whileHeld gate: Gate, isAnsweredFirst: Bool) -> Int {

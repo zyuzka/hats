@@ -337,6 +337,18 @@ final class SignInOffMainTests: OffMainCase {
         }, "another browser")
     }
 
+    func testAnotherCopyIsStartedAfterHatsItselfHasStoredTheLiveLogin() throws {
+        files.paths = []
+        let failing = try files.add("homebrew", ClaudeCopyFiles.working("2.1.355", login: "exit 127"))
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+
+        try flow.begin(b.id, expecting: b.email)
+        runTheMainLoop(until: { flow.inFlight.attempt?.command.executable != failing })
+
+        XCTAssertEqual(token(of: a), "live-a")
+        XCTAssertTrue(window.isOpen)
+    }
+
     func testASignInWhoseLiveLoginCannotBeReadAfterTheComparisonDoesNotStart() throws {
         keychain.whenRead = { [unowned self] slot in
             guard Thread.isMainThread, slot == own else { return }
