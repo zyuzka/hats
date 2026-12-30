@@ -124,6 +124,28 @@ final class LoginToKeepTests: ShownLoginCase {
         keychain.contents[slot].flatMap { CredentialPayload(raw: $0).accessToken }
     }
 
+    func testALoginThatArrivesWhileTheStoredOneIsPreparedIsNotOverwritten() throws {
+        var old = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: create("old", access: hours(1))) as? [String: Any]
+        )
+        old["mcpOAuth"] = ["server": ["accessToken": "s"]]
+        try reopenTheFolderOfA(
+            holding: try JSONSerialization.data(withJSONObject: old),
+            stored: create("renewed", access: hours(5))
+        )
+        let newer = create("newer", access: hours(6))
+        keychain.whenWritten = { [unowned self] in
+            if $0 == slotOfA { keychain.contents[slot] = newer }
+        }
+
+        XCTAssertThrowsError(try putOnA()) {
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
+        }
+
+        XCTAssertEqual(keychain.contents[slot], newer)
+        XCTAssertTrue(keychain.writes.contains { $0.service == slotOfA }, "it got that far")
+    }
+
     func testAStoredSlotThatCannotBeReadIsNotAnEmptyOne() throws {
         for door in Door.allCases where !door.changesTheLiveSlot {
             let stored = create("renewed", access: hours(5))

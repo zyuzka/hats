@@ -10,10 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **A login that Claude Code renews during a change of hats is not lost.** Hats stores the login of the hat that comes
+- **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces
-  it. When it changed, Hats leaves it in place and asks you to try again.
+  it. When it changed, Hats leaves it in place: a change by hand asks you to try again, and auto-switch tries later.
 - **Hats says that the hat is on when it is on.** When the login was changed but Hats could not save its own list, the
   window said "Could not put that hat on", the menu kept the earlier usage until the next check, and auto-switch offered
   no "Switch back now". Now the window says that the hat is on and what was not saved, the usage of a Claude hat is
