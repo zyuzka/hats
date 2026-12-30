@@ -73,6 +73,28 @@ final class OrphanedLoginsTests: XCTestCase {
         XCTAssertNotNil(keychain.contents[Slot.codexParked(kept.id)])
     }
 
+    func testTheLoginOfACodexHatThatCouldNotBeListedIsDeletedLater() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hats-orphans-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        index = folder.appendingPathComponent("accounts.json")
+        let store = createStore()
+        let kept = try addCodexHat(CodexFixture.work, to: store)
+        store.pruneOrphanedCredentials()
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        keychain.failsDelete = { $0.hasPrefix(Slot.codexParked("")) }
+        XCTAssertThrowsError(try addCodexHat(CodexFixture.personal, to: store))
+        XCTAssertEqual(codexSlots.count, 2)
+
+        keychain.failsDelete = { _ in false }
+        store.pruneOrphanedCredentials()
+
+        XCTAssertEqual(codexSlots, [Slot.codexParked(kept.id)])
+    }
+
     func testTheLoginOfARemovedCodexHatIsDeletedAtTheNextStart() throws {
         let store = createStore()
         let kept = try addCodexHat(CodexFixture.work, to: store)
@@ -83,6 +105,8 @@ final class OrphanedLoginsTests: XCTestCase {
         XCTAssertNil(keychain.contents[Slot.codexParked("nobody")])
         XCTAssertNotNil(keychain.contents[Slot.codexParked(kept.id)])
     }
+
+    private var codexSlots: [String] { keychain.contents.keys.filter { $0.hasPrefix(Slot.codexParked("")) } }
 
     private func createStore() -> AccountStore {
         AccountStore(

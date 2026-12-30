@@ -46,6 +46,7 @@ extension AccountStore {
                 if isLive { codexActiveID = hat.id }
             }
         } catch {
+            mayHoldCodexOrphans = true
             try? keychain.delete(Slot.codexParked(hat.id))
             throw error
         }
