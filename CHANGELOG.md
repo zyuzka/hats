@@ -14,6 +14,13 @@ what it shipped is folded into the single entry below, and public numbering star
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces
   it. When it changed, Hats leaves it in place: a change by hand asks you to try again, and auto-switch tries later.
+- **A second copy of Hats no longer erases a stored login.** Two copies in different folders could run together, for
+  example one in Applications and one you built. Each kept its own list of hats, so one copy deleted the login of a hat
+  that you added in the other and removed the hat from the list. Now the second copy says that Hats is already running
+  and closes. It does not touch your hats or logins, and the sessions of the first copy go on. A copy from before this version does not
+  know this rule, so quit it before you start this one.
+- **The login of a removed Codex hat is deleted later when the keychain refuses at first.** Hats promised this for every
+  hat, but did it only for Claude hats. Now it looks for such logins after each start and after a refusal.
 - **Hats says that the hat is on when it is on.** When the login was changed but Hats could not save its own list, the
   window said "Could not put that hat on", the menu kept the earlier usage until the next check, and auto-switch offered
   no "Switch back now". Now the window says that the hat is on and what was not saved, the usage of a Claude hat is

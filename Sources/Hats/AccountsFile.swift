@@ -42,6 +42,14 @@ struct AccountsFile {
         return .contents(contents)
     }
 
+    func getListedIDs() throws -> Set<String> {
+        switch load() {
+        case .contents(let contents): return Set(contents.accounts.map(\.id))
+        case .nothingYet: return []
+        case .unusable(let error): throw error
+        }
+    }
+
     func save(_ contents: Contents) throws {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(),

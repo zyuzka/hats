@@ -124,6 +124,7 @@ final class ShownLoginDesk {
         reportingErrors: Bool
     ) -> String? {
         var reconciled: String?
+        store.pruneOrphanedCodexLogins()
         switch outcome {
         case .success(let outcome):
             store.pruneOrphanedCredentials()
