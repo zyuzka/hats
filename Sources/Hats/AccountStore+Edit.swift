@@ -28,6 +28,7 @@ extension AccountStore {
             }
         } catch {
             deletionError = error
+            if hat?.wornTool == .codex { mayHoldCodexOrphans = true }
         }
         journaling("remove", HatJournalLine.removal(hat: id, payload: payload, deletionError: deletionError))
         if let deletionError {

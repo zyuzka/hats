@@ -17,6 +17,8 @@ enum StateDirectory {
         return defaultLocation
     }
 
+    static var isOverridden: Bool { overrideURL != nil }
+
     static var defaultLocation: URL {
         applicationSupport.appendingPathComponent(directoryName)
     }

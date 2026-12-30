@@ -12,6 +12,7 @@ final class FakeKeychain {
     var writeFailures: Set<String> = []
     var silentWriteLeaves: [String: Data] = [:]
     var deleteFailures: Set<String> = []
+    var failsDelete: (String) -> Bool = { _ in false }
     var swallowsWrites = false
     var swallowsDeletes = false
     var listFailure: Error?
@@ -82,7 +83,7 @@ final class FakeKeychain {
 
     private func deleting(_ service: String) throws {
         deletes.append(service)
-        if deleteFailures.contains(service) {
+        if deleteFailures.contains(service) || failsDelete(service) {
             throw KeychainError(operation: "delete \(service)", detail: "the keychain is locked")
         }
         guard !swallowsDeletes else { return }

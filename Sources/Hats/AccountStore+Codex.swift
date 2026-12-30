@@ -38,6 +38,8 @@ extension AccountStore {
         }
         var hat = Account(id: UUID().uuidString, email: address, browser: wanted.browser, name: wanted.name)
         hat.tool = .codex
+        let couldHoldOrphans = mayHoldCodexOrphans
+        mayHoldCodexOrphans = true
         try keychain.writeVerified(data, to: Slot.codexParked(hat.id), label: hat.title)
         hat = hat.withCodexLogin(data, identity: identity, at: now)
         do {
@@ -49,6 +51,7 @@ extension AccountStore {
             try? keychain.delete(Slot.codexParked(hat.id))
             throw error
         }
+        mayHoldCodexOrphans = couldHoldOrphans
         Journal.log("codex.hat.added", [
             "hat": String(hat.id.prefix(8)),
             "plan": identity.plan ?? "-",
