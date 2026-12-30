@@ -8,7 +8,7 @@ final class DisabledMCPTests: XCTestCase {
     private let mails = (a: "mcp-a@example.com", b: "mcp-b@example.com")
     private let untouched = ["projects", "mcpServers"]
 
-    private var stateHome: URL { StateDirectory.current }
+    private var index: URL { StateDirectory.current.appendingPathComponent(home.lastPathComponent + ".json") }
 
     private var stateFile: URL { home.appendingPathComponent(".claude.json") }
 
@@ -25,6 +25,7 @@ final class DisabledMCPTests: XCTestCase {
         guard home.path != "/" else { return }
         try? setPermissions(0o700)
         try? FileManager.default.removeItem(at: home)
+        try? FileManager.default.removeItem(at: index)
     }
 
     func testADisabledServerStaysDisabledThroughChangesAFailedOneAndARestart() throws {
@@ -37,7 +38,12 @@ final class DisabledMCPTests: XCTestCase {
         }
 
         try setPermissions(0o500)
+        keychain.writes = []
         XCTAssertThrowsError(try put(on: b, in: store))
+        XCTAssertTrue(
+            keychain.writes.contains { $0.service == liveSlot && $0.data == login("b") },
+            "it got as far as the account name"
+        )
         try setPermissions(0o700)
         try assertSettings(settings, wornBy: a.email)
         XCTAssertEqual(keychain.contents[liveSlot], login("a"))
@@ -134,7 +140,7 @@ final class DisabledMCPTests: XCTestCase {
             osAccount: "mcp-test",
             keychain: keychain.world(),
             system: system.world(),
-            index: stateHome.appendingPathComponent(home.lastPathComponent + ".json"),
+            index: index,
             renewals: HeldRenewals(),
             fetchingTokenIdentity: { _ in .unreachable }
         )
