@@ -469,6 +469,28 @@ final class TornSwitchTests: XCTestCase {
         assertNothingWritten(world, named: mailA)
     }
 
+    func testALoginRenewedWhileTheOutgoingOneIsParkedIsNotOverwritten() throws {
+        let world = try world(live: loginA, named: mailA)
+        let renewed = Self.login("a-renewed")
+        world.keychain.whenWritten = { [unowned self] in
+            if $0 == Slot.parked(world.a.id) { world.keychain.contents[self.liveSlot] = renewed }
+        }
+
+        XCTAssertThrowsError(try put(on: world.c, in: world)) {
+            guard case SwitchError.liveChangedDuringTheCheck = $0 else { return XCTFail("\($0)") }
+        }
+
+        XCTAssertEqual(live(in: world), renewed)
+        XCTAssertFalse(world.keychain.writes.contains { $0.service == liveSlot })
+        XCTAssertEqual(nameOnDisk(), mailA)
+
+        world.keychain.whenWritten = { _ in }
+        profileSays(mailA)
+        XCTAssertTrue(try put(on: world.c, in: world), "the next try goes on")
+        XCTAssertEqual(slot(world.a, in: world), renewed)
+        XCTAssertEqual(live(in: world), loginC)
+    }
+
     func testASlotThatAlreadyHoldsAnotherHatsLoginIsNotPutOn() throws {
         let world = try world(live: loginB, named: mailA)
         world.keychain.contents[Slot.parked(world.a.id)] = loginB
