@@ -491,6 +491,21 @@ final class TornSwitchTests: XCTestCase {
         XCTAssertEqual(live(in: world), loginC)
     }
 
+    func testAKeychainThatFailsAfterTheParkingIsNamedAndTheListIsSaved() throws {
+        let world = try world(live: loginA, named: mailA)
+        world.keychain.whenWritten = { [unowned self] in
+            if $0 == Slot.parked(world.a.id) { world.keychain.readFailures = [self.liveSlot] }
+        }
+
+        XCTAssertThrowsError(try put(on: world.c, in: world)) {
+            XCTAssertTrue($0 is KeychainError, "\($0)")
+        }
+
+        XCTAssertFalse(world.keychain.writes.contains { $0.service == liveSlot })
+        XCTAssertEqual(live(in: world), loginA)
+        XCTAssertFalse(world.store.hasUnsavedChanges)
+    }
+
     func testASlotThatAlreadyHoldsAnotherHatsLoginIsNotPutOn() throws {
         let world = try world(live: loginB, named: mailA)
         world.keychain.contents[Slot.parked(world.a.id)] = loginB
