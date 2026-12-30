@@ -123,6 +123,18 @@ final class OrphanedLoginsTests: XCTestCase {
         XCTAssertNotNil(keychain.contents[Slot.codexParked(try XCTUnwrap(added).id)])
     }
 
+    func testAHatOfAnotherCopyKeepsItsLoginWhenAnOlderListIsSavedOverIt() throws {
+        let first = createStore()
+        _ = try addClaudeHat("orphan-a@example.com", to: first)
+        let second = createStore()
+        second.pruneOrphanedCodexLogins()
+        let added = try addCodexHat(CodexFixture.work, to: first)
+        _ = try addCodexHat(CodexFixture.personal, to: second)
+
+        XCTAssertEqual(second.pruneOrphanedCodexLogins(), 0)
+        XCTAssertNotNil(keychain.contents[Slot.codexParked(added.id)])
+    }
+
     func testALoginWhoseReadBackFailedIsDeletedLater() throws {
         let store = createStore()
         let kept = try addCodexHat(CodexFixture.work, to: store)
