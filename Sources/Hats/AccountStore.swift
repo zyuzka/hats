@@ -32,7 +32,9 @@ final class AccountStore {
         AccountStore(renewals: .shared, fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
     }
 
-    private let file: AccountsFile
+    let file: AccountsFile
+
+    var mayHoldCodexOrphans = true
 
     private struct Snapshot {
         let accounts: [Account]
@@ -309,31 +311,6 @@ final class AccountStore {
             activating: activating
         )
         return .reconciled(account: email, changed: true)
-    }
-
-    @discardableResult
-    func pruneOrphanedCredentials() -> Int {
-        guard indexUnusable == nil else { return 0 }
-        let parked: [String]
-        do {
-            parked = try keychain.parkedAccountIDs()
-        } catch {
-            Journal.log("prune.skipped", ["reason": error.localizedDescription])
-            return 0
-        }
-        let known = Set(accounts.map(\.id))
-        var removed = 0
-        for id in parked where !known.contains(id) && !keychain.mustWait(Slot.parked(id), at: Date()) {
-            let payload = try? keychain.read(Slot.parked(id))
-            if (try? keychain.deleteParked(id: id)) != nil {
-                Journal.log("prune.orphan", [
-                    "id": String(id.prefix(8)),
-                    "payload": Journal.fingerprint(payload ?? nil),
-                ])
-                removed += 1
-            }
-        }
-        return removed
     }
 
     func add(email: String, browser: BrowserChoice?) throws -> Account {
