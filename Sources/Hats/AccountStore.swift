@@ -29,12 +29,17 @@ final class AccountStore {
     }
 
     static func createLive() -> AccountStore {
-        AccountStore(renewals: .shared, fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
+        let store = AccountStore(renewals: .shared, fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
+        store.ownsTheStoredLogins = !StateDirectory.isOverridden
+
+        return store
     }
 
     let file: AccountsFile
 
     var mayHoldCodexOrphans = true
+
+    var ownsTheStoredLogins = true
 
     private struct Snapshot {
         let accounts: [Account]

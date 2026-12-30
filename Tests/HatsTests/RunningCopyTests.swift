@@ -50,7 +50,9 @@ final class RunningCopyTests: XCTestCase {
         var child: pid_t = 0
         var arguments: [UnsafeMutablePointer<CChar>?] = [strdup("sleep"), strdup("30"), nil]
         defer { arguments.forEach { free($0) } }
-        XCTAssertEqual(posix_spawn(&child, "/bin/sleep", nil, nil, &arguments, nil), 0)
+        guard posix_spawn(&child, "/bin/sleep", nil, nil, &arguments, nil) == 0, child > 0 else {
+            return XCTFail("sleep did not start")
+        }
         defer {
             kill(child, SIGKILL)
             waitpid(child, nil, 0)

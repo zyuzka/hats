@@ -29,6 +29,7 @@ final class OrphanedLoginsTests: XCTestCase {
         keychain.contents[Slot.parked("nobody")] = login
 
         XCTAssertEqual(second.pruneOrphanedCredentials(), 1)
+        XCTAssertEqual(second.pruneOrphanedCodexLogins(), 0)
 
         XCTAssertNotNil(keychain.contents[Slot.parked(added.id)])
         XCTAssertNotNil(keychain.contents[Slot.codexParked(codex.id)])
@@ -59,15 +60,15 @@ final class OrphanedLoginsTests: XCTestCase {
         let store = createStore()
         let kept = try addCodexHat(CodexFixture.work, to: store)
         let removed = try addCodexHat(CodexFixture.personal, to: store)
-        store.pruneOrphanedCredentials()
+        store.pruneOrphanedCodexLogins()
         let slot = Slot.codexParked(removed.id)
         keychain.deleteFailures = [slot]
         XCTAssertThrowsError(try store.remove(removed.id))
-        store.pruneOrphanedCredentials()
+        store.pruneOrphanedCodexLogins()
         XCTAssertNotNil(keychain.contents[slot])
 
         keychain.deleteFailures = []
-        store.pruneOrphanedCredentials()
+        store.pruneOrphanedCodexLogins()
 
         XCTAssertNil(keychain.contents[slot])
         XCTAssertNotNil(keychain.contents[Slot.codexParked(kept.id)])
@@ -83,14 +84,14 @@ final class OrphanedLoginsTests: XCTestCase {
         index = folder.appendingPathComponent("accounts.json")
         let store = createStore()
         let kept = try addCodexHat(CodexFixture.work, to: store)
-        store.pruneOrphanedCredentials()
+        store.pruneOrphanedCodexLogins()
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
         keychain.failsDelete = { $0.hasPrefix(Slot.codexParked("")) }
         XCTAssertThrowsError(try addCodexHat(CodexFixture.personal, to: store))
         XCTAssertEqual(codexSlots.count, 2)
 
         keychain.failsDelete = { _ in false }
-        store.pruneOrphanedCredentials()
+        store.pruneOrphanedCodexLogins()
 
         XCTAssertEqual(codexSlots, [Slot.codexParked(kept.id)])
     }
@@ -100,18 +101,85 @@ final class OrphanedLoginsTests: XCTestCase {
         let kept = try addCodexHat(CodexFixture.work, to: store)
         keychain.contents[Slot.codexParked("nobody")] = login
 
-        createStore().pruneOrphanedCredentials()
+        createStore().pruneOrphanedCodexLogins()
 
         XCTAssertNil(keychain.contents[Slot.codexParked("nobody")])
         XCTAssertNotNil(keychain.contents[Slot.codexParked(kept.id)])
     }
 
+    func testAHatAddedWhileTheLoginsAreListedKeepsItsLogin() throws {
+        let first = createStore()
+        _ = try addCodexHat(CodexFixture.work, to: first)
+        var world = keychain.world()
+        let list = world.codexParkedAccountIDs
+        var added: Account?
+        world.codexParkedAccountIDs = { [unowned self] in
+            added = try addCodexHat(CodexFixture.personal, to: first)
+
+            return try list()
+        }
+
+        XCTAssertEqual(createStore(world).pruneOrphanedCodexLogins(), 0)
+        XCTAssertNotNil(keychain.contents[Slot.codexParked(try XCTUnwrap(added).id)])
+    }
+
+    func testALoginWhoseReadBackFailedIsDeletedLater() throws {
+        let store = createStore()
+        let kept = try addCodexHat(CodexFixture.work, to: store)
+        store.pruneOrphanedCodexLogins()
+        keychain.failsRead = { $0.hasPrefix(Slot.codexParked("")) }
+        XCTAssertThrowsError(try addCodexHat(CodexFixture.personal, to: store))
+        XCTAssertEqual(codexSlots.count, 2)
+
+        keychain.failsRead = { _ in false }
+        store.pruneOrphanedCodexLogins()
+
+        XCTAssertEqual(codexSlots, [Slot.codexParked(kept.id)])
+    }
+
+    func testAKeychainThatDoesNotAnswerIsNotAskedToDelete() throws {
+        let store = createStore()
+        _ = try addCodexHat(CodexFixture.work, to: store)
+        let slot = Slot.codexParked("nobody")
+        keychain.contents[slot] = login
+        keychain.silentReads = [slot]
+
+        XCTAssertEqual(store.pruneOrphanedCodexLogins(), 0)
+
+        XCTAssertFalse(keychain.deletes.contains(slot))
+        XCTAssertTrue(store.mayHoldCodexOrphans)
+    }
+
+    func testAListOfAnotherStateFolderDeletesNothing() throws {
+        let store = createStore()
+        _ = try addCodexHat(CodexFixture.work, to: store)
+        _ = try addClaudeHat("orphan-a@example.com", to: store)
+        store.ownsTheStoredLogins = false
+        keychain.contents[Slot.parked("nobody")] = login
+        keychain.contents[Slot.codexParked("nobody")] = login
+
+        XCTAssertEqual(store.pruneOrphanedCredentials() + store.pruneOrphanedCodexLogins(), 0)
+        XCTAssertNotNil(keychain.contents[Slot.parked("nobody")])
+        XCTAssertNotNil(keychain.contents[Slot.codexParked("nobody")])
+    }
+
+    func testTheCodexSweepDoesNotWaitForTheClaudeSync() throws {
+        let store = createStore()
+        _ = try addCodexHat(CodexFixture.work, to: store)
+        keychain.contents[Slot.codexParked("nobody")] = login
+        let desk = ShownLoginDesk(store: store)
+
+        _ = desk.findReconciled(in: .failure(SwitchError.identityUnknown), reportingErrors: false)
+
+        XCTAssertNil(keychain.contents[Slot.codexParked("nobody")])
+    }
+
     private var codexSlots: [String] { keychain.contents.keys.filter { $0.hasPrefix(Slot.codexParked("")) } }
 
-    private func createStore() -> AccountStore {
+    private func createStore(_ world: KeychainWorld? = nil) -> AccountStore {
         AccountStore(
             osAccount: "orphans-test",
-            keychain: keychain.world(),
+            keychain: world ?? keychain.world(),
             index: index,
             renewals: HeldRenewals(),
             fetchingTokenIdentity: { _ in .unreachable }

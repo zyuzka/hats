@@ -23,7 +23,7 @@ final class RunningCopy {
         let descriptor = open(path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard descriptor >= 0 else { return .unknown(String(cString: strerror(errno))) }
 
-        let deadline = Date().addingTimeInterval(waiting)
+        let deadline = ProcessInfo.processInfo.systemUptime + waiting
         while flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
             let code = errno
             if code == EINTR { continue }
@@ -31,7 +31,7 @@ final class RunningCopy {
                 close(descriptor)
                 return .unknown(String(cString: strerror(code)))
             }
-            guard Date() < deadline else {
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
                 close(descriptor)
                 return .another
             }

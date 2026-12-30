@@ -38,6 +38,7 @@ extension AccountStore {
         }
         var hat = Account(id: UUID().uuidString, email: address, browser: wanted.browser, name: wanted.name)
         hat.tool = .codex
+        mayHoldCodexOrphans = true
         try keychain.writeVerified(data, to: Slot.codexParked(hat.id), label: hat.title)
         hat = hat.withCodexLogin(data, identity: identity, at: now)
         do {
@@ -46,7 +47,6 @@ extension AccountStore {
                 if isLive { codexActiveID = hat.id }
             }
         } catch {
-            mayHoldCodexOrphans = true
             try? keychain.delete(Slot.codexParked(hat.id))
             throw error
         }

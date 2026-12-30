@@ -3,51 +3,43 @@ import Foundation
 extension AccountStore {
     @discardableResult
     func pruneOrphanedCredentials() -> Int {
-        guard indexUnusable == nil else { return 0 }
-        let listed: Set<String>
-        do {
-            listed = try file.getListedIDs()
-        } catch {
-            Journal.log("prune.skipped", ["reason": error.localizedDescription])
-            return 0
-        }
-        let known = listed.union(accounts.map(\.id))
-        let claude = prune(
-            keeping: known,
+        prune(
             listing: keychain.parkedAccountIDs,
             slot: Slot.parked,
             deleting: keychain.deleteParked
-        )
-        guard mayHoldCodexOrphans else { return claude.removed }
-        let codex = prune(
-            keeping: known,
+        ).removed
+    }
+
+    @discardableResult
+    func pruneOrphanedCodexLogins() -> Int {
+        guard mayHoldCodexOrphans else { return 0 }
+        let pruned = prune(
             listing: keychain.codexParkedAccountIDs,
             slot: Slot.codexParked,
             deleting: { try keychain.delete(Slot.codexParked($0)) }
         )
-        mayHoldCodexOrphans = !codex.isClean
+        mayHoldCodexOrphans = !pruned.isClean
 
-        return claude.removed + codex.removed
+        return pruned.removed
     }
 
     private func prune(
-        keeping known: Set<String>,
         listing: () throws -> [String],
         slot: (String) -> String,
         deleting: (String) throws -> Void
     ) -> (removed: Int, isClean: Bool) {
-        let parked: [String]
+        guard ownsTheStoredLogins, indexUnusable == nil else { return (0, false) }
+        let orphans: [String]
         do {
-            parked = try listing()
+            orphans = try findOrphans(among: listing())
         } catch {
             Journal.log("prune.skipped", ["reason": error.localizedDescription])
             return (0, false)
         }
-        let orphans = parked.filter { !known.contains($0) }
         var removed = 0
         for id in orphans where !keychain.mustWait(slot(id), at: Date()) {
             let payload = try? keychain.read(slot(id))
-            guard (try? deleting(id)) != nil else { continue }
+            guard !keychain.mustWait(slot(id), at: Date()), (try? deleting(id)) != nil else { continue }
             Journal.log("prune.orphan", [
                 "id": String(id.prefix(8)),
                 "payload": Journal.fingerprint(payload ?? nil),
@@ -56,5 +48,12 @@ extension AccountStore {
         }
 
         return (removed, removed == orphans.count)
+    }
+
+    private func findOrphans(among parked: [String]) throws -> [String] {
+        let unknown = Set(parked).subtracting(accounts.map(\.id))
+        guard !unknown.isEmpty else { return [] }
+
+        return try unknown.subtracting(file.getListedIDs()).sorted()
     }
 }
