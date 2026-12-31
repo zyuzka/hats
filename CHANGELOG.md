@@ -24,8 +24,9 @@ what it shipped is folded into the single entry below, and public numbering star
   from its first moment.
 - **Hats does not change the hat when Claude Code keeps the login in a file.** When Claude Code cannot write a login to
   the keychain, it keeps the login in `.credentials.json`. Hats did not see that login, put the new hat on, and the
-  earlier hat needed a new sign-in. Now, when the keychain has no entry of Claude Code and the file has a login that has not
-  ended, Hats keeps the hat that is on, names the file and says what to do: unlock the keychain, log in to the hat in use again, then change the hat.
+  earlier hat needed a new sign-in. Now, when the keychain has no entry of Claude Code and the file has a login that has
+  not ended, Hats keeps the hat that is on, names the file and says what to do: unlock the keychain, log in to the hat in
+  use again, then change the hat.
 - **Hats asks before it replaces a login with one of another organization.** Hats knew a hat by its email address, so a
   login of the same address in another organization, or of another account with that address, took the place of the
   stored one, and that login was lost. Now a window asks "Replace the login of … with the login of …?" when you put on
