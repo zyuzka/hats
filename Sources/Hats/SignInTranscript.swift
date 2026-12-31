@@ -9,6 +9,7 @@ enum SignInStage: Equatable {
 struct SignInTranscript: Equatable {
     private(set) var text = ""
     private(set) var awaitsTheCode = false
+    private(set) var codes: [String] = []
 
     static let prompt = "Paste code here"
     static let refusal = "Invalid code."
@@ -22,6 +23,7 @@ struct SignInTranscript: Equatable {
 
     mutating func sent(_ code: String) {
         text += code + "\n"
+        codes.append(code)
         awaitsTheCode = false
     }
 

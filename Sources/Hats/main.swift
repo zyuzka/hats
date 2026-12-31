@@ -149,6 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let runningCopy = RunningCopy.claimOrQuit()
+Journal.hideWhatWasWritten()
+AccountsFile.closeToOthers()
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()

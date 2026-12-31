@@ -3,6 +3,7 @@ import Foundation
 extension AccountStore {
     func askWhoseTokenIsInTheSlot(
         expecting expected: String,
+        of hat: String,
         credential: Data,
         at moment: String
     ) {
@@ -13,7 +14,7 @@ extension AccountStore {
                 credential: CredentialPayload(raw: credential),
                 fetching: fetching
             )
-            let details = verdict.journalled(at: moment, expecting: expected)
+            let details = verdict.journalled(at: moment, expecting: expected, of: hat)
             DispatchQueue.main.async {
                 Journal.log(IdentityCheck.operation, details)
             }
@@ -34,6 +35,7 @@ extension AccountStore {
         var line = [
             "at": moment,
             "stated": stated,
+            "statedHat": getHatNumber(at: stated),
             "live": Journal.fingerprint(live),
         ]
         var said: LiveLoginOwner?
@@ -56,6 +58,7 @@ extension AccountStore {
         let owner = said ?? getOwner(from: match, statedAs: stated)
         line["by"] = owner.source.rawValue
         line["owner"] = owner.email
+        line["ownerHat"] = owner.hat ?? "-"
         journalOnce("live.owner", line)
 
         return owner
@@ -99,6 +102,10 @@ extension AccountStore {
 
     func findClaudeHat(at email: String) -> Account? {
         claudeHats.first { Account.sameAddress($0.email, email) }
+    }
+
+    func getHatNumber(at email: String?) -> String {
+        email.flatMap { findClaudeHat(at: $0) }?.shortNumber ?? "-"
     }
 
     private func getOwner(from match: LiveLoginMatch, statedAs stated: String) -> LiveLoginOwner {

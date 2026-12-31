@@ -7,8 +7,6 @@ final class SignInRun {
         case cancelled
     }
 
-    static var logURL: URL { StateDirectory.url.appendingPathComponent("last-sign-in.log") }
-
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
@@ -124,12 +122,20 @@ final class SignInRun {
         try? output.fileHandleForWriting.close()
         _ = hasKept { (try? output.fileHandleForReading.readToEnd()) ?? Data() }
         readTheKeptOutput(isLast: true)
-        try? transcript.text.write(to: Self.logURL, atomically: true, encoding: .utf8)
+        writeTheLog()
         end = process.terminationReason == .uncaughtSignal ? .signalled(status) : .exited(status)
         let ending = endingOf(status: status)
         self.ending = ending
         Journal.log("signIn.ended", ["ending": String(describing: ending)])
         self.ended(ending)
+    }
+
+    private func writeTheLog() {
+        do {
+            try SignInLog().write(transcript)
+        } catch {
+            Journal.log("signIn.logNotWritten", ["reason": error.localizedDescription])
+        }
     }
 
     private func endingOf(status: Int32) -> Ending {

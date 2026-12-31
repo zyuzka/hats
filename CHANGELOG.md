@@ -15,6 +15,16 @@ what it shipped is folded into the single entry below, and public numbering star
   2.1.358) refuse a message that a plugin sends while `/clear` is still running, and the plugin sent it then. Now it
   sends the message once `/clear` has ended and no turn is running. When you type or send something first, or open
   another session, it sends nothing and one line says why.
+- **The log that you send when something goes wrong no longer holds your email address.** `operations.log` held whole
+  email addresses, the number of the account and the name of the organization, and every user of the Mac could read it.
+  Now an address is written as `a…@example.com`, with the start of the hat's number beside it where Hats knows the hat.
+  Long numbers keep their first 8 characters, the name of the organization is not written, and only you can read the
+  file. Hats changes the earlier lines the same way at its first start and keeps every line; in them the number stands
+  beside an address that belongs to exactly one of your hats. If Hats cannot change them, "Open log" says so before it
+  opens the file. `last-sign-in.log` holds no whole address and no sign-in code; the one from the earlier version is
+  cleared once, because it could hold a code.
+- **Only you can read the list of your hats.** `accounts.json` holds your email addresses, and every user of the Mac
+  could read it. Now Hats closes it to others at the start and at every change. Its contents are the same.
 - **A large Claude login is never visible to other programs while Hats writes it.** A login grows when Claude Code keeps
   the logins of MCP servers in it. When it was too long for the safe way, Hats passed it in the arguments of the macOS
   `security` command, and any program on the Mac could read it there for a moment. Hats no longer does that. The safe way

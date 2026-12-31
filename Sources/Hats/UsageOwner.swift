@@ -58,7 +58,7 @@ extension AutoSwitchWatch {
         ) else { return refusedOwner }
         batch.ownerships[hat.id] = ownership
         switch ownership {
-        case .anothers(let owner):
+        case .anothers(let owner, _):
             return owner
         case .own where batch.namedInThisPoll.contains(login.fingerprint):
             batch.provenOwn.insert(hat.id)

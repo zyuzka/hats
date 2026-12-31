@@ -3,6 +3,7 @@ import Foundation
 extension LoginFlow {
     func awaitCompletion(
         expecting: String?,
+        hat: String,
         identityBefore: LiveIdentity,
         credentialBefore: LiveSlotNow,
         using configuration: CLIConfiguration
@@ -20,6 +21,7 @@ extension LoginFlow {
             watch: LoginWatch(expecting: expecting, identityBefore: identityBefore),
             deadline: Date().addingTimeInterval(15 * 60),
             expecting: expecting,
+            hat: hat,
             using: configuration,
             credentialBefore: credentialBefore
         )

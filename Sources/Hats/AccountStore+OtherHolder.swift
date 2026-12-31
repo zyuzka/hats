@@ -34,7 +34,9 @@ extension AccountStore {
         guard let owner = getOtherHolder(of: live, statedAs: stated, among: logins) else { return false }
         journaling("reconcile.credentialNotClaimed", [
             "account": stated,
+            "hat": getHatNumber(at: stated),
             "heldBy": owner.email,
+            "heldByHat": owner.shortNumber,
             "live": Journal.fingerprint(live),
         ])
 

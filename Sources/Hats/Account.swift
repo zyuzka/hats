@@ -30,6 +30,8 @@ struct Account: Codable, Identifiable, Equatable {
     var codexOwner: CodexOwner?
     var codexPlan: String?
 
+    var shortNumber: String { JournalPrivacy.getShortNumber(id) }
+
     var display: String { email }
 
     var title: String { Self.storableName(name) ?? email }
