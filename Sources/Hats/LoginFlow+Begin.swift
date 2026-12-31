@@ -39,7 +39,7 @@ extension LoginFlow {
                 }
                 end()
                 askAboutTheOwner(found) { [self] mayReplace in
-                    guard mayReplace, !isAbandoned else {
+                    guard mayReplace else {
                         return finishStarting(.failure(SignInNoLongerWanted()), then: done)
                     }
                     isStarting = false

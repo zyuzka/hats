@@ -152,6 +152,18 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertEqual(CLIState.readIdentity(at: stateFile)?.email, a.email)
     }
 
+    func testTheHatTakesTheNewOwnerAlsoWhenTheStateFileNamesTheOldOne() throws {
+        for door in [Door.switching, .capturing] {
+            try reset(liveOwner: ("p", "o1"))
+            let found = try XCTUnwrap(getRefusal(at: door), "\(door)")
+
+            try go(through: door, agreeingTo: found.consent)
+
+            XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o2"), "\(door)")
+            XCTAssertEqual(store.claudeHats.first { $0.id == a.id }?.isSwitchable, true, "\(door)")
+        }
+    }
+
     func testConsentToAnotherLoginOrAnotherHatDoesNotFit() throws {
         let found = try XCTUnwrap(getRefusal(at: .switching))
         let three = OwnerSamples.login("three", "p", "o3")

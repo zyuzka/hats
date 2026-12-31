@@ -172,6 +172,19 @@ final class OwnerQuestionTests: OffMainCase {
         assertNothingWasWritten()
     }
 
+    func testTheMenuNamesTheHatOfTheSignInAlsoAfterCancel() throws {
+        try setLive(b, token: "live-b")
+        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
+        XCTAssertEqual(desk.shown.identity, .account(b.email))
+        try setLive(two, "o2")
+        answers = [false]
+
+        XCTAssertEqual(takeTheSignIn(), a.email)
+
+        XCTAssertEqual(desk.shown.identity, .account(a.email))
+        XCTAssertEqual(token(of: a), "one")
+    }
+
     private func createFlow() throws -> LoginFlow {
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
         let flow = LoginFlow(store: store, window: window)
