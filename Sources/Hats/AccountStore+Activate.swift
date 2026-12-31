@@ -53,6 +53,7 @@ extension AccountStore {
             throw SwitchError.notCaptured(target.display)
         }
         let liveBefore = try getLive(in: compared)
+        try requireTheLoginIsNotInAFile(liveBefore, in: configuration)
         try requireStillEmptied(liveBefore, leaving: leaving)
         let incoming = try getLoginToPutOn(
             parked,

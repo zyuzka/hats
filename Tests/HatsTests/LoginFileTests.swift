@@ -36,6 +36,27 @@ final class LoginFileTests: WornLoginCase {
         }
     }
 
+    func testTheFileIsNamedAlsoWhenTheHatInUseWasExpected() throws {
+        try wearA(endsIn: 3600)
+        keychain.contents[own] = nil
+        openTheMenu()
+        try setFile(try login("in-the-file", endsIn: nil))
+        let configuration = try store.findConfiguration().get()
+
+        XCTAssertThrowsError(try store.atOnce {
+            try store.hasSwitched(
+                to: b.id,
+                over: a.email,
+                meters: .unavailable,
+                targetMeters: .unavailable,
+                using: configuration
+            )
+        }) {
+            guard case SwitchError.liveLoginIsInAFile = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertNil(keychain.contents[own])
+    }
+
     func testALoginThatMovesToTheFileBeforeTheWriteStopsTheSwitch() throws {
         func prepare() throws {
             try wearA(endsIn: 3600)
