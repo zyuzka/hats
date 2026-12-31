@@ -531,9 +531,16 @@ done
 bare_reset; printf '{"keep_notes_days": 30}' > "$root/window-thresholds.json"; percent_of 20 > "$tr"; mkdir -m 700 "$notes"
 for f in other.md other.state.json; do printf '{}' > "$notes/$f"
   python3 -I -c 'import os,sys,time; t=time.time()-40*86400; os.utime(sys.argv[1],(t,t))' "$notes/$f"; done
-chflags uchg "$notes/other.md"
-run_window "$(input Stop)" >/dev/null
-chflags nouchg "$notes/other.md"
+input Stop | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -c 'import os, runpy, sys
+unlink = os.unlink
+def refuse(path, **given):
+    if path == "other.md":
+        open(sys.argv[2], "w").close()
+        raise PermissionError(path)
+    unlink(path, **given)
+os.unlink = refuse
+runpy.run_path(sys.argv[1], run_name="__main__")' "$WINDOW" "$tmp/refused" >/dev/null 2>&1
+if [ -e "$tmp/refused" ]; then ok; else bad "state sweep, the note cannot be removed" "the removal was not tried"; fi
 equal "state sweep, the note cannot be removed: the state stays with it" "$(ls "$notes" | tr '\n' ' ')" "other.md other.state.json "
 
 # 11d. The note goes by keep_notes_days, state and temporary files by 30 days. One table for Hats and both
