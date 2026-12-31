@@ -1,6 +1,7 @@
 """Low-level file reads, file identity and locks; fcntl is None where the system lacks it.
 
 Part of handoff.py, which holds the contract of the whole hook."""
+import hashlib
 import json
 import os
 import stat
@@ -29,6 +30,22 @@ def read_regular(path, limit):
             return f.read()
     except (OSError, ValueError):
         return None
+
+
+def read_note(path, limit):
+    """The note's text and the sha256 of its bytes, or None twice; the text is that of read_regular."""
+    try:
+        if not usable(path) or not os.path.isfile(path):
+            return None, None
+        with open(path, "rb") as f:
+            data = f.read(limit + 1)
+    except (OSError, ValueError):
+        return None, None
+    if len(data) > limit:
+        return None, None
+    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+    return text, hashlib.sha256(data).hexdigest()
 
 
 def is_same_folder(folder, root):

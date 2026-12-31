@@ -16,6 +16,20 @@ what it shipped is folded into the single entry below, and public numbering star
   another hat, sign in to another hat, or sign in to this one. Return and Escape both answer with Cancel. Cancel keeps
   the stored login, and the login in use stays in use. Auto-switch does not ask: it leaves the hat on, and the row of the
   hat says why. When Hats cannot tell the organization of one of the two logins, it stores the new one as before.
+- **The plugin's own log joins a saved note with its return after `/clear`.** `runs.log` gets a line for each save, and the
+  line of the return names the save, the session that made it, how much text the model got and whether the note was cut.
+  The new fields hold no paths, topics or text. They are described in `docs/handoff-events.md`.
+- **An old note no longer comes back after `/clear` as your current work.** The plugin gave back the last note of the
+  Claude window whatever its age, also one that another session saved, and one you had long worked past. Now a
+  note older than **Keep resume notes** and one with no readable save time stay back, and so does one of another
+  session when the plugin knows which session `/clear` ended: you see the reason and the path, and the file is not
+  touched. When you sent messages after the save, the note comes back with its time and their number, and says that it does not
+  cover that work. It also says so when the session went on working by itself, and says when this could not be checked. A
+  note changed after the save says so. A note saved just before `/clear` comes back as before.
+- **`/clear` is no longer offered for a note past its term.** A session past its anchor threshold is asked to save
+  again instead.
+- **Codex: a note that has not changed since an earlier compaction says so.** The session gets it back with the time it
+  was written, and Hats does not start a turn of its own from it.
 - **The session goes on by itself after an automatic `/clear` again.** With "clear and go on" chosen, the plugin gave the
   note back but the session waited for you to type "continue". Newer versions of Claude Code (seen on 2.1.355 and
   2.1.358) refuse a message that a plugin sends while `/clear` is still running, and the plugin sent it then. Now it

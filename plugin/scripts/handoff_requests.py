@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import time
+from datetime import datetime, timezone
 
 import handoff_state
 from handoff_consts import (
@@ -38,41 +39,43 @@ from handoff_text import cap_middle, get_model_text, get_shown, get_units
 PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
 PASTE_OPEN = "<pasted_content"
 PASTE_SHOWN = "[pasted text, not shown]"
+JOURNAL_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z")
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 WHITESPACE = re.compile(r"\s+")
 
 
-def find_requests(data, marker, session, seen):
-    """The block's lines and the user's last message, or None; seen["requests"] says what happened."""
-    path, reason = find_journal(
-        data,
-        marker,
-        session,
-    )
-    if path is None:
-        seen["requests"] = reason
+def get_chain(lines, walk):
+    """The entries of the journal's last chain, newest first; walk["end"] says how they ended: "start", the
+    session's first entry, or "not-reached", the read limit or a gap."""
+    waiting = {}
+    is_started = False
+    for line in lines:
+        entry = get_journal_entry(line)
+        if entry is None:
+            continue
+        waiting[entry["uuid"]] = entry
+        if not is_started:
+            walk["at"] = entry["uuid"]
+            is_started = True
+        while walk["at"] in waiting:
+            found = waiting.pop(walk["at"])
+            walk["at"] = get_parent(found)
+            yield found
+        if walk["at"] is None:
+            walk["end"] = "start"
+            return
+    walk["end"] = "not-reached"
+
+
+def get_sent_time(entry):
+    """The entry's time in whole seconds, as saved_at is written; None when it cannot be read."""
+    stamp = entry.get("timestamp")
+    if not isinstance(stamp, str) or not JOURNAL_TIME.fullmatch(stamp):
         return None
     try:
-        pairs = find_pairs(path, get_until())
-    except TimeoutError:
-        seen["requests"] = "late"
+        return datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
         return None
-    except Exception as error:
-        seen.update(requests="error", requests_error=type(error).__name__)
-        return None
-    if pairs is None:
-        seen["requests"] = "no-journal"
-        return None
-    lines, shown = get_block(pairs, "Claude Code")
-    if lines is None:
-        seen["requests"] = "none"
-        return None
-    seen["requests"] = shown
-
-    return {
-        "lines": lines,
-        "last": pairs[-1][1],
-    }
 
 
 def get_until():
@@ -88,7 +91,7 @@ def find_journal(
     marker,
     session,
 ):
-    old = marker.get("session")
+    old = marker.get("_branch") or marker.get("session")
     if not isinstance(old, str) or not SESSION_ID.fullmatch(old):
         return None, "no-session"
     if old == session:
@@ -150,60 +153,6 @@ def get_lines_from_end(
         yield rest
 
 
-def find_pairs(path, until):
-    """Up to three [paragraph or None, message] pairs, oldest first; None when the journal cannot be opened.
-
-    Raises TimeoutError past `until`."""
-    fd, size = get_open_journal(path)
-    if fd is None:
-        return None
-    try:
-        pairs = find_walked_pairs(get_lines_from_end(
-            fd,
-            size,
-            until,
-        ))
-        if time.monotonic() >= until:
-            raise TimeoutError
-        return pairs
-    finally:
-        os.close(fd)
-
-
-def find_walked_pairs(lines):
-    entries = {}
-    walk = {
-        "at": None,
-        "started": False,
-        "done": False,
-        "pairs": [],
-        "waiting": None,
-    }
-    for line in lines:
-        entry = get_entry(line)
-        if entry is None:
-            continue
-        entries[entry["uuid"]] = entry
-        if not walk["started"]:
-            walk.update(at=entry["uuid"], started=True)
-        set_walk_advanced(walk, entries)
-        if is_walk_done(walk):
-            break
-
-    return list(reversed(walk["pairs"]))
-
-
-def set_walk_advanced(walk, entries):
-    while walk["at"] in entries and not walk["done"]:
-        entry = entries.pop(walk["at"])
-        walk["at"] = entry["parent"]
-        set_walk_step(walk, entry)
-
-
-def is_walk_done(walk):
-    return walk["done"] or walk["at"] is None
-
-
 def set_walk_step(walk, entry):
     if entry["kind"] == "user" and len(walk["pairs"]) == REQUESTS_PAIR_LIMIT:
         walk["done"] = True
@@ -219,7 +168,7 @@ def set_walk_step(walk, entry):
         walk["done"] = len(walk["pairs"]) == REQUESTS_PAIR_LIMIT
 
 
-def get_entry(line):
+def get_journal_entry(line):
     try:
         entry = json.loads(line)
     except (ValueError, RecursionError):
@@ -227,25 +176,36 @@ def get_entry(line):
     if not isinstance(entry, dict) or entry.get("isSidechain") is True:
         return None
     uuid = entry.get("uuid")
-    if not isinstance(uuid, str) or not uuid:
-        return None
+
+    return entry if isinstance(uuid, str) and uuid else None
+
+
+def get_parent(entry):
     parent = entry.get("parentUuid") or entry.get("logicalParentUuid")
 
+    return parent if isinstance(parent, str) and parent else None
+
+
+def get_entry(entry):
+    kind = get_kind(entry)
+
     return {
-        "uuid": uuid,
-        "parent": parent if isinstance(parent, str) and parent else None,
-        "kind": get_kind(entry),
-        "text": get_entry_text(entry),
+        "kind": kind,
+        "text": "" if kind == "other" else get_entry_text(entry),
     }
 
 
 def is_typed_by_user(entry):
+    return is_sent_by_user(entry, REQUESTS_SOURCES)
+
+
+def is_sent_by_user(entry, sources):
     origin = entry.get("origin")
     return (
         entry.get("type") == "user"
         and isinstance(origin, dict)
         and origin.get("kind") == "human"
-        and entry.get("promptSource") in REQUESTS_SOURCES
+        and entry.get("promptSource") in sources
         and entry.get("isMeta") is not True
     )
 
@@ -261,7 +221,11 @@ def get_kind(entry):
 
 
 def is_request_text(text):
-    return bool(text) and not text.startswith(REQUESTS_NOT_TYPED) and text.casefold() not in REQUESTS_ANCHOR_WORDS
+    return bool(text) and not is_not_request(text)
+
+
+def is_not_request(text):
+    return text.startswith(REQUESTS_NOT_TYPED) or text.casefold() in REQUESTS_ANCHOR_WORDS
 
 
 def is_seen_answer(entry):
@@ -290,8 +254,30 @@ def get_without_pastes(text):
 
 
 def get_message_text(entry):
+    return get_content_text(get_content(entry))
+
+
+def get_content(entry):
     message = entry.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+
+    return message.get("content") if isinstance(message, dict) else None
+
+
+def get_parts(entry, kind):
+    content = get_content(entry)
+    if not isinstance(content, list):
+        return []
+
+    return [part for part in content if isinstance(part, dict) and part.get("type") == kind]
+
+
+def get_command(given):
+    command = given.get("command")
+
+    return command.strip() if isinstance(command, str) else ""
+
+
+def get_content_text(content):
     if isinstance(content, str):
         return content
     if not isinstance(content, list):

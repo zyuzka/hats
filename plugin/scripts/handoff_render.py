@@ -25,6 +25,9 @@ from handoff_consts import (
     NOTHING_CHECKED,
     NOW_HEADING,
     OUTPUT_LIMIT,
+    OWN_EDITED,
+    OWN_FIRST,
+    OWN_FIRST_AFTER,
     OWN_LIMIT,
     QUOTE,
     SESSION_ID,
@@ -53,6 +56,12 @@ from handoff_text import (
 
 
 def note_head(text, cut=CUT_LINE):
+    return find_head(text, cut)[0]
+
+
+def find_head(text, cut):
+    """The NOW section, or the start of the note, and whether it was longer than HEAD_LIMIT."""
+    is_cut = False
     lines = text.split("\n")
     lines = lines[body_start(lines):]
     now = next((i for i, line in enumerate(lines) if NOW_HEADING.match(line)), None)
@@ -66,13 +75,14 @@ def note_head(text, cut=CUT_LINE):
                 break
         if size + len(line) + 1 > HEAD_LIMIT:
             kept.append(cut)
+            is_cut = True
             break
         kept.append(line)
         size += len(line) + 1
     pieces = LINE_BREAK.split("\n".join(kept).rstrip())
     first = next((i for i in range(0, len(pieces), 2) if pieces[i].strip()), len(pieces))
 
-    return "".join(pieces[first:])
+    return "".join(pieces[first:]), is_cut
 
 
 def fetch_hint(facts):
@@ -135,13 +145,27 @@ def get_rest_line(text, spans):
     return NOTE_SECRET_LINE.format(*get_found_lines(text, spans)[0]) + "."
 
 
+def get_own_first(marker):
+    """The first line for the model; marker["_after"] and ["_edited"] say what happened after the save."""
+    edited = OWN_EDITED if marker.get("_edited") else ""
+    head = [
+        get_model_topic(marker),
+        get_saved_at(marker),
+        edited,
+    ]
+    path = get_model_path(marker["note"])
+    if marker.get("_after"):
+        return OWN_FIRST_AFTER.format(*head, marker["_after"]["model"], path)
+
+    return OWN_FIRST.format(*head, path)
+
+
 def render_own(marker, text):
     spans = find_secrets(text)
     kinds = get_line_kinds(text, spans)
     data, cut = (NOTE_SECRET_DATA, SECRET_CUT_LINE) if spans else (NOTE_DATA, CUT_LINE)
     head = [
-        f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
-        f"{get_saved_at(marker)} by this same Claude process: {get_model_path(marker['note'])}",
+        get_own_first(marker),
         *(marker.get("_requests") or {}).get("lines", []),
         f"Below is the NOW section (or the start of the note); {get_rest_line(text, spans)}",
         NOTE_OPEN,
@@ -159,7 +183,10 @@ def render_own(marker, text):
         facts_more = [NO_ROOM_LINE] if len(shown) < cut_facts else []
         tail = get_tail(problems, claims, checks + checks_more, get_state(facts, shown + facts_more), data)
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
-    excerpt = get_fitted_excerpt(get_quoted(note_head(get_withheld(text, spans), cut)), room, QUOTE + cut)
+    section, is_cut = find_head(get_withheld(text, spans), cut)
+    quoted = get_quoted(section)
+    excerpt = get_fitted_excerpt(quoted, room, QUOTE + cut)
+    marker["_cut"] = is_cut or excerpt != quoted
 
     return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 

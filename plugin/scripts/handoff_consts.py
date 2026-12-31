@@ -8,6 +8,15 @@ HEAD_LIMIT = 6500
 OUTPUT_LIMIT = 9500
 LIST_LIMIT = 5
 SHOWN_AGE = timedelta(days=30)
+FUTURE_SPARE = timedelta(minutes=5)
+ENDED_AGE = timedelta(minutes=2)
+ENDED_BUDGET_S = 1.0
+ENDED_LIMIT = 4 * 1024
+ENDED_BEFORE_LIMIT = 5
+STAGES_FOLDER = "session-thresholds"
+OWN_STAGES_FOLDER = "stop-snapshots"
+OWN_STAGE_END = "-mod.json"
+STAGE_LIMIT = 64 * 1024
 CLEAN_BUDGET_S = 0.5
 CLEAN_FIRST_SHARE = 0.6
 CLEAN_LIMIT = 20
@@ -125,6 +134,7 @@ NOTE_KEY = re.compile(r"[0-9a-f]{64}")
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 TOOK_ASK = "Another session may be continuing this task: continue it only if the user confirms."
 OWN_LIMIT = OUTPUT_LIMIT - MARK_LIST_LIMIT - len(f"[handoff] . {TOOK_ASK}\n")
+EVENTS_VERSION = 1
 CUT_LINE = "[… cut, the rest is in the file]"
 QUOTE = "> "
 TAIL_LINE_LIMIT = 300
@@ -194,6 +204,15 @@ REQUESTS_SOURCES = {
     "typed",
     "queued",
 }
+REQUESTS_WORK_SOURCES = REQUESTS_SOURCES | {
+    "suggestion_accepted",
+}
+WORK_TOOLS = {
+    "Agent",
+    "Bash",
+    "Edit",
+    "Write",
+}
 REQUESTS_NOT_TYPED = (
     "<bash-",
     "<command-",
@@ -220,6 +239,22 @@ REQUESTS_DATA = (
     "the user approved it."
 )
 REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
+REFUSED_EXPIRED = "it was saved more than {} days ago ({})"
+REFUSED_UNDATED = "its save time cannot be read or is in the future"
+REFUSED_OTHER_SESSION = "another session of this Claude process saved it"
+REFUSED_CLEARED_AGAIN = "/clear ran again before the plugin gave it back to the first cleared session"
+OWN_FIRST = "[handoff] This session continues the note \"{}\", saved {} by this same Claude process{}: {}"
+OWN_FIRST_AFTER = "[handoff] The note \"{}\" was saved {} by this same Claude process{}; {}: {}"
+AFTER_SENT = "after the save the user sent {}, and the note does not cover that work"
+AFTER_WENT_ON = "the session went on working after the save, and the note does not cover that work"
+AFTER_UNCHECKED = (
+    "whether the session went on working after the save could not be checked, so the note may not cover all of its work"
+)
+OWN_EDITED = " and changed after it was saved"
+USER_AFTER = "saved {}; {}"
+USER_AFTER_SENT = "{} came after it, and the note does not cover that work"
+USER_AFTER_UNCHECKED = "whether the session went on working after that could not be checked"
+USER_EDITED = "the note was changed after it was saved"
 ALL_VERIFIED = "quotes and numbers: quotes and arithmetic checked, other figures name a source that was not run"
 NOTHING_CHECKED = "quotes and numbers: none outside code and the header — nothing checked"
 AUTHOR_WORDS = "the session that saved this note is still open: "

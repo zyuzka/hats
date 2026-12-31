@@ -1,7 +1,6 @@
 """The save, check, where and new commands.
 
 Part of handoff.py, which holds the contract of the whole hook."""
-import hashlib
 import json
 import os
 import time
@@ -27,9 +26,18 @@ from handoff_created import (
     set_note_time,
     set_saved_record,
 )
-from handoff_files import read_regular, same_path, usable
+from handoff_events import create_checkpoint_id, write_saved
+from handoff_files import read_note, read_regular, remove_quietly, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
-from handoff_markers import enabled, get_shown_age, handed_file, load_markers, marker_file, saved_time
+from handoff_markers import (
+    enabled,
+    get_ended_file,
+    get_shown_age,
+    handed_file,
+    load_markers,
+    marker_file,
+    saved_time,
+)
 from handoff_marks import get_note_key
 from handoff_paths import (
     allowed_note,
@@ -46,22 +54,8 @@ from handoff_text import cap_chars
 from hats_common import get_no_root_line, write_text_whole
 
 
-def read_note(path, limit):
-    try:
-        if not usable(path) or not os.path.isfile(path):
-            return None, None
-        with open(path, "rb") as f:
-            data = f.read(limit + 1)
-    except (OSError, ValueError):
-        return None, None
-    if len(data) > limit:
-        return None, None
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-
-    return text, hashlib.sha256(data).hexdigest()
-
-
 def cmd_save(args):
+    began = time.monotonic()
     given = os.path.normpath(os.path.abspath(os.path.expanduser(args.note)))
     announce_save(given)
     proc = claude_process()
@@ -88,6 +82,11 @@ def cmd_save(args):
         print(get_withheld(saved["error"]))
         return 1
     text = saved["text"]
+    write_saved(
+        saved["marker"],
+        text,
+        began,
+    )
     shown_age = get_shown_age()
     retired, expired = remove_closed_markers(path, note, shown_age)
     print(get_withheld(f"marker: {path}"))
@@ -146,7 +145,12 @@ def save_locked(
             set_note_time("save", real)
             write_trace({"command": "save", "outcome": "record-not-updated", "error": record_error}, time.monotonic())
 
-        return {"error": None, "text": text, "index": set_index(note, marker, lock_error)}
+        return {
+            "error": None,
+            "marker": marker,
+            "text": text,
+            "index": set_index(note, marker, lock_error),
+        }
     finally:
         if lock is not None:
             os.close(lock)
@@ -175,6 +179,7 @@ def get_new_marker(
         "topic": get_saved_topic(args.topic),
         "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sha256": sha,
+        "checkpoint": create_checkpoint_id(),
     }
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if SESSION_ID.fullmatch(session):
@@ -210,10 +215,8 @@ def remove_closed_markers(
             expired += 1
         else:
             retired += 1
-        try:
-            os.remove(handed_file(other))
-        except OSError:
-            pass
+        remove_quietly(handed_file(other))
+        remove_quietly(get_ended_file(other["_path"]))
 
     return retired, expired
 

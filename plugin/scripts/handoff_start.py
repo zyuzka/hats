@@ -19,7 +19,9 @@ from handoff_consts import (
 )
 from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
-from handoff_files import read_regular, same_path, usable
+from handoff_files import read_note, same_path, usable
+from handoff_events import set_event_of_start, set_given
+from handoff_fresh import get_refusal, get_refused_line, set_branch
 from handoff_markers import (
     checked_markers,
     get_shown_age,
@@ -33,7 +35,6 @@ from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
 from handoff_render import get_list_blocks, get_receiver, get_unlisted_line, render_own
-from handoff_requests import find_requests
 from handoff_taken import (
     find_plan,
     find_plan_temps,
@@ -46,6 +47,7 @@ from handoff_taken import (
     set_unlisted,
 )
 from handoff_text import clip, get_shown, get_topic
+from handoff_walk import find_journal_facts
 from hats_common import unattended
 
 
@@ -81,12 +83,17 @@ def cmd_start(seen):
             return 0
         seen["pid"] = proc[0]
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
+        if own:
+            set_event_of_start(own[0], seen)
         given = handed_session(own[0]) if own and session else None
+        refusal = get_refusal(data, own[0], session, seen) if own and given is None else None
+        if given is not None and given == session:
+            set_branch(data, own[0], session)
         if handoff_state.tell:
             set_unlisted(
                 proc,
                 find_kept_reals(
-                    own,
+                    [] if refusal else own,
                     given,
                     session,
                     markers,
@@ -96,6 +103,7 @@ def cmd_start(seen):
         if not own:
             gone = find_gone_marker(proc)
             if gone is not None:
+                set_event_of_start(gone, seen)
                 seen["outcome"] = "note-gone"
                 say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(gone['note'])}", None)
                 return 0
@@ -106,7 +114,11 @@ def cmd_start(seen):
             seen.update(outcome="handed-elsewhere", handed_to=clip(given))
             say(f"{USER_LINE_START} anchor \"{get_topic(own[0])}\" was already given to {get_receiver(given)}", None)
             return 0
-        text = read_regular(own[0]["note"], SOURCE_SIZE_LIMIT)
+        if refusal:
+            seen["outcome"] = refusal
+            say(get_refused_line(own[0], refusal), None)
+            return 0
+        text, sha = read_note(own[0]["note"], SOURCE_SIZE_LIMIT)
         if text is None:
             seen["outcome"] = "note-unreadable"
             say(
@@ -115,12 +127,15 @@ def cmd_start(seen):
                 None,
             )
             return 0
-        own[0]["_requests"] = find_requests(
+        own[0]["_requests"], own[0]["_after"] = find_journal_facts(
             data,
             own[0],
             session,
             seen,
         )
+        own[0]["_edited"] = is_edited(own[0], sha)
+        if own[0]["_edited"]:
+            seen["edited"] = True
         if not handoff_state.tell:
             say(*get_clear_output(own[0], render_own(own[0], text), None))
         elif not set_given_note(
@@ -137,6 +152,11 @@ def cmd_start(seen):
             record_handed(own[0], session)
         receiver = "none" if not session else ("new" if given is None else "same")
         seen.update(outcome="gave-note", receiver=receiver)
+        set_given(
+            own[0],
+            sha,
+            seen,
+        )
         return 0
     user, model, listed = find_closed_list(cwd, markers, seen)
     say(user, model)
@@ -191,6 +211,12 @@ def find_closed_list(cwd, markers, seen):
     seen.update(outcome="listed", listed=len(shown))
 
     return user, model, [marker["note"] for marker in shown]
+
+
+def is_edited(marker, sha):
+    saved = marker.get("sha256")
+
+    return isinstance(saved, str) and saved != sha
 
 
 def find_gone_marker(proc):
