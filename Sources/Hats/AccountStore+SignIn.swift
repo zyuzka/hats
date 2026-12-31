@@ -2,7 +2,10 @@ import Foundation
 
 extension AccountStore {
     func parkTheLiveLoginBeforeSigningIn(_ target: Account, using configuration: CLIConfiguration) throws {
-        try withOperation { try parkInAnOperation(before: target, using: configuration) }
+        try withOperation {
+            try parkInAnOperation(before: target, using: configuration)
+            try requireTheConsentWasNeeded()
+        }
     }
 
     private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {

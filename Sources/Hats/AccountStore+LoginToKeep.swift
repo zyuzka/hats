@@ -7,8 +7,16 @@ struct LoginToKeep {
     let kept: Data
     var answer: HeldLogin?
     var isStoredKept = false
+    var owner: NamedOwner?
 
     var slot: String { Slot.parked(hat.id) }
+
+    func getIdentity(knowing read: CLIIdentity?) -> CLIIdentity? {
+        guard !isStoredKept else { return hat.identity == nil ? read : nil }
+        guard let owner else { return read }
+
+        return owner.findIdentity(knowing: read, of: hat)
+    }
 }
 
 extension AccountStore {
@@ -19,19 +27,15 @@ extension AccountStore {
     ) throws -> LoginToKeep {
         let stored = try getClaimedStoredLogin(of: hat, among: logins)
         takeTheRenewalNews()
-        let replacing = LoginToKeep(
-            hat: hat,
-            live: live,
-            stored: stored,
-            kept: live
-        )
-        guard let stored, hasExchanged(live) || LiveLoginState.of(live) == .emptied else { return replacing }
+        guard let stored, hasExchanged(live) || LiveLoginState.of(live) == .emptied else {
+            return try getReplacing(stored, by: live, of: hat)
+        }
         let found = try findStayingLogin(
             in: stored,
             of: hat,
             besides: live
         )
-        guard let staying = found else { return replacing }
+        guard let staying = found else { return try getReplacing(stored, by: live, of: hat) }
         journaling("park.storedKept", [
             "owner": hat.email,
             "hat": hat.shortNumber,
@@ -49,6 +53,19 @@ extension AccountStore {
         )
     }
 
+    private func getReplacing(_ stored: Data?, by live: Data, of hat: Account) throws -> LoginToKeep {
+        let login = LoginToKeep(
+            hat: hat,
+            live: live,
+            stored: stored,
+            kept: live,
+            owner: findOwner(of: live, over: stored, of: hat)
+        )
+        try requireConsent(to: login)
+
+        return login
+    }
+
     func setLogin(_ login: LoginToKeep, label: String) throws {
         guard login.kept != login.stored || login.kept == login.live else { return }
         _ = try writeVerified(
@@ -57,6 +74,7 @@ extension AccountStore {
             label: label
         )
         operation?.noteStored(login.kept, in: login.slot)
+        if !login.isStoredKept { anotherOwners.clear(login.hat.id) }
         guard let answer = login.answer else { return }
         renewals.noteStoredByASwitch(answer, in: login.slot)
         setRenewed([login.hat.id: answer.login])

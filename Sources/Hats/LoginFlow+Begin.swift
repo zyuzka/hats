@@ -18,6 +18,7 @@ extension LoginFlow {
     func begin(
         _ id: String,
         expecting: String?,
+        agreeingTo consent: LoginConsent? = nil,
         then done: @escaping Started
     ) {
         guard !isStarting else { return done(.failure(SignInStarting())) }
@@ -25,25 +26,46 @@ extension LoginFlow {
         store.takeATurn(requiring: { [self] in
             guard !isAbandoned else { throw SignInNoLongerWanted() }
         }, { [self] operation, end in
+            operation.consent = consent
             startAndWatch(
                 id,
                 in: operation,
                 expecting: expecting
             ) { [self] result in
-                isStarting = false
-                end()
-                switch result {
-                case .success:
-                    done(result)
-                case .failure(is SignInNoLongerWanted):
-                    Journal.log("signIn.abandonedBeforeItsStart")
-                case .failure(let error):
-                    closeAfterNotStarting(error)
-                    done(result)
+                guard case .failure(let error) = result, let found = error.loginOfAnotherOwner else {
+                    isStarting = false
+                    end()
+                    return finishStarting(result, then: done)
                 }
-                resumeAfterTheAbandoned()
+                end()
+                askAboutTheOwner(found) { [self] mayReplace in
+                    guard mayReplace else {
+                        return finishStarting(.failure(SignInNoLongerWanted()), then: done)
+                    }
+                    isStarting = false
+                    begin(
+                        id,
+                        expecting: expecting,
+                        agreeingTo: found.consent,
+                        then: done
+                    )
+                }
             }
         })
+    }
+
+    private func finishStarting(_ result: Result<Void, Error>, then done: Started) {
+        isStarting = false
+        switch result {
+        case .success:
+            done(result)
+        case .failure(is SignInNoLongerWanted):
+            Journal.log("signIn.abandonedBeforeItsStart")
+        case .failure(let error):
+            closeAfterNotStarting(error)
+            done(result)
+        }
+        resumeAfterTheAbandoned()
     }
 
     private func startAndWatch(

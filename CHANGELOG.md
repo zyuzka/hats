@@ -10,6 +10,12 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats asks before it replaces a login with one of another organization.** Hats knew a hat by its email address, so a
+  login of the same address in another organization, or of another account with that address, took the place of the
+  stored one, and that login was lost. Now a window asks "Replace the login of … with the login of …?" when you put on
+  another hat, sign in to another hat, or sign in to this one. Return and Escape both answer with Cancel. Cancel keeps
+  the stored login, and the login in use stays in use. Auto-switch does not ask: it leaves the hat on, and the row of the
+  hat says why. When Hats cannot tell the organization of one of the two logins, it stores the new one as before.
 - **The plugin's own log joins a saved note with its return after `/clear`.** `runs.log` gets a line for each save, and the
   line of the return names the save, the session that made it, how much text the model got and whether the note was cut.
   The new fields hold no paths, topics or text. They are described in `docs/handoff-events.md`.

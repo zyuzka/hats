@@ -18,12 +18,15 @@ struct CredentialPayload {
     let raw: Data
     let oauth: OAuthBlock?
     let mcpKeys: [String]
+    let owner: ClaudeOwner?
 
     init(raw: Data) {
         self.raw = raw
         let object = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
 
-        if let block = object?["claudeAiOauth"] as? [String: Any],
+        let block = object?["claudeAiOauth"] as? [String: Any]
+        self.owner = block.flatMap(ClaudeOwner.of(login:))
+        if let block,
            let blockData = try? JSONSerialization.data(withJSONObject: block) {
             self.oauth = try? JSONDecoder().decode(OAuthBlock.self, from: blockData)
         } else {
@@ -44,6 +47,8 @@ struct CredentialPayload {
 
         return Self.getRenewalMark(of: token)
     }
+
+    var loginMark: String { Self.getRenewalMark(of: "\(accessToken ?? "")\n\(oauth?.refreshToken ?? "")") }
 
     static func getRenewalMark(of refreshToken: String) -> String {
         SHA256.hash(data: Data(refreshToken.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()

@@ -4,6 +4,8 @@ final class LoginOperation {
     static let mostQuestions = 4
 
     var claimed: [String] = []
+    var consent: LoginConsent?
+    var isConsentUsed = false
     let hatsBefore: [String]
     var needed: Set<String> = []
     private var hats: Set<String>
@@ -46,7 +48,11 @@ final class LoginOperation {
         return name
     }
 
+    var stateFiles: [URL] { names.compactMap(\.facts.stateFile) }
+
     func hasAnAnswer(about accessToken: String) -> Bool { profiles[accessToken] != nil }
+
+    func findAnswer(about accessToken: String) -> ProfileFetch? { profiles[accessToken] }
 
     func findProfile(of accessToken: String) -> ProfileFetch? {
         used.insert(accessToken)

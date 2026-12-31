@@ -29,6 +29,7 @@ enum SwitchError: LocalizedError {
     case storedLoginUnreadable(String, cause: String)
     case storedLoginIsTheLiveOne(String, statedAs: String)
     case liveChangedDuringTheCheck, hatsChangedDuringTheCheck, wornButNotParked(String)
+    case loginOfAnotherOwner(LoginOfAnotherOwner)
     case servicesOfNobodyKnown, servicesHaveNoPlace(String)
 
     var errorDescription: String? {
@@ -51,6 +52,10 @@ enum SwitchError: LocalizedError {
             return "the list of hats changed while Hats checked the logins. Nothing was changed. Try again."
         case .wornButNotParked(let label):
             return "\(label) is on, but its login could not be stored for later. Log in to it again if it is refused."
+        case .loginOfAnotherOwner(let found):
+            return "the login in use and the stored login of \(found.address) are of two different "
+                + "\(found.isOfAnotherAccount ? "accounts" : "organizations"). Hats keeps one login for a hat, so "
+                + "nothing was changed."
         case .servicesOfNobodyKnown:
             return "nobody is logged in, but logins of connected services are left, and Hats cannot tell whose they "
                 + "are. Nothing was changed. Log in to the hat you want again."

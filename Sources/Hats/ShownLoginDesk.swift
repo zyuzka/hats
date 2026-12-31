@@ -1,5 +1,7 @@
 import Foundation
 
+typealias OwnerQuestion = (_ found: LoginOfAnotherOwner, _ answer: @escaping (_ mayReplace: Bool) -> Void) -> Void
+
 final class ShownLoginDesk {
     static let mostLooks = 3
 
@@ -14,6 +16,11 @@ final class ShownLoginDesk {
     var redraw: () -> Void = { Journal.log("shownLogin.redrawIgnored") }
     var present: (Error) -> Void = { _ in Journal.log("shownLogin.errorIgnored") }
 
+    var askAboutTheOwner: OwnerQuestion = { _, answer in
+        Journal.log("shownLogin.ownerQuestionIgnored")
+        answer(false)
+    }
+
     var isSwitching: Bool { !switches.isEmpty }
     var isSwitchingByHand: Bool { switches.contains(true) }
 
@@ -22,6 +29,10 @@ final class ShownLoginDesk {
     func attach(to login: LoginFlow) {
         duty = { [weak login] in login?.duty() ?? .none }
         login.lastTrouble = { [weak self] in self?.lastTrouble }
+        login.askAboutTheOwner = { [weak self] found, answer in
+            guard let self else { return answer(false) }
+            askAboutTheOwner(found, answer)
+        }
         login.syncWithWorld = { [weak self] reporting, claim, configuration, done in
             guard let self else { return done(nil) }
             syncASignIn(
@@ -132,7 +143,7 @@ final class ShownLoginDesk {
             note(outcome.unsettledReason, shownToTheUser: false)
         case .failure(let error):
             note(error.localizedDescription, shownToTheUser: reportingErrors)
-            if reportingErrors { present(error) }
+            if reportingErrors, !error.isAboutAnotherOwner { present(error) }
         }
         redraw()
 

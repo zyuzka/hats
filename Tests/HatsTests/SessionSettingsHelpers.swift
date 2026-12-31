@@ -11,8 +11,9 @@ extension CLI {
 extension AccountStore {
     func findConfigurationOfHats() -> CLIConfiguration { CLIState.getOwnConfiguration(world: system) }
 
-    func atOnce<Value>(_ body: () throws -> Value) throws -> Value {
+    func atOnce<Value>(agreeingTo consent: LoginConsent? = nil, _ body: () throws -> Value) throws -> Value {
         let operation = createOperation { return }
+        operation.consent = consent
         defer { end(operation) }
         let answering = createAnswering()
         while true {

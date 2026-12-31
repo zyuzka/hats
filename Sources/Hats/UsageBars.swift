@@ -70,6 +70,7 @@ enum RowDetail {
     ) -> [RowDetailLine] {
         usageLines(of: row, display: display, handover: handover, timeZone: timeZone, now: now)
             + (row.largeLogin.map { [.text(HatsCopy.skippedForItsSize($0))] } ?? [])
+            + (row.anotherOwner.map { [.text(HatsCopy.keptOnForItsOwner($0))] } ?? [])
     }
 
     private static func usageLines(

@@ -152,7 +152,7 @@ extension AccountStore {
         noteStored(
             owner.id,
             payload: CredentialPayload(raw: outgoing.kept),
-            identity: outgoing.isStoredKept && owner.identity != nil ? nil : identity,
+            identity: outgoing.getIdentity(knowing: identity),
             disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
     }

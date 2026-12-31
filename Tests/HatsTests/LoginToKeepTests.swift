@@ -417,7 +417,7 @@ final class LoginToKeepTests: ShownLoginCase {
                     isExchanged: isKept
                 )
                 try JSONSerialization.data(withJSONObject: [
-                    "oauthAccount": ["emailAddress": a.email, "accountUuid": "number-of-the-folder"],
+                    "oauthAccount": ["emailAddress": a.email, "accountUuid": "number-of-the-person"],
                     "userID": "user-of-the-folder",
                 ])
                     .write(to: home.appendingPathComponent("alt/.claude.json"))
@@ -425,7 +425,7 @@ final class LoginToKeepTests: ShownLoginCase {
                     a.id,
                     payload: CredentialPayload(raw: create("renewed", access: hours(5))),
                     identity: CLIIdentity(
-                        oauthAccount: ["emailAddress": .string(a.email), "accountUuid": .string("number-of-the-hat")],
+                        oauthAccount: ["emailAddress": .string(a.email), "accountUuid": .string("number-of-the-person")],
                         userID: "user-of-the-hat"
                     )
                 )

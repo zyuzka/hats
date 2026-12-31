@@ -49,7 +49,8 @@ extension AccountStore {
             among: seen.logins
         )
         try requireNothingHasMoved(from: seen)
-        try CLIState.writeIdentity(identity, to: stateFileURL)
+        let name = outgoing?.getIdentity(knowing: identity) ?? identity
+        try CLIState.writeIdentity(name, to: stateFileURL)
         var isParked = true
         if let outgoing {
             do {

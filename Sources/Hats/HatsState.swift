@@ -13,6 +13,7 @@ struct HatRowState: Identifiable, Equatable {
     let usageTrouble: UsageTrouble?
     let hasNoLimits: Bool
     let largeLogin: LiveLoginTooLarge?
+    let anotherOwner: LoginOfAnotherOwner?
     let roomSeenAt: Date?
     let askedAt: Date?
     let roseWhileParked: Int?
@@ -32,6 +33,7 @@ struct HatRowState: Identifiable, Equatable {
         usageTrouble: UsageTrouble?,
         hasNoLimits: Bool = false,
         largeLogin: LiveLoginTooLarge? = nil,
+        anotherOwner: LoginOfAnotherOwner? = nil,
         roomSeenAt: Date? = nil,
         askedAt: Date? = nil,
         roseWhileParked: Int? = nil,
@@ -52,6 +54,7 @@ struct HatRowState: Identifiable, Equatable {
         self.usageTrouble = usageTrouble
         self.hasNoLimits = hasNoLimits
         self.largeLogin = isWearing ? nil : largeLogin
+        self.anotherOwner = isWearing ? anotherOwner : nil
         self.roomSeenAt = roomSeenAt
         self.askedAt = askedAt
         self.roseWhileParked = roseWhileParked
@@ -175,7 +178,9 @@ struct HatsSnapshot: Equatable {
     var nextInLine: String? { findNextInLine(at: Date()) }
 
     func findNextInLine(at now: Date) -> String? {
-        settings.autoSwitch.nextHat(
+        guard wearing?.anotherOwner == nil else { return nil }
+
+        return settings.autoSwitch.nextHat(
             after: wearing?.id,
             among: keychain.getReachable(AutoSwitchEngine.eligible(in: rows), wearing: wearing?.id),
             readings: readingByHat,

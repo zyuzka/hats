@@ -30,6 +30,7 @@ struct AutoSwitchWorld: Equatable {
     var endedLogin: EndedLogin?
     var titles: [String: String] = [:]
     var handWorn: HandWornHat?
+    var hasALoginOfAnotherOwner = false
 
     var withEveryRenewedLoginStored: AutoSwitchWorld {
         var world = self
@@ -37,6 +38,8 @@ struct AutoSwitchWorld: Equatable {
 
         return world
     }
+
+    var mustKeepTheWornLogin: Bool { hasALoginOfAnotherOwner && endedLogin == nil }
 
     var withReachableHatsOnly: AutoSwitchWorld {
         var world = self
@@ -110,6 +113,7 @@ enum AutoSwitchEngine {
             at: now
         ).isASwitch
         guard !isWanted || isPossible else {
+            if world.mustKeepTheWornLogin { return .loginOfAnotherOwner }
             if world.keychain.isLiveSlotSilent { return .keychainSilent }
             let isARenewedLoginAllItWaitsFor = choose(
                 policy,
@@ -137,6 +141,7 @@ enum AutoSwitchEngine {
             world: world,
             at: now
         )
+        guard !wanted.isASwitch || !world.mustKeepTheWornLogin else { return .hold }
         guard wanted.isASwitch, world.keychain != .answering else { return wanted }
         let possible = choose(
             policy,

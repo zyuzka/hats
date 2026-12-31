@@ -127,6 +127,8 @@ extension AppDelegate {
             noteTheLoginMoved(record)
         case .failure(is AutoSwitchOvertaken):
             Journal.log("autoSwitch.overtaken", ["to": record.to])
+        case .failure(SwitchError.loginOfAnotherOwner):
+            break
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
             if let notice = previousLoginNotice.findUntold(error, of: outcome) {
