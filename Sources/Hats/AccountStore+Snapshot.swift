@@ -72,6 +72,7 @@ extension AccountStore {
             guard try keychain.read(configuration.credentialService) == live else {
                 throw SwitchError.liveChangedDuringTheCheck
             }
+            try requireNoRenewal(in: configuration)
         } catch {
             operation?.noteTheOutgoingIsStored()
             try? recordCompletedChange("storing the outgoing login")

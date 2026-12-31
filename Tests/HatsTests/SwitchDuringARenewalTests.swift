@@ -181,6 +181,47 @@ final class SwitchDuringARenewalTests: OffMainCase {
         assertHatBIsOn(leaving: "renewed-a")
     }
 
+    func testALockThatComesWhileTheLiveLoginIsReadForTheLastTimeStopsTheWrite() throws {
+        for isStored in [false, true] {
+            store.renewalWaitLimit = 0.3
+            keychain.writes = []
+            var reads = 0
+            finish(putOn(a))
+            try setLive(a, token: "live-a")
+            keychain.writes = []
+            keychain.whenRead = { [unowned self] slot in
+                guard slot == own else { return }
+                reads += 1
+                let isTheOutgoingStored = keychain.writes.contains { $0.service == Slot.parked(a.id) }
+                if isTheOutgoingStored == isStored, isStored || reads == 2 { try? setLock() }
+            }
+            let putting = putOn(b)
+            finish(putting)
+            keychain.whenRead = { _ in }
+
+            assertRenewing(putting)
+            XCTAssertEqual(liveToken, "live-a", "the outgoing login was stored: \(isStored)")
+            XCTAssertEqual(keychain.writes.map(\.service), isStored ? [Slot.parked(a.id)] : [])
+            try FileManager.default.removeItem(at: lock)
+        }
+    }
+
+    func testTheOwnerThatAnthropicNamedIsKnownAfterTheWait() throws {
+        try setLive(a, token: "live-unknown")
+        owners.value = ["live-unknown": says(c)]
+        let storedOfA = token(of: a)
+        try setLock()
+        let putting = putOn(b)
+        runTheMainLoop(until: { waits == 1 })
+        owners.value = [:]
+        try FileManager.default.removeItem(at: lock)
+        finish(putting)
+
+        XCTAssertTrue(try XCTUnwrap(putting.done).get())
+        XCTAssertEqual(token(of: c), "live-unknown")
+        XCTAssertEqual(token(of: a), storedOfA)
+    }
+
     func testALockThatComesLateAndStaysLeavesTheLiveLogin() throws {
         store.renewalWaitLimit = 0.3
         setLockWhenTheOutgoingIsStored()

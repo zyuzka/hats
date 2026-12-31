@@ -24,6 +24,7 @@ extension AccountStore {
     func requireNothingHasMoved(from seen: LoginsBeforeTheSwitch) throws {
         try requireNoRenewal(in: seen.configuration)
         try requireNothingHasMoved(from: seen.live, using: seen.configuration)
+        try requireNoRenewal(in: seen.configuration)
     }
 
     func getOwner(ofTheLiveLoginIn seen: LoginsBeforeTheSwitch, statedAs stated: String?) throws -> LiveLoginOwner? {

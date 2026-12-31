@@ -13,6 +13,7 @@ final class LoginOperation {
     private let mustStillHold: () throws -> Void
     private var names: [StatedName] = []
     private var profiles: [String: ProfileFetch] = [:]
+    private var provenOwners: [String: ProfileFetch] = [:]
     private var used: Set<String> = []
     private var sessionSlots: [String]??
     private var stored: [String: Data?] = [:]
@@ -41,6 +42,7 @@ final class LoginOperation {
 
     private func forgetTheAnswers() {
         names = []
+        provenOwners.merge(profiles.filter { $0.value.identity != nil }) { $1 }
         profiles = [:]
         used = []
         sessionSlots = nil
@@ -72,14 +74,16 @@ final class LoginOperation {
 
     var stateFiles: [URL] { names.compactMap(\.facts.stateFile) }
 
-    func hasAnAnswer(about accessToken: String) -> Bool { profiles[accessToken] != nil }
+    func hasAnAnswer(about accessToken: String) -> Bool { findAnswer(about: accessToken) != nil }
 
-    func findAnswer(about accessToken: String) -> ProfileFetch? { profiles[accessToken] }
+    func findAnswer(about accessToken: String) -> ProfileFetch? {
+        profiles[accessToken] ?? provenOwners[accessToken]
+    }
 
     func findProfile(of accessToken: String) -> ProfileFetch? {
         used.insert(accessToken)
 
-        return profiles[accessToken]
+        return findAnswer(about: accessToken)
     }
 
     func startOver() { used = [] }
