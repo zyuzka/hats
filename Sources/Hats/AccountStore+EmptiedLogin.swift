@@ -96,14 +96,14 @@ extension AccountStore {
             statedAs: stated,
             in: stateFileURL
         )
+        let incoming = services.flatMap { $0.hat.id == seen.target.id ? $0.kept : nil } ?? seen.incoming
+        try requireRoom(for: incoming, of: seen.target, in: seen.liveSlot)
         try requireNothingHasMoved(from: seen)
-        var incoming = seen.incoming
         if let services {
             try store(services)
-            if services.hat.id == seen.target.id { incoming = services.kept }
             try requireNothingHasMoved(from: seen)
         }
-        try putLive(seen.createCopy(putting: incoming), statedIn: stateFileURL)
+        try putLive(seen.createCopy(putting: incoming), statedIn: stateFileURL, keptWith: services?.hat)
         try noteTheSwitchDone(
             seen.target.id,
             target: seen.target,

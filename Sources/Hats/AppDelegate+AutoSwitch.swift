@@ -2,6 +2,7 @@ import AppKit
 
 extension AppDelegate {
     func decideAutoSwitch(from call: AutoSwitchCall) {
+        previousLoginNotice.forget(whenProvenAt: usage.wornLoginProvenAt)
         let snapshot = popover.model.snapshot
         let now = Date()
         let world = getAutoSwitchWorld(from: call)
@@ -104,6 +105,7 @@ extension AppDelegate {
         }
         switch outcome.getSwitch(from: result) {
         case .success(true):
+            previousLoginNotice.forget()
             settings.autoSwitchRecord = record
             saveSettings()
             Journal.log("autoSwitch.done", [
@@ -127,6 +129,10 @@ extension AppDelegate {
             Journal.log("autoSwitch.overtaken", ["to": record.to])
         case .failure(let error):
             Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
+            if let notice = previousLoginNotice.findUntold(error, of: outcome) {
+                Notifier.postShownInFront(title: notice.title, body: notice.body)
+            }
+            guard !(error is PreviousLoginTooLarge) else { return }
             loginEnd.tellTheFailure(of: outcome, because: error, title: titles)
         }
     }

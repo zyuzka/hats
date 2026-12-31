@@ -19,13 +19,16 @@ extension AutoSwitchWatch {
 
     static func recordAfterARenewal(
         _ renewal: (refreshToken: String, scopes: [String]),
-        in service: String,
+        in slot: (service: String, raw: Data),
         for id: String,
         in batch: inout Batch,
         world: UsageWorld
     ) {
-        switch Self.getRenewalStep(renewal, in: service, knowing: batch, world: world) {
+        switch Self.getRenewalStep(renewal, in: slot.service, knowing: batch, world: world) {
         case .minted(let login):
+            if let stored = CredentialRewrite.merged(slot.raw, with: login) {
+                batch.noteTheSize(of: stored, storedFor: id, in: world)
+            }
             let seen = SeenLogin(token: login.accessToken, isWorn: false)
             batch.logins[id] = seen
             if let owner = Self.findAnotherOwner(

@@ -106,6 +106,7 @@ extension AppDelegate {
                 guard HandWear.isWorn(after: result) else { return }
                 settings.autoSwitchRecord = nil
                 saveSettings()
+                previousLoginNotice.forget()
             },
             refusing: { [self] error in createRefusalFlow(polling: .person).take(error, of: id) },
             done: { [self] result in
