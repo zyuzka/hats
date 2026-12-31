@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
+  off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
+  kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces
+  it. When it changed, Hats leaves it in place: a change by hand asks you to try again, and auto-switch tries later.
 - **A second copy of Hats no longer erases a stored login.** Two copies in different folders could run together, for
   example one in Applications and one you built. Each kept its own list of hats, so one copy deleted the login of a hat
   that you added in the other and removed the hat from the list. Now the second copy says that Hats is already running

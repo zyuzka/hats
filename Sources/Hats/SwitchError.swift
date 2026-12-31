@@ -46,7 +46,7 @@ enum SwitchError: LocalizedError {
             return "\(label)'s stored login is already live under the name \(stated), and Hats could not ask "
                 + "Anthropic whose it is. Nothing was changed. Try again online, or log in as \(label) again."
         case .liveChangedDuringTheCheck:
-            return "a login or the account name changed while Hats checked them. Nothing was changed. Try again."
+            return "a login or the account name changed while Hats checked them. Hats did not replace the live login. Try again."
         case .hatsChangedDuringTheCheck:
             return "the list of hats changed while Hats checked the logins. Nothing was changed. Try again."
         case .wornButNotParked(let label):

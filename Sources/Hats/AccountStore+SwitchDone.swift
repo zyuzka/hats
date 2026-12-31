@@ -61,7 +61,10 @@ extension AccountStore {
             }
         }
         try requireNothingHasMoved(from: seen)
-        if let outgoing { try park(outgoing, statedIn: stateFile) }
+        if let outgoing {
+            try park(outgoing, statedIn: stateFile)
+            try requireTheLiveLogin(outgoing.live, in: seen.liveSlot)
+        }
         try putLive(seen, statedIn: stateFileURL)
         try noteTheSwitchDone(
             seen.target.id,

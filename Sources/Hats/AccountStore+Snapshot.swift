@@ -66,6 +66,15 @@ extension AccountStore {
         try operation?.requireEveryAnswerIsUsed()
     }
 
+    func requireTheLiveLogin(_ live: Data, in slot: String) throws {
+        do {
+            guard try keychain.read(slot) == live else { throw SwitchError.liveChangedDuringTheCheck }
+        } catch {
+            try? recordCompletedChange("storing the outgoing login")
+            throw error
+        }
+    }
+
     private func getComparedLogins(
         using configuration: CLIConfiguration,
         needingTheName: Bool,
