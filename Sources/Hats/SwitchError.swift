@@ -53,9 +53,9 @@ enum SwitchError: LocalizedError {
         case .claudeCodeIsRenewing:
             return "Claude Code is renewing its login. Try again in a moment."
         case .liveLoginIsInAFile(let path):
-            return "Claude Code keeps the login in use in the file \(path), because it could not write it to the "
-                + "keychain. Hats would lose that login, so nothing was changed. Unlock the keychain, then log in to "
-                + "the hat you want again."
+            return "the login in use is in the file \(path) and not in the keychain. Claude Code does that when it "
+                + "cannot write to the keychain. Changing the hat would lose that login, so Hats did not change it. "
+                + "Unlock the keychain, log in to the hat in use again, then change the hat."
         case .hatsChangedDuringTheCheck:
             return "the list of hats changed while Hats checked the logins. Nothing was changed. Try again."
         case .wornButNotParked(let label):

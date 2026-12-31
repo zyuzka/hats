@@ -80,6 +80,7 @@ extension AccountStore {
             throw CLIStateError.noIdentityStored(seen.target.display)
         }
 
+        try requireTheLoginIsNotInAFile(seen.live, in: seen.configuration)
         try rollingBackOnFailure(
             incoming: seen.incoming,
             previous: PreviousLogin(login: seen.live, keptWith: owner, stateFile: stateFileURL),

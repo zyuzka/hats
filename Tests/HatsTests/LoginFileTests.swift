@@ -36,8 +36,46 @@ final class LoginFileTests: WornLoginCase {
         }
     }
 
+    func testALoginThatMovesToTheFileBeforeTheWriteStopsTheSwitch() throws {
+        func prepare() throws {
+            try wearA(endsIn: 3600)
+            keychain.contents[own] = nil
+            openTheMenu()
+            keychain.writes = []
+        }
+        try prepare()
+        var last = 0
+        keychain.whenRead = { [unowned self] in if $0 == own, keychain.writes.isEmpty { last += 1 } }
+        XCTAssertTrue(try wearByHand(b))
+        keychain.whenRead = { _ in }
+
+        try prepare()
+        let kept = try login("in-the-file", endsIn: 3600)
+        var reads = 0
+        keychain.whenRead = { [unowned self] in
+            if $0 == own { reads += 1 }
+            if $0 == own, reads == last { try? setFile(kept) }
+        }
+        XCTAssertThrowsError(try wearByHand(b)) {
+            guard case SwitchError.liveLoginIsInAFile = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(reads, last, "the file came with the last read")
+        XCTAssertEqual(keychain.writes.map(\.service), [])
+        XCTAssertEqual(store.activeID, a.id)
+    }
+
+    func testAFileThatIsNotPlainIsNotWaitedFor() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        XCTAssertEqual(mkfifo(file.path, 0o600), 0)
+        try wearA(endsIn: 3600)
+        keychain.contents[own] = nil
+        openTheMenu()
+
+        XCTAssertTrue(try wearByHand(b))
+    }
+
     func testAFileWithoutALoginDoesNotStopTheSwitch() throws {
-        for data in [Data(), Data("{".utf8), Data("{}".utf8), try emptied(services: ["server"])] {
+        for data in [Data(), Data("{".utf8), Data("{}".utf8), try emptied(services: ["server"]), try login("ended", endsIn: -60)] {
             try wearA(endsIn: 3600)
             keychain.contents[own] = nil
             openTheMenu()

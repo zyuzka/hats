@@ -10,15 +10,18 @@ struct LoginFile {
             .appendingPathComponent(Self.name)
     }
 
-    var holdsALogin: Bool {
-        url.flatMap { try? Data(contentsOf: $0) }.map { LiveLoginState.of($0).isHolding } ?? false
+    func holdsALogin(at now: Date = Date()) -> Bool {
+        guard let url, let data = try? PrivateFile(url: url).read(),
+              case .holding(let endsAt) = LiveLoginState.of(data) else { return false }
+
+        return endsAt.map { $0 > now } ?? true
     }
 }
 
 extension AccountStore {
     func requireTheLoginIsNotInAFile(_ live: Data?, in configuration: CLIConfiguration) throws {
         let file = LoginFile(of: configuration)
-        guard live == nil, file.holdsALogin, let path = file.url?.path else { return }
+        guard live == nil, file.holdsALogin(), let path = file.url?.path else { return }
 
         throw SwitchError.liveLoginIsInAFile(path)
     }
