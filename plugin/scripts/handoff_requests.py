@@ -263,6 +263,20 @@ def get_content(entry):
     return message.get("content") if isinstance(message, dict) else None
 
 
+def get_parts(entry, kind):
+    content = get_content(entry)
+    if not isinstance(content, list):
+        return []
+
+    return [part for part in content if isinstance(part, dict) and part.get("type") == kind]
+
+
+def get_command(given):
+    command = given.get("command")
+
+    return command.strip() if isinstance(command, str) else ""
+
+
 def get_content_text(content):
     if isinstance(content, str):
         return content

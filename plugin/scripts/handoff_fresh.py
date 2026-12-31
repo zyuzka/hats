@@ -3,6 +3,7 @@
 Part of handoff.py, which holds the contract of the whole hook."""
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -15,6 +16,8 @@ from handoff_consts import (
     ENDED_BUDGET_S,
     ENDED_LIMIT,
     FUTURE_SPARE,
+    OWN_STAGE_END,
+    OWN_STAGES_FOLDER,
     REFUSED_CLEARED_AGAIN,
     REFUSED_EXPIRED,
     REFUSED_OTHER_SESSION,
@@ -29,10 +32,20 @@ from handoff_files import get_small_json, usable
 from handoff_markers import get_ended_file, get_shown_age, marker_file, saved_time, session_id
 from handoff_paths import state_dir
 from handoff_proc import claude_process
-from handoff_requests import get_journal_entry, get_lines_from_end, get_open_journal, get_sent_time, get_until
+from handoff_requests import (
+    get_command,
+    get_journal_entry,
+    get_lines_from_end,
+    get_open_journal,
+    get_parts,
+    get_sent_time,
+    get_until,
+)
 from handoff_runlog import write_trace
 from handoff_text import clip, get_shown, get_topic
 from hats_common import get_state_root, write_text_whole
+
+SAVE_CALL = re.compile(r"/handoff\.py\"?\s+save\s")
 
 
 def get_refusal(
@@ -103,32 +116,53 @@ def is_branch(
 ):
     """Whether the session that ended is a copy (/branch) of the one that saved the note, made after the save.
 
-    /branch copies the conversation into the journal of a new session, so the output of the save itself stands there;
-    any other session of the process has no such output later than saved_at, or its own save would be the marker."""
+    /branch copies the conversation into the journal of a new session, so the call of the save and its output stand
+    there; any other session of the process has no such call with an output later than saved_at, or its own save would
+    be the marker. The output alone is not enough: a session can read it from a file."""
     given = data.get("transcript_path")
     if not usable(given) or not os.path.isabs(given):
         return False
     fd, size = get_open_journal(os.path.join(os.path.dirname(given), ended + ".jsonl"))
     if fd is None:
         return False
-    name = os.path.basename(marker["_path"]).encode("utf-8")
     try:
-        return any(name in line and is_save_output(
-            line,
+        return has_save(
+            get_lines_from_end(
+                fd,
+                size,
+                get_until(),
+            ),
             marker,
             saved,
-        ) for line in get_lines_from_end(
-            fd,
-            size,
-            get_until(),
-        ))
+        )
     except TimeoutError:
         return False
     finally:
         os.close(fd)
 
 
-def is_save_output(
+def has_save(
+    lines,
+    marker,
+    saved,
+):
+    """Whether the lines, newest first, hold the output of this save and, before it, the call that made it."""
+    name = os.path.basename(marker["_path"]).encode("utf-8")
+    calls = set()
+    for line in lines:
+        if name in line:
+            calls |= get_save_output_calls(
+                line,
+                marker,
+                saved,
+            )
+        if calls and b"tool_use" in line and is_save_call(line, calls):
+            return True
+
+    return False
+
+
+def get_save_output_calls(
     line,
     marker,
     saved,
@@ -138,9 +172,35 @@ def is_save_output(
     stdout = result.get("stdout") if isinstance(result, dict) else None
     sent = get_sent_time(entry) if entry else None
     if entry is None or entry.get("type") != "user" or not isinstance(stdout, str) or sent is None:
+        return set()
+    if sent < saved or f"marker: {marker['_path']}" not in stdout.split("\n"):
+        return set()
+
+    return {part["tool_use_id"] for part in get_parts(entry, "tool_result") if isinstance(part.get("tool_use_id"), str)}
+
+
+def is_save_call(line, calls):
+    entry = get_journal_entry(line)
+    if entry is None or entry.get("type") != "assistant":
         return False
 
-    return sent >= saved and f"marker: {marker['_path']}" in stdout.split("\n")
+    return any(
+        part.get("id") in calls and isinstance(part.get("input"), dict) and SAVE_CALL.search(get_command(part["input"]))
+        for part in get_parts(entry, "tool_use")
+    )
+
+
+def set_branch(data, marker, session):
+    """Names the branch once more for a note given again to the same session, so its journal is read as the first time."""
+    try:
+        find_refusal(
+            data,
+            marker,
+            session,
+            {},
+        )
+    except Exception:
+        return
 
 
 def is_cleared_by_mod(marker):
@@ -149,7 +209,24 @@ def is_cleared_by_mod(marker):
     root, session, saved = get_state_root(), marker.get("session"), saved_time(marker)
     if root is None or session is None or saved is None:
         return False
-    state, data = get_small_json(os.path.join(root, STAGES_FOLDER, session + ".json"), STAGE_LIMIT)
+    files = [
+        os.path.join(root, OWN_STAGES_FOLDER, session + OWN_STAGE_END),
+        os.path.join(root, STAGES_FOLDER, session + ".json"),
+    ]
+
+    return any(is_cleared_stage(
+        path,
+        marker,
+        saved,
+    ) for path in files)
+
+
+def is_cleared_stage(
+    path,
+    marker,
+    saved,
+):
+    state, data = get_small_json(path, STAGE_LIMIT)
     if state != "ok" or not isinstance(data, dict) or data.get("stage") != "cleared":
         return False
     at, named = get_time(data.get("at")), data.get("marker")

@@ -20,12 +20,13 @@ from handoff_requests import (
     find_journal,
     get_block,
     get_chain,
-    get_content,
+    get_command,
     get_content_text,
     get_entry,
     get_lines_from_end,
     get_message_text,
     get_open_journal,
+    get_parts,
     get_sent_time,
     get_until,
     is_not_request,
@@ -39,6 +40,7 @@ QUOTED = re.compile(r"\"[^\"]*\"|'[^']*'")
 MORE_COMMANDS = re.compile(r"[;&\n`>]|\$\(")
 OWN_SCRIPT = re.compile(r"sh \"[^\"]*/scripts/py\.sh\" \"[^\"]*/scripts/(?P<name>handoff|anchor-steps)\.py\"")
 OWN_GIT = re.compile(r"git (?:-C \S+ )?(?:status -sb|log --oneline|stash list)(?:\s|$)")
+READ_PIPES = re.compile(r"(?:\s*\|\s*(?:cat|grep|head|tail|wc)\b[^|]*)*$")
 AFTER_STEPS_LINE = "after anchor:"
 
 
@@ -257,14 +259,6 @@ def is_turn_start(entry):
     return is_named or get_message_text(entry).startswith(COMMAND_START)
 
 
-def get_parts(entry, kind):
-    content = get_content(entry)
-    if not isinstance(content, list):
-        return []
-
-    return [part for part in content if isinstance(part, dict) and part.get("type") == kind]
-
-
 def get_after_steps_ids(entry):
     """The calls whose output lists the user's own steps after the anchor."""
     return {
@@ -293,15 +287,10 @@ def is_anchor_call(walk, given):
     if given.get("file_path") in (walk["note"], walk["index"]):
         return True
     command = get_command(given)
-    is_single = MORE_COMMANDS.search(QUOTED.sub("", command.replace("2>&1", ""))) is None
+    bare = QUOTED.sub("", command.replace("2>&1", ""))
+    is_single = MORE_COMMANDS.search(bare) is None and READ_PIPES.fullmatch(bare[len(bare.split("|")[0]):]) is not None
 
     return is_single and bool(OWN_SCRIPT.match(command) or OWN_GIT.match(command))
-
-
-def get_command(given):
-    command = given.get("command")
-
-    return command.strip() if isinstance(command, str) else ""
 
 
 def get_after(

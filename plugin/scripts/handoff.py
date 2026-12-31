@@ -325,8 +325,9 @@ says so in `ended`: `same`, `branch`, `other`, `no-session` (the marker names no
 `old-record` or `new-session`; a check that raised gives the note as before and leaves `fresh` "error" with
 `fresh_error`. `ended` writes a line of its own: `recorded`, `no-process`, `bad-input` or `error`.
 `branch` is a session made with /branch after the save: it has a session id of its own, and its journal is a copy of the
-conversation (sessions.md of the Claude Code documentation, read 2026-12-31), so the output of the save, the line
-"marker: <path>" of this marker, stands in it at saved_at or later (is_branch). Such a session counts as the one
+conversation (sessions.md of the Claude Code documentation, read 2026-12-31), so the call `handoff.py save` and its
+output, the line "marker: <path>" of this marker at saved_at or later, stand in it (is_branch); the output alone, read
+from a file, does not count. Such a session counts as the one
 that saved the note, and its journal is read below. No field of a journal line that names the session a branch came from was
 found: none of the 795 journals on the machine has one, and the program 2.1.358 holds no key `forkedFrom`.
 A note that goes back can still be behind the work. handoff_walk.py goes through the journal of the session that
@@ -343,10 +344,10 @@ limit, a gap) or met a message whose time cannot be read.
 With no message, a call of Edit, Write, Bash or Agent after the save gives "the session went on working after the
 save", without a number. The steps of the anchor itself are not such a call: the note, MEMORY.md beside it,
 handoff.py and anchor-steps.py through py.sh, `git status -sb`, `git log --oneline` and `git stash list`, each as a
-single command; and, once anchor-steps.py has listed steps under `after anchor:`, every call to the end of that turn.
+single command, piped at most into cat, grep, head, tail or wc; and, once anchor-steps.py has listed steps under `after anchor:`, every call to the end of that turn.
 When the journal does not say (the reasons `late`, `error`, `no-journal`, `not-reached`, `no-time`), the first line
 says that this could not be checked. The mod's own /clear is the exception: its stage file
-(session-thresholds/<session>.json of the Hats folder) says `cleared` with this marker, not older than the save and at
+(stop-snapshots/<session>-mod.json, or its copy session-thresholds/<session>.json, of the Hats folder) says `cleared` with this marker, not older than the save and at
 most 2 minutes old. The mod lets no input in between the save and that /clear, so the text is the one of before, also when
 the turn of the anchor made another call; runs.log has `cleared_by` "mod". A marker without a session id and an input
 without transcript_path leave the text of before too: nothing names the journal.

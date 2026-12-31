@@ -20,7 +20,7 @@ from handoff_consts import (
 from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
 from handoff_files import read_note, same_path, usable
-from handoff_fresh import get_refusal, get_refused_line
+from handoff_fresh import get_refusal, get_refused_line, set_branch
 from handoff_markers import (
     checked_markers,
     get_shown_age,
@@ -84,6 +84,8 @@ def cmd_start(seen):
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
         given = handed_session(own[0]) if own and session else None
         refusal = get_refusal(data, own[0], session, seen) if own and given is None else None
+        if given is not None and given == session:
+            set_branch(data, own[0], session)
         if handoff_state.tell:
             set_unlisted(
                 proc,

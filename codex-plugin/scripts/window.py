@@ -149,34 +149,41 @@ def is_swept(name, info, now):
     return bool(LEFT_TEMPORARY.fullmatch(name)) and now - info.st_mtime > TEMPORARY_AGE_S
 
 
-def sweep(fd, is_old):
-    """Removes old files through the descriptor alone: a folder swapped for a link later is not followed."""
+def sweep(fd, *rules):
+    """Removes old files through the descriptor alone: a folder swapped for a link later is not followed. Each rule
+    goes over the folder as the one before it left it."""
     try:
         now = time.time()
-        for name in os.listdir(fd):
-            try:
-                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
-                if stat.S_ISREG(info.st_mode) and is_old(name, info, now):
-                    os.unlink(name, dir_fd=fd)
-            except OSError:
-                continue
+        for is_old in rules:
+            sweep_once(fd, is_old, now)
     finally:
         os.close(fd)
+
+
+def sweep_once(fd, is_old, now):
+    for name in os.listdir(fd):
+        try:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISREG(info.st_mode) and is_old(name, info, now):
+                os.unlink(name, dir_fd=fd)
+        except OSError:
+            continue
 
 
 def is_old_state(name, info, now):
     return bool(NOTE_STATE.fullmatch(name)) and now - info.st_mtime > MAX_AGE_S
 
 
-def find_note_of(name, fd):
-    """The note beside this state file, (name, info), or None: the state says that the note was handed back."""
+def has_note(name, fd):
+    """Whether the note of this state file is still there: the state says that the note was handed back."""
     if name.startswith(".") or not name.endswith(STATE_END):
-        return None
-    note = name[:-len(STATE_END)] + ".md"
+        return False
     try:
-        return note, os.stat(note, dir_fd=fd, follow_symlinks=False)
+        os.stat(name[:-len(STATE_END)] + ".md", dir_fd=fd, follow_symlinks=False)
     except FileNotFoundError:
-        return None
+        return False
+
+    return True
 
 
 def is_old_note(name, info, now, days):
@@ -199,14 +206,10 @@ def sweep_notes(session):
     def is_removed_note(name, info, now):
         return days is not None and name != session + ".md" and is_old_note(name, info, now, days)
 
-    def is_old(name, info, now):
-        if not is_old_state(name, info, now):
-            return is_removed_note(name, info, now)
-        note = find_note_of(name, fd)
+    def is_left_state(name, info, now):
+        return is_old_state(name, info, now) and not has_note(name, fd)
 
-        return note is None or is_removed_note(*note, now)
-
-    sweep(fd, is_old)
+    sweep(fd, is_removed_note, is_left_state)
 
 
 def record_window(data, session, reading):

@@ -528,6 +528,14 @@ for state_case in "90|40|yes" "90|91|no" "null|400|yes" "30|40|own"; do
   equal "state sweep, term $days, $age days ($kept): the state goes with its note" "$(ls "$notes" | tr '\n' ' ')" "$want"
 done
 
+bare_reset; printf '{"keep_notes_days": 30}' > "$root/window-thresholds.json"; percent_of 20 > "$tr"; mkdir -m 700 "$notes"
+for f in other.md other.state.json; do printf '{}' > "$notes/$f"
+  python3 -I -c 'import os,sys,time; t=time.time()-40*86400; os.utime(sys.argv[1],(t,t))' "$notes/$f"; done
+chflags uchg "$notes/other.md"
+run_window "$(input Stop)" >/dev/null
+chflags nouchg "$notes/other.md"
+equal "state sweep, the note cannot be removed: the state stays with it" "$(ls "$notes" | tr '\n' ' ')" "other.md other.state.json "
+
 # 11d. The note goes by keep_notes_days, state and temporary files by 30 days. One table for Hats and both
 # plugins (keep-notes-days.json): for each text of window-thresholds.json, a note one day short of the term
 # stays and one a day past it goes; with no term even a note 400 days old stays.

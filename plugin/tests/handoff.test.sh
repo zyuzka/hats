@@ -3605,7 +3605,7 @@ saved_point="2026-12-01T12:00:00Z"
 said() {  # said <file> <time|kind|text>... — the journal of the session, one chain; kinds: human, queued, taken, image, peer, agent, gap;
   # mid, mid-image, mid-peer — sent in the middle of a turn; same — the message of the step before it once more; skill, by-mod,
   # builtin — a command; task — a turn a background task started; call — <tool>:<command or path>; steps — the command
-  # that lists the own steps, with its output; saved — the output of save
+  # that lists the own steps, with its output; saved — save with its output; printed — that output read from a file
   mkdir -p "$jdir"
   python3 -I - "$@" <<'EOF'
 import json
@@ -3643,8 +3643,14 @@ for index, step in enumerate(sys.argv[2:]):
             parent = entry["uuid"]
             entry = {"parentUuid": parent, "isSidechain": False, "uuid": "r%d" % index, "timestamp": at, "type": "user",
                      "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t%d" % index, "content": text.replace("/", "\n")}]}}
-    elif kind == "saved":
-        entry.update(type="user", message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]}, toolUseResult={"stdout": text + "\nindex updated", "stderr": ""})
+    elif kind in ("saved", "printed"):
+        command = OWN + '/scripts/handoff.py" save --note "/n.md"' if kind == "saved" else "cat /tmp/save-output.txt"
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "tool_use", "id": "t%d" % index, "name": "Bash", "input": {"command": command}}]})
+        put(entry)
+        parent = entry["uuid"]
+        entry = {"parentUuid": parent, "isSidechain": False, "uuid": "r%d" % index, "timestamp": at, "type": "user",
+                 "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t%d" % index, "content": text}]},
+                 "toolUseResult": {"stdout": text + "\nindex updated", "stderr": ""}}
     elif kind in SOURCES:
         content = [{"type": "image", "source": {}}] if kind == "image" else text
         entry.update(type="user", message={"role": "user", "content": content}, origin={"kind": "human"}, promptSource=SOURCES[kind])
@@ -3802,9 +3808,9 @@ after_line() {  # after_line <words> — «went-on», «unchecked» or how many 
   printf '[handoff] The note "задача А" was saved %s by this same Claude process; %s: %s' "$saved_point" "$words" "$real_note"
 }
 mod_cleared() {  # mod_cleared <at> [stage] [marker] — the stage file of the mod for the session that saved the note
-  mkdir -p "$hats_home/session-thresholds"
-  printf '{"session": "%s", "stage": "%s", "marker": "%s", "at": "%s"}' "$old_sid" "${2:-cleared}" "${3:-$markers/$own_mark.json}" "$1" \
-    >"$hats_home/session-thresholds/$old_sid.json"
+  local file="$hats_home/${MOD_FILE:-session-thresholds/$old_sid.json}"
+  mkdir -p "$(dirname "$file")"
+  printf '{"session": "%s", "stage": "%s", "marker": "%s", "at": "%s"}' "$old_sid" "${2:-cleared}" "${3:-$markers/$own_mark.json}" "$1" >"$file"
 }
 after_case() {  # after_case <label> <words or -> <runs.log after> <steps...> — «-»: the first line as before; MOD — arguments of mod_cleared
   local label="$1" words="$2" logged="$3" want; shift 3
@@ -3849,7 +3855,8 @@ after_case "a built-in command, the anchor command and one a mod ran are not" - 
 
 # the session went on by itself after the save: calls that work on the task, not the steps of the anchor
 own_script='sh "/p/scripts/py.sh" "/p/scripts'
-for call in "Edit:/work/a.py" "Write:/work/a.py" "Bash:make test" "Agent:x" "Bash:$own_script/handoff.py\" check /n && make" "Bash:git -C /r status -sb; make" "Bash:git commit -m x"; do
+for call in "Edit:/work/a.py" "Write:/work/a.py" "Bash:make test" "Agent:x" "Bash:$own_script/handoff.py\" check /n && make" "Bash:git -C /r status -sb; make" "Bash:git commit -m x" \
+  "Bash:git status -sb | tee status.txt" "Bash:git status -sb | grep M | xargs rm" "Bash:git stash list || make"; do
   after_case "the turn went on after the save, «${call}»" went-on 0 "$before_save" "$anchor_word" "$at_save" "2026-12-01T12:00:05.000Z|call|$call" "2026-12-01T12:00:09.000Z|agent|готово"
   same "the turn went on, «${call}»: runs.log" true "$(log_field went_on)"
 done
@@ -3871,6 +3878,9 @@ after_case "a turn after the own steps is work" went-on 0 "$before_save" "$ancho
 mod_at="2026-12-01T12:59:50Z"
 MOD="$mod_at" after_case "cleared by the mod, the walk is cut short" - '"not-reached"' "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
 same "cleared by the mod: runs.log" '"mod"' "$(log_field cleared_by)"
+rm -rf "$hats_home/session-thresholds"
+MOD_FILE="stop-snapshots/$old_sid-mod.json" MOD="$mod_at" after_case "cleared by the mod, only its own file says so" - '"not-reached"' "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
+rm -f "$hats_home/stop-snapshots/$old_sid-mod.json"
 MOD="$mod_at" after_case "cleared by the mod, a call in the turn of the anchor" - 0 "$before_save" "$at_save" "2026-12-01T12:00:05.000Z|call|Bash:grep -n x /n"
 MOD="$mod_at" after_case "cleared by the mod, a later turn worked" went-on 0 "$before_save" "$at_save" "2026-12-01T12:05:00.000Z|task|" "2026-12-01T12:05:05.000Z|call|Bash:make"
 MOD="$mod_at" after_case "cleared by the mod, a message after the save" "1 message" 1 "$before_save" "$at_save" "$later"
@@ -3892,6 +3902,12 @@ same "/branch after the save: runs.log" '"branch"' "$(log_field ended)"
 has "/branch after the save: the last messages come from the branch" "| user: сделай отчёт" "$out"
 branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|$marker_line" "$at_save" "$later"
 same "/branch after the save, a message in the branch" "$(after_line "1 message")" "$(printf '%s\n' "$out" | head -1)"
+has "/branch after the save: the message of the branch" "| user: раз" "$out"
+same "/branch after the save, the hook again for the same session: the same text" "$out" "$(start_at "2026-12-01T13:00:01Z")"
+branch_case "x" "$before_save" "$at_save" "2026-12-01T12:10:00.000Z|printed|$marker_line" "$later"
+refused "a session that read the output of the save from a file" "$out" other-session "$other_reason"
+branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|$marker_line" "2026-12-01T12:10:00.000Z|printed|$marker_line"
+same "/branch after the save, its output read from a file later" '"branch"' "$(log_field ended)"
 branch_case "x" "$before_save" "$at_save" "$later"
 refused "a session without the output of the save" "$out" other-session "$other_reason"
 branch_case "x" "2026-12-01T11:59:59.900Z|saved|$marker_line" "$later"
