@@ -100,7 +100,7 @@ final class AnotherOwnerFaceTests: XCTestCase {
             ("AppDelegate+Sync.swift", "answer(HatDialogs.hasConfirmedReplacing(found))"),
             ("main.swift", "usage.memory.owners.getIdentity(of: SeenLogin(token: login.accessToken, isWorn: true))"),
             ("AppDelegate+Redraw.swift", "anotherOwner: findLoginOfAnotherOwner(for: hat),"),
-            ("AppDelegate+AutoSwitch.swift", "guard !error.isAboutAnotherOwner else { return }"),
+            ("AppDelegate+AutoSwitch.swift", "case .failure(SwitchError.loginOfAnotherOwner):\n            break"),
             ("AppDelegate+HandWear.swift", "case .failure(SwitchError.loginOfAnotherOwner):\n                    break"),
         ] {
             let source = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)

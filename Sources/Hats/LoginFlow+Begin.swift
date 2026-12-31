@@ -32,7 +32,7 @@ extension LoginFlow {
                 in: operation,
                 expecting: expecting
             ) { [self] result in
-                guard case .failure(let error) = result, let found = error.loginOfAnotherOwner, !isAbandoned else {
+                guard case .failure(let error) = result, let found = error.loginOfAnotherOwner else {
                     isStarting = false
                     end()
                     return finishStarting(result, then: done)
