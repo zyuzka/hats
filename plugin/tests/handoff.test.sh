@@ -3684,7 +3684,9 @@ stale_reset; stale_marker "$saved_point" "$old_sid"; unknown_end "no record of t
 unknown_text "a broken record" bad-record 'not json'
 unknown_text "a record with no session" bad-record '{"session": ["x"], "at": "2026-12-01T12:10:00Z"}'
 unknown_text "a record with no time" bad-record "{\"session\": \"$s2\", \"at\": 5}"
-unknown_time "a record older than the save" old-record "2026-12-01T11:59:59Z" "$s2"
+stale_reset; stale_marker "$saved_point" "$old_sid"; ended_at "2026-12-01T11:59:59Z" "$s2" >/dev/null
+same "a record older than the save, both within 2 minutes: given, the first line as before" "$first_line" "$(start_at "2026-12-01T12:00:30Z" | head -1)"
+same "a record older than the save: runs.log" '"old-record"' "$(log_field ended)"
 unknown_time "a record of an earlier /clear" old-record "2026-12-01T12:08:00Z" "$s2"
 unknown_time "a record of the new session itself" new-session "2026-12-01T12:10:00Z" "$new_sid"
 stale_reset; stale_marker "$saved_point" "$old_sid"; mkfifo "$markers/$own_mark.ended"; unknown_end "a FIFO in place of the record" bad-record
