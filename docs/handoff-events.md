@@ -20,10 +20,10 @@ two notes and the two texts the model got. The paths in the texts were replaced 
 | `at` | when the line was written, UTC, whole seconds |
 | `outcome` | `saved` |
 | `session` | the session that saved; absent when Claude Code did not name it |
-| `checkpoint_id` | 16 characters that name this save |
+| `checkpoint_id` | 16 characters that name this save; two saves of one note in one second have two |
 | `note_sha256` | the sha256 of the note's bytes |
-| `note_units` | the length of the note in UTF-16 units |
-| `now_heading` | whether the note has a `## NOW` heading |
+| `note_units` | the length of the note in UTF-16 units, after every line break became one character and every byte that is not UTF-8 became U+FFFD |
+| `now_heading` | whether the note has a `## NOW` or `## СЕЙЧАС` heading after its front matter |
 
 A save that failed leaves no line.
 
@@ -37,21 +37,24 @@ Written at `/clear` when this Claude process has a save.
 | `command` | `start` |
 | `at`, `ms` | when the line was written; how long the hook ran |
 | `source` | `clear` |
-| `outcome` | `gave-note`, or why the note was not given: `handed-elsewhere`, `note-expired`, `note-undated`, `other-session`, `cleared-again`, `note-unreadable`, `not-printed` |
-| `session` | the new session |
+| `outcome` | `gave-note`, or why the note was not given: `handed-elsewhere`, `note-expired`, `note-undated`, `other-session`, `cleared-again`, `note-gone`, `note-unreadable`; `not-printed` and `error` mean that it is not known whether the model got the note |
+| `session` | the new session; `null` when Claude Code did not name it, and then the line cannot be joined with a journal |
 | `from_session` | the session that saved; absent when the save has none |
 | `checkpoint_id` | the one of the save |
 
-Only with `gave-note`:
+Read these only with `gave-note`. Some of them stand beside `not-printed` and `error` too, and there they say what was
+prepared, not what the model got:
 
 | Field | Value |
 |---|---|
 | `note_sha256` | the sha256 of the note as it was read; another value than in the save means that the note was changed in between |
 | `given_units` | the length of the whole text the model got, in UTF-16 units |
-| `cut` | whether the note did not fit whole: `## NOW` alone counts, the rest of the note is never given |
-| `receiver` | `new`, or `same` when the same session got it again |
+| `cut` | whether the part of the note that is given was cut: that part is the `## NOW` section, or the start of the note when it has none |
+| `receiver` | `new`; `same` when the same session got it again; `none` when `session` is `null` |
+| `branch_session` | only for a session made with `/branch` after the save: the branch that `/clear` ended. `requests` and `after` are of its journal, not of the one of `from_session` |
 | `requests` | how many of the user's last messages went with it, or the reason why none did |
 | `after` | how many messages the user sent after the save, or the reason why that is not known |
+| `after_end` | when it is there, `after` is the least number: the journal was not read back to the save, and this says why |
 
 ## Rules for a reader
 

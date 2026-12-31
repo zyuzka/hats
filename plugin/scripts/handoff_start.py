@@ -103,6 +103,7 @@ def cmd_start(seen):
         if not own:
             gone = find_gone_marker(proc)
             if gone is not None:
+                set_event_of_start(gone, seen)
                 seen["outcome"] = "note-gone"
                 say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(gone['note'])}", None)
                 return 0
@@ -152,7 +153,7 @@ def cmd_start(seen):
         receiver = "none" if not session else ("new" if given is None else "same")
         seen.update(outcome="gave-note", receiver=receiver)
         set_given(
-            text,
+            own[0],
             sha,
             seen,
         )

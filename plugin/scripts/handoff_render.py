@@ -56,6 +56,12 @@ from handoff_text import (
 
 
 def note_head(text, cut=CUT_LINE):
+    return find_head(text, cut)[0]
+
+
+def find_head(text, cut):
+    """The NOW section, or the start of the note, and whether it was longer than HEAD_LIMIT."""
+    is_cut = False
     lines = text.split("\n")
     lines = lines[body_start(lines):]
     now = next((i for i, line in enumerate(lines) if NOW_HEADING.match(line)), None)
@@ -69,13 +75,14 @@ def note_head(text, cut=CUT_LINE):
                 break
         if size + len(line) + 1 > HEAD_LIMIT:
             kept.append(cut)
+            is_cut = True
             break
         kept.append(line)
         size += len(line) + 1
     pieces = LINE_BREAK.split("\n".join(kept).rstrip())
     first = next((i for i in range(0, len(pieces), 2) if pieces[i].strip()), len(pieces))
 
-    return "".join(pieces[first:])
+    return "".join(pieces[first:]), is_cut
 
 
 def fetch_hint(facts):
@@ -176,7 +183,10 @@ def render_own(marker, text):
         facts_more = [NO_ROOM_LINE] if len(shown) < cut_facts else []
         tail = get_tail(problems, claims, checks + checks_more, get_state(facts, shown + facts_more), data)
     room = OWN_LIMIT - get_units("\n".join(head + tail)) - 2
-    excerpt = get_fitted_excerpt(get_quoted(note_head(get_withheld(text, spans), cut)), room, QUOTE + cut)
+    section, is_cut = find_head(get_withheld(text, spans), cut)
+    quoted = get_quoted(section)
+    excerpt = get_fitted_excerpt(quoted, room, QUOTE + cut)
+    marker["_cut"] = is_cut or excerpt != quoted
 
     return "\n".join(head + ([excerpt] if excerpt else []) + tail)
 

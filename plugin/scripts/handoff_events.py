@@ -2,25 +2,29 @@
 
 Part of handoff.py, which holds the contract of the whole hook; docs/handoff-events.md is the contract for a reader."""
 import hashlib
+import re
+import secrets
 
 import handoff_state
-from handoff_consts import (
-    CUT_LINE,
-    EVENTS_VERSION,
-    NOTE_END,
-    NOTE_OPEN,
-    NOW_HEADING,
-    QUOTE,
-    SECRET_CUT_LINE,
-    SESSION_ID,
-)
+from handoff_consts import EVENTS_VERSION, NOW_HEADING, SESSION_ID
 from handoff_markers import handed_key
 from handoff_runlog import write_trace
-from handoff_text import get_units
+from handoff_text import body_start, get_units
+
+CHECKPOINT_ID = re.compile(r"[0-9a-f]{16}")
+
+
+def create_checkpoint_id():
+    return secrets.token_hex(8)
 
 
 def get_checkpoint_id(marker):
-    """Names one save: the same in the line of the save and in the lines of its hand-overs."""
+    """Names one save: the same in the line of the save and in the lines of its hand-overs. A marker of an earlier version
+    has no id of its own and gets one from its time and note."""
+    own = marker.get("checkpoint")
+    if isinstance(own, str) and CHECKPOINT_ID.fullmatch(own):
+        return own
+
     return hashlib.sha256(handed_key(marker).encode("utf-8", errors="surrogatepass")).hexdigest()[:16]
 
 
@@ -45,13 +49,19 @@ def write_saved(
             pid=marker["pid"],
             note_sha256=marker["sha256"],
             note_units=get_units(text),
-            now_heading=any(NOW_HEADING.match(line) for line in text.split("\n")),
+            now_heading=has_now_heading(text),
         )
         if marker.get("session"):
             seen["session"] = marker["session"]
     except Exception:
         return
     write_trace(seen, began)
+
+
+def has_now_heading(text):
+    lines = text.split("\n")
+
+    return any(NOW_HEADING.match(line) for line in lines[body_start(lines):])
 
 
 def set_event_of_start(marker, seen):
@@ -66,7 +76,7 @@ def set_event_of_start(marker, seen):
 
 
 def set_given(
-    text,
+    marker,
     sha,
     seen,
 ):
@@ -77,17 +87,7 @@ def set_given(
     seen.update(
         note_sha256=sha,
         given_units=get_units(model),
-        cut=is_cut(model, text),
+        cut=marker["_cut"],
     )
-
-
-def is_cut(model, text):
-    lines = model.split("\n")
-    if NOTE_END not in lines:
-        return True
-    last = lines[len(lines) - 2 - lines[::-1].index(NOTE_END)]
-
-    if last == NOTE_OPEN:
-        return bool(text.strip())
-
-    return last in (QUOTE + CUT_LINE, QUOTE + SECRET_CUT_LINE)
+    if marker.get("_branch"):
+        seen["branch_session"] = marker["_branch"]

@@ -26,7 +26,7 @@ from handoff_created import (
     set_note_time,
     set_saved_record,
 )
-from handoff_events import write_saved
+from handoff_events import create_checkpoint_id, write_saved
 from handoff_files import read_note, read_regular, remove_quietly, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
 from handoff_markers import (
@@ -179,6 +179,7 @@ def get_new_marker(
         "topic": get_saved_topic(args.topic),
         "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sha256": sha,
+        "checkpoint": create_checkpoint_id(),
     }
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if SESSION_ID.fullmatch(session):

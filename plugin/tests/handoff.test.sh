@@ -3989,12 +3989,14 @@ has "a refused note: runs.log" "outcome=note-expired cleared=1" "$(tl outcome cl
 
 # --- hats-handoff-events v1 (docs/handoff-events.md): one save joined with its hand-overs in runs.log
 events_sample="$(dirname "$0")/fixtures/handoff-events-v1/runs.jsonl"
-events() { python3 -I - "$trace" "$events_sample" "$1" <<'EOF'
+events() { python3 -I - "$trace" "$events_sample" "$@" <<'EOF'
 import json
 import re
 import sys
 
-NEW = ("v", "command", "checkpoint_id", "from_session", "note_sha256", "note_units", "now_heading", "given_units", "cut")
+NEW = ("v", "command", "checkpoint_id", "from_session", "branch_session", "note_sha256", "note_units", "now_heading", "given_units", "cut")
+OLD = ("at", "ms", "source", "session", "cwd", "pid", "outcome", "handed_to", "receiver", "reader", "cleared", "requests", "after", "ended",
+       "edited", "after_end", "went_on")
 lines = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
 lines = [line for line in lines if line.get("v") == 1]
 saves = [line for line in lines if line["command"] == "save"]
@@ -4012,8 +4014,12 @@ elif what == "last":
 elif what == "units":
     print(lines[-1].get("given_units"))
 elif what == "private":
-    text = json.dumps([{key: line[key] for key in NEW if key in line} for line in lines], ensure_ascii=False)
-    print(re.findall(r"/|@|задача|сейчас", text))
+    text = json.dumps([{key: line[key] for key in line if key != "cwd"} for line in lines], ensure_ascii=False)
+    print(re.findall(r"/|@|задача|сейчас", text), sorted({key for line in lines for key in line} - set(NEW + OLD)))
+elif what == "keys":
+    print(" ".join("%s:%s" % (line["command"], key) for line in lines for key in ("session", "from_session") if key in line))
+elif what == "field":
+    print(lines[-1].get(sys.argv[4]))
 elif what == "shape":
     def shapes(found):
         return sorted({(line["command"], line["outcome"], key, type(value).__name__) for line in found for key, value in line.items() if key in NEW})
@@ -4022,7 +4028,7 @@ elif what == "shape":
     print(shapes(lines) == shapes([line for line in sample if (line["command"], line["outcome"]) in kinds]))
 EOF
 }
-event_save() { CLAUDE_CODE_SESSION_ID="$1" save "$proj" "$note" "задача А" >/dev/null; }
+event_save() { CLAUDE_CODE_SESSION_ID="${1-}" save "$proj" "$note" "задача А" >/dev/null; }
 reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null; sleep 1.1
 printf '# Записка\n\n## NOW\n\nвторая редакция\n' >"$note"; event_save ev-2; sid=ev-3; out=$(CMP=0 start clear)
 same "events: two saves and two /clear make two different pairs" "2 2 2 2" "$(events pairs)"
@@ -4030,7 +4036,7 @@ same "events: from_session of the hand-over is the session of the save" True "$(
 same "events: the note was not changed in between" "True True" "$(events same-note)"
 same "events: the hand-over, not cut" "outcome=gave-note now_heading=None cut=False" "$(events last)"
 same "events: given_units is the length of the model's text" "$(printf '%s' "$out" | python3 -I -c 'import sys; print(len(sys.stdin.buffer.read().decode().encode("utf-16-le")) // 2)')" "$(events units)"
-same "events: the new fields hold no path, address, topic or text" "[]" "$(events private)"
+same "events: the new fields hold no path, address, topic or text, and no field is unknown" "[] []" "$(events private)"
 same "events: the same fields and kinds as in the sample" True "$(events shape)"
 reset; event_save ev-1; printf 'дописано\n' >>"$note"; sid=ev-2; CMP=0 start clear >/dev/null
 same "events: a note changed after the save is seen by its sha256" False "$(events same-note)"
@@ -4045,8 +4051,36 @@ same "events: the words of the cut inside the note are not a cut" "outcome=gave-
 reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null; sid=ev-9; CMP=0 start clear >/dev/null
 same "events: a refusal is joined with the save too, with no size" "outcome=handed-elsewhere now_heading=None cut=None" "$(events last)"
 same "events: a refusal, the same fields as in the sample" True "$(events shape)"
-reset; save "$proj" "$note" "задача А" | grep -c "^marker:" >/dev/null; sid=ev-2; CMP=0 start clear >/dev/null
-same "events: a save with no session id has no session" "1 1 1 1" "$(events pairs)"
+reset; event_save ""; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a save with no session id is joined" "1 1 1 1" "$(events pairs)"
+same "events: a save with no session id names no session" "start:session" "$(events keys)"
+reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a save with a session id names it in both lines" "save:session start:session start:from_session" "$(events keys)"
+reset; event_save ev-1; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: two saves in one second are two, the hand-over is of the last" "2 1 1 2" "$(events pairs)"
+reset; mine; sid=ev-2; CMP=0 start clear >/dev/null
+has "events: a marker of an earlier version still gets an id" "outcome=gave-note" "$(events last)"
+reset; event_save ev-1; rm "$note"; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: the note is gone, joined with the save" "1 1 1 1" "$(events pairs)"
+same "events: the note is gone, the outcome" "outcome=note-gone now_heading=None cut=None" "$(events last)"
+for tail in "[… cut, the rest is in the file]" "[… cut]"; do
+  reset; printf '## NOW\n\nкоротко\n%s\n' "$tail" >"$note"; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
+  same "events: a short note that ends with «${tail}» is not cut" False "$(events field cut)"
+done
+reset; printf -- '---\ntitle: x\n## NOW\n---\n' >"$note"; event_save ev-1
+same "events: a heading in the front matter is not the section" False "$(events field now_heading)"
+sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a note of front matter alone is not cut" False "$(events field cut)"
+reset; printf '## NOW\r\nx\r\n😀' >"$note"; event_save ev-1
+same "events: note_units, line breaks count as one, a wide character as two" 11 "$(events field note_units)"
+stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "$later"; start_at "2026-12-01T13:00:00Z" >/dev/null
+same "events: a count that is only the least number says so" "1 not-reached" "$(events field after) $(events field after_end)"
+branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|$marker_line" "$at_save" "$later"
+same "events: after /branch both the author and the branch are named" "$old_sid $s2" "$(events field from_session) $(events field branch_session)"
+reset; mkfifo "$trace"
+has "events: the log is a pipe with no reader, the save ends" "marker: " "$(CLAUDE_CODE_SESSION_ID=ev-1 HOOK="$HOOK" python3 -I -c 'import subprocess, sys
+print(subprocess.run(sys.argv[1:], capture_output=True, text=True, timeout=10).stdout)' env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" python3 -I "$HOOK" save --cwd "$proj" --note "$note" --topic x 2>&1)"
+sid=ev-2; has "events: the log is a pipe with no reader, the note is given" "строка сейчас" "$(CMP=0 start clear)"
 reset; mkdir "$trace"
 has "events: the log cannot be written, the note is saved" "marker: " "$(CLAUDE_CODE_SESSION_ID=ev-1 save "$proj" "$note" "задача А")"
 sid=ev-2; has "events: the log cannot be written, the note is given" "строка сейчас" "$(CMP=0 start clear)"

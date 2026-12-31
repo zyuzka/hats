@@ -358,11 +358,11 @@ runs.log gets `edited`.
 
 One save joined with its hand-overs (hats-handoff-events, version 1, 2026-12-31; the reader's contract is
 docs/handoff-events.md). `save` that wrote its marker adds a line of its own: `v` 1, `command` "save", `outcome`
-"saved", `pid`, `session` when it is known, `checkpoint_id` (the first 16 characters of the sha256 of the marker's
-saved_at and note path), `note_sha256`, `note_units` (UTF-16 units) and `now_heading`. The line of `start` at /clear with an own marker
+"saved", `pid`, `session` when it is known, `checkpoint_id` (16 random characters, `checkpoint` in the marker; for a
+marker without it, the start of the sha256 of its saved_at and note path), `note_sha256`, `note_units` (UTF-16 units) and `now_heading`. The line of `start` at /clear with an own marker
 gets `v`, `command` "start", the same `checkpoint_id` and `from_session` (the session that saved) with every outcome,
 and with `gave-note` also `note_sha256` of the note as read, `given_units` of the whole text for the model and `cut`,
-whether the note did not fit. These fields hold no path, topic, address or text. A line that could not be written costs
+whether the note did not fit, and after /branch `branch_session`, whose journal gave `requests` and `after`. These fields hold no path, topic, address or text. A line that could not be written costs
 nothing else, so a missing line means "not known".
 
 The user's last messages (task 20-01b, user decisions of 2026-12-20). The note is a model's text, so after
