@@ -104,8 +104,9 @@ enum AutoSwitchHold: String, Equatable {
     case keychainSilent
     case hatsWaitForTheKeychain
     case hatsWaitForARenewedLogin
+    case loginOfAnotherOwner
 
-    var isWorthAJournalLine: Bool { self != .off }
+    var isWorthAJournalLine: Bool { self != .off && self != .loginOfAnotherOwner }
 }
 
 enum AutoSwitchDecision: Equatable {

@@ -64,7 +64,8 @@ extension AutoSwitchWorld {
             ),
             roomSeenAt: roomSeenAt,
             keychain: snapshot.keychain,
-            titles: AutoSwitchEngine.getTitles(in: snapshot.rows)
+            titles: AutoSwitchEngine.getTitles(in: snapshot.rows),
+            hasALoginOfAnotherOwner: snapshot.wearing?.anotherOwner != nil
         )
     }
 }

@@ -462,6 +462,12 @@ by the switch until you clear the mark; you can still put it on yourself from th
 that Return and Escape both answer with Cancel. It stays on vacation after you put it on. Its name is
 shown in pink in the menu and in Settings.
 
+Hats keeps one login for a hat. When the login in use has the address of the worn hat but is of another organization or
+account than the stored one, the switch leaves the hat on, and its row in the menu says why. Put on another hat yourself:
+Hats asks whether to replace the stored login, and Return and Escape both answer with Cancel. The question also comes
+after you sign in to such a hat from Hats. A replaced login comes back only when you log in to it again. When Hats cannot
+tell the organization of one of the two logins, it asks nothing and stores the new login.
+
 A hat whose account has no 5-hour and no weekly limit is never put on by the switch, because such an account may be
 charged for what it uses. The menu says so in its row, and when no other hat has room the message names it. You can
 put it on yourself; the switch then leaves it on. Hats remembers this about a hat until a good

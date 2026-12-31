@@ -87,7 +87,7 @@ extension AccountStore {
         noteStored(
             id,
             payload: CredentialPayload(raw: login.kept),
-            identity: login.isStoredKept && account.identity != nil ? nil : identity,
+            identity: login.getIdentity(knowing: identity),
             disagreement: login.isStoredKept ? account.identityDisagreement : reading.disagreement
         )
         if !login.isStoredKept { noteTheLiveLoginWasClaimed(id) }

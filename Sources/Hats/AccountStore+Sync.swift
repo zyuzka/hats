@@ -8,6 +8,12 @@ struct LiveSync {
 
     var hasStoredTheLiveLogin: Bool { (try? outcome.get())?.hasObservedTheLiveLogin ?? false }
 
+    var loginOfAnotherOwner: LoginOfAnotherOwner? {
+        guard case .failure(let error) = outcome else { return nil }
+
+        return error.loginOfAnotherOwner
+    }
+
     var isLeftUnclaimed: Bool { (try? outcome.get()) == .credentialUnclaimed }
 }
 

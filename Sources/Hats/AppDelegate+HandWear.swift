@@ -115,6 +115,8 @@ extension AppDelegate {
                     usage.poll(hatsForUsage(), from: .person)
                 case .failure(SwitchError.liveMoved) where shown.expected != nil:
                     break
+                case .failure(SwitchError.loginOfAnotherOwner):
+                    break
                 case .failure(let error):
                     if HandWear.hasChanged(after: error) { usage.poll(hatsForUsage(), from: .person) }
                     RunLoop.main.perform { HatDialogs.present(error, title: HandWear.getTitle(of: error)) }

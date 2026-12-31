@@ -5,10 +5,12 @@ extension ShownLoginDesk {
         using configuration: CLIConfiguration,
         reportingErrors: Bool,
         claiming getClaimNow: @escaping () -> CredentialClaim?,
+        agreeingTo consent: LoginConsent? = nil,
         then done: @escaping (String?) -> Void
     ) {
         let asked = getClaimNow() ?? .forSync(duty: duty())
         store.takeATurn { [self] operation, end in
+            operation.consent = consent
             let current = Kept<FoundConfiguration>()
             look(in: operation) { [store] in
                 current.value = asked.isConfirmed ? store.findConfiguration() : Self.findRemembered(in: store)
@@ -23,8 +25,23 @@ extension ShownLoginDesk {
                     activating: false,
                     in: operation
                 )
-                storedSignIn = isShown && sync.hasStoredTheLiveLogin ? look.name : nil
+                let found = asked.isConfirmed ? sync.loginOfAnotherOwner : nil
+                storedSignIn = isShown && (sync.hasStoredTheLiveLogin || found != nil) ? look.name : nil
                 if storedSignIn != nil { shown = sync.shown }
+                if let found {
+                    end()
+                    redraw()
+                    return askAboutTheOwner(found) { [self] mayReplace in
+                        guard mayReplace else { return done(found.address) }
+                        syncASignIn(
+                            using: configuration,
+                            reportingErrors: reportingErrors,
+                            claiming: getClaimNow,
+                            agreeingTo: found.consent,
+                            then: done
+                        )
+                    }
+                }
                 done(findReconciled(in: sync.outcome, reportingErrors: reportingErrors))
                 end()
             }

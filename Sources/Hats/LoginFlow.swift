@@ -21,6 +21,10 @@ final class LoginFlow {
         done()
     }
     var lastTrouble: () -> String? = { nil }
+    var askAboutTheOwner: OwnerQuestion = { _, answer in
+        Journal.log("login.ownerQuestionIgnored")
+        answer(false)
+    }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
     var sayItDidNotStart: (Error) -> Void = { HatDialogs.present($0, title: "Could not start that login") }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }

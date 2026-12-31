@@ -1,0 +1,307 @@
+import XCTest
+@testable import Hats
+
+final class LoginOfAnotherOwnerTests: ShownLoginCase {
+    private enum Door: CaseIterable {
+        case switching
+        case signingInToAnother
+        case capturing
+        case alreadyLive
+        case repairingTheName
+        case takingASignIn
+    }
+
+    private var lines: [(operation: String, details: [String: String])] = []
+    private var slotOfA: String { Slot.parked(a.id) }
+    private var stateFile: URL { home.appendingPathComponent(".claude.json") }
+    private let one = OwnerSamples.login("one", "p", "o1")
+    private let two = OwnerSamples.login("two", "p", "o2")
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        try files.add("local", ClaudeCopyFiles.working("2.1.354"))
+        store.fetchingTokenIdentity = { [owners] in owners.value[$0] ?? .unreachable }
+        store.journaling = { [unowned self] in lines.append(($0, $1)) }
+        try reset()
+    }
+
+    private func reset(live: Data? = nil, liveOwner: (String, String) = ("p", "o2")) throws {
+        setStored(one, identity: OwnerSamples.identity(a, "p", "o1"))
+        keychain.contents[own] = live ?? two
+        names.mutate { $0[own] = a.email }
+        owners.value = [:]
+        try CLIState.writeIdentity(OwnerSamples.identity(a, liveOwner.0, liveOwner.1), to: stateFile)
+        keychain.writes = []
+    }
+
+    private func setStored(_ login: Data?, identity: CLIIdentity) {
+        keychain.contents[slotOfA] = login
+        store.noteStored(a.id, payload: CredentialPayload(raw: login ?? Data()), identity: identity)
+    }
+
+    private func prepare(for door: Door) throws {
+        try reset()
+        if door == .repairingTheName { try nameTheLiveLoginAsB() }
+    }
+
+    private func nameTheLiveLoginAsB() throws {
+        owners.value = ["two": .identity(OwnerSamples.says(a, "p", "o2"))]
+        names.mutate { $0[own] = b.email }
+        try CLIState.writeIdentity(OwnerSamples.identity(b, "q", "o1"), to: stateFile)
+    }
+
+    private func go(through door: Door, agreeingTo consent: LoginConsent? = nil) throws {
+        let configuration = try store.findConfiguration().get()
+        let copy = try system.copyForSignIn([])
+        try store.atOnce(agreeingTo: consent) {
+            switch door {
+            case .switching: try putOn(b, using: configuration)
+            case .signingInToAnother: _ = try store.beginLogin(b.id, from: copy, using: configuration)
+            case .capturing: try store.capture(into: a.id, using: configuration)
+            case .alreadyLive, .repairingTheName: try putOn(a, using: configuration)
+            case .takingASignIn:
+                try store.reconcileWithLiveLogin(
+                    claiming: .confirmedByWatch(email: a.email, credential: XCTUnwrap(keychain.contents[own])),
+                    using: configuration,
+                    activating: true
+                )
+            }
+        }
+    }
+
+    private func putOn(_ hat: Account, using configuration: CLIConfiguration) throws {
+        _ = try store.hasSwitched(
+            to: hat.id,
+            over: nil,
+            meters: .unavailable,
+            targetMeters: .unavailable,
+            using: configuration
+        )
+    }
+
+    private func getRefusal(at door: Door, agreeingTo consent: LoginConsent? = nil) -> LoginOfAnotherOwner? {
+        do {
+            try go(through: door, agreeingTo: consent)
+            return nil
+        } catch {
+            XCTAssertNotNil(error.loginOfAnotherOwner, "\(door): \(error)")
+            return error.loginOfAnotherOwner
+        }
+    }
+
+    private func assertNothingWasWritten(_ state: Data?, _ message: String, line: UInt = #line) {
+        XCTAssertEqual(keychain.contents[slotOfA], one, message, line: line)
+        XCTAssertEqual(keychain.contents[own], two, message, line: line)
+        XCTAssertTrue(keychain.writes.isEmpty, message, line: line)
+        XCTAssertEqual(try? Data(contentsOf: stateFile), state, message, line: line)
+        XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o1"), message, line: line)
+    }
+
+    private var ownerOfA: ClaudeOwner? { ClaudeOwner.of(store.claudeHats.first { $0.id == a.id }?.identity) }
+
+    private var told: [[String: String]] { lines.filter { $0.operation == "login.ofAnotherOwner" }.map(\.details) }
+
+    func testNoDoorReplacesTheLoginOfAnotherOrganization() throws {
+        for door in Door.allCases {
+            try prepare(for: door)
+            let state = try Data(contentsOf: stateFile)
+
+            let found = try XCTUnwrap(getRefusal(at: door), "\(door)")
+
+            XCTAssertEqual(found.hat, a.id, "\(door)")
+            XCTAssertFalse(found.isOfAnotherAccount, "\(door)")
+            XCTAssertEqual(found.stored.organization, "Name of o1", "\(door)")
+            XCTAssertEqual(found.live.organization, "Name of o2", "\(door)")
+            assertNothingWasWritten(state, "\(door)")
+        }
+    }
+
+    func testTheLoginOfAnotherAccountWithTheSameAddressIsNotReplacedEither() throws {
+        for organization in ["o1", nil] {
+            try reset(live: OwnerSamples.login("three", "p2", organization), liveOwner: ("p2", "o1"))
+
+            let found = try XCTUnwrap(getRefusal(at: .switching))
+
+            XCTAssertTrue(found.isOfAnotherAccount)
+            XCTAssertEqual(keychain.contents[slotOfA], one)
+        }
+    }
+
+    func testConsentLetsEveryDoorReplaceTheLoginAndTheOwner() throws {
+        for door in Door.allCases {
+            try prepare(for: door)
+            let found = try XCTUnwrap(getRefusal(at: door), "\(door)")
+
+            try go(through: door, agreeingTo: found.consent)
+
+            XCTAssertEqual(keychain.contents[slotOfA], two, "\(door)")
+            XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o2"), "\(door)")
+            XCTAssertNil(store.anotherOwners.find(of: a.id, knowing: nil, readAt: nil), "\(door)")
+        }
+    }
+
+    func testTheRepairedNameIsThatOfTheNewOwner() throws {
+        try prepare(for: .repairingTheName)
+        let found = try XCTUnwrap(getRefusal(at: .repairingTheName))
+
+        try go(through: .repairingTheName, agreeingTo: found.consent)
+
+        let named = NamedOwner.of(CLIState.readIdentity(at: stateFile))
+        XCTAssertEqual(named?.owner, ClaudeOwner(account: "p", organization: "o2"))
+        XCTAssertEqual(named?.organization, "Name of o2")
+        XCTAssertEqual(CLIState.readIdentity(at: stateFile)?.email, a.email)
+    }
+
+    func testConsentToAnotherLoginOrAnotherHatDoesNotFit() throws {
+        let found = try XCTUnwrap(getRefusal(at: .switching))
+        let three = OwnerSamples.login("three", "p", "o3")
+
+        XCTAssertNotNil(getRefusal(at: .switching, agreeingTo: LoginConsent(hat: b.id, login: found.consent.login)))
+        keychain.contents[own] = three
+        let next = try XCTUnwrap(getRefusal(at: .switching, agreeingTo: found.consent))
+
+        XCTAssertNotEqual(next.consent, found.consent)
+        XCTAssertEqual(next.live.owner.organizationUUID, "o3")
+        XCTAssertEqual(keychain.contents[slotOfA], one)
+        XCTAssertEqual(keychain.contents[own], three)
+    }
+
+    func testTheSamePairAndAnUnknownPairAreReplacedWithoutAQuestion() throws {
+        let rows: [(name: String, live: Data, hat: (String?, String?))] = [
+            ("the same pair", OwnerSamples.login("new", "p", "o1"), ("p", "o1")),
+            ("no pair in the login", OwnerSamples.login("new"), ("p", "o1")),
+            ("no organization in the login", OwnerSamples.login("new", "p"), ("p", "o1")),
+            ("no organization of the hat", OwnerSamples.login("new", "p", "o2"), ("p", nil)),
+            ("no pair of the hat", OwnerSamples.login("new", "p", "o2"), (nil, nil)),
+        ]
+        for row in rows {
+            for door in [Door.switching, .capturing, .takingASignIn, .signingInToAnother] {
+                try reset(live: row.live)
+                setStored(one, identity: OwnerSamples.identity(a, row.hat.0, row.hat.1))
+
+                XCTAssertNoThrow(try go(through: door), "\(row.name), \(door)")
+
+                XCTAssertEqual(keychain.contents[slotOfA], row.live, "\(row.name), \(door)")
+            }
+        }
+        XCTAssertTrue(told.isEmpty)
+    }
+
+    func testTheAnswerAboutTheTokenGoesBeforeThePairInTheLogin() throws {
+        try reset(live: OwnerSamples.login("new", "p", "o1"))
+        owners.value = ["new": .identity(OwnerSamples.says(a, "p", "o2"))]
+
+        XCTAssertEqual(getRefusal(at: .switching)?.live.owner.organizationUUID, "o2")
+
+        try reset(live: OwnerSamples.login("new", "p", "o2"))
+        owners.value = ["new": .identity(OwnerSamples.says(a, "p", "o1"))]
+        XCTAssertNoThrow(try go(through: .switching))
+    }
+
+    func testTheAnswerOfAnEarlierPollIsUsedWithoutAQuestionToTheServer() throws {
+        try reset(live: OwnerSamples.login("new"))
+        store.findSaidOwner = { [unowned self] in $0.accessToken == "new" ? OwnerSamples.says(a, "p", "o2") : nil }
+        store.fetchingTokenIdentity = { _ in
+            XCTFail("the server was asked")
+            return .unreachable
+        }
+
+        XCTAssertEqual(getRefusal(at: .takingASignIn)?.live.organization, "Name of o2")
+    }
+
+    func testAnEmptyPlaceTakesTheLoginWithoutAQuestion() throws {
+        let withoutALogin = Data(#"{"mcpOAuth":{"x":{"accessToken":"s"}}}"#.utf8)
+        for (name, stored) in [("empty", nil), ("only services", withoutALogin)] as [(String, Data?)] {
+            for door in [Door.switching, .capturing] {
+                try reset()
+                setStored(stored, identity: OwnerSamples.identity(a, "p", "o1"))
+
+                XCTAssertNoThrow(try go(through: door), "\(name), \(door)")
+
+                XCTAssertEqual(keychain.contents[slotOfA], two, "\(name), \(door)")
+            }
+        }
+    }
+
+    func testTheSameLoginAndAStoredOneThatStaysNeedNoQuestion() throws {
+        setStored(two, identity: OwnerSamples.identity(a, "p", "o1"))
+        XCTAssertNoThrow(try go(through: .switching))
+
+        try reset()
+        store.noteExchanged([a.id: [try XCTUnwrap(CredentialPayload(raw: two).renewalMark)]])
+        XCTAssertNoThrow(try go(through: .switching))
+        XCTAssertEqual(CredentialPayload(raw: try XCTUnwrap(keychain.contents[slotOfA])).accessToken, "one")
+        XCTAssertTrue(told.isEmpty)
+    }
+
+    func testASyncReplacesNothingAndWritesOneLine() throws {
+        let configuration = try store.findConfiguration().get()
+        func sync() throws {
+            try store.atOnce {
+                try store.reconcileWithLiveLogin(claiming: .noWatch, using: configuration, activating: true)
+            }
+        }
+        let state = try Data(contentsOf: stateFile)
+
+        try sync()
+        try sync()
+        XCTAssertNotNil(getRefusal(at: .switching))
+        XCTAssertNotNil(getRefusal(at: .capturing))
+
+        assertNothingWasWritten(state, "a sync")
+        XCTAssertNotNil(store.anotherOwners.find(of: a.id, knowing: nil, readAt: nil))
+        XCTAssertEqual(told.count, 1)
+        XCTAssertEqual(told.first?["differs"], "organization")
+        XCTAssertEqual(told.first?["hat"], a.shortNumber)
+
+        keychain.contents[own] = one
+        try sync()
+        XCTAssertNil(store.anotherOwners.find(of: a.id, knowing: nil, readAt: nil), "the stored login is live again")
+
+        keychain.contents[own] = two
+        try sync()
+        XCTAssertEqual(told.count, 2, "a new meeting is told again")
+    }
+
+    func testASyncThatMeetsAnExchangedLoginMarksNothing() throws {
+        store.noteExchanged([a.id: [try XCTUnwrap(CredentialPayload(raw: two).renewalMark)]])
+        let configuration = try store.findConfiguration().get()
+
+        try store.atOnce {
+            try store.reconcileWithLiveLogin(claiming: .noWatch, using: configuration, activating: true)
+        }
+
+        XCTAssertNil(store.anotherOwners.find(of: a.id, knowing: nil, readAt: nil), "the stored one stays by itself")
+        XCTAssertTrue(told.isEmpty)
+    }
+
+    func testTheJournalAndTheErrorNameNoOrganizationAndNoNumber() throws {
+        let numbers = ["11111111-aaaa-4aaa-8aaa-111111111111", "22222222-bbbb-4bbb-8bbb-222222222222"]
+        let live = OwnerSamples.login("new", "person", numbers[1])
+        setStored(one, identity: OwnerSamples.identity(a, "person", numbers[0]))
+        keychain.contents[own] = live
+        try CLIState.writeIdentity(OwnerSamples.identity(a, "person", numbers[1]), to: stateFile)
+
+        let found = try XCTUnwrap(getRefusal(at: .switching))
+
+        let written = lines.flatMap { [$0.operation] + $0.details.map { "\($0.key)=\($0.value)" } }.joined(separator: "\n")
+            + SwitchError.loginOfAnotherOwner(found).localizedDescription
+        for secret in ["Name of", "person", "11111111", "22222222"] {
+            XCTAssertFalse(written.contains(secret), "\(secret) in \(written)")
+        }
+    }
+
+    func testARefusalIsForgottenOnlyWhenALaterPollReadsAnotherLogin() throws {
+        var logins = LoginsOfAnotherOwner()
+        let found = try XCTUnwrap(OwnerSamples.found(("p", "o1", nil), ("p", "o2", nil)))
+        let now = Date()
+        XCTAssertTrue(logins.isNew(found, at: now))
+        XCTAssertFalse(logins.isNew(found, at: now))
+        let (same, other) = (SeenLogin(token: "two", isWorn: true), SeenLogin(token: "one", isWorn: true))
+
+        XCTAssertNotNil(logins.find(of: "a", knowing: other, readAt: now.addingTimeInterval(-1)))
+        XCTAssertNotNil(logins.find(of: "a", knowing: same, readAt: now.addingTimeInterval(1)))
+        XCTAssertNil(logins.find(of: "a", knowing: other, readAt: now.addingTimeInterval(1)))
+        XCTAssertNil(logins.find(of: "b", knowing: nil, readAt: nil))
+    }
+}

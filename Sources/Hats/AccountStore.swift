@@ -61,6 +61,8 @@ final class AccountStore {
 
     private var unclaimedMismatch = NoteOnChange()
 
+    var anotherOwners = LoginsOfAnotherOwner()
+
     let turns = ClaudeTurns()
 
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
@@ -70,6 +72,8 @@ final class AccountStore {
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
     var findRememberedLogin: () -> WornLogin? = { nil }
+
+    var findSaidOwner: (CredentialPayload) -> TokenIdentity? = { _ in nil }
 
     func recordCompletedChange(_ what: String) throws {
         do {
@@ -280,6 +284,7 @@ final class AccountStore {
                 )
                 return .reconciled(account: email, changed: true)
             }
+            noteTheOwner(of: live, beside: stored, of: match)
             if stored != live {
                 let observation = "\(match.email) \(Journal.fingerprint(live)) \(Journal.fingerprint(stored))"
                 if unclaimedMismatch.shouldWrite(observation) {

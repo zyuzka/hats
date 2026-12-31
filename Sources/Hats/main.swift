@@ -90,6 +90,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         attachTheShownLogin()
         store.findRememberedLogin = { [weak self] in self?.settings.wornLogin }
+        store.findSaidOwner = { [weak self] login in
+            self?.usage.memory.owners.getIdentity(of: SeenLogin(token: login.accessToken, isWorn: true))
+        }
         usage.rememberedLogin = { [weak self] in self?.settings.wornLogin }
         login.signInSettled = { [weak self] in
             guard let self else { return }

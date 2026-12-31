@@ -24,8 +24,9 @@ extension ShownLoginDesk {
         return true
     }
 
-    private func takeATurn(toPutOn wanted: HatToPutOn) {
+    private func takeATurn(toPutOn wanted: HatToPutOn, agreeingTo consent: LoginConsent? = nil) {
         store.takeATurn(requiring: wanted.requireStillWanted) { [self] operation, end in
+            operation.consent = consent
             do {
                 try store.begin(operation, toPutOn: wanted.hat)
             } catch {
@@ -43,7 +44,7 @@ extension ShownLoginDesk {
                 store.perform(operation) {
                     try wanted.switching(found.get())
                 } then: { [self] result in
-                    settle(
+                    askOrSettle(
                         result,
                         of: wanted,
                         using: try? found.get(),
@@ -51,6 +52,31 @@ extension ShownLoginDesk {
                     )
                 }
             }
+        }
+    }
+
+    private func askOrSettle(
+        _ result: Result<Bool, Error>,
+        of wanted: HatToPutOn,
+        using configuration: CLIConfiguration?,
+        then end: @escaping () -> Void
+    ) {
+        guard wanted.isByHand, case .failure(let error) = result, let found = error.loginOfAnotherOwner else {
+            return settle(
+                result,
+                of: wanted,
+                using: configuration,
+                then: end
+            )
+        }
+        end()
+        askAboutTheOwner(found) { [self] mayReplace in
+            guard !mayReplace else { return takeATurn(toPutOn: wanted, agreeingTo: found.consent) }
+            settle(
+                result,
+                of: wanted,
+                using: configuration
+            ) { return }
         }
     }
 

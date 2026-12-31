@@ -128,13 +128,18 @@ extension AppDelegate {
         case .failure(is AutoSwitchOvertaken):
             Journal.log("autoSwitch.overtaken", ["to": record.to])
         case .failure(let error):
-            Journal.log("autoSwitch.failed", ["to": record.to, "reason": error.localizedDescription])
-            if let notice = previousLoginNotice.findUntold(error, of: outcome) {
-                Notifier.postShownInFront(title: notice.title, body: notice.body)
-            }
-            guard !(error is PreviousLoginTooLarge) else { return }
-            loginEnd.tellTheFailure(of: outcome, because: error, title: titles)
+            noteTheFailure(error, of: outcome, to: record.to)
         }
+    }
+
+    private func noteTheFailure(_ error: Error, of outcome: AutoSwitchOutcome, to hat: String) {
+        guard !error.isAboutAnotherOwner else { return }
+        Journal.log("autoSwitch.failed", ["to": hat, "reason": error.localizedDescription])
+        if let notice = previousLoginNotice.findUntold(error, of: outcome) {
+            Notifier.postShownInFront(title: notice.title, body: notice.body)
+        }
+        guard !(error is PreviousLoginTooLarge) else { return }
+        loginEnd.tellTheFailure(of: outcome, because: error, title: popover.model.snapshot.title)
     }
 
     private func noteTheLoginMoved(_ record: AutoSwitchRecord) {
