@@ -122,6 +122,68 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertEqual(lines.first?.1["reason"], "noNote")
     }
 
+    private func handed(_ offset: Int = 0, at ago: TimeInterval, isStale: Bool) throws {
+        var info = stat()
+        XCTAssertEqual(lstat(notes.appendingPathComponent("\(session).md").path, &info), 0)
+        let written = info.st_mtimespec.tv_sec * 1_000_000_000 + info.st_mtimespec.tv_nsec + offset
+        let stamp = ISO8601DateFormatter().string(from: now.addingTimeInterval(-ago))
+        let text = #"{"announced": false, "handed": \#(written), "handed_at": "\#(stamp)", "stale": \#(isStale)}"#
+        try Data(text.utf8).write(to: notes.appendingPathComponent("\(session).state.json"))
+    }
+
+    private func assertSkippedAsStale(line: UInt = #line) {
+        XCTAssertTrue(links.isEmpty, line: line)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.skipped"], line: line)
+        XCTAssertEqual(lines.first?.1["reason"], "staleNote", line: line)
+    }
+
+    func testANoteUnchangedSinceAnEarlierCompactionStartsNoTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        try handed(at: 3600, isStale: false)
+        let run = makeRun()
+        settle(run, on)
+        assertSkippedAsStale()
+        run.lookNow()
+        XCTAssertEqual(lines.count, 1)
+    }
+
+    func testANoteCodexJustHandedBackASecondTimeStartsNoTurn() throws {
+        try serviceIsUp()
+        try window(72)
+        try handed(at: 10, isStale: true)
+        settle(makeRun(), on)
+        assertSkippedAsStale()
+    }
+
+    func testANoteCodexJustHandedBackForTheFirstTimeIsContinued() throws {
+        try serviceIsUp()
+        try window(72)
+        try handed(at: 10, isStale: false)
+        settle(makeRun(), on)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
+    }
+
+    func testANoteRewrittenSinceTheLastCompactionIsContinued() throws {
+        try serviceIsUp()
+        try window(72)
+        try handed(-1, at: 3600, isStale: true)
+        settle(makeRun(), on)
+        XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
+    }
+
+    func testAStateWithoutAHandOverOrOneThatCannotBeReadChangesNothing() throws {
+        try serviceIsUp()
+        let state = notes.appendingPathComponent("\(session).state.json")
+        for text in ["not json", "[]", #"{"announced": false, "loud": 0}"#, #"{"handed": "x", "stale": true}"#] {
+            logged.value = []
+            try window(72)
+            try Data(text.utf8).write(to: state)
+            settle(makeRun(), on)
+            XCTAssertEqual(lines.map(\.0), ["codexContinue.done"], text)
+        }
+    }
+
     func testANotesFolderOthersCanEnterCountsAsNoNote() throws {
         try serviceIsUp()
         try window(72)

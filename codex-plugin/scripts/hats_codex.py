@@ -10,8 +10,8 @@ and 90, but write no window file for Hats and no journal line into it; without i
 
 The notes folder is $TMPDIR/hats-codex-notes (/tmp when TMPDIR is not set): a folder the Codex sandbox may
 write to by default, so the model can write the note with its shell tool. Per session it holds the note,
-<session id>.md, and the state of the warning, <session id>.state.json. It is used only when it belongs to
-this user and has mode 700 (get_notes).
+<session id>.md, and the state of the warning and of the last hand-over, <session id>.state.json. It is used
+only when it belongs to this user and has mode 700 (get_notes).
 
 The journal is one JSON line per hook outcome, in codex-hooks.log of the Hats folder, else in hooks.log of
 the notes folder; past 256 KiB it keeps its last 500 lines. A line carries "session", the session id of the
@@ -40,6 +40,11 @@ DEFAULT_SAVE = 90
 WARN_RANGE = range(10, 95)
 SAVE_RANGE = range(11, 96)
 KEEP_NOTES_KEY = "keep_notes_days"
+HANDED_KEYS = (
+    "handed",
+    "handed_at",
+    "stale",
+)
 KEEP_NOTES_DAYS = range(7, 366)
 DEFAULT_KEEP_DAYS = 30
 
@@ -234,6 +239,11 @@ def read_json(path, limit=64 * 1024):
     except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def get_handed(state):
+    """The part of <session id>.state.json that note_back.py writes; every other writer of the file keeps it."""
+    return {key: state[key] for key in HANDED_KEYS if key in state}
 
 
 def get_journal_path():

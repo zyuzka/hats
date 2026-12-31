@@ -23,6 +23,15 @@ user and wait, and the last line is NOTE_SECRET_DATA, which does not mention rea
 READ_LIMIT bytes was not checked in full, and the text says so with the same request: do not open the file, ask
 the user. The path, in the text for the model and in the user's line, goes through the same withholding.
 
+A note that did not change since an earlier compaction (finding K4): every hand-over leaves in
+<session id>.state.json "handed" (the note's st_mtime_ns), "handed_at" (the time) and "stale" (whether that note had
+been handed back before, unchanged). When the note's st_mtime_ns is still the one of the last hand-over, the text
+says when the note was written and that a compaction already came after it, so it does not cover the work since;
+the user's line says the same, and the journal line carries "stale": true. Hats reads the three fields
+(CodexNotes.swift) and starts no turn of its own from such a note. A state without them, one written by an earlier
+version included, gives the text of before; a state that is there and cannot be read does too, and goes to the
+journal as state-unreadable.
+
 With a note, the user's last messages from the session file Codex wrote (transcript_path of the hook's
 input) go first, before the line that says where the note is, and the user line gets a second line with the
 last one (user_requests.py). No path, no file, no message, no time left or an error give no block and no
@@ -34,6 +43,7 @@ It never fails a turn: bad input or any error leaves it silent with exit code 0 
 import json
 import os
 import sys
+import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -63,6 +73,11 @@ SECRET_LINE = (
     "This note holds a possible secret (line %d, %s); its value is withheld here; do not open the file — ask the "
     "user and wait for the answer."
 )
+STALE_LINE = (
+    "The note was written at %s and has not changed since: Codex already compacted this session after that, so the "
+    "note does not cover the work done since then."
+)
+STALE_USER_LINE = "the note was written at %s, before an earlier compaction, and does not cover the work since then"
 PARTLY_LINE = (
     "This note is longer than Hats reads (%d bytes), so it was not checked in full — do not open the file, ask "
     "the user and wait for the answer." % READ_LIMIT
@@ -97,13 +112,14 @@ def get_text(
             "at %s. Go on with the task from the summary above." % get_model_path(path)
         )
     text = note["text"]
+    stale = " " + STALE_LINE % get_written_at(note) if note.get("stale") else ""
     cut = len(text) > NOTE_LIMIT
     body = get_head_whole(text, text[:NOTE_LIMIT]) + ("\n\n[cut at %d characters]" % NOTE_LIMIT if cut else "")
     return "\n".join([
         *(requests["lines"] if requests else []),
         "Hats handoff: Codex compacted this session's context window. Below, between the lines \"%s\" and "
         "\"%s\", is the resume note this session wrote before the compaction, kept at %s; each of its lines "
-        "starts with \"%s\". %s" % (NOTE_OPEN, NOTE_END, get_model_path(path), QUOTE, get_warning(note)),
+        "starts with \"%s\".%s %s" % (NOTE_OPEN, NOTE_END, get_model_path(path), QUOTE, stale, get_warning(note)),
         NOTE_OPEN,
         get_quoted(body),
         NOTE_END,
@@ -111,8 +127,18 @@ def get_text(
     ])
 
 
-def get_user_line(path, requests):
+def get_written_at(note):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(note["mtime_ns"] // 10 ** 9))
+
+
+def get_user_line(
+    path,
+    note,
+    requests,
+):
     line = "Hats handoff: gave the resume note back after the compaction — %s" % get_shown(path)
+    if note.get("stale"):
+        line += "\n   " + STALE_USER_LINE % get_written_at(note)
 
     return line + ("\n" + get_user_request_line(requests["last"]) if requests else "")
 
@@ -122,6 +148,32 @@ def find_requests_or_none(data, session):
         return find_requests(data, session)
     except Exception as error:
         return None, "error " + type(error).__name__
+
+
+def get_state(notes, session):
+    path = os.path.join(notes, session + ".state.json")
+    state = hats.read_json(path)
+    if state is None and os.path.lexists(path):
+        hats.journal(SCRIPT, "SessionStart", "state-unreadable")
+
+    return state or {}
+
+
+def set_handed(
+    notes,
+    session,
+    note,
+):
+    """Arms the warning again and records this hand-over; note["stale"] says the note was handed back before."""
+    state = {"announced": False, "loud": 0}
+    if note is not None:
+        note["stale"] = get_state(notes, session).get("handed") == note["mtime_ns"]
+        state.update(
+            handed=note["mtime_ns"],
+            handed_at=hats.get_now_stamp(),
+            stale=note["stale"],
+        )
+    hats.write_whole(notes, session + ".state.json", state)
 
 
 def run(data):
@@ -137,7 +189,11 @@ def run(data):
         hats.journal(SCRIPT, "SessionStart", "notes-folder-refused")
     note = read_note(os.path.join(notes, session + ".md")) if notes is not None else None
     if notes is not None:
-        hats.write_whole(notes, session + ".state.json", {"announced": False, "loud": 0})
+        set_handed(
+            notes,
+            session,
+            note,
+        )
     if note is None:
         hats.journal(
             SCRIPT,
@@ -153,6 +209,7 @@ def run(data):
         "handed-back",
         characters=len(note["text"]),
         requests=said,
+        **({"stale": True} if note["stale"] else {}),
     )
     text = get_text(
         path,
@@ -160,7 +217,11 @@ def run(data):
         requests,
     )
 
-    return get_output(text, get_user_line(path, requests))
+    return get_output(text, get_user_line(
+        path,
+        note,
+        requests,
+    ))
 
 
 def get_output(text, user):

@@ -41,7 +41,19 @@ input() {  # input <event> [extra fields] [transcript]
     "$sid" "${3-$tr}" "$1" "${2:-}"
 }
 run_window() { printf '%s' "$1" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$WINDOW" 2>&1; }
-run_back() { printf '%s' "$1" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$NOTE_BACK" 2>&1; }
+run_back_again() { printf '%s' "$1" | env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I "$NOTE_BACK" 2>&1; }
+# run_back: a first compaction, whatever ran before; run_back_again keeps the last hand-over in the state (4b).
+run_back() { forget_handed; run_back_again "$1"; }
+forget_handed() {
+  python3 -I -c 'import json, sys
+try:
+    state = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit()
+if isinstance(state, dict) and "handed" in state:
+    kept = {k: v for k, v in state.items() if k not in ("handed", "handed_at", "stale")}
+    json.dump(kept, open(sys.argv[1], "w", encoding="utf-8"))' "$notes/$sid.state.json" 2>/dev/null
+}
 context() { python3 -c 'import json,sys; d=json.loads(sys.stdin.read()); h=d["hookSpecificOutput"]; print(h["hookEventName"]); print(h["additionalContext"])' 2>/dev/null; }
 json_field() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])).get(sys.argv[2]); print(json.dumps(v))' "$1" "$2" 2>/dev/null || echo "<none>"; }
 # reset: a Hats file with 60/70, which most scenarios below are written for; bare_reset: no file, the defaults 80/90.
@@ -197,6 +209,54 @@ equal "compact: warning armed again" "$(json_field "$notes/$sid.state.json" anno
 equal "compact: count starts over" "$(json_field "$notes/$sid.state.json" loud)" 0
 ctx=$(run_window "$(input UserPromptSubmit)" | context)
 has "compact, still at 64%: first request again" "$ctx" "tell the user in one line"
+
+# 4b. A second compaction with the note unchanged (finding K4): the note goes back with the time it was written and
+# the words that a compaction already came after it; the user's line and the journal say so too. The requests of
+# window.py in between keep what note_back.py wrote. A note rewritten in between is fresh again.
+written=1796126400; written_at="2026-12-01T12:00:00Z"
+stamp_note() { python3 -I -c 'import os, sys; os.utime(sys.argv[1], ns=(int(sys.argv[2]) * 10 ** 9 + 5,) * 2)' "$note" "$1"; }
+stale_model="The note was written at $written_at and has not changed since: Codex already compacted this session after that, so the note does not cover the work done since then."
+stale_user="Hats handoff: gave the resume note back after the compaction — $note
+   the note was written at $written_at, before an earlier compaction, and does not cover the work since then"
+fresh_user="Hats handoff: gave the resume note back after the compaction — $note"
+stale_of() { json_field "$notes/$sid.state.json" stale; }
+compact_input=$(input SessionStart ',"source":"compact"')
+reset; mkdir -m 700 "$notes"; printf 'Next step: the essay\n' > "$note"; stamp_note "$written"
+first=$(run_back_again "$compact_input")
+lacks "first compaction: no words about an earlier one" "$first" "has not changed since"
+equal "first compaction: the user line as before" "$(printf '%s' "$first" | user_line)" "$fresh_user"
+equal "first compaction: the state says not stale" "$(stale_of)" false
+equal "first compaction: the time of the hand-over as Hats reads it" \
+  "$(json_field "$notes/$sid.state.json" handed_at | grep -cE '^"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z"$')" 1
+lacks "first compaction: journal" "$(cat "$journal")" '"stale"'
+percent_of 61 > "$tr"
+run_window "$(input UserPromptSubmit)" >/dev/null
+percent_of 25 >> "$tr"; run_window "$(input Stop)" >/dev/null
+equal "between the compactions: re-armed" "$(json_field "$notes/$sid.state.json" announced)" false
+equal "between the compactions: the hand-over is kept" "$(json_field "$notes/$sid.state.json" handed)" "${written}000000005"
+second=$(run_back_again "$compact_input")
+has "second compaction, note unchanged: the model gets the time and the words" "$(printf '%s' "$second" | context)" "$stale_model"
+has "second compaction, note unchanged: the note itself" "$(printf '%s' "$second" | context)" "> Next step: the essay"
+equal "second compaction, note unchanged: the frame" "$(printf '%s' "$second" | frame_of)" ok
+equal "second compaction, note unchanged: the user line" "$(printf '%s' "$second" | user_line)" "$stale_user"
+equal "second compaction, note unchanged: the state says stale" "$(stale_of)" true
+has "second compaction, note unchanged: journal" "$(cat "$journal")" '"stale": true'
+equal "second compaction: without the words the text is the first one's" \
+  "$(printf '%s' "$second" | context | python3 -I -c 'import sys; print(sys.stdin.read().replace(" " + sys.argv[1], ""), end="")' "$stale_model")" \
+  "$(printf '%s' "$first" | context)"
+stamp_note $((written + 60))
+third=$(run_back_again "$compact_input")
+equal "third compaction, note rewritten: the text of the first" "$(printf '%s' "$third" | context)" "$(printf '%s' "$first" | context)"
+equal "third compaction, note rewritten: not stale" "$(stale_of)" false
+# the state cannot be read: the text of before, a line in the journal; a state of an earlier version: just the text
+for state in 'not json|1' '{"announced": false, "loud": 0}|0'; do
+  reset; mkdir -m 700 "$notes"; printf 'Next step: the essay\n' > "$note"; stamp_note "$written"
+  printf '%s' "${state%|*}" > "$notes/$sid.state.json"
+  out=$(run_back_again "$compact_input")
+  equal "state «${state%|*}»: the text of before" "$(printf '%s' "$out" | context)" "$(printf '%s' "$first" | context)"
+  equal "state «${state%|*}»: journal" "$(grep -c '"state-unreadable"' "$journal")" "${state#*|}"
+done
+reset; mkdir -m 700 "$notes"; printf 'Next step: the essay\n' > "$note"; stamp_note "$written"
 
 # 5. No note: SessionStart compact without the file → says there is none, journal line.
 rm -f "$note"
@@ -706,6 +766,7 @@ for case in "null|,\"source\":\"compact\",\"transcript_path\":null|-" "missing|,
   equal "requests, $name: no block" "$(printf '%s' "$out" | block_of)" "<none>"
   equal "requests, $name: the output as without them" "$out" "$plain"
 done
+forget_handed
 broken=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys
 sys.path.insert(0, sys.argv[1])
 import note_back
@@ -718,6 +779,7 @@ has "requests, an error while reading: journal" "$(tail -1 "$journal")" '"reques
 out=$(run_back "$(input SessionStart ',"source":"compact"' "work/rollout.jsonl")")
 equal "requests, a relative transcript_path: the output as without them" "$out" "$plain"
 has "requests, a relative transcript_path: journal" "$(tail -1 "$journal")" '"requests": "no-transcript-path"'
+forget_handed
 short=$(env HATS_STATE_HOME="$root" TMPDIR="$tmp" python3 -I -B -c 'import json, sys
 sys.path.insert(0, sys.argv[1])
 import note_back, user_requests
