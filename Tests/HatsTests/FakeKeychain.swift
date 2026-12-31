@@ -14,6 +14,7 @@ final class FakeKeychain {
     var deleteFailures: Set<String> = []
     var failsDelete: (String) -> Bool = { _ in false }
     var swallowsWrites = false
+    var limitsTheLiveWrite = false
     var swallowsDeletes = false
     var listFailure: Error?
 
@@ -31,11 +32,18 @@ final class FakeKeychain {
     func world() -> KeychainWorld {
         KeychainWorld(
             read: { [self] service in try self.reading(service) },
-            write: { [self] service, data in try self.writing(service, data) },
+            write: { [self] service, data in
+                if limitsTheLiveWrite, Keychain.route(for: service) == .claudeCodeLive,
+                   case .tooLarge(let size) = Keychain.measure(service: service, account: "me", login: data) {
+                    throw size
+                }
+                try self.writing(service, data)
+            },
             delete: { [self] service in try self.deleting(service) },
             parkedAccountIDs: { [self] in try self.listing() },
             codexParkedAccountIDs: { [self] in try self.listing(prefixes: [Slot.codexParked("")]) },
-            silence: silence
+            silence: silence,
+            measure: { Keychain.measure(service: $0, account: "me", login: $1) }
         )
     }
 

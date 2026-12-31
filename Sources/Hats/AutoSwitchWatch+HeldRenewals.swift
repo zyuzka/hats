@@ -24,6 +24,7 @@ extension AutoSwitchWatch {
         world: UsageWorld
     ) -> HeldStep {
         var current = CredentialPayload(raw: raw)
+        defer { batch.noteTheSize(of: current.raw, storedFor: id, in: world) }
         if let found = world.renewals.findAnswer(storedIn: service, with: current.accessToken) {
             batch.renewals[id] = found.login
             world.renewals.noteStoredByAPoll(found, in: service)

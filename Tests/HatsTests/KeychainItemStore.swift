@@ -119,7 +119,8 @@ final class KeychainItemStore {
             },
             delete: { try self.remove($0) },
             parkedAccountIDs: { [] },
-            silence: silence
+            silence: silence,
+            measure: { Keychain.measure(service: $0, account: "me", login: $1) }
         )
     }
 }

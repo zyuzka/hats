@@ -12,6 +12,7 @@ struct UsageWorld {
     var log: (String, [String: String]) -> Void
     var mayAsk: (String, SeenLogin) -> Bool = { _, _ in true }
     var mustWait: (String) -> Bool
+    var measure: (_ liveSlot: String, _ login: Data) -> LoginSize
     var knownLive: LiveRead?
     var remembered: WornLogin?
     var memory = LoginMemory()
@@ -38,7 +39,8 @@ struct UsageWorld {
             profile: { ProfileFetcher.fetch(token: $0) },
             now: Date.init,
             log: { Journal.log($0, $1) },
-            mustWait: { keychain.mustWait($0, at: Date()) }
+            mustWait: { keychain.mustWait($0, at: Date()) },
+            measure: keychain.measure
         )
     }
 

@@ -146,6 +146,41 @@ final class LoginToKeepTests: ShownLoginCase {
         XCTAssertTrue(keychain.writes.contains { $0.service == slotOfA }, "it got that far")
     }
 
+    private func createLargeOldLogin() throws -> Data {
+        var old = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: create("old", access: hours(1))) as? [String: Any]
+        )
+        old["mcpOAuth"] = ["server": ["accessToken": String(repeating: "L", count: 4100)]]
+
+        return try JSONSerialization.data(withJSONObject: old)
+    }
+
+    func testAStoredLoginThatIsTooLargeWithTheServicesOfTheLiveOneChangesNothing() throws {
+        let (old, renewed) = (try createLargeOldLogin(), create("renewed", access: hours(5)))
+        try reopenTheFolderOfA(holding: old, stored: renewed)
+
+        XCTAssertThrowsError(try putOnA()) { XCTAssertTrue($0 is HatLoginTooLarge, "\($0)") }
+
+        XCTAssertTrue(keychain.writes.isEmpty, "\(keychain.writes.map(\.service))")
+        XCTAssertEqual(keychain.contents[slot], old)
+        XCTAssertEqual(keychain.contents[slotOfA], renewed)
+    }
+
+    func testAPreviousLoginWhoseNewerCopyWasKeptIsNamedWithItsHat() throws {
+        try reopenTheFolderOfA(holding: try createLargeOldLogin(), stored: create("renewed", access: hours(5)))
+        keychain.limitsTheLiveWrite = true
+        let stateFile = home.appendingPathComponent("alt/.claude.json")
+        keychain.whenWritten = { [unowned self] in
+            if $0 == slot { try? Data("not json".utf8).write(to: stateFile) }
+        }
+
+        XCTAssertThrowsError(try go(through: .switching)) {
+            XCTAssertEqual(($0 as? PreviousLoginTooLarge)?.owner, a.display, "\($0)")
+        }
+
+        XCTAssertEqual(getToken(in: slotOfA), "renewed")
+    }
+
     func testAStoredSlotThatCannotBeReadIsNotAnEmptyOne() throws {
         for door in Door.allCases where !door.changesTheLiveSlot {
             let stored = create("renewed", access: hours(5))
