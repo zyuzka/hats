@@ -2,6 +2,7 @@ import Foundation
 
 final class LoginOperation {
     static let mostQuestions = 4
+    static let mostRenewalWaits = 3
 
     var claimed: [String] = []
     var consent: LoginConsent?
@@ -12,6 +13,7 @@ final class LoginOperation {
     private let mustStillHold: () throws -> Void
     private var names: [StatedName] = []
     private var profiles: [String: ProfileFetch] = [:]
+    private var provenOwners: [String: ProfileFetch] = [:]
     private var used: Set<String> = []
     private var sessionSlots: [String]??
     private var stored: [String: Data?] = [:]
@@ -19,6 +21,7 @@ final class LoginOperation {
     private var unreadInThisPass: Set<String> = []
     private var lines: Set<String> = []
     private var asked = 0
+    private var renewalWaits: [RenewalWait] = []
 
     init(among hats: [Account], requiring mustStillHold: @escaping () throws -> Void) {
         hatsBefore = hats.map(\.id)
@@ -31,10 +34,31 @@ final class LoginOperation {
         case .name(let name): names.append(name)
         case .profile(let answer, let accessToken): profiles[accessToken] = answer
         case .sessionSlots(let slots): sessionSlots = .some(slots)
+        case .renewal(let wait):
+            renewalWaits.append(wait)
+            if wait.hasEnded { forgetTheAnswers() }
         }
     }
 
-    func canAskAgain() -> Bool {
+    private func forgetTheAnswers() {
+        names = []
+        provenOwners.merge(profiles.filter { $0.value.identity != nil }) { $1 }
+        profiles = [:]
+        used = []
+        sessionSlots = nil
+        asked = 0
+    }
+
+    func findTimeToWait(within limit: TimeInterval) -> TimeInterval? {
+        let left = limit - renewalWaits.reduce(0) { $0 + $1.seconds }
+
+        return left > 0 && renewalWaits.count < Self.mostRenewalWaits ? left : nil
+    }
+
+    func noteTheOutgoingIsStored() { consent = nil }
+
+    func canAsk(_ question: ClaudeQuestion) -> Bool {
+        if case .renewal = question { return true }
         asked += 1
 
         return asked <= Self.mostQuestions
@@ -50,14 +74,16 @@ final class LoginOperation {
 
     var stateFiles: [URL] { names.compactMap(\.facts.stateFile) }
 
-    func hasAnAnswer(about accessToken: String) -> Bool { profiles[accessToken] != nil }
+    func hasAnAnswer(about accessToken: String) -> Bool { findAnswer(about: accessToken) != nil }
 
-    func findAnswer(about accessToken: String) -> ProfileFetch? { profiles[accessToken] }
+    func findAnswer(about accessToken: String) -> ProfileFetch? {
+        profiles[accessToken] ?? provenOwners[accessToken]
+    }
 
     func findProfile(of accessToken: String) -> ProfileFetch? {
         used.insert(accessToken)
 
-        return profiles[accessToken]
+        return findAnswer(about: accessToken)
     }
 
     func startOver() { used = [] }

@@ -66,10 +66,15 @@ extension AccountStore {
         try operation?.requireEveryAnswerIsUsed()
     }
 
-    func requireTheLiveLogin(_ live: Data, in slot: String) throws {
+    func requireTheLiveLogin(_ live: Data, in configuration: CLIConfiguration) throws {
         do {
-            guard try keychain.read(slot) == live else { throw SwitchError.liveChangedDuringTheCheck }
+            try requireNoRenewal(in: configuration)
+            guard try keychain.read(configuration.credentialService) == live else {
+                throw SwitchError.liveChangedDuringTheCheck
+            }
+            try requireNoRenewal(in: configuration)
         } catch {
+            operation?.noteTheOutgoingIsStored()
             try? recordCompletedChange("storing the outgoing login")
             throw error
         }

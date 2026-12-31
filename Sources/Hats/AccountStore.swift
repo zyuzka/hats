@@ -69,6 +69,10 @@ final class AccountStore {
 
     var fetchingTokenIdentity: (String) -> ProfileFetch
 
+    var renewalWaitLimit: TimeInterval = 10
+
+    var writingIdentity: (CLIIdentity, URL) throws -> Void = { try CLIState.writeIdentity($0, to: $1) }
+
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
 
     var findRememberedLogin: () -> WornLogin? = { nil }

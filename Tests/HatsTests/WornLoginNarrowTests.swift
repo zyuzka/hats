@@ -90,6 +90,42 @@ final class WornLoginNarrowTests: WornLoginCase {
         }
     }
 
+    private func assertStoppedByTheRenewal(byHand isByHand: Bool, line: UInt = #line) throws {
+        let live = keychain.contents[own]
+        XCTAssertThrowsError(isByHand ? try wearByHand(b) : try switchToB(), line: line) {
+            guard case SwitchError.claudeCodeIsRenewing = $0 else { return XCTFail("\($0)", line: line) }
+        }
+        XCTAssertEqual(keychain.contents[own], live, "the live slot", line: line)
+    }
+
+    func testARenewalStopsTheSwitchOverAnEmptiedLoginUntilItsEnd() throws {
+        store.renewalWaitLimit = 0.2
+        let lock = home.appendingPathComponent(".claude").appendingPathComponent(ClaudeRefreshLock.folderName)
+        let setLock = { try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true) }
+        for isByHand in [false, true] {
+            try setTheName(nil)
+            try wearA(endsIn: -60)
+            try erase(services: ["server"])
+            openTheMenu()
+            land()
+            keychain.writes = []
+
+            try setLock()
+            try assertStoppedByTheRenewal(byHand: isByHand)
+            XCTAssertEqual(keychain.writes.map(\.service), [], "held from the start")
+
+            try FileManager.default.removeItem(at: lock)
+            keychain.whenWritten = { [a] in if $0 == Slot.parked(a?.id ?? "") { try? setLock() } }
+            try assertStoppedByTheRenewal(byHand: isByHand)
+            XCTAssertEqual(keychain.writes.map(\.service), [Slot.parked(a.id)], "taken while the services were stored")
+
+            keychain.whenWritten = { _ in }
+            try FileManager.default.removeItem(at: lock)
+            XCTAssertTrue(isByHand ? try wearByHand(b) : try switchToB())
+            XCTAssertEqual(token(in: own), "stored-b@b.com")
+        }
+    }
+
     func testTheSwitchIsRefusedInAnotherConfigurationThanThatOfTheDecision() throws {
         try wearA(endsIn: -60)
         try erase()

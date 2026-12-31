@@ -81,6 +81,15 @@ enum CLIState {
 
     static let secureStorageDirVariable = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
 
+    static func findLoginFolder(environment: [String: String], home: String) -> URL? {
+        guard let secureStorage = environment[secureStorageDirVariable] else {
+            return configDir(environment: environment, home: home)
+        }
+        guard !secureStorage.isEmpty else { return URL(fileURLWithPath: home).appendingPathComponent(".claude") }
+
+        return secureStorage.hasPrefix("/") ? URL(fileURLWithPath: secureStorage) : nil
+    }
+
     static func oauthSuffix(environment: [String: String]) -> String {
         let custom = environment[customOAuthVariable]?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -314,52 +323,6 @@ enum CLIState {
 
         return CLIIdentity(oauthAccount: decoded, userID: root["userID"] as? String)
     }
-
-    static let accountScopedCacheKeys = [
-        "cachedUsageUtilization",
-        "cachedExtraUsageDisabledReason",
-        "claudeMaxTier",
-        "hasAvailableSubscription",
-        "hasAvailableMaxSubscription",
-        "recommendedSubscription",
-        "orgModelDefaultCache",
-        "penguinModeOrgEnabled",
-        "modelAccessCache",
-        "isQualifiedForDataSharing",
-        "additionalModelCostsCache",
-        "additionalModelOptionsCache",
-        "hasOpusPlanDefault",
-        "claudeCodeFirstTokenDate",
-        "claudeAiMcpEverConnected",
-        "subscriptionNoticeCount",
-        "maxSubscriptionNoticeCount",
-        "subscriptionUpsellShownCount",
-    ]
-
-    static func writeIdentity(_ identity: CLIIdentity, to url: URL) throws {
-        let target = url.resolvingSymlinksInPath()
-        let data = try Data(contentsOf: target)
-        guard var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw CLIStateError.unreadable(target.path)
-        }
-
-        let accountData = try JSONEncoder().encode(identity.oauthAccount)
-        guard let account = try JSONSerialization.jsonObject(with: accountData) as? [String: Any] else {
-            throw CLIStateError.unreadable(target.path)
-        }
-        root["oauthAccount"] = account
-        if let userID = identity.userID {
-            root["userID"] = userID
-        } else {
-            root.removeValue(forKey: "userID")
-        }
-        for key in accountScopedCacheKeys { root.removeValue(forKey: key) }
-
-        let updated = try JSONSerialization.data(withJSONObject: root, options: [])
-        let temp = target.appendingPathExtension("hats-tmp")
-        try updated.write(to: temp)
-        _ = try FileManager.default.replaceItemAt(target, withItemAt: temp)
-    }
 }
 
 typealias RememberedCLIConfigurations = RememberedFor<[[String: String]]>
@@ -457,6 +420,7 @@ enum CLIStateError: LocalizedError {
     case liveCLIsKeepLoginsApart(String)
     case liveSessionsUnreadable
     case noIdentityStored(String)
+    case keepsChanging(String)
 
     var errorDescription: String? {
         switch self {
@@ -486,6 +450,8 @@ enum CLIStateError: LocalizedError {
         case .noIdentityStored(let label):
             return "\(label) has credentials but no stored account identity — log in as it once "
                 + "more so both halves get captured together."
+        case .keepsChanging(let path):
+            return "\(path) kept changing while Hats wrote the account name into it. Try again."
         }
     }
 }

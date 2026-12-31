@@ -4,12 +4,14 @@ enum ClaudeQuestion: Error, Equatable {
     case name(CLIConfiguration)
     case profile(accessToken: String)
     case sessionSlots
+    case renewal(CLIConfiguration, within: TimeInterval)
 }
 
 enum ClaudeAnswer {
     case name(StatedName)
     case profile(ProfileFetch, accessToken: String)
     case sessionSlots([String]?)
+    case renewal(RenewalWait)
 }
 
 struct ClaudeLook {
@@ -83,6 +85,8 @@ extension AccountStore {
                 return .profile(fetching(accessToken), accessToken: accessToken)
             case .sessionSlots:
                 return .sessionSlots(CLIState.findCredentialServices(world: system))
+            case .renewal(let configuration, let limit):
+                return .renewal(ClaudeRefreshLock(of: configuration).waitForTheEnd(within: limit))
             }
         }
     }
