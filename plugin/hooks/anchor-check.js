@@ -12,6 +12,7 @@ import {
   getMemoryLinkPaths,
   getNormalPath,
   getSha256,
+  isInTerm,
   isMarkerFresh,
   isMarkerPlace,
   isMarkerShape,
@@ -28,6 +29,7 @@ import {
   findTargetPath,
   findTextState,
   getConfigRoot,
+  getKeepDays,
   getNotesRoot,
 } from './files.js'
 
@@ -143,6 +145,8 @@ export async function findNoteBack($, note) {
   if (found === null) return { reason: KEPT.noteUnread, text: '' }
   const isSame = getHandedKey(marker) === note.key && (await getSha256(found.text)) === note.sha
   if (!isSame) return { reason: KEPT.noteChanged, text: found.text }
+  const term = { now: await $.clock.now(), days: await getKeepDays($) }
+  if (!isInTerm(marker.saved_at, term)) return { reason: KEPT.noteExpired, text: found.text }
   const handed = await findRecordText($, getHandedPath(note.marker))
   const isFree = handed !== UNREAD && findReceiver(handed ?? '', note.key) === null
 

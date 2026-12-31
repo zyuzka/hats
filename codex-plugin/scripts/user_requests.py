@@ -14,6 +14,7 @@ that is only the anchor command («анкор», "anchor", «якорь», any c
 its size limits and the anchor words are the Claude plugin's (handoff_requests.py), and window.test.sh
 compares them. The time budget differs: 1 s here (BUDGET_S), past it the outcome is `late`, against 0.5 s in
 the Claude hook, which shares one 3.5-second budget with its ps and git calls; note_back runs no other calls.
+find_compaction reads the same file from its end for another question: which compaction this hook run belongs to.
 A possible secret in a message (note_secrets.py) is withheld before any cut: in the user's request part once the
 marked pastes are out of it, so that a key cannot hide where a paste begins, and in the whole answer of the agent
 before its last paragraph is taken.
@@ -47,6 +48,7 @@ USER_LIMIT = 80
 READ_LIMIT = 8 * 1024 * 1024
 READ_STEP = 256 * 1024
 BUDGET_S = 1.0
+COMPACTION_BUDGET_S = 0.5
 REQUEST_USER = "| user: "
 REQUEST_AGENT = "| agent, text the user saw: "
 REQUESTS_OPEN = "--- the user's last messages (copied from the session journal; each line starts with \"| \") ---"
@@ -103,6 +105,50 @@ def find_requests(data, session):
         "lines": lines,
         "last": pairs[-1][1],
     }, shown
+
+
+def find_compaction(data):
+    """The time Codex wrote on the last compaction of the session file, or None when there is none, or when an answer
+    or a call of the model already stands after it."""
+    path = data.get("transcript_path")
+    if not isinstance(path, str) or not path or "\x00" in path or not os.path.isabs(path):
+        return None
+    fd, size = get_open_journal(path)
+    if fd is None:
+        return None
+    try:
+        for line in get_lines_from_end(
+            fd,
+            size,
+            time.monotonic() + COMPACTION_BUDGET_S,
+        ):
+            kind, at = get_compaction_step(line)
+            if kind is not None:
+                return at
+    finally:
+        os.close(fd)
+
+    return None
+
+
+def get_compaction_step(line):
+    if b'"compacted"' not in line and b'"response_item"' not in line:
+        return None, None
+    try:
+        entry = json.loads(line)
+    except (ValueError, RecursionError):
+        return None, None
+    if not isinstance(entry, dict):
+        return None, None
+    at, payload = entry.get("timestamp"), entry.get("payload")
+    if entry.get("type") == "compacted":
+        return "compacted", at if isinstance(at, str) and at else None
+    if entry.get("type") != "response_item" or not isinstance(payload, dict):
+        return None, None
+    kind = payload.get("type")
+    is_work = kind == "message" and payload.get("role") == "assistant" or isinstance(kind, str) and kind.endswith("_call")
+
+    return ("work", None) if is_work else (None, None)
 
 
 def get_open_journal(path):

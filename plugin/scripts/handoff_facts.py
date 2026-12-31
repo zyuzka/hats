@@ -19,6 +19,8 @@ from handoff_consts import (
     TOOK_ASK,
     TOOK_WORDS,
     UNREADABLE_MARK,
+    USER_AFTER,
+    USER_EDITED,
     USER_LINE_LIMIT,
     USER_LINE_START,
 )
@@ -163,14 +165,23 @@ def get_took_output(mark, authors):
     return user, model
 
 
+def get_user_caveats(marker):
+    after = marker.get("_after")
+    lines = [USER_AFTER.format(get_shown(marker["saved_at"]), after["user"])] if after else []
+
+    return lines + ([USER_EDITED] if marker.get("_edited") else [])
+
+
 def get_clear_output(
     marker,
     body,
     mark,
 ):
-    user = f"{USER_LINE_START} continuing anchor \"{get_topic(marker)}\" — {get_shown(marker['note'])}"
+    verb = "" if marker.get("_after") else "continuing "
+    user = f"{USER_LINE_START} {verb}anchor \"{get_topic(marker)}\" — {get_shown(marker['note'])}"
     requests = marker.get("_requests")
-    request = f"\n{get_user_request_line(requests['last'])}" if requests else ""
+    request = "".join(f"\n{MARK_INDENT}{line}" for line in get_user_caveats(marker))
+    request += f"\n{get_user_request_line(requests['last'])}" if requests else ""
     if not has_mark(mark):
         return user + request, cap_utf16(body, OUTPUT_LIMIT)
     facts = get_short_facts(mark)

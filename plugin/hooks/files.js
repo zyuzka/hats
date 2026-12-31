@@ -14,6 +14,7 @@ import {
   WINDOW_ON_LINE,
   WINDOW_UNCHECKED_LINE,
   createStageRecord,
+  findKeepDays,
   findKept,
   findRounds,
   findThresholds,
@@ -186,6 +187,12 @@ export async function findCurrentThresholds($) {
   const text = await findSmallText($, path)
 
   return text === null ? null : findThresholds(text)
+}
+
+export async function getKeepDays($) {
+  const root = await getStateRoot($)
+
+  return findKeepDays(root === null ? null : await findSmallText($, `${root}/${THRESHOLDS_FILE}`))
 }
 
 async function isOpen($, id) {

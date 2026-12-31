@@ -157,6 +157,22 @@ describe('/clear is offered only when it gives this note back', () => {
     expect(await getContextOfPrompt(scene)).toEqual([getRestartText(58, false)])
   })
 
+  for (const [days, term] of [[undefined, 30], [7, 7], [null, 30]]) {
+    test(`the note is past its term of ${term} days: saving again is offered`, async ($, on) => {
+      const scene = createScene($, { on })
+      useFile(scene, days === undefined ? {} : { keep_notes_days: days })
+      await saveAndKeep(scene)
+      const marker = JSON.parse(scene.world.files.get(MARKER).text)
+      const saved = Date.parse(marker.saved_at)
+      await scene.world.clock.advance(saved + term * 24 * 60 * MINUTE - scene.world.clock.now())
+      expect(await getContextOfPrompt(scene)).toEqual([getRestartText(58, true)])
+
+      await scene.world.clock.advance(1000)
+
+      expect(await getContextOfPrompt(scene)).toEqual([getRestartText(58, false)])
+    })
+  }
+
   test('the file of the receiver is of an earlier save: still offered', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene)

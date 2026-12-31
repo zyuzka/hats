@@ -84,9 +84,9 @@ final class CodexContinueRun {
         guard FileManager.default.fileExists(atPath: socket.path) else {
             return write("codexContinue.skipped", reason: "noService", mark: nil)
         }
-        guard CodexNotes.hasNote(for: mark.session, in: notes) else {
+        if let reason = CodexNotes.findRefusal(for: mark.session, endedAt: mark.writtenAt, in: notes) {
             memory.noteHandled(mark)
-            return write("codexContinue.skipped", reason: "noNote", mark: mark)
+            return write("codexContinue.skipped", reason: reason, mark: mark)
         }
         let link: CodexServiceLink
         let path = socket.path

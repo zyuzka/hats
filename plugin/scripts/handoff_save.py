@@ -1,7 +1,6 @@
 """The save, check, where and new commands.
 
 Part of handoff.py, which holds the contract of the whole hook."""
-import hashlib
 import json
 import os
 import time
@@ -27,9 +26,17 @@ from handoff_created import (
     set_note_time,
     set_saved_record,
 )
-from handoff_files import read_regular, same_path, usable
+from handoff_files import read_note, read_regular, remove_quietly, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
-from handoff_markers import enabled, get_shown_age, handed_file, load_markers, marker_file, saved_time
+from handoff_markers import (
+    enabled,
+    get_ended_file,
+    get_shown_age,
+    handed_file,
+    load_markers,
+    marker_file,
+    saved_time,
+)
 from handoff_marks import get_note_key
 from handoff_paths import (
     allowed_note,
@@ -44,21 +51,6 @@ from handoff_runlog import write_trace
 from handoff_secrets import find_secrets, get_found_lines, get_line_kinds, get_topic_withheld, get_withheld
 from handoff_text import cap_chars
 from hats_common import get_no_root_line, write_text_whole
-
-
-def read_note(path, limit):
-    try:
-        if not usable(path) or not os.path.isfile(path):
-            return None, None
-        with open(path, "rb") as f:
-            data = f.read(limit + 1)
-    except (OSError, ValueError):
-        return None, None
-    if len(data) > limit:
-        return None, None
-    text = data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
-
-    return text, hashlib.sha256(data).hexdigest()
 
 
 def cmd_save(args):
@@ -210,10 +202,8 @@ def remove_closed_markers(
             expired += 1
         else:
             retired += 1
-        try:
-            os.remove(handed_file(other))
-        except OSError:
-            pass
+        remove_quietly(handed_file(other))
+        remove_quietly(get_ended_file(other["_path"]))
 
     return retired, expired
 

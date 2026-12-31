@@ -10,13 +10,14 @@ READ_LIMIT = NOTE_LIMIT * 4 + 4
 
 
 def read_note(path):
-    """The note checked for possible secrets: {"text", "found", "whole"}, or None without a note."""
+    """The note checked for possible secrets: {"text", "found", "whole", "mtime_ns"}, or None without a note."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return None
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
             return None
         data = os.read(fd, READ_LIMIT + 1)
     finally:
@@ -31,4 +32,5 @@ def read_note(path):
         "text": text,
         "found": get_found_lines(raw, spans),
         "whole": len(data) <= READ_LIMIT,
+        "mtime_ns": info.st_mtime_ns,
     }
