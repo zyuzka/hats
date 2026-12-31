@@ -43,7 +43,7 @@ enum Keychain {
     }
 
     private static func isNotPrintable(_ byte: UInt8) -> Bool {
-        byte < 0x20 || byte == 0x7f
+        byte < 0x20 || byte >= 0x7f
     }
 
     static func delete(

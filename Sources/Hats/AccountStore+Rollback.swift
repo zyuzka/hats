@@ -38,6 +38,8 @@ extension AccountStore {
             } else {
                 try deleteVerified(liveSlot, label: "the credential this switch wrote")
             }
+        } catch is LiveLoginTooLarge where now == liveBefore.map(LiveSlotNow.holding) {
+            rollbackError = nil
         } catch {
             rollbackError = error
         }
@@ -48,13 +50,47 @@ extension AccountStore {
             "reason": cause.localizedDescription,
             "rollbackFailure": rollbackError?.localizedDescription ?? "none",
         ])
-        if let rollbackError {
-            throw SwitchError.rollbackFailed(
+        guard let rollbackError else { return }
+
+        throw createRollbackError(
+            rollbackError,
+            liveBefore: liveBefore,
+            isHatLive: now == .holding(attempted),
+            target: target,
+            after: cause
+        )
+    }
+
+    private func createRollbackError(
+        _ error: Error,
+        liveBefore: Data?,
+        isHatLive: Bool,
+        target: Account,
+        after cause: Error
+    ) -> Error {
+        guard let size = error as? LiveLoginTooLarge else {
+            return SwitchError.rollbackFailed(
                 target.display,
                 cause: cause.localizedDescription,
-                rollback: rollbackError.localizedDescription)
+                rollback: error.localizedDescription
+            )
         }
+
+        return PreviousLoginTooLarge(
+            hat: target.display,
+            isHatLive: isHatLive,
+            owner: findHat(storing: liveBefore)?.display,
+            cause: cause.localizedDescription,
+            size: size
+        )
     }
+
+    private func findHat(storing login: Data?) -> Account? {
+        guard let login else { return nil }
+
+        return claudeHats.first { operation?.findStored(in: Slot.parked($0.id)) == .some(.some(login)) }
+    }
+
     func liveSlotNow(inSlot liveSlot: String) -> LiveSlotNow {
         do {
             guard let data = try keychain.read(liveSlot) else {
@@ -96,6 +132,13 @@ extension AccountStore {
     ) throws -> Result {
         do {
             return try step()
+        } catch let size as LiveLoginTooLarge {
+            Journal.log("activate.tooLarge", [
+                "target": target.email,
+                "bytes": String(size.loginBytes),
+                "commandBytes": String(size.commandBytes),
+            ])
+            throw HatLoginTooLarge(hat: target.display, size: size)
         } catch {
             try restoreLiveSlot(
                 liveBefore,
