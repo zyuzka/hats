@@ -181,24 +181,35 @@ final class SwitchDuringARenewalTests: OffMainCase {
         assertHatBIsOn(leaving: "renewed-a")
     }
 
-    func testALockThatComesWhileTheLiveLoginIsReadForTheLastTimeStopsTheWrite() throws {
-        for isStored in [false, true] {
-            store.renewalWaitLimit = 0.3
-            keychain.writes = []
-            var reads = 0
-            finish(putOn(a))
-            try setLive(a, token: "live-a")
-            keychain.writes = []
-            keychain.whenRead = { [unowned self] slot in
-                guard slot == own else { return }
-                reads += 1
-                let isTheOutgoingStored = keychain.writes.contains { $0.service == Slot.parked(a.id) }
-                if isTheOutgoingStored == isStored, isStored || reads == 2 { try? setLock() }
-            }
-            let putting = putOn(b)
-            finish(putting)
-            keychain.whenRead = { _ in }
+    private func putOnB(whenTheLiveLoginIsRead read: @escaping (_ isTheOutgoingStored: Bool) -> Void) throws -> Putting {
+        try setLive(a, token: "live-a")
+        keychain.writes = []
+        keychain.whenRead = { [unowned self] slot in
+            guard slot == own, !keychain.writes.contains(where: { $0.service == own }) else { return }
+            read(keychain.writes.contains { $0.service == Slot.parked(a.id) })
+        }
+        let putting = putOn(b)
+        finish(putting)
+        keychain.whenRead = { _ in }
 
+        return putting
+    }
+
+    func testALockThatComesWhileTheLiveLoginIsReadForTheLastTimeStopsTheWrite() throws {
+        store.renewalWaitLimit = 0.3
+        for isStored in [false, true] {
+            finish(putOn(b))
+            finish(putOn(a))
+            var last = 0
+            let free = try putOnB { if $0 == isStored { last += 1 } }
+            XCTAssertTrue(try XCTUnwrap(free.done).get())
+            finish(putOn(a))
+
+            var reads = 0
+            let putting = try putOnB { [unowned self] in
+                if $0 == isStored { reads += 1 }
+                if $0 == isStored, reads == last { try? setLock() }
+            }
             assertRenewing(putting)
             XCTAssertEqual(liveToken, "live-a", "the outgoing login was stored: \(isStored)")
             XCTAssertEqual(keychain.writes.map(\.service), isStored ? [Slot.parked(a.id)] : [])
