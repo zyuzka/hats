@@ -44,6 +44,8 @@ final class SwitchDuringARenewalTests: OffMainCase {
         XCTAssertTrue(renewals.isEmpty, "a claim is left", line: line)
     }
 
+    func testHatsWaitsForTenSeconds() { XCTAssertEqual(store.renewalWaitLimit, 10) }
+
     func testWithoutALockNothingWaitsAndNothingIsLeftInTheLoginFolder() throws {
         finish(putOn(b))
 

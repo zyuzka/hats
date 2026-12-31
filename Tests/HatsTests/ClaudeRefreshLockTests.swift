@@ -79,6 +79,7 @@ final class ClaudeRefreshLockTests: XCTestCase {
         let late = lock.waitForTheEnd(within: 0.3)
         XCTAssertFalse(late.hasEnded)
         XCTAssertGreaterThanOrEqual(late.seconds, 0.3)
+        XCTAssertLessThan(late.seconds, 2)
 
         let folder = try XCTUnwrap(lock.folder)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.3) { try? FileManager.default.removeItem(at: folder) }
