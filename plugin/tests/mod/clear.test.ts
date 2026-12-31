@@ -7,6 +7,8 @@ import {
   NOTE,
   NOTE_TEXT,
   OTHER_SESSION,
+  REFUSE_LONG_SLEEPS,
+  REFUSE_THE_CLOCK_AT_CLEAR,
   REFUSE_THE_CLOCK_ONCE,
   SESSION,
   SNAPSHOT,
@@ -1278,13 +1280,13 @@ describe('after the own /clear', () => {
     ['the note is still on its way', 'note'],
     ['a turn of a notice runs', 'turn'],
   ]
-  const setWait = (scene: any, kind: string) => {
+  const setWait = async (scene: any, kind: string) => {
     if (kind === 'note') scene.world.handedAfterMs = 1000
-    else scene.world.isBusy = true
+    else scene.world.onClear = () => scene.startTurn(undefined)
   }
-  const endWait = async (scene: any) => {
+  const endWait = async (scene: any, kind: string) => {
     await scene.world.clock.advance(1300)
-    scene.world.isBusy = false
+    if (kind === 'turn') await scene.endTurn(scene.world.lastTurnId, { percent: 5 })
     await scene.world.clock.advance(600)
   }
   const STOPS: [string, string, (scene: any, $: any) => unknown][] = [
@@ -1298,13 +1300,13 @@ describe('after the own /clear', () => {
     for (const [name, line, act] of STOPS) {
       test(`${wait} after /clear ended, then ${name}: no prompt, one line`, async ($, on) => {
         const scene = createScene($, { on })
-        setWait(scene, kind)
+        await setWait(scene, kind)
         await clearWith(scene, getClearSteps(scene))
         await scene.world.clock.advance(300)
         expect(scene.world.logs.at(-1)).toBe(CLEARING)
 
         await act(scene, $)
-        await endWait(scene)
+        await endWait(scene, kind)
 
         expect(getContinuations(scene)).toEqual([])
         expect(scene.world.logs.slice(3)).toEqual([line])
@@ -1313,12 +1315,12 @@ describe('after the own /clear', () => {
 
     test(`${wait} after /clear ended, then nothing: one prompt once it is over`, async ($, on) => {
       const scene = createScene($, { on })
-      setWait(scene, kind)
+      await setWait(scene, kind)
       await clearWith(scene, getClearSteps(scene))
       await scene.world.clock.advance(300)
       expect(getContinuations(scene)).toEqual([])
 
-      await endWait(scene)
+      await endWait(scene, kind)
       await scene.world.clock.advance(5000)
 
       expect(getContinuations(scene).length).toBe(1)
@@ -1326,31 +1328,77 @@ describe('after the own /clear', () => {
     })
   }
 
-  for (const answer of ['none', 'deny']) {
-    test(`the state of the session is not known (${answer}): the prompt goes out`, async ($, on) => {
+  const READS: [string, string, string, (scene: any) => unknown][] = [
+    ['a message is sent while the session id is read', 'onIdRead', OTHER_INPUT, scene => scene.prompt('sent just now')],
+    ['a draft is typed while the session id is read', 'onIdRead', SEND_YOURS, scene => { scene.world.box = { text: 'typing', cursor: 6 } }],
+    ['a message is sent while the prompt is read', 'onBoxRead', OTHER_INPUT, scene => scene.prompt('sent just now')],
+    ['the session ends while the prompt is read', 'onBoxRead', OTHER_OPEN, scene => scene.end('clear')],
+  ]
+  for (const [name, read, line, act] of READS) {
+    test(`${name}: no prompt, one line`, async ($, on) => {
       const scene = createScene($, { on })
-      scene.world.infoAnswer = answer
-      scene.world.isBusy = true
-
+      scene.world.handedAfterMs = 1000
       await clearWith(scene, getClearSteps(scene))
+      scene.world[read] = async () => {
+        scene.world[read] = null
+        await act(scene)
+      }
 
-      expect(getContinuations(scene).length).toBe(1)
+      await scene.world.clock.advance(1300)
+
+      expect(getContinuations(scene)).toEqual([])
+      expect(scene.world.logs.slice(3)).toEqual([line])
     })
   }
 
-  test('a message sent while the session id is read: no prompt', async ($, on) => {
+  test('a turn starts while the prompt is read: the prompt waits for its end', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.handedAfterMs = 1000
     await clearWith(scene, getClearSteps(scene))
-    scene.world.onIdRead = async () => {
-      scene.world.onIdRead = null
-      await scene.prompt('sent just now')
+    scene.world.onBoxRead = async () => {
+      scene.world.onBoxRead = null
+      await $.turn.start({ text: 'a notice', turnId: 'notice-turn' })
     }
+    await scene.world.clock.advance(3000)
+    expect(getContinuations(scene)).toEqual([])
 
-    await scene.world.clock.advance(1300)
+    await scene.endTurn('notice-turn', { percent: 5 })
+    await scene.world.clock.advance(600)
+
+    expect(getContinuations(scene).length).toBe(1)
+  })
+
+  test('a subagent works after the clear: the prompt does not wait for it', async ($, on) => {
+    const scene = createScene($, { on })
+    scene.world.onClear = () => scene.startTurn(undefined, 'agent-1')
+
+    await clearWith(scene, getClearSteps(scene))
+    await scene.world.clock.advance(600)
+
+    expect(getContinuations(scene).length).toBe(1)
+  })
+
+  test('the wait for the end of a turn is refused: no prompt, one line', { plugins: [REFUSE_LONG_SLEEPS] }, async ($, on) => {
+    const scene = createScene($, { on })
+    scene.world.onClear = () => scene.startTurn(undefined)
+
+    await clearWith(scene, getClearSteps(scene))
+    await scene.world.clock.advance(1000)
 
     expect(getContinuations(scene)).toEqual([])
-    expect(scene.world.logs.at(-1)).toBe(OTHER_INPUT)
+    expect(scene.world.logs.slice(3)).toEqual([SEND_YOURS])
+  })
+
+  test('the clock fails before /clear runs: not cleared, and the line says so', { plugins: [REFUSE_THE_CLOCK_AT_CLEAR] }, async ($, on) => {
+    const scene = createScene($, { on })
+
+    await clearWith(scene, getClearSteps(scene))
+    await scene.world.clock.advance(6000)
+
+    expect(scene.world.sessionId).toBe(SESSION)
+    expect(getContinuations(scene)).toEqual([])
+    expect(scene.world.getStage()).toMatchObject({ stage: 'kept', reason: 'a plugin hook failed' })
+    expect(scene.world.logs.slice(3).length).toBe(1)
   })
 
   test('the clock fails once while the note is awaited: no prompt, one line', { plugins: [REFUSE_THE_CLOCK_ONCE] }, async ($, on) => {

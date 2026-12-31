@@ -32,7 +32,6 @@ import {
   getSnapshotReason,
   isHandoffOff,
   isPluginInPlace,
-  isSessionBusy,
   waitForHanded,
   waitForNextLook,
   waitForSnapshot,
@@ -47,6 +46,7 @@ let foreign = null
 let tasks = new Map()
 let lastToolEndAt = 0
 let lastMainToolEndAt = 0
+let isMainTurnOpen = false
 
 export const watchInputs = () => {
   foreign = null
@@ -98,6 +98,18 @@ export const noteMainToolEnd = at => {
 }
 
 export const getLastMainToolEnd = () => lastMainToolEndAt
+
+export const noteMainTurnOpen = () => {
+  isMainTurnOpen = true
+}
+
+export const noteMainTurnEnd = () => {
+  isMainTurnOpen = false
+}
+
+export const noteSessionEnd = () => {
+  if (chain !== null && chain.newId !== null) chain.isSessionOver = true
+}
 
 export const noteMainTurnStart = at => {
   if (chain !== null && isBeforeClear(chain)) chain.turnAfterAt = at
@@ -224,6 +236,7 @@ export async function startClear($, job) {
     turnAfterAt: null,
     tasks: [],
     newId: null,
+    isSessionOver: false,
   }
   chain = current
   const reason = await findKeptReason($, current)
@@ -280,23 +293,20 @@ const findNoContinueLine = (current, id) => {
   if (current.foreignAfter !== null) return OTHER_INPUT_LINE
   if (current.hasHookFailed) return HOOK_FAILED_LINE
 
-  return id === current.newId ? null : OTHER_SESSION_LINE
+  return id === current.newId && !current.isSessionOver ? null : OTHER_SESSION_LINE
 }
 
 async function findStop($, current) {
-  const [id, isBusy, draft] = await Promise.all([
-    $.session.id().catch(() => {
-      current.hasHookFailed = true
-      return null
-    }),
-    isSessionBusy($),
-    findPromptReason($),
-  ])
+  const id = await $.session.id().catch(() => {
+    current.hasHookFailed = true
+    return null
+  })
+  const draft = await findPromptReason($)
   const line = findNoContinueLine(current, id)
   if (line !== null) return { line }
   if (draft !== null) return { line: DRAFT_AFTER_LINE }
 
-  return isBusy ? null : { line: null }
+  return isMainTurnOpen ? null : { line: null }
 }
 
 async function waitForGoOn($, current) {
@@ -331,6 +341,7 @@ async function goOn($, current) {
 export async function runOwnClear($, e, next) {
   const current = chain
   if (current === null || current.stage !== 'queued') return {}
+  const ranAt = await $.clock.now()
   const reason = await findRunReason($, current)
   if (current.stage !== 'queued') return {}
   if (reason !== null) {
@@ -339,7 +350,7 @@ export async function runOwnClear($, e, next) {
   }
   current.stage = 'clearing'
   current.isCleared = true
-  current.ranAt = await $.clock.now()
+  current.ranAt = ranAt
   current.tasks = [...tasks.values()]
   const out = await next(e).catch(error => keep($, current, getClearRefusal(String(error?.message ?? error))))
   if (current.stage !== 'clearing') return {}

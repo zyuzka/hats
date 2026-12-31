@@ -62,14 +62,8 @@ export const getSnapshotReason = (snapshot, noteText) => {
   return missing.length === 0 ? null : getMissingReason(missing)
 }
 
-export async function isSessionBusy($) {
-  const info = await $.session.info().catch(() => null)
-
-  return info?.state?.status === 'busy'
-}
-
 export async function waitForNextLook($) {
-  await pause($, IDLE_STEP_MS)
+  await $.clock.sleep(IDLE_STEP_MS)
 }
 
 export async function waitForHanded($, handed) {
@@ -78,7 +72,7 @@ export async function waitForHanded($, handed) {
     const text = await findSmallText($, handed.path)
     if (text !== null && isHandedTo(text, handed)) return true
     if ((await $.clock.now()) >= deadline) return false
-    await pause($, HANDED_STEP_MS)
+    await $.clock.sleep(HANDED_STEP_MS)
   }
 }
 

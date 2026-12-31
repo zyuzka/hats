@@ -69,7 +69,10 @@ import {
   markChainFailed,
   noteInput,
   noteMainToolEnd,
+  noteMainTurnEnd,
+  noteMainTurnOpen,
   noteMainTurnStart,
+  noteSessionEnd,
   noteToolEnd,
   passAgentCall,
   refuseLostClear,
@@ -265,6 +268,7 @@ const onSessionEnd = async (
   e,
   next,
 ) => {
+  if (isActive) noteSessionEnd()
   if (!isActive || session === null) return next(e)
   if (e.reason === 'clear' || e.reason === 'resume') {
     const state = session
@@ -323,6 +327,7 @@ const onTurnStart = async (
   next,
 ) => {
   if (!isActive || e.agentId !== undefined) return next(e)
+  noteMainTurnOpen()
   const state = await findState($)
   const startedAt = await $.clock.now()
   bindTurn(state.request, e.turnId)
@@ -387,6 +392,7 @@ const onTurnComplete = async (
   next,
 ) => {
   if (!isActive || e.agentId !== undefined) return next(e)
+  noteMainTurnEnd()
   const state = await findState($)
   const turn = state.turn?.id === e.turnId ? state.turn : null
   state.turn = null

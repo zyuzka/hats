@@ -65,6 +65,33 @@ export const REFUSE_THE_CLOCK_ONCE = {
   },
 }
 
+export const REFUSE_THE_CLOCK_AT_CLEAR = {
+  name: 'refuse-the-clock-at-clear',
+  tier: 'prepend' as const,
+  register(on: any) {
+    let left = 0
+    on('command.run', (_: any, e: any, next: any) => {
+      if (e.command === 'clear') left = 1
+
+      return next(e)
+    })
+    on('clock.now', (_: any, e: any, next: any) => {
+      if (left === 0) return next(e)
+      left -= 1
+
+      return { deny: 'clock.now refused for the test' }
+    })
+  },
+}
+
+export const REFUSE_LONG_SLEEPS = {
+  name: 'refuse-long-sleeps',
+  tier: 'prepend' as const,
+  register(on: any) {
+    on('clock.sleep', (_: any, e: any, next: any) => (e.ms === 500 ? { deny: 'clock.sleep refused for the test' } : next(e)))
+  },
+}
+
 export const REFUSE_PROMPTS_OF_A_CLEAR = {
   name: 'refuse-prompts-of-a-clear',
   tier: 'prepend' as const,
@@ -205,8 +232,6 @@ const createWorld = (options: SceneOptions) => {
     idReads: 0,
     onIdRead: null as null | ((count: number) => Promise<unknown>),
     handedAfterMs: 0,
-    isBusy: false,
-    infoAnswer: 'state' as 'state' | 'none' | 'deny',
     onStageWrite: null as null | ((stage: string) => Promise<unknown>),
     isHandedBack: true,
     clearAnswer: 'clear' as 'clear' | 'throw' | 'same' | 'changed-then-failed',
@@ -365,11 +390,6 @@ const answerEngine = (world: World, options: SceneOptions) => {
     world.sessionIdDenials -= 1
 
     return { deny: 'session.id refused for the test' }
-  })
-  on('session.info', () => {
-    if (world.infoAnswer === 'deny') return { deny: 'session.info refused for the test' }
-
-    return { value: world.infoAnswer === 'none' ? {} : { state: { status: world.isBusy ? 'busy' : 'idle' } } }
   })
   on('ui.log', (_: any, e: any) => {
     world.logs.push(e.text)
