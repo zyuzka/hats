@@ -861,8 +861,10 @@ background work is read from a snapshot written after that turn began; the check
 after the anchor still reads the anchor turn. A turn started by a notice before `/hats:anchor` is not
 taken for the anchor turn. While its `/clear` waits in the queue, the plugin opens no new request to
 anchor. Otherwise it says `anchored at 56%, not cleared: <why>. Type /clear when ready: the plugin
-gives the note back.` When the note does not come back, or something was typed after `/clear`, it
-sends no prompt and says so; when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
+gives the note back.` The plugin sends its prompt once `/clear` has ended and no
+turn is running, such as one that answers a notice of a background task. When the note does not come back, when
+something was typed or sent after `/clear`, or when another session was opened, it sends no prompt and says why;
+when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
 says so, and «анкор» still works. A reload of the plugin does not end these 10 minutes. They count only when the clear gave a new session: a
 `/clear` after which the session is the same one starts no pause. To see the background work it reads
 `stop-snapshots/<session>.json` beside the stage files, which a hook on Claude Code's `Stop` writes at

@@ -10,6 +10,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The session goes on by itself after an automatic `/clear` again.** With "clear and go on" chosen, the plugin gave the
+  note back but the session waited for you to type "continue". Newer versions of Claude Code (seen on 2.1.355 and
+  2.1.358) refuse a message that a plugin sends while `/clear` is still running, and the plugin sent it then. Now it
+  sends the message once `/clear` has ended and no turn is running. When you type or send something first, or open
+  another session, it sends nothing and one line says why.
 - **The log that you send when something goes wrong no longer holds your email address.** `operations.log` held whole
   email addresses, the number of the account and the name of the organization, and every user of the Mac could read it.
   Now an address is written as `a…@example.com`, with the start of the hat's number beside it where Hats knows the hat.

@@ -1,6 +1,7 @@
 import {
   HANDED_STEP_MS,
   HANDED_WAIT_MS,
+  IDLE_STEP_MS,
   KEPT,
   SNAPSHOT_FOLDER,
   SNAPSHOT_STEP_MS,
@@ -61,13 +62,17 @@ export const getSnapshotReason = (snapshot, noteText) => {
   return missing.length === 0 ? null : getMissingReason(missing)
 }
 
+export async function waitForNextLook($) {
+  await $.clock.sleep(IDLE_STEP_MS)
+}
+
 export async function waitForHanded($, handed) {
   const deadline = (await $.clock.now()) + HANDED_WAIT_MS
   for (;;) {
     const text = await findSmallText($, handed.path)
     if (text !== null && isHandedTo(text, handed)) return true
     if ((await $.clock.now()) >= deadline) return false
-    await pause($, HANDED_STEP_MS)
+    await $.clock.sleep(HANDED_STEP_MS)
   }
 }
 
