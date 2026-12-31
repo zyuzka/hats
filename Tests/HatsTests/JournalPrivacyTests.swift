@@ -52,6 +52,58 @@ final class JournalPrivacyTests: XCTestCase {
         )
     }
 
+    func testAnUnusualAddressInAKnownFieldIsHiddenWhole() {
+        for field in JournalPrivacy.addressFields {
+            for address in ["anna=@ex.com", "anna/work@ex.com", "anna&bob@ex.com", "\"an na\"@ex.com", "anna@ex@ex.com"] {
+                let line = Journal.line("a.b", [field: address, "z": "1"], at: "now")
+                XCTAssertEqual(line, "now a.b \(field)=a…@ex.com z=1\n")
+            }
+            assertHidden([
+                ("t a.b \(field)=anna/work@ex.com z=1", "t a.b \(field)=a…@ex.com z=1"),
+                ("t a.b \(field)=anna&bob@ex.com", "t a.b \(field)=a…@ex.com"),
+                ("t a.b \(field)=anna@exam", "t a.b \(field)=a…@exam"),
+            ])
+        }
+        let nameWithAField = Journal.line("a.b", ["target": "anna b=c@ex.com"], at: "now")
+        XCTAssertEqual(nameWithAField, "now a.b target=a…@ex.com\n")
+    }
+
+    func testAnAddressThatEndsWithASignBeforeItsDomainIsHiddenInAText() {
+        assertHidden([("the login of anna=@ex.com is old", "the login of a…@ex.com is old")])
+    }
+
+    func testEveryFieldThatTakesAnAddressInTheSourcesIsKnown() throws {
+        let sources = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/Hats")
+        let field = try NSRegularExpression(
+            pattern: #""(\w+)": [^",\n]*?(?:\bemail|\.display|\.account|[eE]xpecting|\bexpected|\bstated|"#
+                + #"\bstampSays|\bliveEmail|\bowner|\baddress)(?: \?\? "[^"]*")?[,\]]"#
+        )
+        var found: Set<String> = []
+        for file in try FileManager.default.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil)
+        where file.pathExtension == "swift" {
+            let text = try String(contentsOf: file, encoding: .utf8) as NSString
+            for match in field.matches(in: text as String, range: NSRange(location: 0, length: text.length)) {
+                found.insert(text.substring(with: match.range(at: 1)))
+            }
+        }
+
+        XCTAssertTrue(found.isSuperset(of: ["account", "expecting", "owner", "target", "tokenSays"]), "\(found)")
+        XCTAssertEqual(found.subtracting(JournalPrivacy.addressFields), [])
+    }
+
+    func testANumberOfASessionOrAThreadIsShortWhateverItsForm() {
+        assertHidden([
+            ("t a.b session=abcdefghijkl z=1", "t a.b session=abcdefgh z=1"),
+            ("t a.b thread=thread_0123456789", "t a.b thread=thread_0"),
+            ("t a.b session=(unidentified)", "t a.b session=(unidentified)"),
+            ("t a.b usage=session=100/100 weekly=22/100", "t a.b usage=session=100/100 weekly=22/100"),
+        ])
+    }
+
     func testWhatIsNotAnAddressStaysAsItIs() {
         for text in [
             "apple@2x.png",
@@ -91,6 +143,8 @@ final class JournalPrivacyTests: XCTestCase {
              "identity.fromToken tokenOrg=hidden tokenSays=- verdict=x"),
             ("identity.fromToken tokenOrg=- tokenSays=- verdict=x",
              "identity.fromToken tokenOrg=- tokenSays=- verdict=x"),
+            ("identity.fromToken tokenOrg=Some Org, L", "identity.fromToken tokenOrg=hidden"),
+            ("identity.fromToken tokenOrg=-", "identity.fromToken tokenOrg=-"),
         ])
     }
 

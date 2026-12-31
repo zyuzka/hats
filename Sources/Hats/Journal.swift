@@ -38,7 +38,7 @@ enum Journal {
     static func line(_ operation: String, _ details: [String: String], at stamp: String) -> String {
         let rendered = details
             .sorted { $0.key < $1.key }
-            .map { "\($0.key)=\(onOneLine($0.value))" }
+            .map { "\($0.key)=\(JournalPrivacy.getHidden(onOneLine($0.value), of: $0.key))" }
             .joined(separator: " ")
 
         return JournalPrivacy.getHidden("\(stamp) \(operation) \(rendered)") + "\n"
@@ -55,26 +55,35 @@ enum Journal {
             FileHandle.standardError.write(data)
             return
         }
-        JournalFile(url).append(data)
+        file.append(data)
     }
 
     static func hideWhatWasWritten() {
+        _ = getTroubleOfHidingTheEarlierLines()
         guard destination == .theOperatorsLog else { return }
         do {
-            try hideTheEarlierLines()
+            try SignInLog().clearTheEarlierLog()
         } catch {
-            log("journal.notHidden", ["reason": error.localizedDescription])
-        }
-        do {
-            try SignInLog().hideWhatWasWritten()
-        } catch {
-            log("signIn.logNotHidden", ["reason": error.localizedDescription])
+            log("signIn.logNotCleared", ["reason": error.localizedDescription])
         }
     }
+
+    static func getTroubleOfHidingTheEarlierLines() -> String? {
+        guard destination == .theOperatorsLog else { return nil }
+        do {
+            try hideTheEarlierLines()
+            return nil
+        } catch {
+            log("journal.notHidden", ["reason": error.localizedDescription])
+            return error.localizedDescription
+        }
+    }
+
+    private static var file: JournalFile { JournalFile(file: PrivateFile(url: url), getHats: JournalHats.load) }
 
     private static func hideTheEarlierLines() throws {
         writing.lock()
         defer { writing.unlock() }
-        try JournalFile(url).hideWhatWasWritten()
+        try file.hideWhatWasWritten()
     }
 }

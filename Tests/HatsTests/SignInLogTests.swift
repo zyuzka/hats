@@ -25,6 +25,7 @@ final class SignInLogTests: XCTestCase {
         try SignInLog(url).write(transcript)
 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), """
+            \(SignInLog.header)
             visit: https://x.com/a?login_hint=a…%40ex.com
             Paste code here if prompted > [code]
             Invalid code [code] for a…@ex.com
@@ -35,46 +36,44 @@ final class SignInLogTests: XCTestCase {
         XCTAssertTrue(transcript.text.contains("anna@ex.com"), "the window still shows the address")
     }
 
-    func testTheEarlierLogLosesItsCodeAndItsAddress() throws {
-        for earlier in [code, String(code.prefix(19)) + "xyz"] {
-            try Data("anna@ex.com\nPaste code here if prompted > \(earlier)\nLogin successful.\n".utf8).write(to: url)
+    func testACodeWithoutItsSeparatorIsHiddenWhereverItIsRepeated() throws {
+        var transcript = SignInTranscript()
+        transcript.sent(" Ab3dEf6hIj9kLm2n_Op ")
+        transcript.read("again: Ab3dEf6hIj9kLm2n_Op\nAb3dEf6hIj9kLm2n_Op\n")
 
-            try SignInLog(url).hideWhatWasWritten()
+        try SignInLog(url).write(transcript)
 
-            XCTAssertEqual(
-                try String(contentsOf: url, encoding: .utf8),
-                "a…@ex.com\nPaste code here if prompted > [code]\nLogin successful.\n"
-            )
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertEqual(text, "\(SignInLog.header)\n[code]\nagain: [code]\n[code]\n")
+    }
+
+    func testTheEarlierLogIsClearedOnce() throws {
+        let cleared = "\(SignInLog.header)\n\(SignInLog.cleared)\n"
+        for earlier in ["Invalid code. Try again.\nshort-code\n", "", SignInLog.header + " and more\n"] {
+            try Data(earlier.utf8).write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+
+            try SignInLog(url).clearTheEarlierLog()
+
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), cleared)
             XCTAssertEqual(try getPermissions(), 0o600)
         }
     }
 
-    func testACodeOnALineOfItsOwnIsHiddenInTheEarlierLog() throws {
-        try Data("Invalid code. Try again.\n\(code)\n".utf8).write(to: url)
-
-        try SignInLog(url).hideWhatWasWritten()
-
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "Invalid code. Try again.\n[code]\n")
-    }
-
-    func testAnEarlierLogWithNothingToHideIsClosedToOthers() throws {
-        try Data("closed\n".utf8).write(to: url)
+    func testALogOfThisVersionStays() throws {
+        var transcript = SignInTranscript()
+        transcript.read("Login successful.\n")
+        try SignInLog(url).write(transcript)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
 
-        try SignInLog(url).hideWhatWasWritten()
+        try SignInLog(url).clearTheEarlierLog()
 
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "closed\n")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "\(SignInLog.header)\nLogin successful.\n")
         XCTAssertEqual(try getPermissions(), 0o600)
     }
 
-    func testAnAnswerOnTheLineOfThePromptStays() {
-        let text = "Paste code here if prompted > Login successful."
-
-        XCTAssertEqual(SignInLog.getHidden(text, codes: []), text)
-    }
-
-    func testAMissingLogIsNotCreatedByTheHiding() throws {
-        try SignInLog(url).hideWhatWasWritten()
+    func testAMissingLogIsNotCreatedByTheClearing() throws {
+        try SignInLog(url).clearTheEarlierLog()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }

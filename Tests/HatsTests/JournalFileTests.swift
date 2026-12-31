@@ -12,6 +12,14 @@ final class JournalFileTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: folder) }
 
+    private func createJournal(_ file: PrivateFile? = nil, hats: [Account] = []) -> JournalFile {
+        JournalFile(file: file ?? PrivateFile(url: url), getHats: { JournalHats(hats) })
+    }
+
+    private func getInode(_ url: URL) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int
+    }
+
     private func write(_ data: Data) throws {
         try data.write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
@@ -36,7 +44,7 @@ final class JournalFileTests: XCTestCase {
     func testTheEarlierJournalIsHiddenAndKeepsEveryLine() throws {
         try write(Data(earlier.utf8))
 
-        try JournalFile(url).hideWhatWasWritten()
+        try createJournal().hideWhatWasWritten()
 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), """
             t activate.done target=a…@ex.com
@@ -52,7 +60,7 @@ final class JournalFileTests: XCTestCase {
     func testBytesThatAreNotTextDoNotStopTheHiding() throws {
         try write(Data([0xFF, 0x0A]) + Data("a anna@ex.com ".utf8) + Data([0xFE, 0x0A]))
 
-        try JournalFile(url).hideWhatWasWritten()
+        try createJournal().hideWhatWasWritten()
 
         let hidden = try Data(contentsOf: url)
         XCTAssertEqual(hidden.prefix(2), Data([0xFF, 0x0A]), "a line without an address keeps its bytes")
@@ -64,11 +72,11 @@ final class JournalFileTests: XCTestCase {
         var file = PrivateFile(url: url)
         file.readBack = { try Data(contentsOf: $0).dropLast() }
 
-        XCTAssertThrowsError(try JournalFile(file).hideWhatWasWritten())
+        XCTAssertThrowsError(try createJournal(file).hideWhatWasWritten())
 
         XCTAssertEqual(try Data(contentsOf: url), Data(earlier.utf8))
         try assertOnlyTheJournalIsLeft()
-        try JournalFile(url).hideWhatWasWritten()
+        try createJournal().hideWhatWasWritten()
         XCTAssertFalse(try String(contentsOf: url, encoding: .utf8).contains("anna"), "the next start tries again")
     }
 
@@ -80,7 +88,7 @@ final class JournalFileTests: XCTestCase {
             return try Data(contentsOf: $0)
         }
 
-        XCTAssertThrowsError(try JournalFile(file).hideWhatWasWritten())
+        XCTAssertThrowsError(try createJournal(file).hideWhatWasWritten())
 
         XCTAssertEqual(try Data(contentsOf: url), Data((earlier + "late\n").utf8))
         try assertOnlyTheJournalIsLeft()
@@ -91,20 +99,20 @@ final class JournalFileTests: XCTestCase {
         var file = PrivateFile(url: url)
         file.readBack = { _ in throw PrivateFileError.readBackDiffered }
 
-        try JournalFile(file).hideWhatWasWritten()
+        try createJournal(file).hideWhatWasWritten()
 
         XCTAssertEqual(try getPermissions(), 0o600)
     }
 
     func testAMissingJournalIsNotCreatedByTheHiding() throws {
-        try JournalFile(url).hideWhatWasWritten()
+        try createJournal().hideWhatWasWritten()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
     func testANewJournalIsOnlyForItsOwner() throws {
-        JournalFile(url).append(Data("one\n".utf8))
-        JournalFile(url).append(Data("two\n".utf8))
+        createJournal().append(Data("one\n".utf8))
+        createJournal().append(Data("two\n".utf8))
 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "one\ntwo\n")
         XCTAssertEqual(try getPermissions(), 0o600)
@@ -113,16 +121,16 @@ final class JournalFileTests: XCTestCase {
     func testALineClosesAnOpenJournalToOthers() throws {
         try write(Data("one\n".utf8))
 
-        JournalFile(url).append(Data("two\n".utf8))
+        createJournal().append(Data("two\n".utf8))
 
         XCTAssertEqual(try getPermissions(), 0o600)
     }
 
     func testAShortenedJournalKeepsItsLastLinesOnlyForItsOwner() throws {
-        let lines = (0..<1000).map { "\($0) " + String(repeating: "x", count: 300) }
+        let lines = (0..<3000).map { "\($0) " + String(repeating: "x", count: 100) }
         try write(Data((lines.joined(separator: "\n") + "\n").utf8))
 
-        JournalFile(url).append(Data("last\n".utf8))
+        createJournal().append(Data("last\n".utf8))
 
         XCTAssertEqual(
             try String(contentsOf: url, encoding: .utf8),
@@ -130,6 +138,60 @@ final class JournalFileTests: XCTestCase {
         )
         XCTAssertEqual(try getPermissions(), 0o600)
         try assertOnlyTheJournalIsLeft()
+    }
+
+    func testAShortenedJournalOfLongLinesHasRoomForTheNextOnes() throws {
+        let lines = (0..<400).map { "\($0) " + String(repeating: "x", count: 1000) }
+        try write(Data((lines.joined(separator: "\n") + "\n").utf8))
+
+        createJournal().append(Data("one\n".utf8))
+        let shortened = try getInode(url)
+        createJournal().append(Data("two\n".utf8))
+
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertLessThanOrEqual(text.utf8.count, JournalFile.longest / 2 + 8)
+        XCTAssertTrue(text.hasSuffix(lines[399] + "\none\ntwo\n"))
+        XCTAssertEqual(try getInode(url), shortened, "the second line does not shorten the journal again")
+    }
+
+    func testAShortenedJournalHidesTheLinesOfAnEarlierVersion() throws {
+        let filler = Array(repeating: String(repeating: "x", count: 1000), count: 300)
+        try write(Data((filler + ["t activate.done target=anna@ex.com", ""]).joined(separator: "\n").utf8))
+
+        createJournal().append(Data("last\n".utf8))
+
+        let text = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(text.hasSuffix("\nt activate.done target=a…@ex.com\nlast\n"), String(text.suffix(80)))
+    }
+
+    func testAnEarlierLineGetsTheNumberOfTheOnlyHatWithItsAddress() throws {
+        try write(Data("""
+            t a.b target=Anna@ex.com reason=joanna@ex.com is not anna@ex.com, nor anna@ex.com.ua
+            t a.b target=both@ex.com wearing=gone@ex.com
+
+            """.utf8))
+        let hats = [("AAAAAAAA-1", "anna@ex.com"), ("BBBBBBBB-1", "both@ex.com"), ("CCCCCCCC-1", "both@ex.com")]
+            .map { Account(id: $0.0, email: $0.1, browser: nil) }
+
+        for _ in 0..<2 { try createJournal(hats: hats).hideWhatWasWritten() }
+
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), """
+            t a.b target=A…@ex.com (hat AAAAAAAA) reason=j…@ex.com is not a…@ex.com (hat AAAAAAAA), nor a…@ex.com.ua
+            t a.b target=b…@ex.com wearing=g…@ex.com
+
+            """)
+    }
+
+    func testTheHatsAreReadFromTheirFile() throws {
+        let index = folder.appendingPathComponent("accounts.json")
+        XCTAssertEqual(JournalHats.load(from: index).getNumbered("anna@ex.com"), "anna@ex.com")
+        try AccountsFile(keychain: FakeKeychain([:]).world(), location: index).save(AccountsFile.Contents(
+            accounts: [Account(id: "AAAAAAAA-1", email: "anna@ex.com", browser: nil)],
+            activeID: nil,
+            codexActiveID: nil
+        ))
+
+        XCTAssertEqual(JournalHats.load(from: index).getNumbered("anna@ex.com"), "anna@ex.com (hat AAAAAAAA)")
     }
 
     func testTheAppHidesTheEarlierJournalAfterItKnowsItIsTheOnlyCopy() throws {
@@ -141,9 +203,11 @@ final class JournalFileTests: XCTestCase {
         let text = try String(contentsOf: main, encoding: .utf8)
         let claim = try XCTUnwrap(text.range(of: "RunningCopy.claimOrQuit()"))
         let hiding = try XCTUnwrap(text.range(of: "\nJournal.hideWhatWasWritten()"))
+        let closing = try XCTUnwrap(text.range(of: "\nAccountsFile.closeToOthers()"))
         let app = try XCTUnwrap(text.range(of: "= AppDelegate()"))
 
         XCTAssertLessThan(claim.lowerBound, hiding.lowerBound)
-        XCTAssertLessThan(hiding.lowerBound, app.lowerBound)
+        XCTAssertLessThan(hiding.lowerBound, closing.lowerBound)
+        XCTAssertLessThan(closing.lowerBound, app.lowerBound)
     }
 }

@@ -14,8 +14,12 @@ what it shipped is folded into the single entry below, and public numbering star
   email addresses, the number of the account and the name of the organization, and every user of the Mac could read it.
   Now an address is written as `a…@example.com`, with the start of the hat's number beside it where Hats knows the hat.
   Long numbers keep their first 8 characters, the name of the organization is not written, and only you can read the
-  file. Hats changes the earlier lines the same way at its first start and keeps every line. `last-sign-in.log` is
-  treated the same, and the sign-in code you paste is no longer kept in it.
+  file. Hats changes the earlier lines the same way at its first start and keeps every line; in them the number stands
+  beside an address that belongs to exactly one of your hats. If Hats cannot change them, "Open log" says so before it
+  opens the file. `last-sign-in.log` holds no whole address and no sign-in code; the one from the earlier version is
+  cleared once, because it could hold a code.
+- **Only you can read the list of your hats.** `accounts.json` holds your email addresses, and every user of the Mac
+  could read it. Now Hats closes it to others at the start and at every change. Its contents are the same.
 - **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces

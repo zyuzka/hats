@@ -2,7 +2,7 @@ import Foundation
 
 enum LoginOwnership: Equatable {
     case own
-    case anothers(String)
+    case anothers(String, hat: String?)
     case stranger(String)
     case unanswered(String)
 
@@ -28,8 +28,10 @@ enum LoginOwnership: Equatable {
     var journalDetails: [String: String]? {
         switch self {
         case .own: return nil
-        case .anothers(let owner): return ["verdict": "another hat's", "owner": owner]
-        case .stranger(let address): return ["verdict": "no hat has this account", "owner": address]
+        case .anothers(let owner, let hat):
+            return ["verdict": "another hat's", "owner": owner, "ownerHat": hat ?? "-"]
+        case .stranger(let address):
+            return ["verdict": "no hat has this account", "owner": address, "ownerHat": "-"]
         case .unanswered(let reason): return ["verdict": "unknown", "reason": reason]
         }
     }
@@ -63,10 +65,10 @@ struct LoginOwners: Equatable {
         among hats: [Account]
     ) -> LoginOwnership {
         if let owner = findHat(named: said, among: hats) {
-            return owner.id == hat.id ? .own : .anothers(owner.display)
+            return owner.id == hat.id ? .own : .anothers(owner.display, hat: owner.shortNumber)
         }
 
-        return getAccountNumber(of: hat) == nil ? .stranger(said.email) : .anothers(said.email)
+        return getAccountNumber(of: hat) == nil ? .stranger(said.email) : .anothers(said.email, hat: nil)
     }
 
     private static func getAccountNumber(of hat: Account) -> String? {
