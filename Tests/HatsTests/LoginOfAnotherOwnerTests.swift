@@ -145,6 +145,25 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertEqual(keychain.contents[slotOfA], two)
     }
 
+    func testARenewalStopsTheRepairOfTheNameUntilItsEnd() throws {
+        store.renewalWaitLimit = 0.2
+        try prepare(for: .repairingTheName)
+        let found = try XCTUnwrap(getRefusal(at: .repairingTheName))
+        let state = try Data(contentsOf: stateFile)
+        let lock = home.appendingPathComponent(".claude").appendingPathComponent(ClaudeRefreshLock.folderName)
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try go(through: .repairingTheName, agreeingTo: found.consent)) {
+            guard case SwitchError.claudeCodeIsRenewing = $0 else { return XCTFail("\($0)") }
+        }
+        assertNothingWasWritten(state, "the lock is held")
+
+        try FileManager.default.removeItem(at: lock)
+        try go(through: .repairingTheName, agreeingTo: found.consent)
+        XCTAssertEqual(CLIState.readIdentity(at: stateFile)?.email, a.email)
+        XCTAssertEqual(keychain.contents[slotOfA], two)
+    }
+
     func testConsentLetsEveryDoorReplaceTheLoginAndTheOwner() throws {
         for door in Door.allCases {
             try prepare(for: door)

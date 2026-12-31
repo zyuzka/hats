@@ -146,6 +146,30 @@ final class LoginToKeepTests: ShownLoginCase {
         XCTAssertTrue(keychain.writes.contains { $0.service == slotOfA }, "it got that far")
     }
 
+    func testARenewalStopsTheStoredLoginFromBeingPutOnUntilItsEnd() throws {
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: create("old", access: hours(1))) as? [String: Any]
+        )
+        object["mcpOAuth"] = ["server": ["accessToken": "s"]]
+        let old = try JSONSerialization.data(withJSONObject: object)
+        let renewed = create("renewed", access: hours(5))
+        try reopenTheFolderOfA(holding: old, stored: renewed)
+        store.renewalWaitLimit = 0.2
+        let lock = home.appendingPathComponent("alt").appendingPathComponent(ClaudeRefreshLock.folderName)
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+
+        XCTAssertThrowsError(try putOnA()) {
+            guard case SwitchError.claudeCodeIsRenewing = $0 else { return XCTFail("\($0)") }
+        }
+        XCTAssertEqual(keychain.writes.map(\.service), [])
+        XCTAssertEqual(keychain.contents[slotOfA], renewed)
+        XCTAssertEqual(keychain.contents[slot], old)
+
+        try FileManager.default.removeItem(at: lock)
+        XCTAssertTrue(try putOnA())
+        XCTAssertEqual(getToken(in: slot), "renewed")
+    }
+
     private func createLargeOldLogin() throws -> Data {
         var old = try XCTUnwrap(
             JSONSerialization.jsonObject(with: create("old", access: hours(1))) as? [String: Any]

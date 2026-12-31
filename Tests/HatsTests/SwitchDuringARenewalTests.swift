@@ -128,6 +128,38 @@ final class SwitchDuringARenewalTests: OffMainCase {
         )
     }
 
+    func testTheLockOfTheFolderOfTheSessionCountsAndThatOfTheUsualFolderDoesNot() throws {
+        store.renewalWaitLimit = 0.3
+        let other = home.appendingPathComponent("other")
+        let otherLock = other.appendingPathComponent(ClaudeRefreshLock.folderName)
+        let session = [CLIState.configDirVariable: other.path]
+        let slot = CLIState.credentialService(environment: session)
+        try FileManager.default.createDirectory(at: otherLock, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: stateFile, to: other.appendingPathComponent(".claude.json"))
+        keychain.contents[slot] = login("session-a")
+        running.value = [session]
+        forgetTheSessions()
+        desk.syncWithTheCurrentConfiguration(reportingErrors: false)
+        XCTAssertEqual(desk.shown.configuration?.credentialService, slot)
+        keychain.writes = []
+
+        let waiting = putOn(b)
+        finish(waiting)
+        assertRenewing(waiting)
+        XCTAssertEqual(waits, 1)
+        XCTAssertTrue(keychain.writes.isEmpty)
+
+        try FileManager.default.removeItem(at: otherLock)
+        try setLock()
+        let free = putOn(b)
+        finish(free)
+        XCTAssertTrue(try XCTUnwrap(free.done).get())
+        XCTAssertEqual(waits, 1, "the lock of the usual folder is of another login")
+        XCTAssertEqual(keychain.contents[slot], keychain.contents[Slot.parked(b.id)])
+        XCTAssertEqual(token(of: a), "session-a")
+        XCTAssertEqual(liveToken, "live-a")
+    }
+
     private func setLockWhenTheOutgoingIsStored() {
         var isSet = false
         keychain.whenWritten = { [unowned self] slot in
