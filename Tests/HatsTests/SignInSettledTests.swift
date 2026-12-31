@@ -36,9 +36,33 @@ final class SignInSettledTests: XCTestCase {
             watch: LoginWatch(expecting: "a@b.com", identityBefore: .loggedOut),
             deadline: deadline,
             expecting: "a@b.com",
+            hat: "AAAAAAAA-1111",
             using: configuration,
             credentialBefore: .empty
         )
+    }
+
+    func testTheLinesOfTheWatchNameTheExpectedHat() {
+        for (isOnDuty, expected) in [(true, ["login.notObserved", "login.timedOut"]), (false, ["login.watchSuperseded"])] {
+            let ended = expectation(description: "the watch ended")
+            var lines: [(String, [String: String])] = []
+            var still = world()
+            still.isDone = { false }
+            let watch = run(still, until: .distantPast, isOnDuty: { _ in isOnDuty })
+            watch.journaling = {
+                lines.append(($0, $1))
+                if $0 == expected.last { ended.fulfill() }
+            }
+
+            watch.start()
+
+            wait(for: [ended], timeout: 10)
+            XCTAssertEqual(lines.map(\.0), expected)
+            for (operation, details) in lines {
+                XCTAssertEqual(details["expecting"], "a@b.com", operation)
+                XCTAssertEqual(details["hat"], "AAAAAAAA", operation)
+            }
+        }
     }
 
     func testASettledSignInIsAnnouncedSoFreshLimitsCanBeRead() {

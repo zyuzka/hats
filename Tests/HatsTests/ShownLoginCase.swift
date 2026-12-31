@@ -154,9 +154,11 @@ class ShownLoginCase: XCTestCase {
 
     func poll(_ watch: AutoSwitchWatch) {
         let landed = expectation(description: "a poll landed")
+        landed.assertForOverFulfill = false
         watch.onReadings = { _ in landed.fulfill() }
         watch.poll(getHats(), from: .timer)
         wait(for: [landed], timeout: 10)
+        watch.onReadings = { _ in return }
     }
 
     func wait(for condition: @escaping () -> Bool) {

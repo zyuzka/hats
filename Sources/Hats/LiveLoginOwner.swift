@@ -63,12 +63,13 @@ struct LiveLoginOwner {
     let email: String
     let display: String
     let source: Source
+    let hat: String?
 
     init(_ hat: Account, by source: Source) {
-        (email, display, self.source) = (hat.email, hat.display, source)
+        (email, display, self.source, self.hat) = (hat.email, hat.display, source, hat.shortNumber)
     }
 
     init(address: String, by source: Source) {
-        (email, display, self.source) = (address, address, source)
+        (email, display, self.source, hat) = (address, address, source, nil)
     }
 }

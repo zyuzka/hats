@@ -888,8 +888,10 @@ background work is read from a snapshot written after that turn began; the check
 after the anchor still reads the anchor turn. A turn started by a notice before `/hats:anchor` is not
 taken for the anchor turn. While its `/clear` waits in the queue, the plugin opens no new request to
 anchor. Otherwise it says `anchored at 56%, not cleared: <why>. Type /clear when ready: the plugin
-gives the note back.` When the note does not come back, or something was typed after `/clear`, it
-sends no prompt and says so; when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
+gives the note back.` The plugin sends its prompt once `/clear` has ended and no
+turn is running, such as one that answers a notice of a background task. When the note does not come back, when
+something was typed or sent after `/clear`, or when another session was opened, it sends no prompt and says why;
+when its prompt does not get through, one line says what to type. For 10 minutes after its own clear it does not ask to anchor again; it
 says so, and «анкор» still works. A reload of the plugin does not end these 10 minutes. They count only when the clear gave a new session: a
 `/clear` after which the session is the same one starts no pause. To see the background work it reads
 `stop-snapshots/<session>.json` beside the stage files, which a hook on Claude Code's `Stop` writes at
@@ -944,6 +946,21 @@ time.
 Every credential operation is logged, with fingerprints rather than tokens, in
 `~/Library/Application Support/Hats/operations.log`. Send that along with the version, which is at
 the foot of the General tab in Settings.
+
+Hats writes no whole email address there: `anna@example.com` is written as `a…@example.com`, with the first
+8 characters of the hat's number beside it where Hats knows the hat. Long numbers of accounts, hats and
+sessions keep their first 8 characters, and the name of the organization is not written. Paths do stay,
+and a path holds the name of your home folder. Only your macOS user can read the file.
+
+Lines from a version before this one held whole addresses. Hats hides them at its start and again when you
+press **Open log**. If it cannot, a message says so before the log opens: look through the file before you
+send it. An address takes with it everything before its `@` up to a space or a quote: in the text of an error
+`login=anna@example.com` is written as `l…@example.com`. A value longer than 4,000 characters is cut, and the
+line says so.
+
+`last-sign-in.log`, the output of the last sign-in, holds no whole address and not the code you paste. The
+one from an earlier version could hold a code, so Hats clears it once at its start. If `last-sign-in.log` is a
+link, Hats does not clear the file it leads to and writes that in `operations.log`.
 
 **`claude` reports a connection error, and `echo $ANTHROPIC_BASE_URL` prints a `127.0.0.1` address.**
 That shell read the gateway variables while the app was serving, and nobody is on the port now — the

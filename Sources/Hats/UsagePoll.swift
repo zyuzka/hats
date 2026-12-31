@@ -119,7 +119,7 @@ extension AutoSwitchWatch {
             guard mayAsk else { return }
             Self.recordAfterARenewal(
                 (refreshToken, scopes),
-                in: slot.service,
+                in: slot,
                 for: hat.id,
                 in: &batch,
                 world: world

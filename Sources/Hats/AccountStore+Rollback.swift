@@ -2,7 +2,7 @@ import Foundation
 
 extension AccountStore {
     func restoreLiveSlot(
-        _ liveBefore: Data?,
+        _ previous: PreviousLogin,
         attempted: Data,
         target: Account,
         inSlot liveSlot: String,
@@ -12,11 +12,12 @@ extension AccountStore {
         let decision = RollbackDecision.decide(
             now: now,
             attempted: attempted,
-            liveBefore: liveBefore
+            liveBefore: previous.login
         )
         if decision != .restore {
             Journal.log("activate.rollback", [
                 "target": target.email,
+                "hat": target.shortNumber,
                 "restored": "left alone",
                 "slot": decision == .leaveUnreadableSlotAlone ? "unreadable" : "another login",
                 "reason": cause.localizedDescription,
@@ -29,7 +30,7 @@ extension AccountStore {
         }
         var rollbackError: Error?
         do {
-            if let liveBefore {
+            if let liveBefore = previous.login {
                 _ = try writeVerified(
                     liveBefore,
                     to: liveSlot,
@@ -38,23 +39,30 @@ extension AccountStore {
             } else {
                 try deleteVerified(liveSlot, label: "the credential this switch wrote")
             }
+        } catch is LiveLoginTooLarge where now == previous.login.map(LiveSlotNow.holding) {
+            rollbackError = nil
         } catch {
             rollbackError = error
         }
         Journal.log("activate.rollback", [
             "target": target.email,
+            "hat": target.shortNumber,
             "restored": rollbackError == nil
-                ? Journal.fingerprint(liveBefore) : "failed",
+                ? Journal.fingerprint(previous.login) : "failed",
             "reason": cause.localizedDescription,
             "rollbackFailure": rollbackError?.localizedDescription ?? "none",
         ])
-        if let rollbackError {
-            throw SwitchError.rollbackFailed(
-                target.display,
-                cause: cause.localizedDescription,
-                rollback: rollbackError.localizedDescription)
-        }
+        guard let rollbackError else { return }
+
+        throw createRollbackError(
+            rollbackError,
+            of: previous,
+            isHatLive: now == .holding(attempted),
+            target: target,
+            after: cause
+        )
     }
+
     func liveSlotNow(inSlot liveSlot: String) -> LiveSlotNow {
         do {
             guard let data = try keychain.read(liveSlot) else {
@@ -89,16 +97,18 @@ extension AccountStore {
     @discardableResult
     func rollingBackOnFailure<Result>(
         incoming: Data,
-        liveBefore: Data?,
+        previous: PreviousLogin,
         target: Account,
         inSlot liveSlot: String,
         _ step: () throws -> Result
     ) throws -> Result {
         do {
             return try step()
+        } catch let size as LiveLoginTooLarge {
+            throw createRefusal(of: target, for: size)
         } catch {
             try restoreLiveSlot(
-                liveBefore,
+                previous,
                 attempted: incoming,
                 target: target,
                 inSlot: liveSlot,

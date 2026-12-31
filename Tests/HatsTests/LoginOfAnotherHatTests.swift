@@ -92,6 +92,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(percent(rig, "c"), 10)
         XCTAssertEqual(questions(rig, about: "token-c"), 1, "one question for two slots with one token")
         XCTAssertEqual(verdicts(rig, of: "b"), ["another hat's"])
+        XCTAssertEqual(rig.lines.last { $0.operation == "usage.loginOwner" }?.details["ownerHat"], "c")
 
         rig.poll()
 

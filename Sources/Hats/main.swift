@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsNotSaved: String?
     var weekly = WeeklyRecord()
     var lastWeeklyFailure = NoteOnChange()
+    var previousLoginNotice = PreviousLoginNotice()
     var hatUsage = HatUsageFile()
     var lastHatUsageFailure = NoteOnChange()
     let sessionWindows = SessionWindows(folder: SessionWindows.defaultFolder)
@@ -92,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage.rememberedLogin = { [weak self] in self?.settings.wornLogin }
         login.signInSettled = { [weak self] in
             guard let self else { return }
+            previousLoginNotice.forget()
             Journal.log("usage.pollAfterASignIn")
             usage.poll(hatsForUsage(), from: .person)
         }
@@ -147,6 +149,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 let runningCopy = RunningCopy.claimOrQuit()
+Journal.hideWhatWasWritten()
+AccountsFile.closeToOthers()
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()

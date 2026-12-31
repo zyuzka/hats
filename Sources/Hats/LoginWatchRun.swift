@@ -19,6 +19,7 @@ struct WatchDutyControl {
 final class LoginWatchRun {
     let generation: Int
     let expecting: String?
+    let hat: String
 
     private let reader: LoginWatchReader
     let world: LoginWatchWorld
@@ -39,6 +40,7 @@ final class LoginWatchRun {
     }
     var lastTrouble: () -> String? = { nil }
     var closeTheLoginWindow: () -> Void = { Journal.log("login.closeIgnored") }
+    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
 
     init(
@@ -49,6 +51,7 @@ final class LoginWatchRun {
         watch: LoginWatch,
         deadline: Date,
         expecting: String?,
+        hat: String,
         using configuration: CLIConfiguration,
         credentialBefore: LiveSlotNow
     ) {
@@ -59,6 +62,7 @@ final class LoginWatchRun {
         self.watch = watch
         self.deadline = deadline
         self.expecting = expecting
+        self.hat = hat
         self.configuration = configuration
         self.credentialBefore = credentialBefore
     }
@@ -67,7 +71,7 @@ final class LoginWatchRun {
 
     private func isStillOurs() -> Bool {
         guard duty.isOnDuty(generation) else {
-            Journal.log("login.watchSuperseded", ["expecting": expecting ?? "-"])
+            journaling("login.watchSuperseded", expectedLogin)
             return false
         }
         return true

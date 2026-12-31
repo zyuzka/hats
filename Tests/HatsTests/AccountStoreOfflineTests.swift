@@ -22,7 +22,7 @@ final class AccountStoreOfflineTests: XCTestCase {
         )
         let live = Data(#"{"claudeAiOauth":{"accessToken":"live-token"}}"#.utf8)
 
-        store.askWhoseTokenIsInTheSlot(expecting: "someone@example.co", credential: live, at: "test")
+        store.askWhoseTokenIsInTheSlot(expecting: "someone@example.co", of: "a-hat", credential: live, at: "test")
         wait(for: [fetched], timeout: 1.0)
 
         XCTAssertEqual(

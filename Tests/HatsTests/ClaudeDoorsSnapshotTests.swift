@@ -148,7 +148,8 @@ final class ClaudeDoorsSnapshotTests: ClaudeCodexPairCase {
                 profile: { _ in .unreachable },
                 now: { Date() },
                 log: { _, _ in },
-                mustWait: { _ in false }
+                mustWait: { _ in false },
+                measure: { _, _ in .fits }
             )
 
             let polled = ClaudeDoors.hatsForUsage(own(pair), live: nil)

@@ -118,6 +118,7 @@ extension AccountStore {
             "targetUsage": targetMeters.line,
             "targetUsageAge": targetMeters.age,
             "target": target.email,
+            "hat": target.shortNumber,
             "incoming": Journal.fingerprint(incoming),
             "live": Journal.fingerprint(liveBefore),
             "activeID": String((activeID ?? "-").prefix(8)),
@@ -142,6 +143,7 @@ extension AccountStore {
             .flatMap { $0.matches(owner.email) ? $0 : nil }
         Journal.log("park.outgoing", [
             "owner": owner.email,
+            "hat": owner.shortNumber,
             "payload": Journal.fingerprint(outgoing.kept),
             "identity": identity?.email ?? "none",
             "stateFile": stateFile.journalName,

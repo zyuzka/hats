@@ -68,6 +68,17 @@ enum RowDetail {
         timeZone: TimeZone = .current,
         now: Date = Date()
     ) -> [RowDetailLine] {
+        usageLines(of: row, display: display, handover: handover, timeZone: timeZone, now: now)
+            + (row.largeLogin.map { [.text(HatsCopy.skippedForItsSize($0))] } ?? [])
+    }
+
+    private static func usageLines(
+        of row: HatRowState,
+        display: UsageDisplay,
+        handover: String?,
+        timeZone: TimeZone,
+        now: Date
+    ) -> [RowDetailLine] {
         let week = weekLines(of: row, display: display, timeZone: timeZone, now: now)
         let stale = HatsCopy.staleReading(row.usageTrouble, timeZone: timeZone, now: now)
             .map { [RowDetailLine.text($0)] } ?? []

@@ -202,7 +202,10 @@ final class AccountStore {
         for change in changes {
             guard let index = accounts.firstIndex(where: { $0.id == change.id }) else { continue }
             accounts[index].authRefusedAt = change.refusedAt
-            Journal.log(change.journalEvent, ["account": change.display])
+            Journal.log(change.journalEvent, [
+                "account": change.display,
+                "hat": JournalPrivacy.getShortNumber(change.id),
+            ])
         }
         hasUnsavedChanges = true
         do {
@@ -282,6 +285,7 @@ final class AccountStore {
                 if unclaimedMismatch.shouldWrite(observation) {
                     Journal.log("reconcile.credentialNotClaimed", [
                         "account": match.email,
+                        "hat": match.shortNumber,
                         "live": Journal.fingerprint(live),
                         "stored": Journal.fingerprint(stored),
                     ])
@@ -301,6 +305,7 @@ final class AccountStore {
         guard claim.allowsDiscovery(of: match.email, credential: live) else {
             Journal.log("reconcile.credentialNotClaimed", [
                 "account": match.email,
+                "hat": match.shortNumber,
                 "known": "yes, without stored credentials",
                 "live": Journal.fingerprint(live),
             ])

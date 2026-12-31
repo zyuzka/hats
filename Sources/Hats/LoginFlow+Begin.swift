@@ -143,6 +143,7 @@ extension LoginFlow {
             if case .success = result {
                 awaitCompletion(
                     expecting: expecting,
+                    hat: look.hat,
                     identityBefore: look.name.identity,
                     credentialBefore: look.name.facts.live ?? .unreadable,
                     using: look.configuration

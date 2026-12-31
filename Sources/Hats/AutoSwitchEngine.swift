@@ -236,12 +236,12 @@ enum AutoSwitchEngine {
     }
 
     static func eligible(in rows: [HatRowState]) -> [String] {
-        rows.filter { $0.isSwitchable && !$0.isSkippedByTheSwitch }.map(\.id)
+        rows.filter { $0.isSwitchable && $0.largeLogin == nil && !$0.isSkippedByTheSwitch }.map(\.id)
     }
 
     static func blocked(in rows: [HatRowState]) -> [ShutOutHat] {
         rows.filter { !$0.isSkippedByTheSwitch }.compactMap { row in
-            row.blocker.map {
+            row.switchBlocker.map {
                 ShutOutHat(id: row.id, title: row.title, blocker: $0, loginAction: row.loginAction)
             }
         }

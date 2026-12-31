@@ -50,6 +50,7 @@ extension AccountStore {
         ownedBy owner: LiveLoginOwner?,
         statedIn stateFile: CLIStateReading
     ) throws {
+        try requireRoom(for: seen.incoming, of: seen.target, in: seen.liveSlot)
         let stateFileURL = try stateFile.require()
         let outgoing = try seen.live.flatMap { live in
             try owner.map {
@@ -65,7 +66,7 @@ extension AccountStore {
             try park(outgoing, statedIn: stateFile)
             try requireTheLiveLogin(outgoing.live, in: seen.liveSlot)
         }
-        try putLive(seen, statedIn: stateFileURL)
+        try putLive(seen, statedIn: stateFileURL, keptWith: outgoing?.hat)
         try noteTheSwitchDone(
             seen.target.id,
             target: seen.target,
@@ -74,14 +75,14 @@ extension AccountStore {
         )
     }
 
-    func putLive(_ seen: LoginsBeforeTheSwitch, statedIn stateFileURL: URL) throws {
+    func putLive(_ seen: LoginsBeforeTheSwitch, statedIn stateFileURL: URL, keptWith owner: Account?) throws {
         guard let identity = seen.target.identity else {
             throw CLIStateError.noIdentityStored(seen.target.display)
         }
 
         try rollingBackOnFailure(
             incoming: seen.incoming,
-            liveBefore: seen.live,
+            previous: PreviousLogin(login: seen.live, keptWith: owner, stateFile: stateFileURL),
             target: seen.target,
             inSlot: seen.liveSlot
         ) {
@@ -100,13 +101,17 @@ extension AccountStore {
         liveAfter: Data,
         using configuration: CLIConfiguration
     ) throws {
+        let stampSays = getFacts(in: configuration, readingTheLogin: false).names?.first
         Journal.log("activate.done", [
             "target": target.email,
+            "hat": target.shortNumber,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": getFacts(in: configuration, readingTheLogin: false).names?.first ?? "-",
+            "stampSays": stampSays ?? "-",
+            "stampSaysHat": getHatNumber(at: stampSays),
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,
+            of: target.id,
             credential: liveAfter,
             at: "activate"
         )

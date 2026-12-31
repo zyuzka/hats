@@ -45,15 +45,71 @@ export const HOLD_CLEAR = {
   },
 }
 
-export const TELL_DROPS = {
-  name: 'tell-drops',
+export const REFUSE_THE_CLOCK_ONCE = {
+  name: 'refuse-the-clock-once',
   tier: 'prepend' as const,
   register(on: any) {
-    on('prompt.submit', async ($: any, e: any, next: any) => {
+    let left = 0
+    on('tool.call', async (_: any, e: any, next: any) => {
       const out = await next(e)
-      if (out.drop !== undefined) await $.ui.log(`drop: ${out.drop}`)
+      if (e.file_path === '/refuse-the-clock') left = 1
 
       return out
+    })
+    on('clock.now', (_: any, e: any, next: any) => {
+      if (left === 0) return next(e)
+      left -= 1
+
+      return { deny: 'clock.now refused for the test' }
+    })
+  },
+}
+
+export const REFUSE_THE_CLOCK_AT_CLEAR = {
+  name: 'refuse-the-clock-at-clear',
+  tier: 'prepend' as const,
+  register(on: any) {
+    let left = 0
+    on('command.run', (_: any, e: any, next: any) => {
+      if (e.command === 'clear') left = 1
+
+      return next(e)
+    })
+    on('clock.now', (_: any, e: any, next: any) => {
+      if (left === 0) return next(e)
+      left -= 1
+
+      return { deny: 'clock.now refused for the test' }
+    })
+  },
+}
+
+export const REFUSE_LONG_SLEEPS = {
+  name: 'refuse-long-sleeps',
+  tier: 'prepend' as const,
+  register(on: any) {
+    on('clock.sleep', (_: any, e: any, next: any) => (e.ms === 500 ? { deny: 'clock.sleep refused for the test' } : next(e)))
+  },
+}
+
+export const REFUSE_PROMPTS_OF_A_CLEAR = {
+  name: 'refuse-prompts-of-a-clear',
+  tier: 'prepend' as const,
+  register(on: any) {
+    let running = 0
+    on('command.run', async (_: any, e: any, next: any) => {
+      if (e.command !== 'clear') return next(e)
+      running += 1
+      try {
+        return await next(e)
+      } finally {
+        running -= 1
+      }
+    })
+    on('prompt.submit', (_: any, e: any, next: any) => {
+      const isRefused = running > 0 && e.origin?.kind === 'plugin'
+
+      return isRefused ? { drop: 'called from a command.run hook' } : next(e)
     })
   },
 }

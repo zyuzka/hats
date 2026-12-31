@@ -46,6 +46,7 @@ enum ClaudeDoors {
                 usage: shown,
                 usageTrouble: trouble.map { .codex($0, seenAt: shown == nil ? nil : sighting?.at) },
                 hasNoLimits: usage.hasNoLimits(hat.id),
+                largeLogin: nil,
                 roomSeenAt: usage.getRoomSeenAt(hat.id),
                 askedAt: sighting.map { $0.askedAt ?? $0.at },
                 week: shown?.weekly.map { WeekSighting(window: $0, isConfirmed: trouble == nil) },

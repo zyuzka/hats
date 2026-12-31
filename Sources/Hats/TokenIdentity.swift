@@ -61,13 +61,14 @@ enum IdentityVerdict: Equatable {
         }
     }
 
-    func journalled(at moment: String, expecting expected: String) -> [String: String] {
+    func journalled(at moment: String, expecting expected: String, of hat: String) -> [String: String] {
         [
             "at": moment,
             "expected": expected,
+            "hat": JournalPrivacy.getShortNumber(hat),
             "tokenSays": identity?.email ?? "-",
-            "tokenAccount": identity?.accountUUID ?? "-",
-            "tokenOrg": identity?.organizationName ?? "-",
+            "tokenAccount": identity.map { JournalPrivacy.getShortNumber($0.accountUUID) } ?? "-",
+            "tokenOrg": identity?.organizationName == nil ? "-" : JournalPrivacy.hidden,
             "verdict": reading,
         ]
     }

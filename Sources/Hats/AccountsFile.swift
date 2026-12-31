@@ -5,7 +5,9 @@ struct AccountsFile {
 
     var location: URL?
 
-    var url: URL { location ?? StateDirectory.url.appendingPathComponent("accounts.json") }
+    static var usual: URL { StateDirectory.url.appendingPathComponent("accounts.json") }
+
+    var url: URL { location ?? Self.usual }
 
     struct Contents: Codable {
         var accounts: [Account]
@@ -33,13 +35,24 @@ struct AccountsFile {
             return parked.isEmpty ? .nothingYet : .unusable(.indexLost(path))
         }
         guard let data = try? Data(contentsOf: url) else { return .unusable(.indexUnreadable(path)) }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let contents = try? decoder.decode(Contents.self, from: data) else {
-            return .unusable(.indexUnreadable(path))
-        }
+        guard let contents = try? Self.getContents(of: data) else { return .unusable(.indexUnreadable(path)) }
 
         return .contents(contents)
+    }
+
+    static func getContents(of data: Data) throws -> Contents {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        return try decoder.decode(Contents.self, from: data)
+    }
+
+    static func closeToOthers(at url: URL = usual) {
+        do {
+            try PrivateFile(url: url).closeToOthers()
+        } catch {
+            Journal.log("accounts.notClosedToOthers", ["reason": error.localizedDescription])
+        }
     }
 
     func getListedIDs() throws -> Set<String> {
@@ -51,13 +64,9 @@ struct AccountsFile {
     }
 
     func save(_ contents: Contents) throws {
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(contents).write(to: url, options: .atomic)
+        try PrivateFile(url: url).replace(with: encoder.encode(contents), onlyOver: nil)
     }
 }
