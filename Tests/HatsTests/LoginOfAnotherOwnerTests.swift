@@ -325,25 +325,39 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
     }
 
     func testTheFirstLoginOfASecondHatOfOneAccountIsStored() throws {
-        try reset()
         let ofB = OwnerSamples.login("first-of-b", "p", "o1")
-        keychain.contents[Slot.parked(b.id)] = nil
-        try store.commit { [b] accounts, _ in
-            for index in accounts.indices where accounts[index].id == b?.id {
-                accounts[index].identity = nil
-                accounts[index].hasStoredCredentials = false
-            }
-        }
-        keychain.contents[own] = ofB
-        names.mutate { $0[own] = b.email }
-        try CLIState.writeIdentity(OwnerSamples.identity(b, "p", "o1"), to: stateFile)
         store.findSaidOwner = { [unowned self] _ in OwnerSamples.says(b, "p", "o1") }
-        let configuration = try store.findConfiguration().get()
+        for earlier in [nil, OwnerSamples.login("earlier-of-b")] {
+            try reset()
+            keychain.contents[Slot.parked(b.id)] = earlier
+            try store.commit { [b] accounts, _ in
+                for index in accounts.indices where accounts[index].id == b?.id {
+                    accounts[index].identity = nil
+                    accounts[index].hasStoredCredentials = earlier != nil
+                }
+            }
+            keychain.contents[own] = ofB
+            names.mutate { $0[own] = b.email }
+            try CLIState.writeIdentity(OwnerSamples.identity(b, "p", "o1"), to: stateFile)
+            let configuration = try store.findConfiguration().get()
 
-        try store.atOnce { try store.capture(into: b.id, using: configuration) }
+            try store.atOnce { try store.capture(into: b.id, using: configuration) }
 
-        XCTAssertEqual(keychain.contents[Slot.parked(b.id)], ofB)
-        XCTAssertEqual(keychain.contents[slotOfA], one)
+            XCTAssertEqual(keychain.contents[Slot.parked(b.id)], ofB)
+            XCTAssertEqual(keychain.contents[slotOfA], one)
+        }
+    }
+
+    func testALoginOfAnotherHatAlreadyStoredHereDoesNotStopTheSwitch() throws {
+        let c = try store.add(email: "c@b.com", browser: nil)
+        store.noteStored(c.id, payload: CredentialPayload(raw: Data()), identity: OwnerSamples.identity(c, "r", "o1"))
+        try reset()
+        setStored(two, identity: OwnerSamples.identity(a, "p", "o1"))
+        store.findSaidOwner = { $0.accessToken == "two" ? OwnerSamples.says(c, "r", "o1") : nil }
+
+        XCTAssertNoThrow(try go(through: .switching))
+
+        XCTAssertEqual(keychain.contents[slotOfA], two)
     }
 
     func testAnAccountThatChangedItsAddressDoesNotStopTheSwitch() throws {

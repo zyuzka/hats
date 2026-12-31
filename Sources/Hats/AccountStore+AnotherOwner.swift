@@ -54,9 +54,7 @@ extension AccountStore {
         let isAboutTheseLogins = consent.hat == login.hat.id
             && consent.login == CredentialPayload(raw: login.live).loginMark
             && consent.stored == login.stored.map { CredentialPayload(raw: $0).loginMark }
-        guard isAboutTheseLogins, ClaudeOwner.compare(.of(login.hat.identity), login.owner?.owner) == .same else {
-            throw SwitchError.liveMoved("another login")
-        }
+        guard isAboutTheseLogins else { throw SwitchError.liveMoved("another login") }
         operation.isConsentUsed = true
     }
 
