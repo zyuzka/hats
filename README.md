@@ -426,7 +426,7 @@ What to know:
 
 ## The one thing to know before using it
 
-A switch takes effect immediately for **new** sessions. A session already running follows only if it
+A switch takes effect immediately for **new** sessions. A session already running is sure to follow only if it
 was started through the app's gateway.
 
 The gateway listens on `127.0.0.1:8787` by default, changeable in the gateway panel. The app writes
@@ -437,9 +437,10 @@ gateway runs; without it a shell gets no variables. A session started from a she
 gateway and moves to the new account at its first request after a 35-second settle — about 45
 seconds after the switch in practice. The settle is adjustable in the gateway panel.
 
-A session started without those variables keeps the hat it started on until its next token renewal —
-a 401 or a token expiry, which is hours away, not a restart away. Restarting it is sufficient, not
-necessary.
+A session started without those variables is sure to follow only at its next token renewal — a 401 or a token
+expiry, which can be hours away — or after a restart. Newer versions of Claude Code can follow much sooner: on
+2.1.358 such a session, a few minutes old, showed the usage of the new hat at its first request 15 seconds after the
+switch. Hats does not count on it.
 
 The other side of the same coin: a shell opened *before* the app started — a terminal restoring its
 tabs at login, before the login item has run — has no gateway variables, and sessions started in it
