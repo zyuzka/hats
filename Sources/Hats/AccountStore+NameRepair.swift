@@ -22,6 +22,7 @@ struct LoginsBeforeTheSwitch {
 
 extension AccountStore {
     func requireNothingHasMoved(from seen: LoginsBeforeTheSwitch) throws {
+        try requireNoRenewal(in: seen.configuration)
         try requireNothingHasMoved(from: seen.live, using: seen.configuration)
     }
 
@@ -50,7 +51,7 @@ extension AccountStore {
         )
         try requireNothingHasMoved(from: seen)
         let name = outgoing?.getIdentity(knowing: identity) ?? identity
-        try CLIState.writeIdentity(name, to: stateFileURL)
+        try writingIdentity(name, stateFileURL)
         var isParked = true
         if let outgoing {
             do {

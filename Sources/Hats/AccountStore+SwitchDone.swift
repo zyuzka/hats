@@ -64,7 +64,7 @@ extension AccountStore {
         try requireNothingHasMoved(from: seen)
         if let outgoing {
             try park(outgoing, statedIn: stateFile)
-            try requireTheLiveLogin(outgoing.live, in: seen.liveSlot)
+            try requireTheLiveLogin(outgoing.live, in: seen.configuration)
         }
         try putLive(seen, statedIn: stateFileURL, keptWith: outgoing?.hat)
         try noteTheSwitchDone(
@@ -91,7 +91,7 @@ extension AccountStore {
                 to: seen.liveSlot,
                 label: seen.target.display
             )
-            try CLIState.writeIdentity(identity, to: stateFileURL)
+            try writingIdentity(identity, stateFileURL)
         }
     }
 

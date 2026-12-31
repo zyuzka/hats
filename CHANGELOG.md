@@ -10,6 +10,16 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats waits while Claude Code renews its login.** When you changed the hat at the moment Claude Code was renewing the
+  login of the earlier hat, the renewed login was lost, and that hat could ask you to sign in again. Now Hats waits up to
+  10 seconds for the end of the renewal, stores the renewed login and then puts the new hat on. The menu and the windows
+  answer meanwhile. When the renewal takes longer, Hats leaves the login in use and says "Claude Code is renewing its
+  login. Try again in a moment."; auto-switch tries again at the next usage check.
+- **A change that Claude Code makes in `.claude.json` is no longer lost when you change the hat.** When Claude Code wrote
+  the file just while Hats put the new account name into it, Hats replaced the whole file and the change was gone. Now
+  Hats checks that the file is still the one it read, and reads it again when it is not. When the file changes four times
+  in a row, Hats puts the earlier login back and says so. The new version of the file is closed to other users of the
+  Mac from its first moment.
 - **Hats asks before it replaces a login with one of another organization.** Hats knew a hat by its email address, so a
   login of the same address in another organization, or of another account with that address, took the place of the
   stored one, and that login was lost. Now a window asks "Replace the login of … with the login of …?" when you put on

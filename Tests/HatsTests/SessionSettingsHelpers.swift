@@ -20,7 +20,7 @@ extension AccountStore {
             do {
                 return try within(operation, body)
             } catch let question as ClaudeQuestion {
-                guard operation.canAskAgain() else { throw SwitchError.liveChangedDuringTheCheck }
+                guard operation.canAsk(question) else { throw SwitchError.liveChangedDuringTheCheck }
                 operation.take(answering(question))
             }
         }

@@ -70,7 +70,7 @@ extension AccountStore {
             end(operation)
             return use(result)
         }
-        guard operation.canAskAgain() else {
+        guard operation.canAsk(question) else {
             end(operation)
             return use(.failure(SwitchError.liveChangedDuringTheCheck))
         }

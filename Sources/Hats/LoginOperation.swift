@@ -2,6 +2,7 @@ import Foundation
 
 final class LoginOperation {
     static let mostQuestions = 4
+    static let mostRenewalWaits = 3
 
     var claimed: [String] = []
     var consent: LoginConsent?
@@ -19,6 +20,7 @@ final class LoginOperation {
     private var unreadInThisPass: Set<String> = []
     private var lines: Set<String> = []
     private var asked = 0
+    private var renewalWaits: [RenewalWait] = []
 
     init(among hats: [Account], requiring mustStillHold: @escaping () throws -> Void) {
         hatsBefore = hats.map(\.id)
@@ -31,10 +33,30 @@ final class LoginOperation {
         case .name(let name): names.append(name)
         case .profile(let answer, let accessToken): profiles[accessToken] = answer
         case .sessionSlots(let slots): sessionSlots = .some(slots)
+        case .renewal(let wait):
+            renewalWaits.append(wait)
+            if wait.hasEnded { forgetTheAnswers() }
         }
     }
 
-    func canAskAgain() -> Bool {
+    private func forgetTheAnswers() {
+        names = []
+        profiles = [:]
+        used = []
+        sessionSlots = nil
+        asked = 0
+    }
+
+    func findTimeToWait(within limit: TimeInterval) -> TimeInterval? {
+        let left = limit - renewalWaits.reduce(0) { $0 + $1.seconds }
+
+        return left > 0 && renewalWaits.count < Self.mostRenewalWaits ? left : nil
+    }
+
+    func noteTheOutgoingIsStored() { consent = nil }
+
+    func canAsk(_ question: ClaudeQuestion) -> Bool {
+        if case .renewal = question { return true }
         asked += 1
 
         return asked <= Self.mostQuestions

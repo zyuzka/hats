@@ -17,7 +17,7 @@ extension AccountStore {
         let stateFileURL = try stateFile.require()
         try requireNothingHasMoved(from: seen)
         try park(login, statedIn: stateFile)
-        try requireTheLiveLogin(live, in: seen.liveSlot)
+        try requireTheLiveLogin(live, in: seen.configuration)
         try putLive(seen.createCopy(putting: login.kept), statedIn: stateFileURL, keptWith: target)
         try noteTheSwitchDone(
             target.id,

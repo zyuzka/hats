@@ -127,6 +127,24 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         }
     }
 
+    func testAConsentIsNotAskedForAgainWhenARenewalComesAfterTheLoginIsStored() throws {
+        let found = try XCTUnwrap(getRefusal(at: .switching))
+        let lock = home.appendingPathComponent(".claude").appendingPathComponent(ClaudeRefreshLock.folderName)
+        let slot = slotOfA
+        var isSet = false
+        keychain.whenWritten = {
+            guard $0 == slot, !isSet else { return }
+            isSet = true
+            try? FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { try? FileManager.default.removeItem(at: lock) }
+        }
+
+        XCTAssertNoThrow(try go(through: .switching, agreeingTo: found.consent))
+
+        XCTAssertTrue(isSet)
+        XCTAssertEqual(keychain.contents[slotOfA], two)
+    }
+
     func testConsentLetsEveryDoorReplaceTheLoginAndTheOwner() throws {
         for door in Door.allCases {
             try prepare(for: door)
