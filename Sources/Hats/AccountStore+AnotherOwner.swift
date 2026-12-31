@@ -1,11 +1,17 @@
 import Foundation
 
 extension AccountStore {
-    func findReplacedOwner(by login: LoginToKeep) throws -> LoginOfAnotherOwner? {
-        guard let found = findLoginOfAnotherOwner(login) else { return nil }
-        if operation?.consent == found.consent {
+    func requireConsent(to login: LoginToKeep) throws {
+        if let owner = findAddressOfAnotherHat(login.live, than: login.hat) {
+            throw SwitchError.identityMismatch(expected: login.hat.email, actual: owner)
+        }
+        guard let found = findLoginOfAnotherOwner(login) else {
+            guard operation?.consent == nil else { throw SwitchError.liveMoved("another login") }
+            return
+        }
+        guard operation?.consent != found.consent else {
             operation?.isConsentUsed = true
-            return found
+            return
         }
         note(found, live: login.live, stored: login.stored)
 
@@ -20,7 +26,7 @@ extension AccountStore {
             kept: live,
             owner: findOwner(of: live, over: stored, of: hat)
         )
-        guard !hasExchanged(live), !isLoginOfAnotherHat(live, than: hat),
+        guard !hasExchanged(live), findAddressOfAnotherHat(live, than: hat) == nil,
               let found = findLoginOfAnotherOwner(login) else {
             return anotherOwners.clear(hat.id)
         }
@@ -66,15 +72,16 @@ extension AccountStore {
         )
     }
 
-    private func isLoginOfAnotherHat(_ live: Data, than hat: Account) -> Bool {
+    private func findAddressOfAnotherHat(_ live: Data, than hat: Account) -> String? {
         let payload = CredentialPayload(raw: live)
         if let said = findAnswer(about: payload) {
-            return LoginOwners.findHat(named: said, among: claudeHats)?.id != hat.id
+            let owner = LoginOwners.findHat(named: said, among: claudeHats)
+            return owner?.id == hat.id ? nil : owner?.email ?? said.email
         }
-        guard let account = payload.owner?.accountUUID else { return false }
+        guard let account = payload.owner?.accountUUID else { return nil }
         let holders = claudeHats.filter { ClaudeOwner.of($0.identity)?.accountUUID == account }
 
-        return !holders.isEmpty && !holders.contains { $0.id == hat.id }
+        return holders.contains { $0.id == hat.id } ? nil : holders.first?.email
     }
 
     private func findAnswer(about payload: CredentialPayload) -> TokenIdentity? {

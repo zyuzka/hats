@@ -42,7 +42,7 @@ struct LoginsOfAnotherOwner {
         if seen?.fingerprint == found.token, ClaudeOwner.compare(found.stored.owner, owner) == .same { return nil }
         guard let seen, seen.isWorn, let readAt, readAt > at else { return found }
 
-        return seen.fingerprint == found.token ? found : nil
+        return seen.fingerprint == found.token || ClaudeOwner.compare(found.live.owner, owner) == .same ? found : nil
     }
 
     mutating func isNew(_ found: LoginOfAnotherOwner, at now: Date = Date()) -> Bool {

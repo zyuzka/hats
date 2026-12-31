@@ -176,6 +176,19 @@ final class OwnerQuestionTests: OffMainCase {
         XCTAssertEqual(token(of: a), "one")
     }
 
+    func testANameThatCannotBeReadAfterReplaceIsShownAndNotAskedAboutAgain() {
+        answers = [true]
+        whenAsked = { [unowned self] in system.askStatusUsing = { _ in nil } }
+        var shown: [Error] = []
+        desk.present = { shown.append($0) }
+
+        XCTAssertEqual(takeTheSignIn(), a.email, "the watch ends")
+
+        XCTAssertEqual(questions.count, 1)
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(token(of: a), "one")
+    }
+
     func testAStoredLoginThatChangedUnderTheQuestionIsAskedAboutAgain() {
         answers = [true, false]
         whenAsked = { [unowned self] in

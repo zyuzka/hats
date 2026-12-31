@@ -61,7 +61,7 @@ extension AccountStore {
             kept: live,
             owner: findOwner(of: live, over: stored, of: hat)
         )
-        _ = try findReplacedOwner(by: login)
+        try requireConsent(to: login)
 
         return login
     }

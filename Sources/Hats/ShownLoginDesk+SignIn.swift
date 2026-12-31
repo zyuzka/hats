@@ -5,12 +5,12 @@ extension ShownLoginDesk {
         using configuration: CLIConfiguration,
         reportingErrors: Bool,
         claiming getClaimNow: @escaping () -> CredentialClaim?,
-        agreeingTo consent: LoginConsent? = nil,
+        agreeingTo agreed: LoginOfAnotherOwner? = nil,
         then done: @escaping (String?) -> Void
     ) {
         let asked = getClaimNow() ?? .forSync(duty: duty())
         store.takeATurn { [self] operation, end in
-            operation.consent = consent
+            operation.consent = agreed?.consent
             let current = Kept<FoundConfiguration>()
             look(in: operation) { [store] in
                 current.value = asked.isConfirmed ? store.findConfiguration() : Self.findRemembered(in: store)
@@ -37,13 +37,14 @@ extension ShownLoginDesk {
                             using: configuration,
                             reportingErrors: reportingErrors,
                             claiming: getClaimNow,
-                            agreeingTo: found.consent,
+                            agreeingTo: found,
                             then: done
                         )
                     }
                 }
-                let stored = findReconciled(in: sync.outcome, reportingErrors: reportingErrors || consent != nil)
-                done(stored ?? (consent != nil && sync.hasFailed ? look.name?.identity.email : nil))
+                let stored = findReconciled(in: sync.outcome, reportingErrors: reportingErrors || agreed != nil)
+                if let agreed, stored == nil, !sync.hasFailed { present(SwitchError.identityUnknown) }
+                done(stored ?? agreed?.address)
                 end()
             }
         }

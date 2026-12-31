@@ -307,6 +307,38 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertEqual(identity.email, a.email)
     }
 
+    func testTheLoginOfAnotherHatIsNeverStoredUnderTheNamedOne() throws {
+        let ofB = OwnerSamples.login("new-of-b", "q", "o1")
+        store.noteStored(b.id, payload: CredentialPayload(raw: ofB), identity: OwnerSamples.identity(b, "q", "o1"))
+        for isSaid in [true, false] {
+            let live = isSaid ? OwnerSamples.login("new-of-b") : ofB
+            try reset(live: live, liveOwner: ("p", "o1"))
+            store.findSaidOwner = { [unowned self] _ in isSaid ? OwnerSamples.says(b, "q", "o1") : nil }
+
+            XCTAssertThrowsError(try go(through: .capturing)) {
+                guard case SwitchError.identityMismatch = $0 else { return XCTFail("\($0)") }
+            }
+
+            XCTAssertEqual(keychain.contents[slotOfA], one, "said: \(isSaid)")
+            XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o1"))
+        }
+    }
+
+    func testConsentLetsNothingElseBeReplaced() throws {
+        for door in [Door.switching, .signingInToAnother, .capturing] {
+            try reset()
+            let found = try XCTUnwrap(getRefusal(at: door), "\(door)")
+            keychain.contents[own] = OwnerSamples.login("back", "p", "o1")
+
+            XCTAssertThrowsError(try go(through: door, agreeingTo: found.consent), "\(door)") {
+                guard case SwitchError.liveMoved = $0 else { return XCTFail("\($0)") }
+            }
+
+            XCTAssertEqual(keychain.contents[slotOfA], one, "\(door)")
+            XCTAssertTrue(keychain.writes.isEmpty, "\(door)")
+        }
+    }
+
     func testASyncDoesNotMarkTheNamedHatWithTheLoginOfAnotherHat() throws {
         let configuration = try store.findConfiguration().get()
         let ofB = OwnerSamples.login("live-of-b", "q", "o1")
@@ -433,5 +465,8 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertNil(logins.find(of: "a", knowing: same, saidToBe: kept, readAt: nil), "the server names the stored owner")
         XCTAssertNotNil(logins.find(of: "a", knowing: same, saidToBe: new, readAt: nil))
         XCTAssertNotNil(logins.find(of: "a", knowing: other, saidToBe: kept, readAt: nil), "said of another login")
+        let later = now.addingTimeInterval(1)
+        XCTAssertNotNil(logins.find(of: "a", knowing: other, saidToBe: new, readAt: later), "a new token, the same owner")
+        XCTAssertNil(logins.find(of: "a", knowing: other, saidToBe: kept, readAt: later))
     }
 }
