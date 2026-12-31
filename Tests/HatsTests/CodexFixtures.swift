@@ -61,6 +61,7 @@ enum CodexFixture {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("hats-codex-\(UUID().uuidString.prefix(8))")
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        FoldersOfTheRun.shared.removeAtTheEnd(url)
         var home = CodexHome(url: url)
         home.lockWait = 0.3
 
