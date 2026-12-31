@@ -38,6 +38,7 @@ struct UsagePollBatch {
     var refusalsKnown: [String: Int] = [:]
     var parkedSlots: Set<String> = []
     var refreshTokens: [String: String] = [:]
+    var loginSizes: [String: LoginSize] = [:]
 
     func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
         readings.keys.reduce(into: answered) { times, id in
@@ -82,9 +83,15 @@ struct UsagePollBatch {
         answered = answered.kept(for: hats)
         troubles = troubles.kept(for: hats)
         ownerships = ownerships.kept(for: hats)
+        loginSizes = loginSizes.kept(for: hats)
         logins = logins.kept(for: hats.union(waiting))
         refused.formIntersection(hats)
         refusedWhileParked.formIntersection(hats)
+    }
+
+    mutating func noteTheSize(of login: Data, storedFor id: String, in world: UsageWorld) {
+        guard let liveSlot = configuration?.credentialService else { return }
+        loginSizes[id] = world.measure(liveSlot, login)
     }
 
     mutating func setLiveCredential(

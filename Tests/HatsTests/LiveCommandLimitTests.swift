@@ -60,6 +60,29 @@ final class LiveCommandLimitTests: XCTestCase {
         XCTAssertEqual(try readBack(from: security), login)
     }
 
+    func testTheTextCommandIsExactlyThis() throws {
+        let filler = String(repeating: "z", count: 2500)
+        let command = try Keychain.createInteractiveAddCommand(
+            service: service,
+            account: "me",
+            data: Data((#"{"q":"a\"b"}"# + filler).utf8)
+        )
+
+        XCTAssertEqual(
+            String(data: command, encoding: .utf8),
+            #"add-generic-password -U -a "me" -s "ST" -w "{\"q\":\"a\\\"b\"}"# + filler + "\"\n"
+        )
+    }
+
+    func testTheFakeRefusesAFlagSecurityDoesNotHave() {
+        let security = FakeSecurity()
+
+        let result = security.take(Data("add-generic-password -U -a \"me\" -s \"ST\" -z \"v\"\n".utf8))
+
+        XCTAssertEqual(result.status, 1)
+        XCTAssertEqual(security.stored, Data())
+    }
+
     func testATextCommandUpToTheLimitIsWrittenAndReadBackExactly() throws {
         for start in ["plain", mixed] {
             for bytes in [4031, 4032] {

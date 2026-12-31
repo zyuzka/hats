@@ -7,6 +7,7 @@ struct KeychainWorld {
     var parkedAccountIDs: () throws -> [String]
     var codexParkedAccountIDs: () throws -> [String] = { [] }
     let silence: KeychainSilence
+    var measure: (_ liveSlot: String, _ login: Data) -> LoginSize
 
     static func real(osAccount: String) -> KeychainWorld {
         KeychainWorld(
@@ -17,7 +18,8 @@ struct KeychainWorld {
             codexParkedAccountIDs: {
                 try Keychain.parkedAccountIDs(account: osAccount, prefixes: [Slot.codexParked("")])
             },
-            silence: .shared
+            silence: .shared,
+            measure: { Keychain.measure(service: $0, account: osAccount, login: $1) }
         )
     }
 

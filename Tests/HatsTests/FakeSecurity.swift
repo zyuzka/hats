@@ -8,7 +8,8 @@ final class FakeSecurity {
     func take(_ command: Data) -> Keychain.Result {
         commands.append(command)
         let words = Self.split(command)
-        guard words.count == 8, words[0] == Data("add-generic-password".utf8) else {
+        guard words.count == 8, words[0] == Data("add-generic-password".utf8),
+              ["-X", "-w"].contains(String(decoding: words[6], as: UTF8.self)) else {
             return Keychain.Result(status: 1, stdout: "", stderr: "security: unknown command")
         }
         stored = words[6] == Data("-X".utf8) ? Self.decodeHex(words[7]) : words[7]

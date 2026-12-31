@@ -27,6 +27,22 @@ extension Keychain {
         }
     }
 
+    static func measure(service: String, account: String, login: Data) -> LoginSize {
+        do {
+            _ = try createInteractiveAddCommand(
+                service: service,
+                account: account,
+                data: login
+            )
+        } catch let size as LiveLoginTooLarge {
+            return .tooLarge(size)
+        } catch {
+            return .fits
+        }
+
+        return .fits
+    }
+
     static func createInteractiveAddCommand(service: String, account: String, data: Data) throws -> Data {
         guard !hasUnquotableCharacter(service), !hasUnquotableCharacter(account) else {
             throw KeychainError(

@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var settingsNotSaved: String?
     var weekly = WeeklyRecord()
     var lastWeeklyFailure = NoteOnChange()
+    var previousLoginNotice = PreviousLoginNotice()
     var hatUsage = HatUsageFile()
     var lastHatUsageFailure = NoteOnChange()
     let sessionWindows = SessionWindows(folder: SessionWindows.defaultFolder)

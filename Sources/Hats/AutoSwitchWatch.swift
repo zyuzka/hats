@@ -23,6 +23,7 @@ final class AutoSwitchWatch {
     private(set) var readings: [String: UsageReading] = [:]
     private(set) var parked = ParkedRises()
     private(set) var withoutLimits = HatsWithoutLimits()
+    private(set) var largeLogins = LargeLogins()
     private var answered: [String: AnswerTime] = [:]
     private(set) var troubles: [String: UsageTrouble] = [:]
     private var troublesOfTheHats: [String: UsageTrouble] = [:]
@@ -306,11 +307,10 @@ final class AutoSwitchWatch {
             at: stamp
         )
         noteTheWornHat(polled, fresh: fresh, from: source, at: stamp)
-        backoff.keep(ids)
-        logins.keep(ids)
         forgetWhatNoHatHolds(among: ids)
         noteTheOwnerships(of: batch, among: ids)
         withoutLimits.note(batch.readings, ownerships: ownerships, among: ids)
+        noteInTheJournal(largeLogins.note(batch, among: ids))
         noteTheLiveLogin(batch.liveLogin)
         refusedWhileParked = refusedWhileParked.intersection(ids)
             .subtracting(fresh)
@@ -417,6 +417,9 @@ final class AutoSwitchWatch {
 
 extension AutoSwitchWatch {
     func setRefusal(of id: String, after error: Error) -> RefusalMark {
+        if let refusal = error as? HatLoginTooLarge {
+            return largeLogins.setRefused(id, size: refusal.size, holding: logins.getLogin(of: id)?.fingerprint)
+        }
         guard case SwitchError.storedLoginIsAnothers(_, let owner) = error else { return .notMarked }
         guard let login = logins.getLogin(of: id), login.hasAToken, !login.isWorn else {
             journaling("usage.refusalNotMarked", [
@@ -455,6 +458,8 @@ extension AutoSwitchWatch {
     }
 
     private func forgetWhatNoHatHolds(among ids: Set<String>) {
+        backoff.keep(ids)
+        logins.keep(ids)
         memory.keepOnly(logins)
         for slot in renewals.setKept(only: Set(ids.map(Slot.parked))) {
             journaling("renew.heldDropped", ["reason": "the hat is gone", "slot": slot])

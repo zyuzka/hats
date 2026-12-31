@@ -30,7 +30,7 @@ struct PreviousLoginTooLarge: LocalizedError {
     let size: LiveLoginTooLarge
 
     var errorDescription: String? {
-        "switching to \(hat) failed (\(cause)), and the previous login could not be put back: "
+        "switching to \(hat) failed, and the previous login could not be put back: "
             + "\(size.localizedDescription). \(whereThePreviousIs) \(whatIsLive)"
     }
 
@@ -39,10 +39,13 @@ struct PreviousLoginTooLarge: LocalizedError {
             ?? "Hats has no copy of the previous login. Log in to that account again when you need it."
     }
 
+    private var reason: String { cause.hasSuffix(".") ? String(cause.dropLast()) : cause }
+
     private var whatIsLive: String {
         isHatLive
-            ? "The login of \(hat) is live now, but the account name may still be the previous one. "
-                + "Put on \(hat) again to put the name right."
-            : "No login is live now. Put on \(hat) again, or log in to the account you want."
+            ? "The login of \(hat) is live now, but Hats did not write its account name to .claude.json, so the "
+                + "previous name may still be there. The reason: \(reason). Put that right first. Then put on "
+                + "\(hat) again, or log in to it in Claude Code."
+            : "No login is live now. The reason: \(reason). Put on \(hat) again, or log in to the account you want."
     }
 }

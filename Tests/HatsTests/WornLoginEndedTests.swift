@@ -428,6 +428,19 @@ final class WornLoginEndedTests: WornLoginCase {
         }
     }
 
+    func testALargeLoginAfterTheEndLeavesTheServicesWhereTheyWere() throws {
+        try wearA(endsIn: day)
+        park(b, credential(access: "b", expiresAt: 4e12, refresh: String(repeating: "L", count: 4100)))
+        try erase(services: ["server"])
+        let live = keychain.contents[own]
+        keychain.writes = []
+
+        XCTAssertThrowsError(try switchToB()) { XCTAssertTrue($0 is HatLoginTooLarge, "\($0)") }
+
+        XCTAssertTrue(keychain.writes.isEmpty, "\(keychain.writes.map(\.service))")
+        XCTAssertEqual(keychain.contents[own], live)
+    }
+
     func testTheAppCallsTheFlow() throws {
         let claude = try source("AppDelegate+AutoSwitch")
         XCTAssertTrue(claude.contains(".after(loginEnd.findEnded())"))

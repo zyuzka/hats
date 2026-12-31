@@ -66,22 +66,29 @@ final class LargeLoginSwitchTests: XCTestCase {
         return world
     }
 
-    private func createWorld(live: Data, storedOfB: Data) throws -> World {
+    private func createWorld(
+        live: Data,
+        storedOfA: Data? = nil,
+        storedOfB: Data,
+        measures: Bool = true
+    ) throws -> World {
         try JSONSerialization
             .data(withJSONObject: ["oauthAccount": ["emailAddress": mailA], "userID": mailA])
             .write(to: stateFile)
         let keychain = FakeKeychain([slot: live])
+        var limited = createKeychainWorld(over: keychain)
+        if !measures { limited.measure = { _, _ in .fits } }
         let system = FakeSystem(home: home.path)
         system.status = loggedIn(as: mailA)
         let store = AccountStore(
             osAccount: "large-login",
-            keychain: createKeychainWorld(over: keychain),
+            keychain: limited,
             system: system.world(),
             index: home.appendingPathComponent("accounts.json"),
             fetchingTokenIdentity: OfflineProfile.fetch
         )
         var hats: [Account] = []
-        for (mail, login) in [(mailA, live), (mailB, storedOfB)] {
+        for (mail, login) in [(mailA, storedOfA ?? live), (mailB, storedOfB)] {
             let hat = try store.add(email: mail, browser: nil)
             keychain.contents[Slot.parked(hat.id)] = login
             store.noteStored(
@@ -105,8 +112,9 @@ final class LargeLoginSwitchTests: XCTestCase {
     }
 
     func testAHatWhoseLoginDoesNotFitIsNotPutOnAndNothingMoves() throws {
-        let world = try createWorld(live: small, storedOfB: large)
-        let hats = world.store.claudeHats.map(\.id)
+        let older = credential(access: "older-access", expiresAt: 3_000_000_000_000, refresh: "older-refresh")
+        let world = try createWorld(live: small, storedOfA: older, storedOfB: large)
+        let hats = world.store.claudeHats
         let worn = world.store.activeID
 
         XCTAssertThrowsError(try putOnB(in: world)) {
@@ -118,12 +126,23 @@ final class LargeLoginSwitchTests: XCTestCase {
             XCTAssertFalse(text.contains("LLL") || text.contains("large-refresh"), "the message must not carry the login")
         }
 
-        XCTAssertFalse(world.keychain.writes.contains { $0.service == slot }, "the live login is not even rewritten")
+        XCTAssertTrue(world.keychain.writes.isEmpty, "\(world.keychain.writes.map(\.service))")
+        XCTAssertEqual(world.keychain.contents[Slot.parked(world.a.id)], older)
         XCTAssertEqual(world.keychain.contents[slot], small)
         XCTAssertEqual(world.keychain.contents[Slot.parked(world.b.id)], large)
         XCTAssertEqual(nameOnDisk(), mailA)
-        XCTAssertEqual(world.store.claudeHats.map(\.id), hats)
+        XCTAssertEqual(world.store.claudeHats, hats)
         XCTAssertEqual(world.store.activeID, worn)
+    }
+
+    func testARefusalAtTheWriteItselfDoesNotRewriteTheLiveLogin() throws {
+        let world = try createWorld(live: small, storedOfB: large, measures: false)
+
+        XCTAssertThrowsError(try putOnB(in: world)) { XCTAssertTrue($0 is HatLoginTooLarge, "\($0)") }
+
+        XCTAssertFalse(world.keychain.writes.contains { $0.service == slot })
+        XCTAssertEqual(world.keychain.contents[slot], small)
+        XCTAssertEqual(nameOnDisk(), mailA)
     }
 
     func testALargeOutgoingLoginDoesNotStopTheSwitch() throws {
@@ -150,10 +169,26 @@ final class LargeLoginSwitchTests: XCTestCase {
             let text = error.localizedDescription
             XCTAssertTrue(text.contains("Hats keeps it with the hat \(mailA)"), text)
             XCTAssertFalse(text.contains("LLL"), "the message must not carry the login")
+            let order = ["did not write its account name to .claude.json", "The reason: ", "Then put on \(mailB) again", "log in to it in Claude Code"]
+                .map { text.range(of: $0)?.lowerBound }
+            XCTAssertFalse(order.contains(nil) || text.contains(".."), text)
+            XCTAssertEqual(order.compactMap { $0 }, order.compactMap { $0 }.sorted(), "the cause comes first: \(text)")
         }
 
         XCTAssertEqual(world.keychain.contents[slot], small)
         XCTAssertEqual(world.keychain.contents[Slot.parked(world.a.id)], large)
+
+        world.keychain.whenWritten = { _ in }
+        XCTAssertThrowsError(try putOnB(in: world), "the file is still damaged")
+        XCTAssertNil(nameOnDisk())
+
+        try JSONSerialization
+            .data(withJSONObject: ["oauthAccount": ["emailAddress": mailA], "userID": mailA])
+            .write(to: stateFile)
+        XCTAssertTrue(try putOnB(in: world))
+        XCTAssertEqual(nameOnDisk(), mailB)
+        XCTAssertEqual(world.keychain.contents[slot], small)
+        XCTAssertEqual(world.store.activeID, world.b.id)
     }
 
     func testARefusedWriteOverALargeLiveLoginSaysOnlyWhyItWasRefused() throws {

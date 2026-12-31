@@ -39,5 +39,15 @@ extension AutoSwitchWatch {
         }
     }
 
+    func noteInTheJournal(_ found: [String: LiveLoginTooLarge]) {
+        for (id, size) in found {
+            journaling("usage.loginTooLarge", [
+                "hat": String(id.prefix(8)),
+                "bytes": String(size.loginBytes),
+                "commandBytes": String(size.commandBytes),
+            ])
+        }
+    }
+
     static func shape(_ hats: Hats) -> [String] { hats.map { "\($0.id):\($0.isWearing)" } }
 }
