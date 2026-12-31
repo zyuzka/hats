@@ -134,6 +134,7 @@ NOTE_KEY = re.compile(r"[0-9a-f]{64}")
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 TOOK_ASK = "Another session may be continuing this task: continue it only if the user confirms."
 OWN_LIMIT = OUTPUT_LIMIT - MARK_LIST_LIMIT - len(f"[handoff] . {TOOK_ASK}\n")
+EVENTS_VERSION = 1
 CUT_LINE = "[… cut, the rest is in the file]"
 QUOTE = "> "
 TAIL_LINE_LIMIT = 300

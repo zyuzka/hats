@@ -26,6 +26,7 @@ from handoff_created import (
     set_note_time,
     set_saved_record,
 )
+from handoff_events import create_checkpoint_id, write_saved
 from handoff_files import read_note, read_regular, remove_quietly, same_path, usable
 from handoff_index import get_index_lock, get_index_wait, set_index
 from handoff_markers import (
@@ -54,6 +55,7 @@ from hats_common import get_no_root_line, write_text_whole
 
 
 def cmd_save(args):
+    began = time.monotonic()
     given = os.path.normpath(os.path.abspath(os.path.expanduser(args.note)))
     announce_save(given)
     proc = claude_process()
@@ -80,6 +82,11 @@ def cmd_save(args):
         print(get_withheld(saved["error"]))
         return 1
     text = saved["text"]
+    write_saved(
+        saved["marker"],
+        text,
+        began,
+    )
     shown_age = get_shown_age()
     retired, expired = remove_closed_markers(path, note, shown_age)
     print(get_withheld(f"marker: {path}"))
@@ -138,7 +145,12 @@ def save_locked(
             set_note_time("save", real)
             write_trace({"command": "save", "outcome": "record-not-updated", "error": record_error}, time.monotonic())
 
-        return {"error": None, "text": text, "index": set_index(note, marker, lock_error)}
+        return {
+            "error": None,
+            "marker": marker,
+            "text": text,
+            "index": set_index(note, marker, lock_error),
+        }
     finally:
         if lock is not None:
             os.close(lock)
@@ -167,6 +179,7 @@ def get_new_marker(
         "topic": get_saved_topic(args.topic),
         "saved_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "sha256": sha,
+        "checkpoint": create_checkpoint_id(),
     }
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if SESSION_ID.fullmatch(session):

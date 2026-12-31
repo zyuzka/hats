@@ -35,6 +35,7 @@ def say(user, model, event="SessionStart"):
     handoff_state.printed = True
     sys.stdout.buffer.write(data)
     sys.stdout.buffer.flush()
+    handoff_state.given_text = model
 
 
 def say_within(
@@ -53,7 +54,10 @@ def say_within(
     except (OSError, ValueError):
         return False
     try:
-        return is_written(fd, memoryview(data), end)
+        is_whole = is_written(fd, memoryview(data), end)
+        handoff_state.given_text = model if is_whole else None
+
+        return is_whole
     except OSError:
         return False
     finally:

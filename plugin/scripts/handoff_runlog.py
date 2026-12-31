@@ -3,6 +3,7 @@
 Part of handoff.py, which holds the contract of the whole hook."""
 import json
 import os
+import stat
 import time
 from datetime import datetime, timezone
 
@@ -44,6 +45,16 @@ def rotate_trace(path):
         pass
 
 
+def append_line(path, line):
+    """Never waits: a save prints its marker only after this, so a log that is a pipe without a reader is passed over."""
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NONBLOCK, 0o666)
+    try:
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            os.write(fd, line.encode("utf-8", errors="backslashreplace"))
+    finally:
+        os.close(fd)
+
+
 def write_trace(seen, began):
     try:
         entry = {
@@ -57,8 +68,7 @@ def write_trace(seen, began):
         try:
             if lock is not None:
                 rotate_trace(path)
-            with open(path, "a", encoding="utf-8", errors="backslashreplace") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            append_line(path, json.dumps(entry, ensure_ascii=False) + "\n")
         finally:
             if lock is not None:
                 os.close(lock)
