@@ -25,6 +25,9 @@ from handoff_consts import (
     NOTHING_CHECKED,
     NOW_HEADING,
     OUTPUT_LIMIT,
+    OWN_EDITED,
+    OWN_FIRST,
+    OWN_FIRST_AFTER,
     OWN_LIMIT,
     QUOTE,
     SESSION_ID,
@@ -135,13 +138,34 @@ def get_rest_line(text, spans):
     return NOTE_SECRET_LINE.format(*get_found_lines(text, spans)[0]) + "."
 
 
+def get_after_words(after):
+    count, is_whole = after
+    noun = "message" if count == 1 else "messages"
+
+    return f"{count} {noun}" if is_whole else f"at least {count} {noun}"
+
+
+def get_own_first(marker):
+    """The first line for the model; marker["_after"] and ["_edited"] say what happened after the save."""
+    edited = OWN_EDITED if marker.get("_edited") else ""
+    head = [
+        get_model_topic(marker),
+        get_saved_at(marker),
+        edited,
+    ]
+    path = get_model_path(marker["note"])
+    if marker.get("_after"):
+        return OWN_FIRST_AFTER.format(*head, get_after_words(marker["_after"]), path)
+
+    return OWN_FIRST.format(*head, path)
+
+
 def render_own(marker, text):
     spans = find_secrets(text)
     kinds = get_line_kinds(text, spans)
     data, cut = (NOTE_SECRET_DATA, SECRET_CUT_LINE) if spans else (NOTE_DATA, CUT_LINE)
     head = [
-        f"[handoff] This session continues the note \"{get_model_topic(marker)}\", saved "
-        f"{get_saved_at(marker)} by this same Claude process: {get_model_path(marker['note'])}",
+        get_own_first(marker),
         *(marker.get("_requests") or {}).get("lines", []),
         f"Below is the NOW section (or the start of the note); {get_rest_line(text, spans)}",
         NOTE_OPEN,

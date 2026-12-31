@@ -19,7 +19,8 @@ from handoff_consts import (
 )
 from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
-from handoff_files import read_regular, same_path, usable
+from handoff_files import read_note, same_path, usable
+from handoff_fresh import get_refusal, get_refused_line
 from handoff_markers import (
     checked_markers,
     get_shown_age,
@@ -33,7 +34,7 @@ from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
 from handoff_render import get_list_blocks, get_receiver, get_unlisted_line, render_own
-from handoff_requests import find_requests
+from handoff_requests import find_requests, find_work_after
 from handoff_taken import (
     find_plan,
     find_plan_temps,
@@ -82,11 +83,12 @@ def cmd_start(seen):
         seen["pid"] = proc[0]
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
         given = handed_session(own[0]) if own and session else None
+        refusal = get_refusal(own[0], session, seen) if own and given is None else None
         if handoff_state.tell:
             set_unlisted(
                 proc,
                 find_kept_reals(
-                    own,
+                    [] if refusal else own,
                     given,
                     session,
                     markers,
@@ -106,7 +108,11 @@ def cmd_start(seen):
             seen.update(outcome="handed-elsewhere", handed_to=clip(given))
             say(f"{USER_LINE_START} anchor \"{get_topic(own[0])}\" was already given to {get_receiver(given)}", None)
             return 0
-        text = read_regular(own[0]["note"], SOURCE_SIZE_LIMIT)
+        if refusal:
+            seen["outcome"] = refusal
+            say(get_refused_line(own[0], refusal), None)
+            return 0
+        text, sha = read_note(own[0]["note"], SOURCE_SIZE_LIMIT)
         if text is None:
             seen["outcome"] = "note-unreadable"
             say(
@@ -121,6 +127,15 @@ def cmd_start(seen):
             session,
             seen,
         )
+        own[0]["_after"] = find_work_after(
+            data,
+            own[0],
+            session,
+            seen,
+        )
+        own[0]["_edited"] = is_edited(own[0], sha)
+        if own[0]["_edited"]:
+            seen["edited"] = True
         if not handoff_state.tell:
             say(*get_clear_output(own[0], render_own(own[0], text), None))
         elif not set_given_note(
@@ -191,6 +206,12 @@ def find_closed_list(cwd, markers, seen):
     seen.update(outcome="listed", listed=len(shown))
 
     return user, model, [marker["note"] for marker in shown]
+
+
+def is_edited(marker, sha):
+    saved = marker.get("sha256")
+
+    return isinstance(saved, str) and saved != sha
 
 
 def find_gone_marker(proc):

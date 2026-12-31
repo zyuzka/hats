@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import time
+from datetime import datetime, timezone
 
 import handoff_state
 from handoff_consts import (
@@ -29,9 +30,11 @@ from handoff_consts import (
     REQUESTS_TEXT_LIMIT,
     REQUESTS_USER_LIMIT,
     REQUESTS_USER_LINE,
+    REQUESTS_WORK_SOURCES,
     SESSION_ID,
 )
 from handoff_files import usable
+from handoff_markers import saved_time
 from handoff_secrets import get_withheld
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
@@ -73,6 +76,116 @@ def find_requests(data, marker, session, seen):
         "lines": lines,
         "last": pairs[-1][1],
     }
+
+
+def find_work_after(
+    data,
+    marker,
+    session,
+    seen,
+):
+    """How many messages the user sent after the save and whether that is all of them, or None when there were
+    none or it is not known; seen["after"] says which."""
+    path, reason = find_journal(
+        data,
+        marker,
+        session,
+    )
+    if path is None:
+        seen["after"] = reason
+        return None
+    try:
+        count, end = find_count_after(
+            path,
+            saved_time(marker),
+            get_until(),
+        )
+    except Exception as error:
+        seen.update(after="error", after_error=type(error).__name__)
+        return None
+    is_whole = end == "reached"
+    seen["after"] = count if count or is_whole else end
+    if count and not is_whole:
+        seen["after_end"] = end
+
+    return (count, is_whole) if count else None
+
+
+def find_count_after(
+    path,
+    saved,
+    until,
+):
+    """The user's messages sent after `saved` on the journal's last chain, and how the walk ended: "reached" the
+    save or the session's start, "late", "not-reached" (the read limit or a gap in the chain), "no-time" (a message
+    whose time cannot be read, which is not counted), "no-journal"."""
+    fd, size = get_open_journal(path)
+    if fd is None:
+        return 0, "no-journal"
+    walk = {
+        "at": None,
+        "count": 0,
+        "end": None,
+        "past": "reached",
+    }
+    try:
+        for entry in get_chain(get_lines_from_end(
+            fd,
+            size,
+            until,
+        ), walk):
+            sent = get_sent_time(entry)
+            if sent is not None and sent <= saved:
+                return walk["count"], walk["past"]
+            if not is_user_work(entry):
+                continue
+            if sent is None:
+                walk["past"] = "no-time"
+            else:
+                walk["count"] += 1
+    except TimeoutError:
+        return walk["count"], "late"
+    finally:
+        os.close(fd)
+
+    return walk["count"], walk["end"]
+
+
+def get_chain(lines, walk):
+    """The entries of the journal's last chain, newest first; walk["end"] is set when they are over."""
+    waiting = {}
+    is_started = False
+    for line in lines:
+        entry = get_journal_entry(line)
+        if entry is None:
+            continue
+        waiting[entry["uuid"]] = entry
+        if not is_started:
+            walk["at"] = entry["uuid"]
+            is_started = True
+        while walk["at"] in waiting:
+            found = waiting.pop(walk["at"])
+            walk["at"] = get_parent(found)
+            yield found
+        if walk["at"] is None:
+            walk["end"] = walk["past"]
+            return
+    walk["end"] = "not-reached"
+
+
+def get_sent_time(entry):
+    """The entry's time in whole seconds, as saved_at is written; None when it cannot be read."""
+    stamp = entry.get("timestamp")
+    if not isinstance(stamp, str) or not stamp.endswith("Z"):
+        return None
+    try:
+        return datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def is_user_work(entry):
+    return is_sent_by_user(entry, REQUESTS_WORK_SOURCES) and not is_not_request(get_message_text(entry).strip())
 
 
 def get_until():
@@ -219,7 +332,7 @@ def set_walk_step(walk, entry):
         walk["done"] = len(walk["pairs"]) == REQUESTS_PAIR_LIMIT
 
 
-def get_entry(line):
+def get_journal_entry(line):
     try:
         entry = json.loads(line)
     except (ValueError, RecursionError):
@@ -227,25 +340,40 @@ def get_entry(line):
     if not isinstance(entry, dict) or entry.get("isSidechain") is True:
         return None
     uuid = entry.get("uuid")
-    if not isinstance(uuid, str) or not uuid:
-        return None
+
+    return entry if isinstance(uuid, str) and uuid else None
+
+
+def get_parent(entry):
     parent = entry.get("parentUuid") or entry.get("logicalParentUuid")
 
+    return parent if isinstance(parent, str) and parent else None
+
+
+def get_entry(line):
+    entry = get_journal_entry(line)
+    if entry is None:
+        return None
+
     return {
-        "uuid": uuid,
-        "parent": parent if isinstance(parent, str) and parent else None,
+        "uuid": entry["uuid"],
+        "parent": get_parent(entry),
         "kind": get_kind(entry),
         "text": get_entry_text(entry),
     }
 
 
 def is_typed_by_user(entry):
+    return is_sent_by_user(entry, REQUESTS_SOURCES)
+
+
+def is_sent_by_user(entry, sources):
     origin = entry.get("origin")
     return (
         entry.get("type") == "user"
         and isinstance(origin, dict)
         and origin.get("kind") == "human"
-        and entry.get("promptSource") in REQUESTS_SOURCES
+        and entry.get("promptSource") in sources
         and entry.get("isMeta") is not True
     )
 
@@ -261,7 +389,11 @@ def get_kind(entry):
 
 
 def is_request_text(text):
-    return bool(text) and not text.startswith(REQUESTS_NOT_TYPED) and text.casefold() not in REQUESTS_ANCHOR_WORDS
+    return bool(text) and not is_not_request(text)
+
+
+def is_not_request(text):
+    return text.startswith(REQUESTS_NOT_TYPED) or text.casefold() in REQUESTS_ANCHOR_WORDS
 
 
 def is_seen_answer(entry):

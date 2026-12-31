@@ -65,6 +65,10 @@ def handed_file(marker):
     return marker["_path"][:-len(".json")] + ".handed"
 
 
+def get_ended_file(marker_path):
+    return marker_path[:-len(".json")] + ".ended"
+
+
 def handed_key(marker):
     return f"{marker['saved_at']}|{marker['note']}"
 

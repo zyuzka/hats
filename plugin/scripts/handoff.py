@@ -13,6 +13,7 @@ of closed sessions when a new session starts in the same folder.
   handoff.py where                      creates and prints the notes folder of the working folder
   handoff.py allow                      PreToolUse hook (matcher Write|Edit|Read): allows a call on a note
                                         of the notes folder, silent on anything else
+  handoff.py ended                      SessionEnd hook (matcher clear): records which session /clear ended
 
 The marker is keyed to the Claude process (pid + start time read in UTC), not to the folder:
 two sessions run in one folder at once (measured 2026-11-09), and /clear keeps the process (a
@@ -270,7 +271,7 @@ recorded, as before.
 
 Every `start` run appends one JSON line to `runs.log` beside the markers: time, how long it took,
 source, session, folder, Claude process and the decision — `off`, `bad-input`, `skipped`,
-`unattended`, `no-process`, `no-own-marker`, `note-gone` (this process has a marker, but nothing is
+`unattended`, `no-process`, `note-expired`, `note-undated`, `other-session` (below), `no-own-marker`, `note-gone` (this process has a marker, but nothing is
 left at its note's path), `handed-elsewhere`, `note-unreadable` (the own note
 could not be read: no permission, over the size limit or not a regular file; the user gets "could not
 read the note of anchor …, not given", the model nothing, and nothing is recorded, so the note is given
@@ -304,6 +305,34 @@ nothing. Without --cwd, or with a relative one, argparse refuses with exit code 
 nothing here: possible secrets are withheld with it and without it. It is there for the Codex plugin, which
 always passes it: a plugin that does not withhold them does not know the flag, and argparse refuses it with
 exit code 2, so its list never reaches Codex.
+
+When the own note does not go back as current (2026-12-31). Before the note is read, get_refusal
+(handoff_fresh.py) decides whether /clear may give it. It stays back, with a line for the user that names the
+reason and the path and nothing for the model, when it was saved longer ago than the shown age (`note-expired`; exactly
+the age still counts, in whole seconds), when saved_at cannot be read or is more than 5 minutes ahead
+(`note-undated`), and when another session of this process saved it (`other-session`: S1 saves, /resume opens
+S2, /clear ends S2). The file, the marker and `.handed` stay as they are, and the process is taken off the
+readers of the note. A note already given to this same session is given again without these checks.
+Which session /clear ended comes from `ended`, the SessionEnd hook with the matcher clear: it writes <marker>.ended
+({"session", "at"}) beside the marker of its process, only when there is one, and `save` removes it with the marker.
+The hooks reference (read 2026-12-31) says that SessionEnd carries session_id and reason and that its hooks have 1.5 s
+at /clear, which a plugin's own timeout does not raise; it does not say in words that SessionEnd ends before SessionStart
+begins. So the record counts only when it is not older than the save, not more than 2 minutes away from now and not of
+the new session; else the session that ended is not known and the note is given as before. runs.log
+says so in `ended`: `same`, `other`, `no-session` (the marker names no session), `no-record`, `bad-record`,
+`old-record` or `new-session`; a check that raised gives the note as before and leaves `fresh` "error" with
+`fresh_error`. `ended` writes a line of its own: `recorded`, `no-process`, `bad-input` or `error`.
+A note that goes back can still be behind the work. find_work_after (handoff_requests.py) walks the journal of the
+session that saved it from the end, as the messages above, and counts what the user sent after saved_at (in whole
+seconds): messages typed, queued or taken from a suggestion, one with only an image included; not the anchor
+command, a slash or `!` command, nor a message of an abandoned branch. With one or more the first line for the
+model says "The note … was saved … by this same Claude process; after the save the user sent N messages, and the note does
+not cover that work", without "continues", and the user line has no "continuing" and gets a line with the time and
+the number; "at least N" when the walk stopped before the save (time, the 8 MB
+limit, a gap) or met a message whose time cannot be read. With none, or with
+nothing known, the text is the one of before; runs.log `after` holds the number or the reason (the reasons of
+`requests`, `not-reached` or `no-time`), and `after_end` why a number is not whole. A note whose bytes no longer
+have the sha256 of the marker is marked "changed after it was saved" in both lines, and runs.log gets `edited`.
 
 The user's last messages (task 20-01b, user decisions of 2026-12-20). The note is a model's text, so after
 /clear the hook also gives the model, word for word, what the user typed in the session that saved it:
@@ -581,6 +610,7 @@ handoff_check.py    the note check: citations, number claims, git facts, state l
 handoff_render.py   the model's text: the note's head, its excerpt, the list of closed sessions
 handoff_output.py   printing the answer within the time left; the failure line
 handoff_markers.py  save markers, handed files, whether the handoff is on (registered, find_plugin_hooks)
+handoff_fresh.py    whether the own note may go back after /clear; the record of the session /clear ended
 handoff_runlog.py   runs.log: lock, rotation, one line per run
 handoff_marks.py    names, shapes and reads of the taken/ mark files and their readers
 handoff_facts.py    who else reads a note and the lines about it
@@ -611,6 +641,7 @@ import handoff_state
 from handoff_allow import cmd_allow
 from handoff_consts import NOW_HEADING
 from handoff_files import usable
+from handoff_fresh import run_ended
 from handoff_output import tell_failure
 from handoff_paths import get_notes_root
 from handoff_proc import claude_process, find_work_folder
@@ -636,6 +667,7 @@ def main(argv):
     commands.add_parser("start")
     commands.add_parser("took")
     commands.add_parser("allow")
+    commands.add_parser("ended")
     listing = commands.add_parser("list")
     listing.add_argument("--cwd", required=True)
     listing.add_argument("--withhold", action="store_true")
@@ -678,6 +710,8 @@ def main(argv):
         return run_took()
     if args.command == "allow":
         return cmd_allow()
+    if args.command == "ended":
+        return run_ended()
     if args.command == "save":
         return cmd_save(args)
     if args.command == "where":

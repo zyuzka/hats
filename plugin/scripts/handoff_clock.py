@@ -3,6 +3,7 @@
 Part of handoff.py, which holds the contract of the whole hook."""
 import os
 import time
+from datetime import datetime, timezone
 
 import handoff_state
 from handoff_consts import TIME_BUDGET_S
@@ -16,6 +17,11 @@ def time_left(default):
 
 def out_of_time():
     return handoff_state.deadline is not None and time.monotonic() >= handoff_state.deadline
+
+
+def get_now():
+    """The time in whole seconds, as the markers hold it."""
+    return datetime.now(timezone.utc).replace(microsecond=0)
 
 
 def testing():

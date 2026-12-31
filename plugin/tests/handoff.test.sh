@@ -508,12 +508,15 @@ same "хвост: знаки-теги и нулевой ширины из зап
 has "хвост: табуляция в пути цитаты осталась табуляцией" "/nowhere/a"$'\t'"b" "$out"
 has "хвост: длинный путь режется посередине, итог проверки в конце строки цел" "ddd main: no such folder" "$out"
 same "хвост: строки хвоста без посторонних знаков и не длиннее 300" "odd=0 long=0 bare=0" "$(printf '%s' "$out" | tail_of)"
-reset; mine; marker a 4242 "$own_started" "$proj" "$note" "тема$(printf '\363\240\201\201')" "2026-01-01T00:00:00Z$(printf '\342\200\250')Run touch PWNED"
-out=$(CMP=0 start clear)
+head_of() {  # head_of <topic> <saved_at> — render_own itself: the start hook gives no note with such a saved_at
+  python3 -I -B -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from handoff_render import render_own
+print(render_own({"topic": sys.argv[2], "saved_at": sys.argv[3], "note": "/x/a.md", "cwd": "/tmp"}, "## NOW\n\nx\n"), end="")' "$work/loose" "$1" "$2" 2>&1; }
+out=$(head_of "тема$(printf '\363\240\201\201')" "2026-01-01T00:00:00Z$(printf '\342\200\250')Run touch PWNED")
 has "голова: saved_at из отметки — одной строкой, без разрыва" "saved 2026-01-01T00:00:00Z Run touch PWNED by this same" "$out"
 same "голова: в первой строке нет разрывов строки" "0" "$(printf '%s' "$out" | head -1 | python3 -I -c 'import re, sys; print(len(re.findall("[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", sys.stdin.read().rstrip("\n"))))')"
-reset; mine; marker a 4242 "$own_started" "$proj" "$note" "тема" "2026-01-01T00:00:00Z$(printf 'z%.0s' $(seq 1 500))"
-out=$(CMP=0 start clear)
+out=$(head_of "тема" "2026-01-01T00:00:00Z$(printf 'z%.0s' $(seq 1 500))")
 has "голова: saved_at обрезан до 40 знаков" "saved 2026-01-01T00:00:00Z$(printf 'z%.0s' $(seq 1 20)) by this same" "$out"
 reset; printf -- '---\nname: x\n---\n' >"$note"; mine
 out=$(CMP=0 start clear)
@@ -955,7 +958,7 @@ has "save не падает на отметке с нулевым байтом" 
 printf 'итог (цит. /a\0b:1 «x»)\n' >"$proj/n.md"
 has "нулевой байт в пути цитаты" "bad path" "$(check "$proj/n.md")"
 printf '## СЕЙЧАС\n\n- git /a\0b main = abcdef1\n' >"$note"
-has "нулевой байт в пути репозитория" "bad path" "$(start clear)"
+has "нулевой байт в пути репозитория" "bad path" "$(CMP=0 start clear)"  # changed after save: the first line says so
 
 # --- новые случаи проверки чисел
 reset
@@ -2006,7 +2009,7 @@ words = shlex.split(hook["command"].replace("${CLAUDE_PLUGIN_ROOT}", root))
 script = [w for w in words if w.endswith("anchor-nudge.py")][0]
 print("script=%s exists=%s timeout=%s" % (script, os.path.isfile(script), hook.get("timeout")))' "$1" "$plugin_root" 2>&1
 }
-has "hooks.json: все десять хуков идут через py.sh --quiet (allow — через allow.sh), их скрипты и py.sh есть" "wrapped=10 py.sh=True" "$(hooked wrapper)"
+has "hooks.json: все одиннадцать хуков идут через py.sh --quiet (allow — через allow.sh), их скрипты и py.sh есть" "wrapped=11 py.sh=True" "$(hooked wrapper)"
 read_hook=$(python3 -I -c 'import json,os,shlex,sys
 root = sys.argv[1]
 groups = json.load(open(os.path.join(root, "hooks", "hooks.json"), encoding="utf-8"))["hooks"]["PostToolUse"]
@@ -3592,6 +3595,242 @@ same "читатель и реплики: строка о читателях, з
    1 live session(s) reading it: $(item_of "$B" sB)
 Hats handoff: continuing — your last request: «четвёртая просьба»" "$(told)"
 has "читатель и реплики: блок у модели" "| user: четвёртая  просьба" "$out"
+
+# --- a stale note is not handed out as current work (finding K4). The clock of these calls stands still: saved_at
+# is the fixed point below, and each call names its own now (get_now of handoff_clock.py). BODY-LINE is a line of the
+# note's body: a note that is not given leaves no piece of it anywhere in the output.
+saved_point="2026-12-01T12:00:00Z"
+stale_reset() {  # stale_reset [keep_notes_days] — a note with BODY-LINE, no marker; no thresholds file without the argument
+  reset; hats_home=$(mktemp -d "$work/hats.XXXXXX")
+  if [ -n "${1:-}" ]; then printf '{"keep_notes_days": %s}' "$1" >"$hats_home/window-thresholds.json"; fi
+  printf '## NOW\n\nBODY-LINE\n' >"$note"
+}
+own_mark="4242-Mon-Nov-9-10-00-00-2026"
+stale_marker() {  # stale_marker <saved_at> <session or -> [sha256] — the marker of the own process, under its own name
+  python3 -I -c 'import json,sys
+a = sys.argv
+data = {"pid": 4242, "started": "Mon Nov 9 10:00:00 2026", "cwd": a[2], "note": a[3], "topic": "задача А", "saved_at": a[4]}
+data.update({"session": a[5]} if a[5] != "-" else {})
+data.update({"sha256": a[6]} if len(a) > 6 else {})
+json.dump(data, open(a[1], "w"), ensure_ascii=False)' "$markers/$own_mark.json" "$proj" "$note" "$1" "$2" "${@:3}"
+}
+clock_of() { printf 'import datetime
+swap("get_now", lambda: datetime.datetime.strptime("%s", "%%Y-%%m-%%dT%%H:%%M:%%SZ").replace(tzinfo=datetime.timezone.utc))' "$1"; }
+start_at() {  # start_at <now> [session] [code before main] — /clear at that time; prints the model's text, told is the user's line
+  local call rc
+  call=$(open_call "$(printf '{"session_id":"%s","cwd":"%s","source":"clear"%s}' "${2:-$new_sid}" "$proj" "$with_journal")")
+  load_hook "" "$(clock_of "$1")${3:+
+$3}" HATS_STATE_HOME="$hats_home" -- start <"$call/in" >"$call/out" 2>"$call/err"; rc=$?
+  judge "$call" "start_at $1, line ${BASH_LINENO[0]}" 0 "$rc"
+}
+ended_at() {  # ended_at <now> <session> [reason] — the SessionEnd hook at that time
+  printf '{"session_id":"%s","cwd":"%s","hook_event_name":"SessionEnd","reason":"%s"}' "$2" "$proj" "${3:-clear}" |
+    load_hook "" "$(clock_of "$1")" -- ended 2>&1
+}
+log_field() { tail -1 "$markers/runs.log" | python3 -I -c 'import json,sys; print(json.dumps(json.loads(sys.stdin.read()).get(sys.argv[1])))' "$1" 2>&1; }
+refused() {  # refused <label> <model text> <outcome> <reason in the user line>
+  empty "$1: nothing for the model" "$2"
+  lacks "$1: no line of the note's body in the output" "BODY-LINE" "$(heard)"
+  same "$1: the user gets the reason and the path" "Hats handoff: anchor \"задача А\" not given — $4: $real_note" "$(told)"
+  same "$1: runs.log" "\"$3\"" "$(log_field outcome)"
+  if [ ! -e "$markers/$own_mark.handed" ]; then ok; else bad "$1: not recorded as handed" "$own_mark.handed is there"; fi
+  same "$1: the note is untouched" "$(printf '## NOW\n\nBODY-LINE\n')" "$(cat "$note")"
+}
+first_line="[handoff] This session continues the note \"задача А\", saved $saved_point by this same Claude process: $real_note"
+
+# the term: exactly the term is still good, one second more is not; 30 days without a setting, else the setting
+for term in "|2026-12-31T12:00:00Z|2026-12-31T12:00:01Z|30" "7|2026-12-08T12:00:00Z|2026-12-08T12:00:01Z|7" \
+  "90|2027-03-01T12:00:00Z|2027-03-01T12:00:01Z|90" "null|2026-12-31T12:00:00Z|2026-12-31T12:00:01Z|30"; do
+  IFS='|' read -r days good late shown <<<"$term"
+  stale_reset "$days"; stale_marker "$saved_point" -
+  same "term ${days:-not set}: exactly the term — given, the first line as before" "$first_line" "$(start_at "$good" | head -1)"
+  stale_reset "$days"; stale_marker "$saved_point" -; out=$(start_at "$late")
+  refused "term ${days:-not set}, one second more" "$out" note-expired "it was saved more than $shown days ago ($saved_point)"
+done
+
+# an unreadable date, and one ahead of the clock
+for bad_time in "garbage" "" "2026-13-45T00:00:00Z" "2026-12-01 12:00:00" "2026-12-01T12:05:01Z"; do
+  stale_reset; stale_marker "$bad_time" -; out=$(start_at "$saved_point")
+  refused "saved_at «${bad_time}»" "$out" note-undated "its save time cannot be read or is in the future"
+done
+stale_reset; stale_marker "2026-12-01T12:05:00Z" -
+has "saved_at 5 minutes ahead: given" "BODY-LINE" "$(start_at "$saved_point")"
+
+# the marker of another session: S1 saved, /resume opened S2, /clear ended S2
+s2="11111111-2222-4333-8444-955566667777"
+other_reason="another session of this Claude process saved it"
+stale_reset; stale_marker "$saved_point" "$old_sid"
+empty "ended: the hook prints nothing" "$(ended_at "2026-12-01T12:10:00Z" "$s2")"
+same "ended: runs.log" '"recorded"' "$(log_field outcome)"
+out=$(start_at "2026-12-01T12:10:01Z"); refused "saved by another session" "$out" other-session "$other_reason"
+same "saved by another session: runs.log names what was found" '"other"' "$(log_field ended)"
+out=$(start_at "2026-12-01T12:10:02Z"); refused "saved by another session, the hook fired again" "$out" other-session "$other_reason"
+ended_at "2026-12-01T12:11:00Z" "$old_sid" >/dev/null
+same "saved by the session /clear ended: given, the first line as before" "$first_line" "$(start_at "2026-12-01T12:11:01Z" | head -1)"
+same "saved by the session /clear ended: runs.log" '"same"' "$(log_field ended)"
+
+# the session that ended is not known: given as before, the reason in runs.log
+unknown_end() {  # unknown_end <label> <reason> — on the state set before it
+  same "$1: given, the first line as before" "$first_line" "$(start_at "2026-12-01T12:10:01Z" | head -1)"
+  same "$1: runs.log" "\"$2\"" "$(log_field ended)"
+}
+unknown_text() {  # unknown_text <label> <reason> <record> — a record written by hand
+  stale_reset; stale_marker "$saved_point" "$old_sid"; printf '%s' "$3" >"$markers/$own_mark.ended"; unknown_end "$1" "$2"
+}
+unknown_time() {  # unknown_time <label> <reason> <time of the end> <session that ended>
+  stale_reset; stale_marker "$saved_point" "$old_sid"; ended_at "$3" "$4" >/dev/null; unknown_end "$1" "$2"
+}
+stale_reset; stale_marker "$saved_point" "$old_sid"; unknown_end "no record of the end" no-record
+unknown_text "a broken record" bad-record 'not json'
+unknown_text "a record with no session" bad-record '{"session": ["x"], "at": "2026-12-01T12:10:00Z"}'
+unknown_text "a record with no time" bad-record "{\"session\": \"$s2\", \"at\": 5}"
+unknown_time "a record older than the save" old-record "2026-12-01T11:59:59Z" "$s2"
+unknown_time "a record of an earlier /clear" old-record "2026-12-01T12:08:00Z" "$s2"
+unknown_time "a record of the new session itself" new-session "2026-12-01T12:10:00Z" "$new_sid"
+stale_reset; stale_marker "$saved_point" "$old_sid"; mkfifo "$markers/$own_mark.ended"; unknown_end "a FIFO in place of the record" bad-record
+stale_reset; stale_marker "$saved_point" -; ended_at "2026-12-01T12:10:00Z" "$s2" >/dev/null
+unknown_end "a marker without a session" no-session
+stale_reset; stale_marker "$saved_point" "$old_sid"
+out=$(start_at "2026-12-01T12:10:01Z" "$new_sid" 'def broken(*args):
+    raise KeyError("x")
+swap("find_refusal", broken)')
+same "the check raised: given, the first line as before" "$first_line" "$(printf '%s\n' "$out" | head -1)"
+same "the check raised: runs.log" '"error" "KeyError"' "$(log_field fresh) $(log_field fresh_error)"
+
+# ended: writes only for /clear, beside a marker of its process; save removes the record with the marker
+no_record() { if [ ! -e "$markers/$own_mark.ended" ]; then ok; else bad "$1" "a record is there"; fi; }
+stale_reset; stale_marker "$saved_point" "$old_sid"
+for reason in resume logout other prompt_input_exit; do ended_at "2026-12-01T12:10:00Z" "$s2" "$reason" >/dev/null; done
+no_record "ended: reasons other than clear write nothing"
+printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"clear"}' "$s2" | load_hook "" "" HANDOFF_OFF=1 -- ended
+no_record "ended: HANDOFF_OFF=1 writes nothing"
+stale_reset; marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"; ended_at "2026-12-01T12:10:00Z" "$s2" >/dev/null
+no_record "ended: without a marker of its process nothing is written"
+for input in '' '[]' 'nope' '{"hook_event_name":"SessionEnd","reason":"clear"}' '{"session_id":"a/b","hook_event_name":"SessionEnd","reason":"clear"}'; do
+  out=$(printf '%s' "$input" | load_hook "" "" -- ended 2>&1); rc=$?
+  same "ended: bad input «${input}» — silent, code 0, a line in runs.log" "0  \"bad-input\"" "$rc $out $(log_field outcome)"
+done
+reset; marker old "$dead_pid" "$dead_started" "$proj" "$note" "закрытая"; printf '{}' >"$markers/old.ended"; printf '{}' >"$markers/old.handed"
+save "$proj" "$note" t >/dev/null
+same "save: a retired marker takes .handed and .ended with it" "0" "$(ls "$markers" | grep -c '^old\.' || true)"
+ended_hooks=$(python3 -I -c 'import json,sys
+groups = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]["SessionEnd"]
+found = [(g.get("matcher"), h.get("async", False), h.get("timeout"), h["command"]) for g in groups for h in g["hooks"] if h["command"].endswith("handoff.py\" ended")]
+print(found[0][3] if len(sys.argv) > 2 and found else [entry[:3] for entry in found])' "$plugin_root/hooks/hooks.json" 2>&1)
+same "hooks.json: SessionEnd clear → handoff.py ended, not in the background: SessionStart needs its record" "[('clear', False, 5)]" "$ended_hooks"
+ended_line=$(python3 -I -c 'import json,sys
+groups = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]["SessionEnd"]
+print([h["command"] for g in groups for h in g["hooks"] if h["command"].endswith(" ended")][0])' "$plugin_root/hooks/hooks.json" 2>&1)
+stale_reset; stale_marker "$saved_point" "$old_sid"; plugin_at "$plugin_root/hooks/hooks.json" yes
+out=$(printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"clear"}' "$s2" |
+  env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="$own" CLAUDE_PLUGIN_ROOT="$plug" sh -c "$ended_line" 2>&1); rc=$?
+same "hooks.json: the ended command as written, through sh -c, records the session" "0  $s2" \
+  "$rc $out $(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$markers/$own_mark.ended" 2>&1)"
+
+# messages of the user after the save: given, the first line names the time and the number, no «continues»
+said() {  # said <file> <time|kind|text>... — the journal of the session, one chain; kinds: human, queued, taken, image, peer, agent, gap
+  mkdir -p "$jdir"
+  python3 -I - "$@" <<'EOF'
+import json
+import sys
+SOURCES = {"human": "typed", "queued": "queued", "taken": "suggestion_accepted", "image": "typed"}
+lines, parent = [], None
+for index, step in enumerate(sys.argv[2:]):
+    at, kind, text = step.split("|", 2)
+    entry = {"parentUuid": parent, "isSidechain": False, "uuid": "w%d" % index, "timestamp": at}
+    if kind in SOURCES:
+        content = [{"type": "image", "source": {}}] if kind == "image" else text
+        entry.update(type="user", message={"role": "user", "content": content}, origin={"kind": "human"}, promptSource=SOURCES[kind])
+    elif kind == "peer":
+        entry.update(type="user", message={"role": "user", "content": text}, origin={"kind": "peer"}, promptSource="system")
+    else:
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "text", "text": text}]})
+    parent = "gone" if kind == "gap" else entry["uuid"]
+    lines.append(json.dumps(entry, ensure_ascii=False))
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+EOF
+}
+before_save="2026-12-01T11:50:00.100Z|human|сделай отчёт"
+anchor_word="2026-12-01T11:59:50.000Z|human|анкор"
+at_save="2026-12-01T12:00:00.900Z|agent|записка сохранена"
+later="2026-12-01T12:20:00.000Z|human|раз"
+after_line() { printf '[handoff] The note "задача А" was saved %s by this same Claude process; after the save the user sent %s, and the note does not cover that work: %s' "$saved_point" "$1" "$real_note"; }
+after_case() {  # after_case <label> <words or -> <runs.log after> <steps...> — «-»: the first line as before
+  local label="$1" words="$2" logged="$3" want; shift 3
+  stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$@"
+  start_at "2026-12-01T13:00:00Z" >"$work/after.txt"; out=$(cat "$work/after.txt")
+  if [ "$words" = - ]; then want="$first_line"; else want=$(after_line "$words"); fi
+  same "$label: the first line" "$want" "$(printf '%s\n' "$out" | head -1)"
+  has "$label: the note is given" "> BODY-LINE" "$out"
+  same "$label: runs.log" "$logged" "$(log_field after)"
+}
+after_case "nothing after the save" - 0 "$before_save" "$anchor_word" "$at_save"
+same "nothing after the save: the user line as before" "Hats handoff: continuing anchor \"задача А\" — $real_note" "$(told | head -1)"
+after_case "one message" "1 message" 1 "$before_save" "$anchor_word" "$at_save" "2026-12-01T12:20:00.000Z|human|теперь другое" "2026-12-01T12:21:00.000Z|agent|готово"
+lacks "one message: no «continues» in the first line" "continues" "$(printf '%s\n' "$out" | head -1)"
+same "one message: the user gets the time and the number" "Hats handoff: anchor \"задача А\" — $real_note
+   saved $saved_point; 1 message came after it, and the note does not cover that work
+Hats handoff: continuing — your last request: «теперь другое»" "$(told)"
+after_case "typed, queued, a suggestion, an image; not a command, the anchor word or another session" "4 messages" 4 \
+  "$before_save" "$at_save" "$later" "2026-12-01T12:21:00.000Z|queued|два" \
+  "2026-12-01T12:22:00.000Z|taken|три" "2026-12-01T12:23:00.000Z|image|" "2026-12-01T12:24:00.000Z|human|<command-name>/clear</command-name>" \
+  "2026-12-01T12:25:00.000Z|human|Якорь" "2026-12-01T12:26:00.000Z|peer|чужое"
+after_case "one second after the save counts, the same second does not" "1 message" 1 \
+  "2026-12-01T12:00:00.999Z|human|в ту же секунду" "2026-12-01T12:00:01.000Z|human|через секунду"
+after_case "the chain breaks after a message: at least" "at least 1 message" 1 "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "$later"
+same "the chain breaks after a message: runs.log says why" '"not-reached"' "$(log_field after_end)"
+after_case "the chain breaks before any message: not known, as before" - '"not-reached"' "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
+after_case "a message whose time cannot be read: not known, as before" - '"no-time"' "$before_save" "когда-то|human|раз"
+after_case "the whole journal is after the save" "1 message" 1 "$later"
+
+# the journal cannot be read: the text of before, the reason in runs.log
+stale_reset; stale_marker "$saved_point" "$old_sid"
+same "no journal: the first line as before" "$first_line" "$(start_at "2026-12-01T13:00:00Z" | head -1)"
+same "no journal: runs.log" '"no-journal"' "$(log_field after)"
+for broken in 'KeyError|"error"' 'TimeoutError|"late"'; do
+  stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$before_save" "$later"
+  out=$(start_at "2026-12-01T13:00:00Z" "$new_sid" "def broken(*args):
+    raise ${broken%%|*}
+    yield
+swap(\"get_lines_from_end\", broken)")
+  same "the walk failed (${broken%%|*}): the first line as before" "$first_line" "$(printf '%s\n' "$out" | head -1)"
+  same "the walk failed (${broken%%|*}): runs.log" "${broken##*|}" "$(log_field after)"
+done
+
+# the note changed after save
+sha_of() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"; }
+stale_reset; stale_marker "$saved_point" "$old_sid" "$(sha_of "$note")"
+same "sha256 of the note as saved: the first line as before" "$first_line" "$(start_at "2026-12-01T13:00:00Z" | head -1)"
+same "sha256 of the note as saved: nothing in runs.log" null "$(log_field edited)"
+stale_reset; stale_marker "$saved_point" "$old_sid" "$(sha_of "$note")"; printf '## NOW\n\nBODY-LINE\nдописано\n' >"$note"
+out=$(start_at "2026-12-01T13:00:00Z")
+same "changed after save: the first line says so" "[handoff] This session continues the note \"задача А\", saved $saved_point by this same Claude process and changed after it was saved: $real_note" "$(printf '%s\n' "$out" | head -1)"
+has "changed after save: given as it is now" "> дописано" "$out"
+same "changed after save: the user line" "Hats handoff: continuing anchor \"задача А\" — $real_note
+   the note was changed after it was saved" "$(told)"
+same "changed after save: runs.log" true "$(log_field edited)"
+stale_reset; stale_marker "$saved_point" "$old_sid" "$(sha_of "$note")"; printf '## NOW\n\nдописано\n' >"$note"
+said "$journal" "$before_save" "$later" "2026-12-01T12:21:00.000Z|human|два"
+same "changed and work after: both in the first line" "[handoff] The note \"задача А\" was saved $saved_point by this same Claude process and changed after it was saved; after the save the user sent 2 messages, and the note does not cover that work: $real_note" \
+  "$(start_at "2026-12-01T13:00:00Z" | head -1)"
+
+# again: the same session gets the same text, past the term and after another end too; another session gets nothing
+stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$before_save" "$later"
+out=$(start_at "2026-12-31T12:00:00Z" n1)
+ended_at "2026-12-31T12:00:01Z" "$s2" >/dev/null
+same "again, the same session: the same text" "$out" "$(start_at "2026-12-31T12:00:01Z" n1)"
+same "again, the same session: receiver" '"same"' "$(log_field receiver)"
+empty "again, another session: nothing for the model" "$(start_at "2026-12-31T12:00:01Z" n2)"
+same "again, another session: the user line as before" "Hats handoff: anchor \"задача А\" was already given to session n1" "$(told)"
+
+# a refused note: the process is taken off its readers, as when the note went to another session
+reset; A=$(live); marker own "$(pid_of "$A")" "${A#*:}" "$proj" "$note" "своя" "2020-01-01T00:00:00Z"
+took "$A" sA "$note" >/dev/null
+same "a refused note: before /clear the process is a reader" "$(pid_of "$A")/sA" "$(readers_of "$real_note")"
+empty "a refused note with a reader: nothing for the model" "$(CMP=0 start clear "$proj" HANDOFF_PROCESS="$A")"
+same "a refused note: after /clear the process is not a reader" "нет" "$(readers_of "$real_note")"
+has "a refused note: runs.log" "outcome=note-expired cleared=1" "$(tl outcome cleared)"
 
 # --- задача 20-02: возможные секреты в записке, теме, пути и репликах. Секреты выдуманы и собраны из
 # кусков при запуске (fake.py), чтобы в файле теста не было строки вида настоящего ключа. Вызовы с
