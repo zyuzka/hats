@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import {
   NEXT_SESSION,
   NOTE_TEXT,
-  REFUSE_PROMPTS_OF_A_RUN,
+  REFUSE_PROMPTS_OF_A_CLEAR,
   SESSION,
   STAGES,
   STAGE_FILE,
@@ -513,7 +513,7 @@ describe('the prompt after the own clear that did not enter', () => {
     expect(scene.world.logs.filter((line: string) => line.startsWith('cleared'))).toEqual([])
   })
 
-  test('sent only after /clear has ended, as Claude Code 2.1.358 demands', { plugins: [REFUSE_PROMPTS_OF_A_RUN] }, async ($, on) => {
+  test('sent only after /clear has ended, as Claude Code 2.1.358 demands', { plugins: [REFUSE_PROMPTS_OF_A_CLEAR] }, async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene)
 

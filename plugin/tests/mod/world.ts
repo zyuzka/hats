@@ -58,12 +58,13 @@ export const TELL_DROPS = {
   },
 }
 
-export const REFUSE_PROMPTS_OF_A_RUN = {
-  name: 'refuse-prompts-of-a-run',
+export const REFUSE_PROMPTS_OF_A_CLEAR = {
+  name: 'refuse-prompts-of-a-clear',
   tier: 'prepend' as const,
   register(on: any) {
     let running = 0
     on('command.run', async (_: any, e: any, next: any) => {
+      if (e.command !== 'clear') return next(e)
       running += 1
       try {
         return await next(e)
@@ -72,9 +73,9 @@ export const REFUSE_PROMPTS_OF_A_RUN = {
       }
     })
     on('prompt.submit', (_: any, e: any, next: any) => {
-      if (running > 0 && e.origin?.kind === 'plugin') throw new Error('prompt.submit: called from a command.run hook')
+      const isRefused = running > 0 && e.origin?.kind === 'plugin'
 
-      return next(e)
+      return isRefused ? { drop: 'called from a command.run hook' } : next(e)
     })
   },
 }
