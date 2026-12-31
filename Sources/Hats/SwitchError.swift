@@ -32,6 +32,7 @@ enum SwitchError: LocalizedError {
     case loginOfAnotherOwner(LoginOfAnotherOwner)
     case servicesOfNobodyKnown, servicesHaveNoPlace(String)
     case claudeCodeIsRenewing
+    case liveLoginIsInAFile(String)
 
     var errorDescription: String? {
         switch self {
@@ -51,6 +52,10 @@ enum SwitchError: LocalizedError {
             return "a login or the account name changed while Hats checked them. Hats did not replace the live login. Try again."
         case .claudeCodeIsRenewing:
             return "Claude Code is renewing its login. Try again in a moment."
+        case .liveLoginIsInAFile(let path):
+            return "Claude Code keeps the login in use in the file \(path), because it could not write it to the "
+                + "keychain. Hats would lose that login, so nothing was changed. Unlock the keychain, then log in to "
+                + "the hat you want again."
         case .hatsChangedDuringTheCheck:
             return "the list of hats changed while Hats checked the logins. Nothing was changed. Try again."
         case .wornButNotParked(let label):

@@ -22,6 +22,10 @@ what it shipped is folded into the single entry below, and public numbering star
   can still be lost. When the file changes four times in a row, Hats says that the file kept changing while Hats wrote
   the account name into it, and asks you to try again. The new version of the file is closed to other users of the Mac
   from its first moment.
+- **Hats does not change the hat when Claude Code keeps the login in a file.** When Claude Code cannot write a login to
+  the keychain, it keeps the login in `.credentials.json`. Hats did not see that login, put the new hat on, and the
+  earlier hat needed a new sign-in. Now Hats changes nothing, names the file and says what to do: unlock the keychain and
+  log in to the hat you want again.
 - **Hats asks before it replaces a login with one of another organization.** Hats knew a hat by its email address, so a
   login of the same address in another organization, or of another account with that address, took the place of the
   stored one, and that login was lost. Now a window asks "Replace the login of … with the login of …?" when you put on
