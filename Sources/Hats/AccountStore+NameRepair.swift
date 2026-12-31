@@ -58,6 +58,7 @@ extension AccountStore {
                 isParked = false
                 journaling("park.failed", [
                     "owner": target.email,
+                    "hat": target.shortNumber,
                     "payload": Journal.fingerprint(live),
                     "reason": error.localizedDescription,
                 ])
@@ -78,6 +79,7 @@ extension AccountStore {
     ) throws {
         Journal.log("activate.alreadyLive", [
             "target": seen.target.email,
+            "hat": seen.target.shortNumber,
         ])
         guard source == .profile, let live = seen.live else {
             return try capture(into: seen.target.id, using: seen.configuration)
@@ -111,10 +113,12 @@ extension AccountStore {
         let said = verdict.identity.map(getOwner(named:))
         journalOnce("incoming.owner", [
             "target": target.email,
+            "hat": target.shortNumber,
             "incoming": Journal.fingerprint(incoming),
             "reason": match.doubt ?? "-",
             "profile": verdict.reading,
             "owner": said?.email ?? "-",
+            "ownerHat": said?.hat ?? "-",
         ])
         guard let said, !Account.sameAddress(said.email, target.email) else { return }
 

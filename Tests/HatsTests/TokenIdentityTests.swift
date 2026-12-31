@@ -58,26 +58,28 @@ final class TokenIdentityTests: XCTestCase {
 
     func testTheJournalLineNamesBothSidesAndTheVerdict() {
         let confirmed = IdentityVerdict.confirmed(mine)
-            .journalled(at: "activate", expecting: "someone@example.co")
+            .journalled(at: "activate", expecting: "someone@example.co", of: "D0582D9E-1")
         XCTAssertEqual(confirmed["at"], "activate")
         XCTAssertEqual(confirmed["expected"], "someone@example.co")
         XCTAssertEqual(confirmed["tokenSays"], "someone@example.co")
-        XCTAssertEqual(confirmed["tokenAccount"], "11111111-2222-3333-4444-555555555555",
-                       "the uuid is recorded because a matching uuid is what the usage defect turns on")
-        XCTAssertEqual(confirmed["tokenOrg"], "SomeOrg")
+        XCTAssertEqual(confirmed["tokenAccount"], "11111111",
+                       "the start of the uuid is recorded because a matching uuid is what the usage defect turns on")
+        XCTAssertEqual(confirmed["hat"], "D0582D9E")
+        XCTAssertEqual(confirmed["tokenOrg"], "hidden")
         XCTAssertEqual(confirmed["verdict"], "confirmed")
 
         let mismatch = IdentityVerdict.mismatch(expected: "other@example.co", actual: mine)
-            .journalled(at: "capture", expecting: "other@example.co")
+            .journalled(at: "capture", expecting: "other@example.co", of: "D0582D9E-1")
         XCTAssertEqual(mismatch["verdict"], "MISMATCH",
                        "the one line that means the slot holds somebody else has to be greppable")
         XCTAssertEqual(mismatch["tokenSays"], "someone@example.co")
         XCTAssertEqual(mismatch["expected"], "other@example.co")
 
         let unchecked = IdentityVerdict.unchecked("no usable token")
-            .journalled(at: "activate", expecting: "someone@example.co")
+            .journalled(at: "activate", expecting: "someone@example.co", of: "D0582D9E-1")
         XCTAssertEqual(unchecked["tokenSays"], "-")
         XCTAssertEqual(unchecked["tokenAccount"], "-")
+        XCTAssertEqual(unchecked["tokenOrg"], "-")
         XCTAssertEqual(unchecked["verdict"], "unchecked:no usable token")
     }
 

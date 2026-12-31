@@ -34,6 +34,7 @@ extension AccountStore {
         guard let staying = found else { return replacing }
         journaling("park.storedKept", [
             "owner": hat.email,
+            "hat": hat.shortNumber,
             "live": Journal.fingerprint(live),
             "stored": Journal.fingerprint(stored),
         ])

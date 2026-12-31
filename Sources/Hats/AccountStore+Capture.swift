@@ -48,6 +48,7 @@ extension AccountStore {
         }
         askWhoseTokenIsInTheSlot(
             expecting: account.email,
+            of: account.id,
             credential: live,
             at: "capture"
         )
@@ -74,8 +75,10 @@ extension AccountStore {
         let identity = reading.identity
         Journal.log("capture", [
             "account": account.email,
+            "hat": account.shortNumber,
             "payload": Journal.fingerprint(login.kept),
             "stampSays": liveEmail,
+            "stampSaysHat": getHatNumber(at: liveEmail),
             "identity": identity?.email ?? "none",
             "identityIgnored": String(read != nil && identity == nil),
             "stateFile": stateFile.journalName,
