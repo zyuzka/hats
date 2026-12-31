@@ -127,6 +127,56 @@ final class LargeLoginTargetTests: XCTestCase {
         XCTAssertEqual(rig.outcome().wearsHat, "b")
     }
 
+    func testARefusedLoginThatShrinksUnderTheSameTokenIsATargetAgain() {
+        let rig = createRig()
+        storeALargeLogin(of: "b", in: rig)
+        rig.poll()
+        XCTAssertEqual(rig.watch.setRefusal(of: "b", after: HatLoginTooLarge(hat: "b", size: size)), .markedAgain)
+        rig.poll()
+        XCTAssertEqual(rig.outcome().wearsHat, "c")
+
+        rig.store("token-b", of: "b")
+        rig.poll()
+
+        XCTAssertEqual(rig.outcome().wearsHat, "b")
+        XCTAssertEqual(rig.snapshot().nextInLine, "b")
+    }
+
+    func testALoginRenewedInAPollIsMeasuredInThatPoll() {
+        for grows in [true, false] {
+            let rig = createRig()
+            let (small, large) = ("refresh-new", String(repeating: "L", count: 4100))
+            rig.slots.contents[Slot.parked("b")] = credential(
+                access: "old-b",
+                expiresAt: milliseconds(rig.now.addingTimeInterval(-60)),
+                refresh: grows ? "refresh-b" : large
+            )
+            rig.slots.answer = .renewed(RenewedLogin(
+                accessToken: "new-b",
+                refreshToken: grows ? large : small,
+                expiresAt: rig.now.addingTimeInterval(8 * 3600),
+                refreshExpiresAt: nil,
+                scopes: [],
+                account: nil
+            ))
+            rig.answers["new-b"] = rig.used(5)
+
+            rig.poll()
+
+            XCTAssertEqual(rig.slots.renewals.count, 1)
+            XCTAssertNotNil(rig.watch.readings["b"], "the renewed login was stored and answered")
+            XCTAssertEqual(rig.outcome().wearsHat, grows ? "c" : "b")
+            XCTAssertEqual(rig.snapshot().nextInLine, grows ? "c" : "b")
+
+            XCTAssertNotEqual(
+                rig.watch.setRefusal(of: "b", after: HatLoginTooLarge(hat: "b", size: size)),
+                .notMarked
+            )
+            rig.poll()
+            XCTAssertEqual(rig.outcome().wearsHat, "c", "the refusal holds for the login that was stored")
+        }
+    }
+
     func testTheWornHatIsNotMarked() throws {
         let rig = createRig()
         storeALargeLogin(of: "b", in: rig)

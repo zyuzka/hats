@@ -54,7 +54,7 @@ extension AccountStore {
 
         throw createRollbackError(
             rollbackError,
-            keptWith: previous.keptWith,
+            of: previous,
             isHatLive: now == .holding(attempted),
             target: target,
             after: cause

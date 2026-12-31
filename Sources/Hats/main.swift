@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usage.rememberedLogin = { [weak self] in self?.settings.wornLogin }
         login.signInSettled = { [weak self] in
             guard let self else { return }
+            previousLoginNotice.forget()
             Journal.log("usage.pollAfterASignIn")
             usage.poll(hatsForUsage(), from: .person)
         }

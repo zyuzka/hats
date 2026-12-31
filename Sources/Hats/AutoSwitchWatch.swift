@@ -41,6 +41,7 @@ final class AutoSwitchWatch {
     private(set) var lastPoll: LastPoll?
     private(set) var lastLiveSlot: String?
     private(set) var aliveAt: Date?
+    private(set) var wornLoginProvenAt: Date?
 
     var interval: TimeInterval = 300
     static let afterAWake: TimeInterval = 25
@@ -418,7 +419,7 @@ final class AutoSwitchWatch {
 extension AutoSwitchWatch {
     func setRefusal(of id: String, after error: Error) -> RefusalMark {
         if let refusal = error as? HatLoginTooLarge {
-            return largeLogins.setRefused(id, size: refusal.size, holding: logins.getLogin(of: id)?.fingerprint)
+            return largeLogins.setRefused(id, size: refusal.size)
         }
         guard case SwitchError.storedLoginIsAnothers(_, let owner) = error else { return .notMarked }
         guard let login = logins.getLogin(of: id), login.hasAToken, !login.isWorn else {
@@ -479,6 +480,8 @@ extension AutoSwitchWatch {
 
     private func noteTheOwnerships(of batch: Batch, among ids: Set<String>) {
         ownerships = ownerships.kept(for: ids)
+        let worn = batch.logins.first(where: \.value.isWorn)?.key
+        if let worn, batch.ownerships[worn] == .own { wornLoginProvenAt = pollStartedAt }
         for (id, ownership) in batch.ownerships where ownerships[id] != ownership {
             ownerships[id] = ownership
             guard var details = ownership.journalDetails else { continue }

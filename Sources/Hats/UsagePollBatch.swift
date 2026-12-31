@@ -38,7 +38,7 @@ struct UsagePollBatch {
     var refusalsKnown: [String: Int] = [:]
     var parkedSlots: Set<String> = []
     var refreshTokens: [String: String] = [:]
-    var loginSizes: [String: LoginSize] = [:]
+    var loginSizes: [String: MeasuredLogin] = [:]
 
     func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
         readings.keys.reduce(into: answered) { times, id in
@@ -91,7 +91,10 @@ struct UsagePollBatch {
 
     mutating func noteTheSize(of login: Data, storedFor id: String, in world: UsageWorld) {
         guard let liveSlot = configuration?.credentialService else { return }
-        loginSizes[id] = world.measure(liveSlot, login)
+        loginSizes[id] = MeasuredLogin(
+            size: world.measure(liveSlot, login),
+            fingerprint: Journal.fingerprint(login)
+        )
     }
 
     mutating func setLiveCredential(

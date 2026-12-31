@@ -82,7 +82,7 @@ extension AccountStore {
 
         try rollingBackOnFailure(
             incoming: seen.incoming,
-            previous: PreviousLogin(login: seen.live, keptWith: owner),
+            previous: PreviousLogin(login: seen.live, keptWith: owner, stateFile: stateFileURL),
             target: seen.target,
             inSlot: seen.liveSlot
         ) {

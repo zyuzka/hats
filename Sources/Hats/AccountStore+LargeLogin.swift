@@ -3,6 +3,7 @@ import Foundation
 struct PreviousLogin {
     let login: Data?
     let keptWith: Account?
+    let stateFile: URL
 }
 
 extension AccountStore {
@@ -24,7 +25,7 @@ extension AccountStore {
 
     func createRollbackError(
         _ error: Error,
-        keptWith owner: Account?,
+        of previous: PreviousLogin,
         isHatLive: Bool,
         target: Account,
         after cause: Error
@@ -40,7 +41,8 @@ extension AccountStore {
         return PreviousLoginTooLarge(
             hat: target.display,
             isHatLive: isHatLive,
-            owner: owner?.display,
+            owner: previous.keptWith?.display,
+            stateFile: previous.stateFile.lastPathComponent,
             cause: cause.localizedDescription,
             size: size
         )

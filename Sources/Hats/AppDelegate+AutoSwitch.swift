@@ -2,6 +2,7 @@ import AppKit
 
 extension AppDelegate {
     func decideAutoSwitch(from call: AutoSwitchCall) {
+        previousLoginNotice.forget(whenProvenAt: usage.wornLoginProvenAt)
         let snapshot = popover.model.snapshot
         let now = Date()
         let world = getAutoSwitchWorld(from: call)

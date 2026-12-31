@@ -12,6 +12,7 @@ final class LargeLoginSwitchTests: XCTestCase {
         refresh: "large-refresh"
     )
     private var home = URL(fileURLWithPath: "/")
+    private var stateFileName = ".claude.json"
 
     private struct World {
         let store: AccountStore
@@ -33,7 +34,7 @@ final class LargeLoginSwitchTests: XCTestCase {
         if home.path != "/" { try? FileManager.default.removeItem(at: home) }
     }
 
-    private var stateFile: URL { home.appendingPathComponent(".claude.json") }
+    private var stateFile: URL { home.appendingPathComponent(stateFileName) }
 
     private func nameOnDisk() -> String? { CLIState.readIdentity(at: stateFile)?.email }
 
@@ -112,9 +113,22 @@ final class LargeLoginSwitchTests: XCTestCase {
     }
 
     func testAHatWhoseLoginDoesNotFitIsNotPutOnAndNothingMoves() throws {
-        let older = credential(access: "older-access", expiresAt: 3_000_000_000_000, refresh: "older-refresh")
-        let world = try createWorld(live: small, storedOfA: older, storedOfB: large)
+        let older = credential(
+            access: "older-access",
+            expiresAt: 3_000_000_000_000,
+            refresh: "older-refresh",
+            refreshExpiresAt: 3_500_000_000_000
+        )
+        let live = credential(
+            access: "small-access",
+            expiresAt: 4_000_000_000_000,
+            refresh: "small-refresh",
+            refreshExpiresAt: 4_500_000_000_000
+        )
+        let world = try createWorld(live: live, storedOfA: older, storedOfB: large)
         let hats = world.store.claudeHats
+        XCTAssertEqual(hats.first?.accessExpiresAt, Date(timeIntervalSince1970: 3_000_000_000))
+        XCTAssertEqual(hats.first?.refreshExpiresAt, Date(timeIntervalSince1970: 3_500_000_000))
         let worn = world.store.activeID
 
         XCTAssertThrowsError(try putOnB(in: world)) {
@@ -128,10 +142,12 @@ final class LargeLoginSwitchTests: XCTestCase {
 
         XCTAssertTrue(world.keychain.writes.isEmpty, "\(world.keychain.writes.map(\.service))")
         XCTAssertEqual(world.keychain.contents[Slot.parked(world.a.id)], older)
-        XCTAssertEqual(world.keychain.contents[slot], small)
+        XCTAssertEqual(world.keychain.contents[slot], live)
         XCTAssertEqual(world.keychain.contents[Slot.parked(world.b.id)], large)
         XCTAssertEqual(nameOnDisk(), mailA)
         XCTAssertEqual(world.store.claudeHats, hats)
+        XCTAssertEqual(world.store.claudeHats.map(\.accessExpiresAt), hats.map(\.accessExpiresAt))
+        XCTAssertEqual(world.store.claudeHats.map(\.refreshExpiresAt), hats.map(\.refreshExpiresAt))
         XCTAssertEqual(world.store.activeID, worn)
     }
 
@@ -191,6 +207,28 @@ final class LargeLoginSwitchTests: XCTestCase {
         XCTAssertEqual(world.store.activeID, world.b.id)
     }
 
+    func testTheErrorNamesTheStateFileThatWasChosen() throws {
+        let other = stateFile
+        try FileManager.default.createDirectory(
+            at: home.appendingPathComponent(".claude"),
+            withIntermediateDirectories: true
+        )
+        stateFileName = ".claude/.config.json"
+        let world = try createWorld(live: large, storedOfB: small)
+        try Data(contentsOf: stateFile).write(to: other)
+        world.keychain.whenWritten = { [unowned self] in
+            if $0 == slot { try? Data("not json".utf8).write(to: stateFile) }
+        }
+
+        XCTAssertThrowsError(try putOnB(in: world)) {
+            let text = $0.localizedDescription
+            XCTAssertTrue($0 is PreviousLoginTooLarge, text)
+            XCTAssertTrue(text.contains("did not write its account name to .config.json,"), text)
+            XCTAssertFalse(text.contains(".claude.json"), text)
+        }
+        XCTAssertEqual(CLIState.readIdentity(at: other)?.email, mailA)
+    }
+
     func testARefusedWriteOverALargeLiveLoginSaysOnlyWhyItWasRefused() throws {
         let world = try createWorld(live: large, storedOfB: small)
         world.keychain.writeFailures = [slot]
@@ -206,6 +244,7 @@ final class LargeLoginSwitchTests: XCTestCase {
             hat: mailB,
             isHatLive: false,
             owner: nil,
+            stateFile: ".claude.json",
             cause: "why",
             size: LiveLoginTooLarge(loginBytes: 4200, commandBytes: 4300)
         ).localizedDescription

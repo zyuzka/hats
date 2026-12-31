@@ -26,6 +26,7 @@ struct PreviousLoginTooLarge: LocalizedError {
     let hat: String
     let isHatLive: Bool
     let owner: String?
+    let stateFile: String
     let cause: String
     let size: LiveLoginTooLarge
 
@@ -43,7 +44,7 @@ struct PreviousLoginTooLarge: LocalizedError {
 
     private var whatIsLive: String {
         isHatLive
-            ? "The login of \(hat) is live now, but Hats did not write its account name to .claude.json, so the "
+            ? "The login of \(hat) is live now, but Hats did not write its account name to \(stateFile), so the "
                 + "previous name may still be there. The reason: \(reason). Put that right first. Then put on "
                 + "\(hat) again, or log in to it in Claude Code."
             : "No login is live now. The reason: \(reason). Put on \(hat) again, or log in to the account you want."
