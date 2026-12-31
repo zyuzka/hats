@@ -178,6 +178,31 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertEqual(keychain.contents[own], three)
     }
 
+    func testALoginWithoutAPairIsOfTheOwnerInTheStateFile() throws {
+        let doors = [Door.switching, .capturing, .takingASignIn, .signingInToAnother]
+        for live in [OwnerSamples.login("new"), OwnerSamples.login("new", "p")] {
+            for door in doors {
+                try reset(live: live)
+
+                let found = try XCTUnwrap(getRefusal(at: door), "\(door)")
+
+                XCTAssertEqual(found.live.owner, ClaudeOwner(account: "p", organization: "o2"), "\(door)")
+                XCTAssertEqual(found.live.organization, "Name of o2", "\(door)")
+                XCTAssertEqual(keychain.contents[slotOfA], one, "\(door)")
+            }
+        }
+    }
+
+    func testTheStateFileOfAnotherAddressNamesNoOwner() throws {
+        try reset(live: OwnerSamples.login("new"))
+        owners.value = ["new": .unreachable]
+        try CLIState.writeIdentity(OwnerSamples.identity(b, "q", "o9"), to: stateFile)
+
+        try go(through: .capturing)
+
+        XCTAssertEqual(keychain.contents[slotOfA], OwnerSamples.login("new"))
+    }
+
     func testTheSamePairAndAnUnknownPairAreReplacedWithoutAQuestion() throws {
         let rows: [(name: String, live: Data, hat: (String?, String?))] = [
             ("the same pair", OwnerSamples.login("new", "p", "o1"), ("p", "o1")),
@@ -190,6 +215,7 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
             for door in [Door.switching, .capturing, .takingASignIn, .signingInToAnother] {
                 try reset(live: row.live)
                 setStored(one, identity: OwnerSamples.identity(a, row.hat.0, row.hat.1))
+                try CLIState.writeIdentity(OwnerSamples.identity(a, nil, nil), to: stateFile)
 
                 XCTAssertNoThrow(try go(through: door), "\(row.name), \(door)")
 

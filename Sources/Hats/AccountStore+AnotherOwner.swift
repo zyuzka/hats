@@ -18,7 +18,7 @@ extension AccountStore {
 
     private func findLoginOfAnotherOwner(_ live: Data, over stored: Data?, of hat: Account) -> LoginOfAnotherOwner? {
         guard let stored, LiveLoginState.of(stored) != .emptied, !LiveLoginMatch.isSameLogin(stored, live),
-              let kept = NamedOwner.of(hat.identity), let new = findOwner(of: live),
+              let kept = NamedOwner.of(hat.identity), let new = findOwner(of: live, statedAs: hat.email),
               ClaudeOwner.compare(kept.owner, new.owner) == .another
         else { return nil }
         let payload = CredentialPayload(raw: live)
@@ -42,11 +42,21 @@ extension AccountStore {
             .organization
     }
 
-    private func findOwner(of live: Data) -> NamedOwner? {
+    private func findOwnerInTheStateFile(statedAs address: String) -> NamedOwner? {
+        operation?.stateFiles.lazy
+            .compactMap { CLIState.readIdentity(at: $0) }
+            .first { $0.matches(address) }
+            .flatMap(NamedOwner.of)
+    }
+
+    private func findOwner(of live: Data, statedAs address: String) -> NamedOwner? {
         let payload = CredentialPayload(raw: live)
         let answered = payload.accessToken.flatMap { operation?.findAnswer(about: $0)?.identity }
         guard let said = answered ?? findSaidOwner(payload), let owner = ClaudeOwner.of(said) else {
-            return payload.owner.map { NamedOwner(owner: $0, organization: nil) }
+            let stated = findOwnerInTheStateFile(statedAs: address)
+            guard let owner = payload.owner else { return stated }
+
+            return NamedOwner(owner: owner.completed(by: stated?.owner), organization: nil)
         }
 
         return NamedOwner(owner: owner.completed(by: payload.owner), organization: said.organizationName)
