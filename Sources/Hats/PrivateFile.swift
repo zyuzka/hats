@@ -17,6 +17,12 @@ struct PrivateFile {
         return stat(url.path, &facts) == 0 ? Int(facts.st_size) : nil
     }
 
+    var isALink: Bool {
+        var facts = stat()
+
+        return lstat(url.path, &facts) == 0 && facts.st_mode & S_IFMT == S_IFLNK
+    }
+
     func read() throws -> Data? { try read(findTheRealFile()) }
 
     func append(_ data: Data) throws {

@@ -26,7 +26,7 @@ final class SignInLogTests: XCTestCase {
 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), """
             \(SignInLog.header)
-            visit: https://x.com/a?login_hint=a…%40ex.com
+            visit: h…%40ex.com
             Paste code here if prompted > [code]
             Invalid code [code] for a…@ex.com
             [code]
@@ -70,6 +70,30 @@ final class SignInLogTests: XCTestCase {
 
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "\(SignInLog.header)\nLogin successful.\n")
         XCTAssertEqual(try getPermissions(), 0o600)
+    }
+
+    func testTheClearingLeavesTheFileThatALinkLeadsTo() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent("hats-linked-\(UUID().uuidString)")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let link = folder.appendingPathComponent("last-sign-in.log")
+
+        for name in ["accounts.json", "operations.log"] {
+            let real = folder.appendingPathComponent(name)
+            try Data("contents of \(name)".utf8).write(to: real)
+            try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: real.path)
+            try files.createSymbolicLink(at: link, withDestinationURL: real)
+
+            XCTAssertThrowsError(try SignInLog(link).clearTheEarlierLog()) {
+                XCTAssertEqual($0 as? PrivateFileError, .leftALinkAlone("last-sign-in.log"))
+            }
+
+            XCTAssertEqual(try String(contentsOf: real, encoding: .utf8), "contents of \(name)")
+            XCTAssertEqual(try files.attributesOfItem(atPath: real.path)[.posixPermissions] as? Int, 0o644)
+            XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: link.path), real.path)
+            try files.removeItem(at: link)
+        }
     }
 
     func testAMissingLogIsNotCreatedByTheClearing() throws {

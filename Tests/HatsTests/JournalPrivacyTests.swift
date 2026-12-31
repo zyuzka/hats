@@ -19,21 +19,47 @@ final class JournalPrivacyTests: XCTestCase {
     func testEveryAddressInATextIsHidden() {
         assertHidden([
             ("anna@ex.com wears bob@ex.org's login", "a…@ex.com wears b…@ex.org's login"),
-            ("a@ex.com,b@ex.com;c@ex.com", "a…@ex.com,b…@ex.com;c…@ex.com"),
+            ("a@ex.com, b@ex.com; c@ex.com", "a…@ex.com, b…@ex.com; c…@ex.com"),
+            ("anna@ex.com,bob@ex.org", "a…@ex.org"),
             ("anna+work@ex.com", "a…@ex.com"),
             ("f@ex.com", "f…@ex.com"),
             ("жанна@пример.укр", "ж…@пример.укр"),
             ("anna@xn--e1afmkfd.xn--p1ai", "a…@xn--e1afmkfd.xn--p1ai"),
             ("o'brien.k@ex.co.uk", "o…@ex.co.uk"),
             ("'anna@ex.com' <anna@ex.com>", "'a…@ex.com' <a…@ex.com>"),
-            ("mailto:anna@ex.com.", "mailto:a…@ex.com."),
-            ("anna@ex.com'bob@ex.com", "a…@e…@ex.com"),
+            ("mailto:anna@ex.com.", "m…@ex.com."),
+            ("anna@ex.com'bob@ex.com", "a…@ex.com"),
             ("\"anna smith\"@ex.com", "a…@ex.com"),
             ("--@ex.com", "…@ex.com"),
-            ("https://x.com/a?login_hint=anna%40ex.com&b=1", "https://x.com/a?login_hint=a…%40ex.com&b=1"),
+            ("https://x.com/a?login_hint=anna%40ex.com&b=1", "h…%40ex.com&b=1"),
             ("anna%2540ex.com", "a…%2540ex.com"),
-            ("/Users/anna@ex.com/Library", "/Users/a…@ex.com/Library"),
+            ("/Users/anna@ex.com/Library", "/U…@ex.com/Library"),
         ])
+    }
+
+    func testNoMoreThanOneLetterOfAnUnusualNameStaysInAText() {
+        let cases = [
+            ("anna/@ex.com", "a…@ex.com"),
+            ("anna/work@ex.com", "a…@ex.com"),
+            ("anna&bob@ex.com", "a…@ex.com"),
+            ("anna=bob@ex.com", "a…@ex.com"),
+            ("x=anna@ex.com", "x…@ex.com"),
+            ("anna@home@ex.com", "a…@ex.com"),
+            ("no\"an na\"@ex.com", "n…@ex.com"),
+            ("anna/work%40ex.com", "a…%40ex.com"),
+            ("anna@ex.com/icon@2x.png", "a…@ex.com/icon@2x.png"),
+        ]
+        for (address, expected) in cases {
+            let line = Journal.line("a.b", ["reason": "Login \(address) failed", "zone": address], at: "now")
+
+            XCTAssertEqual(line, "now a.b reason=Login \(expected) failed zone=\(expected)\n")
+            assertHidden([
+                (address, expected),
+                ("t a.b reason=\(address) failed", "t a.b reason=\(expected) failed"),
+                ("t a.b reason=Login \(address) failed", "t a.b reason=Login \(expected) failed"),
+                (String(line.dropLast()), String(line.dropLast())),
+            ])
+        }
     }
 
     func testAnAddressInAnyFieldOfTheLineIsHidden() {
@@ -146,6 +172,14 @@ final class JournalPrivacyTests: XCTestCase {
             ("identity.fromToken tokenOrg=Some Org, L", "identity.fromToken tokenOrg=hidden"),
             ("identity.fromToken tokenOrg=-", "identity.fromToken tokenOrg=-"),
         ])
+    }
+
+    func testLongRunsOfSignsDoNotSlowTheJournal() {
+        for part in ["a@", "a@b.", "a=", "a\"", "\" ", "%40", "@1.1"] {
+            let started = Date()
+            _ = JournalPrivacy.getHidden(String(repeating: part, count: 20_000))
+            XCTAssertLessThan(Date().timeIntervalSince(started), 2, part)
+        }
     }
 
     func testALongTokenDoesNotSlowTheJournal() {

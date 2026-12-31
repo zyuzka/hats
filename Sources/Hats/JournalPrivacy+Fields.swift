@@ -1,0 +1,40 @@
+extension JournalPrivacy {
+    static let addressFields: Set<String> = [
+        "account",
+        "expected",
+        "expecting",
+        "from",
+        "heldBy",
+        "identity",
+        "owner",
+        "said",
+        "stampSays",
+        "stated",
+        "target",
+        "to",
+        "tokenSays",
+        "wearing",
+    ]
+
+    static let textFields: Set<String> = [
+        "after",
+        "codexHome",
+        "deletionFailure",
+        "detail",
+        "error",
+        "file",
+        "lastTrouble",
+        "name",
+        "path",
+        "profile",
+        "reason",
+        "reasons",
+        "rollback",
+        "rollbackFailure",
+        "settings",
+        "slot",
+        "slots",
+        "stateFile",
+        "why",
+    ]
+}

@@ -19,6 +19,7 @@ struct SignInLog {
     }
 
     func clearTheEarlierLog() throws {
+        guard !file.isALink else { throw PrivateFileError.leftALinkAlone(file.url.lastPathComponent) }
         try file.closeToOthers()
         guard let earlier = try file.read(), !earlier.starts(with: Self.getContents("")) else { return }
         try file.replace(with: Self.getContents(Self.cleared + "\n"), onlyOver: earlier)

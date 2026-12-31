@@ -1,14 +1,11 @@
 import Foundation
 
 struct JournalHats {
-    private let hats: [(address: NSRegularExpression, number: String)]
+    private let numbers: [String: String]
 
     init(_ accounts: [Account]) {
-        hats = Dictionary(grouping: accounts) { Account.normalizedAddress($0.email) }.compactMap { address, holders in
-            guard address.contains("@"), holders.count == 1, let hat = holders.first else { return nil }
-
-            return Self.createExpression(for: address).map { ($0, hat.shortNumber) }
-        }
+        numbers = Dictionary(grouping: accounts) { Account.normalizedAddress($0.email) }
+            .compactMapValues { $0.count == 1 ? $0.first?.shortNumber : nil }
     }
 
     static func load() -> JournalHats { load(from: AccountsFile.usual) }
@@ -24,21 +21,12 @@ struct JournalHats {
     func getNumbered(_ line: String) -> String {
         guard line.contains("@") else { return line }
 
-        return hats.reduce(line) { text, hat in
-            hat.address.stringByReplacingMatches(
-                in: text,
-                range: NSRange(text.startIndex..., in: text),
-                withTemplate: "$0 (hat \(hat.number))"
-            )
+        let result = NSMutableString(string: line)
+        for (address, end) in JournalPrivacy.getAddresses(in: line).reversed() {
+            guard let number = numbers[Account.normalizedAddress(address)] else { continue }
+            result.insert(" (hat \(number))", at: end)
         }
-    }
 
-    private static func createExpression(for address: String) -> NSRegularExpression? {
-        try? NSRegularExpression(
-            pattern: #"(?<![^\s"'<(\[,;:=])"#
-                + NSRegularExpression.escapedPattern(for: address)
-                + #"(?![\p{L}\p{N}-]|\.[\p{L}\p{N}])"#,
-            options: [.caseInsensitive]
-        )
+        return result as String
     }
 }

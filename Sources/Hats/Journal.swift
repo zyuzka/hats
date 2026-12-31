@@ -6,6 +6,7 @@ enum Journal {
     }
 
     static let ours = "dev.tmk.hats"
+    static let longestValue = 4000
 
     private static let writing = NSLock()
 
@@ -38,10 +39,17 @@ enum Journal {
     static func line(_ operation: String, _ details: [String: String], at stamp: String) -> String {
         let rendered = details
             .sorted { $0.key < $1.key }
-            .map { "\($0.key)=\(JournalPrivacy.getHidden(onOneLine($0.value), of: $0.key))" }
+            .map { "\($0.key)=\(shorten(JournalPrivacy.getHidden(onOneLine($0.value), of: $0.key)))" }
             .joined(separator: " ")
 
         return JournalPrivacy.getHidden("\(stamp) \(operation) \(rendered)") + "\n"
+    }
+
+    private static func shorten(_ value: String) -> String {
+        let length = value.count
+        guard length > longestValue else { return value }
+
+        return value.prefix(longestValue) + " [cut: \(longestValue) of \(length) characters]"
     }
 
     static func log(_ operation: String, _ details: [String: String] = [:]) {

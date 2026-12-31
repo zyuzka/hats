@@ -3,33 +3,15 @@ import Foundation
 enum JournalPrivacy {
     static let hidden = "hidden"
 
-    static let addressFields: Set<String> = [
-        "account",
-        "expected",
-        "expecting",
-        "from",
-        "heldBy",
-        "identity",
-        "owner",
-        "said",
-        "stampSays",
-        "stated",
-        "target",
-        "to",
-        "tokenSays",
-        "wearing",
-    ]
-
     private static let at = #"(?:@|%(?:25)*40)"#
-    private static let inAName = #"[^\s"<>()\[\]{},;:=/\\|&?@]"#
-    private static let endOfAName = #"[=|&?{}]*"#
     private static let picture = #"[1-9]x\.(?:png|jpe?g|gif|heic|tiff?|pdf|svg|webp|icns)(?![\p{L}\p{N}.-])"#
     private static let domain = #"[\p{L}\p{N}\p{M}-]+(?:\.[\p{L}\p{N}\p{M}-]+)*\.\p{L}[\p{L}\p{N}\p{M}-]*"#
 
-    private static let name = #"(?:"([^"\r\n]+)"|(?<!"# + inAName + #")("# + inAName + "+" + endOfAName + "))"
+    private static let name = #"(?<![^\s"])([^\s"]*+"[^"\r\n]+"|[^\s"]+)"#
     private static let address = createExpression(
-        name + "(" + at + ")(?!" + picture + ")(?=" + domain + ")"
+        name + "(" + at + ")(?!" + picture + ")(?=(" + domain + "))"
     )
+    private static let openingSigns: Set<Character> = ["'", "<", "(", "[", "{", ",", ";", ":"]
     private static let number = createExpression(
         #"(?<![0-9A-Fa-f])([0-9A-Fa-f]{8})-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}(?![0-9A-Fa-f])"#
     )
@@ -42,13 +24,32 @@ enum JournalPrivacy {
     )
 
     static func getHidden(_ line: String) -> String {
-        getHidden(text: withoutAddressFields(withShortNumberFields(withoutOrganization(line))))
+        let fields = withoutAddressFields(withShortNumberFields(withoutOrganization(line)))
+
+        return withoutAddresses(withShortNumbers(fields), keepingFields: true)
     }
 
-    static func getHidden(text: String) -> String { withoutAddresses(withShortNumbers(text)) }
+    static func getHidden(text: String) -> String { withoutAddresses(withShortNumbers(text), keepingFields: false) }
 
     static func getHidden(_ value: String, of field: String) -> String {
-        addressFields.contains(field) ? withoutAddress(value) : value
+        getHidden(text: addressFields.contains(field) ? withoutAddress(value) : value)
+    }
+
+    static func getAddresses(in line: String) -> [(address: String, end: Int)] {
+        let whole = line as NSString
+        let range = NSRange(location: 0, length: whole.length)
+        let fields = addressField.matches(in: line, range: range).map(\.range)
+
+        return address.matches(in: line, range: range).compactMap { match in
+            guard whole.substring(with: match.range(at: 2)) == "@" else { return nil }
+            let (field, name) = split(whole.substring(with: match.range(at: 1)))
+            let start = match.range.location + field.utf16.count
+            let isInAField = fields.first { NSLocationInRange(start, $0) }.map { $0.location == start }
+            guard isInAField ?? true else { return nil }
+            let bare = isInAField == nil ? String(name.drop { openingSigns.contains($0) }) : name
+
+            return (bare + "@" + whole.substring(with: match.range(at: 3)), NSMaxRange(match.range(at: 3)))
+        }
     }
 
     static func getShortNumber(_ number: String) -> String { String(number.prefix(8)) }
@@ -80,22 +81,32 @@ enum JournalPrivacy {
         replace(number, in: text) { match, whole in whole.substring(with: match.range(at: 1)) }
     }
 
-    private static func withoutAddresses(_ text: String) -> String {
+    private static func withoutAddresses(_ text: String, keepingFields: Bool) -> String {
         guard text.contains("@") || text.contains("40") else { return text }
 
         return replace(address, in: text) { match, whole in
-            let isQuoted = match.range(at: 1).location != NSNotFound
-            let name = whole.substring(with: match.range(at: isQuoted ? 1 : 2))
-            let separator = whole.substring(with: match.range(at: 3))
+            let run = whole.substring(with: match.range(at: 1))
+            let (field, name) = keepingFields ? split(run) : ("", run)
 
-            return getShortName(name) + separator
+            return field + getShortName(name) + whole.substring(with: match.range(at: 2))
         }
     }
 
+    private static func split(_ run: String) -> (field: String, name: String) {
+        guard let sign = run.firstIndex(of: "=") else { return ("", run) }
+        let key = String(run[..<sign])
+        let name = String(run[run.index(after: sign)...])
+        let isAField = addressFields.contains(key) || textFields.contains(key)
+        let isHidden = !name.isEmpty && getShortName(name) == name
+
+        return isAField || isHidden ? (key + "=", name) : ("", run)
+    }
+
     private static func getShortName(_ name: String) -> String {
+        guard !name.isEmpty else { return name }
         guard let first = name.firstIndex(where: { $0.isLetter || $0.isNumber }) else { return "…" }
 
-        return name[...first] + "…"
+        return name[...first].filter { $0 != "\"" } + "…"
     }
 
     private static func replace(

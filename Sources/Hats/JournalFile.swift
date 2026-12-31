@@ -18,9 +18,13 @@ struct JournalFile {
     func hideWhatWasWritten() throws {
         try file.closeToOthers()
         guard let earlier = try file.read() else { return }
-        let hidden = Self.getHidden(earlier, of: getHats())
+        let hidden = Self.withALineEnd(Self.getHidden(earlier, of: getHats()))
         guard hidden != earlier else { return }
         try file.replace(with: hidden, onlyOver: earlier)
+    }
+
+    private static func withALineEnd(_ journal: Data) -> Data {
+        journal.isEmpty || journal.last == lineEnd ? journal : journal + [lineEnd]
     }
 
     private static func getHidden(_ journal: Data, of hats: JournalHats) -> Data {
@@ -43,9 +47,11 @@ struct JournalFile {
             .suffix(Self.linesKept)
             .map { Self.getHidden(line: $0, of: hats) + [Self.lineEnd] }
         var room = Self.longestKept
-        let kept = last.reversed().prefix { line in
+        let kept = last.reversed().filter { line in
+            guard line.count <= room else { return false }
             room -= line.count
-            return room >= 0
+
+            return true
         }
         try? file.replace(with: Data(kept.reversed().joined()), onlyOver: existing)
     }

@@ -164,6 +164,58 @@ final class JournalFileTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("\nt activate.done target=a…@ex.com\nlast\n"), String(text.suffix(80)))
     }
 
+    func testAShortenedJournalSkipsOnlyTheLineThatDoesNotFit() throws {
+        let small = (0..<50).map { "\($0) " + String(repeating: "x", count: 100) }
+        let huge = String(repeating: "y", count: JournalFile.longest)
+        try write(Data((small + [huge, "after"]).joined(separator: "\n").utf8 + [0x0A]))
+
+        createJournal().append(Data("last\n".utf8))
+
+        XCTAssertEqual(
+            try String(contentsOf: url, encoding: .utf8),
+            (small + ["after", "last"]).joined(separator: "\n") + "\n"
+        )
+    }
+
+    func testALineAfterATornOneKeepsItsOwnLine() throws {
+        for torn in ["t identity.fromToken tokenOrg=Some Org", "t gateway.sta"] {
+            try write(Data("t a.b\n\(torn)".utf8))
+
+            try createJournal().hideWhatWasWritten()
+            createJournal().append(Data("t gateway.started port=1\n".utf8))
+            try createJournal().hideWhatWasWritten()
+
+            let text = try String(contentsOf: url, encoding: .utf8)
+            XCTAssertTrue(text.hasSuffix("\nt gateway.started port=1\n"), text)
+            XCTAssertEqual(text.filter { $0 == "\n" }.count, 3)
+        }
+    }
+
+    func testANumberStandsOnlyBesideTheWholeAddressOfAHat() {
+        let bob = Account(id: "BBBBBBBB-1", email: "bob@ex.com", browser: nil)
+        let anna = Account(id: "AAAAAAAA-1", email: "anna=bob@ex.com", browser: nil)
+        let both = JournalHats([bob, anna])
+        for line in [
+            "t a.b target=anna=bob@ex.com",
+            "t a.b reason=no anna=bob@ex.com",
+            "t a.b target=anna bob@ex.com",
+            "t a.b heldBy=anna@ex.com, bob@ex.com",
+            "t a.b reason=x:bob@ex.com",
+            "t a.b reason=bob@ex.com.ua",
+        ] {
+            XCTAssertEqual(JournalHats([bob]).getNumbered(line), line)
+        }
+
+        XCTAssertEqual(
+            both.getNumbered("t a.b reason=no anna=bob@ex.com target=anna=bob@ex.com"),
+            "t a.b reason=no anna=bob@ex.com (hat AAAAAAAA) target=anna=bob@ex.com (hat AAAAAAAA)"
+        )
+        XCTAssertEqual(
+            both.getNumbered("t a.b reason=<Bob@ex.com> is 'bob@ex.com' target=bob@ex.com z=1"),
+            "t a.b reason=<Bob@ex.com (hat BBBBBBBB)> is 'bob@ex.com (hat BBBBBBBB)' target=bob@ex.com (hat BBBBBBBB) z=1"
+        )
+    }
+
     func testAnEarlierLineGetsTheNumberOfTheOnlyHatWithItsAddress() throws {
         try write(Data("""
             t a.b target=Anna@ex.com reason=joanna@ex.com is not anna@ex.com, nor anna@ex.com.ua

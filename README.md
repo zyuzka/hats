@@ -925,11 +925,13 @@ and a path holds the name of your home folder. Only your macOS user can read the
 
 Lines from a version before this one held whole addresses. Hats hides them at its start and again when you
 press **Open log**. If it cannot, a message says so before the log opens: look through the file before you
-send it. An unusual address inside the text of an error, such as `anna/work@example.com`, can keep a part of
-its name.
+send it. An address takes with it everything before its `@` up to a space or a quote: in the text of an error
+`login=anna@example.com` is written as `l…@example.com`. A value longer than 4,000 characters is cut, and the
+line says so.
 
 `last-sign-in.log`, the output of the last sign-in, holds no whole address and not the code you paste. The
-one from an earlier version could hold a code, so Hats clears it once at its start.
+one from an earlier version could hold a code, so Hats clears it once at its start. If `last-sign-in.log` is a
+link, Hats does not clear the file it leads to and writes that in `operations.log`.
 
 **`claude` reports a connection error, and `echo $ANTHROPIC_BASE_URL` prints a `127.0.0.1` address.**
 That shell read the gateway variables while the app was serving, and nobody is on the port now — the
