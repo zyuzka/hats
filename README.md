@@ -134,7 +134,8 @@ update waiting, and it installs the next time Hats quits.
 Quit Hats first — the power button at the foot of the popover, or `Cmd-Q` while it is open. It asks
 before quitting if any Claude Code session is running, and says how many: quitting stops the relay,
 so such a session stops working until Hats is back or its shell is cleared. Sessions in the background
-(`/bg`, `claude --bg`) count as one together: Hats sees the service of Claude Code that runs them, not each session.
+(`/bg`, `claude --bg`) are not counted one by one: each running background service of Claude Code counts as one session,
+however many it holds.
 
 Then **delete `/Applications/Hats.app` before moving the new one in.** Copying over it in place can
 leave macOS serving a stale record of where the bundle lives, and the app then refuses to launch.
@@ -530,7 +531,8 @@ One of:
 
 A background session that stops with `No LLM gateway: session stopped` is a different case: the background
 service of Claude Code was started from a shell without the gateway, and Claude Code (seen on 2.1.358) refuses to run a
-session from a gateway shell in it. The message names the command that restarts the service.
+session from a gateway shell in it. The message names the command that stops the
+service. Run it, then start the service again at once with `claude agents` from a shell that has the gateway variables.
 
 If the app is gone for good the block is already inert, since it exports nothing without an answer.
 The app also takes it back out of the profile whenever it quits cleanly — the power button at the

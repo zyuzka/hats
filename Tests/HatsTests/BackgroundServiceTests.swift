@@ -17,6 +17,7 @@ final class BackgroundServiceTests: XCTestCase {
             readingTheArguments: { _ in nil }
         )
 
+        XCTAssertEqual(sessions?.map(\.pid), [10], "the question before quitting counts the service once")
         XCTAssertEqual(GatewayRetirement.dependants(on: 8787, among: sessions ?? []).map(\.pid), [10],
                        "Claude Code 2.1.358 keeps the address in the service only, and the names of a "
                            + "background session and of an empty spare are the same")
