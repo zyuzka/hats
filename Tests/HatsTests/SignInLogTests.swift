@@ -72,7 +72,7 @@ final class SignInLogTests: XCTestCase {
         XCTAssertEqual(try getPermissions(), 0o600)
     }
 
-    func testTheClearingLeavesTheFileThatALinkLeadsTo() throws {
+    func testTheLogLeavesTheFileThatALinkLeadsTo() throws {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appendingPathComponent("hats-linked-\(UUID().uuidString)")
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -86,6 +86,9 @@ final class SignInLogTests: XCTestCase {
             try files.createSymbolicLink(at: link, withDestinationURL: real)
 
             XCTAssertThrowsError(try SignInLog(link).clearTheEarlierLog()) {
+                XCTAssertEqual($0 as? PrivateFileError, .leftALinkAlone("last-sign-in.log"))
+            }
+            XCTAssertThrowsError(try SignInLog(link).write(SignInTranscript())) {
                 XCTAssertEqual($0 as? PrivateFileError, .leftALinkAlone("last-sign-in.log"))
             }
 

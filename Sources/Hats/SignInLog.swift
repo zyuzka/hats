@@ -14,15 +14,20 @@ struct SignInLog {
     init(_ url: URL = SignInLog.url) { file = PrivateFile(url: url) }
 
     func write(_ transcript: SignInTranscript) throws {
+        try requireAFileOfItsOwn()
         let text = Self.getHidden(transcript.text, codes: transcript.codes)
         try file.replace(with: Self.getContents(text), onlyOver: nil)
     }
 
     func clearTheEarlierLog() throws {
-        guard !file.isALink else { throw PrivateFileError.leftALinkAlone(file.url.lastPathComponent) }
+        try requireAFileOfItsOwn()
         try file.closeToOthers()
         guard let earlier = try file.read(), !earlier.starts(with: Self.getContents("")) else { return }
         try file.replace(with: Self.getContents(Self.cleared + "\n"), onlyOver: earlier)
+    }
+
+    private func requireAFileOfItsOwn() throws {
+        guard !file.isALink else { throw PrivateFileError.leftALinkAlone(file.url.lastPathComponent) }
     }
 
     static func getHidden(_ text: String, codes: [String]) -> String {
