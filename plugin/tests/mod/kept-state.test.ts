@@ -7,7 +7,6 @@ import {
   STAGE_FILE,
   START,
   STATE,
-  TELL_DROPS,
   THRESHOLDS,
   createBashResult,
   createScene,
@@ -423,45 +422,5 @@ describe('the time of the own clear', () => {
     await runTurn(scene, 56, 56)
 
     expect(scene.world.runs).toEqual([ANCHOR])
-  })
-})
-
-describe('the own prompt after the clear, stopped by the last check before it is sent', () => {
-  const clearWithIdRead = async ($: any, scene: any, onIdRead: () => Promise<unknown>) => {
-    useFile(scene)
-    scene.world.onBoxRead = async (count: number) => {
-      if (count !== 3) return
-      scene.world.onIdRead = async () => {
-        scene.world.onIdRead = null
-        await onIdRead()
-      }
-    }
-    await saveAndClear(scene)
-  }
-  const getEndLines = (scene: any) => scene.world.logs.filter((line: string) => /go on by itself|^(drop|cleared)/.test(line))
-
-  test('a hook of the mod failed: the reason names it and what to type', { plugins: [TELL_DROPS] }, async ($, on) => {
-    const scene = createScene($, { on })
-
-    await clearWithIdRead($, scene, async () => {
-      scene.world.sessionIdDenials = 1
-      await $.turn.start({ text: 'go', turnId: 'other-turn' })
-    })
-
-    expect(getEndLines(scene)).toEqual([
-      'a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"',
-    ])
-  })
-
-  test('another session is open: the reason names it and what to do', { plugins: [TELL_DROPS] }, async ($, on) => {
-    const scene = createScene($, { on })
-
-    await clearWithIdRead($, scene, async () => {
-      scene.world.sessionId = SESSION
-    })
-
-    expect(getEndLines(scene)).toEqual([
-      'another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"',
-    ])
   })
 })

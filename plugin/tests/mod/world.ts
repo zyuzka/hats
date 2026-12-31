@@ -45,15 +45,22 @@ export const HOLD_CLEAR = {
   },
 }
 
-export const TELL_DROPS = {
-  name: 'tell-drops',
+export const REFUSE_THE_CLOCK_ONCE = {
+  name: 'refuse-the-clock-once',
   tier: 'prepend' as const,
   register(on: any) {
-    on('prompt.submit', async ($: any, e: any, next: any) => {
+    let left = 0
+    on('tool.call', async (_: any, e: any, next: any) => {
       const out = await next(e)
-      if (out.drop !== undefined) await $.ui.log(`drop: ${out.drop}`)
+      if (e.file_path === '/refuse-the-clock') left = 1
 
       return out
+    })
+    on('clock.now', (_: any, e: any, next: any) => {
+      if (left === 0) return next(e)
+      left -= 1
+
+      return { deny: 'clock.now refused for the test' }
     })
   },
 }
@@ -198,6 +205,8 @@ const createWorld = (options: SceneOptions) => {
     idReads: 0,
     onIdRead: null as null | ((count: number) => Promise<unknown>),
     handedAfterMs: 0,
+    isBusy: false,
+    infoAnswer: 'state' as 'state' | 'none' | 'deny',
     onStageWrite: null as null | ((stage: string) => Promise<unknown>),
     isHandedBack: true,
     clearAnswer: 'clear' as 'clear' | 'throw' | 'same' | 'changed-then-failed',
@@ -356,6 +365,11 @@ const answerEngine = (world: World, options: SceneOptions) => {
     world.sessionIdDenials -= 1
 
     return { deny: 'session.id refused for the test' }
+  })
+  on('session.info', () => {
+    if (world.infoAnswer === 'deny') return { deny: 'session.info refused for the test' }
+
+    return { value: world.infoAnswer === 'none' ? {} : { state: { status: world.isBusy ? 'busy' : 'idle' } } }
   })
   on('ui.log', (_: any, e: any) => {
     world.logs.push(e.text)

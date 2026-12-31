@@ -13,7 +13,8 @@ what it shipped is folded into the single entry below, and public numbering star
 - **The session goes on by itself after an automatic `/clear` again.** With "clear and go on" chosen, the plugin gave the
   note back but the session waited for you to type "continue". Newer versions of Claude Code (seen on 2.1.355 and
   2.1.358) refuse a message that a plugin sends while `/clear` is still running, and the plugin sent it then. Now it
-  sends the message once `/clear` has ended.
+  sends the message once `/clear` has ended and no turn is running. When you type or send something first, or open
+  another session, it sends nothing and one line says why.
 - **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces

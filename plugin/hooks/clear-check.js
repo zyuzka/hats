@@ -1,6 +1,7 @@
 import {
   HANDED_STEP_MS,
   HANDED_WAIT_MS,
+  IDLE_STEP_MS,
   KEPT,
   SNAPSHOT_FOLDER,
   SNAPSHOT_STEP_MS,
@@ -59,6 +60,16 @@ export const getSnapshotReason = (snapshot, noteText) => {
   const missing = findMissingIds(noteText, snapshot.ids)
 
   return missing.length === 0 ? null : getMissingReason(missing)
+}
+
+export async function isSessionBusy($) {
+  const info = await $.session.info().catch(() => null)
+
+  return info?.state?.status === 'busy'
+}
+
+export async function waitForNextLook($) {
+  await pause($, IDLE_STEP_MS)
 }
 
 export async function waitForHanded($, handed) {

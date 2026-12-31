@@ -1,6 +1,5 @@
 import {
   DEFAULTS,
-  HOOK_FAILED_DROP,
   KEPT,
   REASONS,
   createArm,
@@ -67,14 +66,12 @@ import {
   isClearBeforeRun,
   isClearOpen,
   isOwnClear,
-  isOwnContinuation,
   markChainFailed,
   noteInput,
   noteMainToolEnd,
   noteMainTurnStart,
   noteToolEnd,
   passAgentCall,
-  passContinuation,
   refuseLostClear,
   runOwnClear,
 } from './clear-chain.js'
@@ -221,17 +218,6 @@ const passOnFailed = (
   return next(e)
 }
 
-const passOnFailedPrompt = (
-  $,
-  e,
-  next,
-) => {
-  markHookFailed()
-  if (!next.called && isOwnContinuation(e)) return { drop: HOOK_FAILED_DROP }
-
-  return next(e)
-}
-
 const passOnFailedRun = (
   $,
   e,
@@ -298,7 +284,6 @@ const onPromptSubmit = async (
   if (!isActive) return next(e)
   noteInput(e.origin, e.text)
   noteNoticeArrival(e)
-  if (isOwnContinuation(e)) return passContinuation($, e, next)
   const state = await findState($)
   if (e.turnId === undefined) markWindowDue(state)
   if (isOwnAnchor(e)) return submitOwnAnchor($, { state, e, next })
@@ -430,7 +415,7 @@ const onMeasure = async (
 export const register = on => {
   on('session.start', onSessionStart).catch(passOn)
   on('session.end', onSessionEnd).catch(passOn)
-  on('prompt.submit', onPromptSubmit).catch(passOnFailedPrompt)
+  on('prompt.submit', onPromptSubmit).catch(passOnFailed)
   on('turn.start', onTurnStart).catch(passOnFailed)
   on('tool.call', onToolCall).catch(passOnFailed)
   on('turn.complete', onTurnComplete).catch(passOnFailedTurn)

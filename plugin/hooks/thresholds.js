@@ -25,6 +25,7 @@ export const SNAPSHOT_WAIT_MS = 2000
 export const SNAPSHOT_STEP_MS = 100
 export const HANDED_WAIT_MS = 5000
 export const HANDED_STEP_MS = 200
+export const IDLE_STEP_MS = 500
 export const KEPT = {
   hookFailed: 'a plugin hook failed',
   draft: 'a draft is in the prompt',
@@ -41,11 +42,11 @@ export const KEPT = {
   notCleared: 'the session did not change after /clear',
   windowOff: 'context thresholds are off in this session',
 }
-export const CONTINUE_DROPPED = 'hats: other input came after /clear, so the session does not go on by itself'
-export const HOOK_FAILED_DROP =
-  'hats: a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"'
-export const OTHER_SESSION_DROP =
-  'hats: another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"'
+export const OTHER_INPUT_LINE = 'other input came after /clear, so the session does not go on by itself'
+export const HOOK_FAILED_LINE =
+  'a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"'
+export const OTHER_SESSION_LINE =
+  'another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"'
 export const REASONS = {
   off: 'handoff is off',
   noMarker: 'no marker this turn',
@@ -268,7 +269,7 @@ export const getPauseLine = (percent, save) =>
 
 export const UNEXPECTED_INPUT = 'unexpected'
 
-export const isOwnOrigin = origin => origin?.kind === 'plugin' && origin?.name === 'hats'
+const isOwnOrigin = origin => origin?.kind === 'plugin' && origin?.name === 'hats'
 
 export const getInputKind = origin => {
   if (origin === null || typeof origin !== 'object' || typeof origin.kind !== 'string') return UNEXPECTED_INPUT
