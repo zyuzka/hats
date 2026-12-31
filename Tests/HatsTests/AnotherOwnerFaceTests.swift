@@ -49,6 +49,29 @@ final class AnotherOwnerFaceTests: XCTestCase {
         XCTAssertEqual(reason?.isWorthAJournalLine, false, "the store has written the one line")
     }
 
+    func testNothingPromisesASwitchThatIsHeld() throws {
+        var snapshot = HatsSnapshot()
+        snapshot.settings.autoSwitch = policy
+        snapshot.rows = [row("a", isWearing: true, used: 1, nil), row("b", isWearing: false, used: 1, nil)]
+        XCTAssertEqual(snapshot.nextInLine, "b")
+        XCTAssertTrue(SwitchCovers.create(from: snapshot).fiveHour)
+
+        snapshot.rows[0] = row("a", isWearing: true, used: 1, try found())
+
+        XCTAssertNil(snapshot.nextInLine)
+        XCTAssertNil(snapshot.getHandover(for: snapshot.rows[0]))
+        XCTAssertFalse(SwitchCovers.create(from: snapshot).fiveHour)
+        XCTAssertFalse(SwitchCovers.create(from: snapshot).sevenDay)
+    }
+
+    func testTheRowPromisesNoChoiceThatDoesNotExist() throws {
+        let line = HatsCopy.keptOnForItsOwner(try found())
+
+        XCTAssertTrue(line.contains("asks whether to replace the stored login"))
+        XCTAssertTrue(line.contains("Cancel leaves this hat on"))
+        XCTAssertFalse(line.contains("auto-switch"), "the line stands also when auto-switch is off")
+    }
+
     func testAnEndedLoginStillMakesWayForTheNextHat() throws {
         var ended = world(try found())
         ended.endedLogin = EndedLogin(hat: "a", title: "a")

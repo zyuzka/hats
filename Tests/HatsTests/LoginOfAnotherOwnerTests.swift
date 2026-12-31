@@ -168,7 +168,14 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         let found = try XCTUnwrap(getRefusal(at: .switching))
         let three = OwnerSamples.login("three", "p", "o3")
 
-        XCTAssertNotNil(getRefusal(at: .switching, agreeingTo: LoginConsent(hat: b.id, login: found.consent.login)))
+        let given = found.consent
+        for other in [
+            LoginConsent(hat: b.id, login: given.login, stored: given.stored, owners: given.owners),
+            LoginConsent(hat: given.hat, login: given.login, stored: "another", owners: given.owners),
+            LoginConsent(hat: given.hat, login: given.login, stored: given.stored, owners: given.owners.reversed()),
+        ] {
+            XCTAssertNotNil(getRefusal(at: .switching, agreeingTo: other))
+        }
         keychain.contents[own] = three
         let next = try XCTUnwrap(getRefusal(at: .switching, agreeingTo: found.consent))
 
@@ -234,6 +241,70 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         try reset(live: OwnerSamples.login("new", "p", "o2"))
         owners.value = ["new": .identity(OwnerSamples.says(a, "p", "o1"))]
         XCTAssertNoThrow(try go(through: .switching))
+        XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o1"), "a stale state file names o2")
+
+        keychain.contents[own] = two
+        names.mutate { $0[own] = a.email }
+        try CLIState.writeIdentity(OwnerSamples.identity(a, "p", "o2"), to: stateFile)
+        XCTAssertNotNil(getRefusal(at: .switching), "the next login of o2 still meets the question")
+    }
+
+    func testAnAnswerWithoutAnOrganizationIsCompletedFromTheStateFile() throws {
+        try reset(live: OwnerSamples.login("new"))
+        owners.value = ["new": .identity(OwnerSamples.says(a, "p", nil))]
+
+        XCTAssertEqual(getRefusal(at: .switching)?.live.owner.organizationUUID, "o2")
+    }
+
+    func testTheOrganizationIsKeptWhenTheStateFileHasNone() throws {
+        try reset(liveOwner: ("p", "o2"))
+        try CLIState.writeIdentity(OwnerSamples.identity(a, "p", nil), to: stateFile)
+        let found = try XCTUnwrap(getRefusal(at: .capturing))
+
+        try go(through: .capturing, agreeingTo: found.consent)
+
+        XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o2"))
+        keychain.contents[own] = OwnerSamples.login("three", "p", "o3")
+        XCTAssertNotNil(getRefusal(at: .capturing), "a third organization is asked about too")
+    }
+
+    func testTheSameLoginDoesNotTakeTheOldOwnerBackFromAStaleStateFile() throws {
+        for live in [two, OwnerSamples.login("two")] {
+            try reset(live: live, liveOwner: ("p", "o1"))
+            setStored(live, identity: OwnerSamples.identity(a, "p", "o2"))
+
+            try go(through: .switching)
+
+            XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o2"))
+        }
+    }
+
+    func testTheUserIDOfThePreviousAccountIsNotKept() throws {
+        try reset(live: OwnerSamples.login("three", "p2", "o1"), liveOwner: ("p", "o1"))
+        let found = try XCTUnwrap(getRefusal(at: .capturing))
+        try go(through: .capturing, agreeingTo: found.consent)
+
+        let identity = try XCTUnwrap(store.claudeHats.first { $0.id == a.id }?.identity)
+        XCTAssertEqual(ClaudeOwner.of(identity)?.accountUUID, "p2")
+        XCTAssertNil(identity.userID)
+        XCTAssertEqual(identity.email, a.email)
+    }
+
+    func testASyncDoesNotMarkTheNamedHatWithTheLoginOfAnotherHat() throws {
+        let configuration = try store.findConfiguration().get()
+        let ofB = OwnerSamples.login("live-of-b", "q", "o1")
+        store.noteStored(b.id, payload: CredentialPayload(raw: ofB), identity: OwnerSamples.identity(b, "q", "o1"))
+        for isSaid in [true, false] {
+            store.anotherOwners = LoginsOfAnotherOwner()
+            try reset(live: isSaid ? OwnerSamples.login("live-of-b") : ofB, liveOwner: ("p", "o1"))
+            store.findSaidOwner = { [unowned self] _ in isSaid ? OwnerSamples.says(b, "q", "o1") : nil }
+
+            try store.atOnce {
+                try store.reconcileWithLiveLogin(claiming: .noWatch, using: configuration, activating: true)
+            }
+
+            XCTAssertNil(store.anotherOwners.find(of: a.id, knowing: nil, readAt: nil), "said: \(isSaid)")
+        }
     }
 
     func testTheAnswerOfAnEarlierPollIsUsedWithoutAQuestionToTheServer() throws {
@@ -341,5 +412,9 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertNotNil(logins.find(of: "a", knowing: same, readAt: now.addingTimeInterval(1)))
         XCTAssertNil(logins.find(of: "a", knowing: other, readAt: now.addingTimeInterval(1)))
         XCTAssertNil(logins.find(of: "b", knowing: nil, readAt: nil))
+        let (kept, new) = (ClaudeOwner(account: "p", organization: "o1"), ClaudeOwner(account: "p", organization: "o2"))
+        XCTAssertNil(logins.find(of: "a", knowing: same, saidToBe: kept, readAt: nil), "the server names the stored owner")
+        XCTAssertNotNil(logins.find(of: "a", knowing: same, saidToBe: new, readAt: nil))
+        XCTAssertNotNil(logins.find(of: "a", knowing: other, saidToBe: kept, readAt: nil), "said of another login")
     }
 }

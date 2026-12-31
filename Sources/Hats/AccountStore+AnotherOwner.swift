@@ -2,37 +2,83 @@ import Foundation
 
 extension AccountStore {
     func findReplacedOwner(by login: LoginToKeep) throws -> LoginOfAnotherOwner? {
-        guard let found = findLoginOfAnotherOwner(login.live, over: login.stored, of: login.hat) else { return nil }
-        if operation?.consent == found.consent { return found }
+        guard let found = findLoginOfAnotherOwner(login) else { return nil }
+        if operation?.consent == found.consent {
+            operation?.isConsentUsed = true
+            return found
+        }
         note(found, live: login.live, stored: login.stored)
 
         throw SwitchError.loginOfAnotherOwner(found)
     }
 
     func noteTheOwner(of live: Data, beside stored: Data?, of hat: Account) {
-        guard !hasExchanged(live), let found = findLoginOfAnotherOwner(live, over: stored, of: hat) else {
+        let login = LoginToKeep(
+            hat: hat,
+            live: live,
+            stored: stored,
+            kept: live,
+            owner: findOwner(of: live, over: stored, of: hat)
+        )
+        guard !hasExchanged(live), !isLoginOfAnotherHat(live, than: hat),
+              let found = findLoginOfAnotherOwner(login) else {
             return anotherOwners.clear(hat.id)
         }
         note(found, live: live, stored: stored)
     }
 
-    private func findLoginOfAnotherOwner(_ live: Data, over stored: Data?, of hat: Account) -> LoginOfAnotherOwner? {
-        guard let stored, LiveLoginState.of(stored) != .emptied, !LiveLoginMatch.isSameLogin(stored, live),
-              let kept = NamedOwner.of(hat.identity), let new = findOwner(of: live, statedAs: hat.email),
+    func findOwner(of live: Data, over stored: Data?, of hat: Account) -> NamedOwner? {
+        let payload = CredentialPayload(raw: live)
+        let isTheStoredOne = stored.map { LiveLoginMatch.isSameLogin($0, live) } ?? false
+        let stated = isTheStoredOne ? NamedOwner.of(hat.identity) : findOwnerInTheStateFile(statedAs: hat.email)
+        let said = findAnswer(about: payload)
+        guard let owner = said.flatMap(ClaudeOwner.of) ?? payload.owner else { return stated }
+        let whole = owner.completed(by: payload.owner).completed(by: stated?.owner)
+
+        return NamedOwner(owner: whole, organization: said?.organizationName ?? findNameInTheStateFile(whole))
+    }
+
+    func requireTheConsentWasNeeded() throws {
+        guard let operation, operation.consent != nil, !operation.isConsentUsed else { return }
+
+        throw SwitchError.liveMoved("another login")
+    }
+
+    private func findLoginOfAnotherOwner(_ login: LoginToKeep) -> LoginOfAnotherOwner? {
+        guard let stored = login.stored, LiveLoginState.of(stored) != .emptied,
+              !LiveLoginMatch.isSameLogin(stored, login.live),
+              let kept = NamedOwner.of(login.hat.identity), let new = login.owner,
               ClaudeOwner.compare(kept.owner, new.owner) == .another
         else { return nil }
-        let payload = CredentialPayload(raw: live)
+        let payload = CredentialPayload(raw: login.live)
 
         return LoginOfAnotherOwner(
-            consent: LoginConsent(hat: hat.id, login: payload.loginMark),
+            consent: LoginConsent(
+                hat: login.hat.id,
+                login: payload.loginMark,
+                stored: CredentialPayload(raw: stored).loginMark,
+                owners: [kept.owner, new.owner]
+            ),
             token: GatewayCredential.fingerprint(payload.accessToken),
-            address: hat.email,
+            address: login.hat.email,
             stored: kept,
-            live: NamedOwner(
-                owner: new.owner,
-                organization: new.organization ?? findNameInTheStateFile(new.owner)
-            )
+            live: new
         )
+    }
+
+    private func isLoginOfAnotherHat(_ live: Data, than hat: Account) -> Bool {
+        let payload = CredentialPayload(raw: live)
+        if let said = findAnswer(about: payload) {
+            return LoginOwners.findHat(named: said, among: claudeHats)?.id != hat.id
+        }
+        guard let account = payload.owner?.accountUUID else { return false }
+        let holders = claudeHats.filter { ClaudeOwner.of($0.identity)?.accountUUID == account }
+
+        return !holders.isEmpty && !holders.contains { $0.id == hat.id }
+    }
+
+    private func findAnswer(about payload: CredentialPayload) -> TokenIdentity? {
+        payload.accessToken.flatMap { operation?.findAnswer(about: $0)?.identity } ?? findSaidOwner(payload)
     }
 
     private func findNameInTheStateFile(_ owner: ClaudeOwner) -> String? {
@@ -47,19 +93,6 @@ extension AccountStore {
             .compactMap { CLIState.readIdentity(at: $0) }
             .first { $0.matches(address) }
             .flatMap(NamedOwner.of)
-    }
-
-    private func findOwner(of live: Data, statedAs address: String) -> NamedOwner? {
-        let payload = CredentialPayload(raw: live)
-        let answered = payload.accessToken.flatMap { operation?.findAnswer(about: $0)?.identity }
-        guard let said = answered ?? findSaidOwner(payload), let owner = ClaudeOwner.of(said) else {
-            let stated = findOwnerInTheStateFile(statedAs: address)
-            guard let owner = payload.owner else { return stated }
-
-            return NamedOwner(owner: owner.completed(by: stated?.owner), organization: nil)
-        }
-
-        return NamedOwner(owner: owner.completed(by: payload.owner), organization: said.organizationName)
     }
 
     private func note(_ found: LoginOfAnotherOwner, live: Data, stored: Data?) {

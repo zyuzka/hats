@@ -49,7 +49,7 @@ extension AccountStore {
             among: seen.logins
         )
         try requireNothingHasMoved(from: seen)
-        let name = outgoing?.replaced.map { $0.getIdentity(knowing: nil, userID: identity.userID) } ?? identity
+        let name = outgoing?.getIdentity(knowing: identity) ?? identity
         try CLIState.writeIdentity(name, to: stateFileURL)
         var isParked = true
         if let outgoing {

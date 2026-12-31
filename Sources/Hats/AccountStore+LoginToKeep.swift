@@ -7,14 +7,15 @@ struct LoginToKeep {
     let kept: Data
     var answer: HeldLogin?
     var isStoredKept = false
-    var replaced: LoginOfAnotherOwner?
+    var owner: NamedOwner?
 
     var slot: String { Slot.parked(hat.id) }
 
     func getIdentity(knowing read: CLIIdentity?) -> CLIIdentity? {
-        guard let replaced else { return isStoredKept && hat.identity != nil ? nil : read }
+        guard !isStoredKept else { return hat.identity == nil ? read : nil }
+        guard let owner else { return read }
 
-        return replaced.getIdentity(knowing: read, userID: hat.identity?.userID)
+        return owner.findIdentity(knowing: read, of: hat)
     }
 }
 
@@ -53,13 +54,14 @@ extension AccountStore {
     }
 
     private func getReplacing(_ stored: Data?, by live: Data, of hat: Account) throws -> LoginToKeep {
-        var login = LoginToKeep(
+        let login = LoginToKeep(
             hat: hat,
             live: live,
             stored: stored,
-            kept: live
+            kept: live,
+            owner: findOwner(of: live, over: stored, of: hat)
         )
-        login.replaced = try findReplacedOwner(by: login)
+        _ = try findReplacedOwner(by: login)
 
         return login
     }

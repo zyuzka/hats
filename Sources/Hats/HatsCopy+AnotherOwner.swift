@@ -3,7 +3,8 @@ import Foundation
 extension HatsCopy {
     static func keptOnForItsOwner(_ found: LoginOfAnotherOwner) -> String {
         "the login in use is of another \(found.isOfAnotherAccount ? "account" : "organization") than the stored one, "
-            + "so auto-switch leaves this hat on; put on another hat yourself, and Hats asks which login to keep"
+            + "so this hat stays on; when you put on another hat, Hats asks whether to replace the stored login, "
+            + "and Cancel leaves this hat on"
     }
 
     static func replacingTheLogin(_ found: LoginOfAnotherOwner) -> HatPrompt {

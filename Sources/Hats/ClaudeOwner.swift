@@ -61,6 +61,34 @@ struct NamedOwner: Equatable {
             NamedOwner(owner: $0, organization: Account.storableName(identity?.oauthAccount["organizationName"]?.text))
         }
     }
+
+    func findIdentity(knowing read: CLIIdentity?, of hat: Account) -> CLIIdentity? {
+        if let read, ClaudeOwner.compare(.of(read), owner) == .same { return read }
+        if ClaudeOwner.compare(.of(hat.identity), owner) == .same { return nil }
+        if let read, ClaudeOwner.compare(.of(read), owner) == .unknown { return getCompleted(read) }
+        if let kept = hat.identity, ClaudeOwner.compare(.of(kept), owner) == .unknown { return getCompleted(kept) }
+        let isTheSameAccount = ClaudeOwner.of(hat.identity)?.accountUUID == owner.accountUUID
+
+        return CLIIdentity(
+            oauthAccount: fields.merging(["emailAddress": .string(hat.email)]) { own, _ in own },
+            userID: isTheSameAccount ? hat.identity?.userID : nil
+        )
+    }
+
+    private var fields: [String: AnyCodableValue] {
+        var said: [String: AnyCodableValue] = ["accountUuid": .string(owner.accountUUID)]
+        said["organizationUuid"] = owner.organizationUUID.map { .string($0) }
+        said["organizationName"] = organization.map { .string($0) }
+
+        return said
+    }
+
+    private func getCompleted(_ identity: CLIIdentity) -> CLIIdentity {
+        CLIIdentity(
+            oauthAccount: identity.oauthAccount.merging(fields) { _, own in own },
+            userID: identity.userID
+        )
+    }
 }
 
 private extension AnyCodableValue {

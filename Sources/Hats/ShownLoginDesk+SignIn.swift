@@ -42,7 +42,8 @@ extension ShownLoginDesk {
                         )
                     }
                 }
-                done(findReconciled(in: sync.outcome, reportingErrors: reportingErrors))
+                let stored = findReconciled(in: sync.outcome, reportingErrors: reportingErrors || consent != nil)
+                done(stored ?? (consent != nil && sync.hasFailed ? look.name?.identity.email : nil))
                 end()
             }
         }

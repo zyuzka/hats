@@ -4,10 +4,13 @@ extension AppDelegate {
     var liveIdentity: LiveIdentity { shownLogin.shown.identity }
 
     func findLoginOfAnotherOwner(for hat: Account) -> LoginOfAnotherOwner? {
-        store.anotherOwners.find(
+        let login = usage.logins.getLogin(of: hat.id)
+
+        return store.anotherOwners.find(
             of: hat.id,
-            knowing: usage.logins.getLogin(of: hat.id),
-            readAt: usage.lastPoll?.at
+            knowing: login,
+            saidToBe: login.flatMap(usage.memory.owners.getIdentity(of:)).flatMap(ClaudeOwner.of),
+            readAt: usage.liveLogin?.readAt
         )
     }
 

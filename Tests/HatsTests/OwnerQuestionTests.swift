@@ -163,6 +163,32 @@ final class OwnerQuestionTests: OffMainCase {
         XCTAssertEqual(ownerOfA?.organizationUUID, "o2")
     }
 
+    func testAWriteThatFailsAfterReplaceIsShownAndNotAskedAboutAgain() {
+        answers = [true]
+        keychain.writeFailures = [Slot.parked(a.id)]
+        var shown: [Error] = []
+        desk.present = { shown.append($0) }
+
+        XCTAssertEqual(takeTheSignIn(), a.email, "the watch ends")
+
+        XCTAssertEqual(questions.count, 1)
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertEqual(token(of: a), "one")
+    }
+
+    func testAStoredLoginThatChangedUnderTheQuestionIsAskedAboutAgain() {
+        answers = [true, false]
+        whenAsked = { [unowned self] in
+            keychain.contents[Slot.parked(a.id)] = OwnerSamples.login("one-renewed", "p", "o1")
+        }
+
+        let putting = putOn(b)
+        finish(putting)
+
+        XCTAssertEqual(questions.count, 2)
+        XCTAssertEqual(token(of: a), "one-renewed")
+    }
+
     func testAfterASignInCancelKeepsTheStoredLoginAndEndsTheWatch() {
         answers = [false]
 
@@ -215,6 +241,20 @@ final class OwnerQuestionTests: OffMainCase {
         XCTAssertEqual(questions.count, 1)
         XCTAssertTrue(window.isOpen)
         XCTAssertEqual(token(of: a), "two")
+    }
+
+    func testASignInDoesNotStartWhenTheLoginItAskedAboutIsGone() throws {
+        let flow = try createFlow()
+        answers = [true]
+        whenAsked = { [unowned self] in try setLive(b, token: "not-stored-of-b") }
+        var refusal: Error?
+
+        flow.begin(b.id, expecting: b.email) { if case .failure(let error) = $0 { refusal = error } }
+        runTheMainLoop(until: { refusal != nil })
+
+        guard case SwitchError.liveMoved? = refusal else { return XCTFail("\(String(describing: refusal))") }
+        XCTAssertFalse(window.isOpen)
+        XCTAssertEqual(liveToken, "not-stored-of-b")
     }
 
     func testCancelStartsNoSignInAndSaysNothingMore() throws {

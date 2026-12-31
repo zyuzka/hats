@@ -40,7 +40,7 @@ enum OwnerSamples {
               let new = ClaudeOwner(account: live.account, organization: live.organization) else { return nil }
 
         return LoginOfAnotherOwner(
-            consent: LoginConsent(hat: "a", login: "mark"),
+            consent: LoginConsent(hat: "a", login: "mark", stored: "old", owners: [old, new]),
             token: GatewayCredential.fingerprint("two"),
             address: "a@b.com",
             stored: NamedOwner(owner: old, organization: stored.name),

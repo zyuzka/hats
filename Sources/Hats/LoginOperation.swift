@@ -5,6 +5,7 @@ final class LoginOperation {
 
     var claimed: [String] = []
     var consent: LoginConsent?
+    var isConsentUsed = false
     let hatsBefore: [String]
     var needed: Set<String> = []
     private var hats: Set<String>

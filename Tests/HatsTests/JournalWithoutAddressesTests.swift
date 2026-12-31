@@ -70,7 +70,9 @@ final class JournalWithoutAddressesTests: XCTestCase {
             fetchingTokenIdentity: { [first, second, organization] token in
                 .identity(TokenIdentity(
                     email: token == "one" ? first : second,
-                    accountUUID: "11111111-2222-3333-4444-555555555555",
+                    accountUUID: token == "one"
+                        ? "99999999-2222-3333-4444-555555555555"
+                        : "11111111-2222-3333-4444-555555555555",
                     organizationUUID: nil,
                     organizationName: organization
                 ))
