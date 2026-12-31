@@ -177,7 +177,7 @@ extension AccountStore {
     }
 
     private func store(_ services: ServicesToKeep) throws {
-        journaling("park.services", ["owner": services.hat.email])
+        journaling("park.services", ["owner": services.hat.email, "hat": services.hat.shortNumber])
         guard services.kept != services.stored else { return }
         _ = try writeVerified(
             services.kept,

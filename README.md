@@ -918,6 +918,12 @@ Every credential operation is logged, with fingerprints rather than tokens, in
 `~/Library/Application Support/Hats/operations.log`. Send that along with the version, which is at
 the foot of the General tab in Settings.
 
+The log holds no whole email address: `anna@example.com` is written as `a…@example.com`, with the first
+8 characters of the hat's number beside it where Hats knows the hat. Long numbers of accounts, hats and
+sessions keep their first 8 characters, and the name of the organization is not written. Paths do stay,
+and a path holds the name of your home folder. Only your macOS user can read the file. The same is true of
+`last-sign-in.log`, the output of the last sign-in; the code you paste is not in it either.
+
 **`claude` reports a connection error, and `echo $ANTHROPIC_BASE_URL` prints a `127.0.0.1` address.**
 That shell read the gateway variables while the app was serving, and nobody is on the port now — the
 app was force-killed, crashed or deleted, since a normal quit cleans up after itself. Either start

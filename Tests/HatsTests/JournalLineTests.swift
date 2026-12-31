@@ -44,14 +44,14 @@ final class JournalLineTests: XCTestCase {
                            + "mutant that simply stopped calling it from log() survived the whole "
                            + "suite — a seam the product does not use is not evidence about it")
         XCTAssertTrue(line.hasSuffix("\n"), line)
-        XCTAssertTrue(line.contains("account=attacker@example.com 2026-09-09T00:00:00Z"), line)
+        XCTAssertTrue(line.contains("account=a…@example.com 2026-09-09T00:00:00Z"), line)
     }
 
     func testTheRenderedLineKeepsTheShapeTheJournalAlreadyHas() {
         let line = Journal.line("renew.done", ["slot": "Hats parked D0582D9E", "account": "a@b.c"],
                                 at: "2026-09-09T18:00:00Z")
 
-        XCTAssertEqual(line, "2026-09-09T18:00:00Z renew.done account=a@b.c slot=Hats parked D0582D9E\n",
+        XCTAssertEqual(line, "2026-09-09T18:00:00Z renew.done account=a…@b.c slot=Hats parked D0582D9E\n",
                        "the keys stay sorted and the separator stays a single space, because six "
                            + "days of this log are already parsed by eye in that shape")
     }

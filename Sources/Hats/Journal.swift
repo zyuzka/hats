@@ -41,7 +41,7 @@ enum Journal {
             .map { "\($0.key)=\(onOneLine($0.value))" }
             .joined(separator: " ")
 
-        return "\(stamp) \(operation) \(rendered)\n"
+        return JournalPrivacy.getHidden("\(stamp) \(operation) \(rendered)") + "\n"
     }
 
     static func log(_ operation: String, _ details: [String: String] = [:]) {
@@ -55,25 +55,26 @@ enum Journal {
             FileHandle.standardError.write(data)
             return
         }
-        let path = url
-        try? FileManager.default.createDirectory(
-            at: path.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        JournalFile(url).append(data)
+    }
 
-        if let size = try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int,
-           size > 200_000,
-           let existing = try? String(contentsOf: path, encoding: .utf8) {
-            let kept = existing.split(separator: "\n").suffix(500).joined(separator: "\n") + "\n"
-            try? kept.write(to: path, atomically: true, encoding: .utf8)
+    static func hideWhatWasWritten() {
+        guard destination == .theOperatorsLog else { return }
+        do {
+            try hideTheEarlierLines()
+        } catch {
+            log("journal.notHidden", ["reason": error.localizedDescription])
         }
+        do {
+            try SignInLog().hideWhatWasWritten()
+        } catch {
+            log("signIn.logNotHidden", ["reason": error.localizedDescription])
+        }
+    }
 
-        if let handle = try? FileHandle(forWritingTo: path) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-        } else {
-            try? data.write(to: path)
-        }
+    private static func hideTheEarlierLines() throws {
+        writing.lock()
+        defer { writing.unlock() }
+        try JournalFile(url).hideWhatWasWritten()
     }
 }

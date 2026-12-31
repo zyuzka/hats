@@ -17,6 +17,7 @@ extension AccountStore {
         if decision != .restore {
             Journal.log("activate.rollback", [
                 "target": target.email,
+                "hat": target.shortNumber,
                 "restored": "left alone",
                 "slot": decision == .leaveUnreadableSlotAlone ? "unreadable" : "another login",
                 "reason": cause.localizedDescription,
@@ -43,6 +44,7 @@ extension AccountStore {
         }
         Journal.log("activate.rollback", [
             "target": target.email,
+            "hat": target.shortNumber,
             "restored": rollbackError == nil
                 ? Journal.fingerprint(liveBefore) : "failed",
             "reason": cause.localizedDescription,

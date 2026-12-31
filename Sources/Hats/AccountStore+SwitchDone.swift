@@ -100,13 +100,17 @@ extension AccountStore {
         liveAfter: Data,
         using configuration: CLIConfiguration
     ) throws {
+        let stampSays = getFacts(in: configuration, readingTheLogin: false).names?.first
         Journal.log("activate.done", [
             "target": target.email,
+            "hat": target.shortNumber,
             "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": getFacts(in: configuration, readingTheLogin: false).names?.first ?? "-",
+            "stampSays": stampSays ?? "-",
+            "stampSaysHat": getHatNumber(at: stampSays),
         ])
         askWhoseTokenIsInTheSlot(
             expecting: target.email,
+            of: target.id,
             credential: liveAfter,
             at: "activate"
         )

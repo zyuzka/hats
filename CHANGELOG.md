@@ -10,6 +10,12 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The log that you send when something goes wrong no longer holds your email address.** `operations.log` held whole
+  email addresses, the number of the account and the name of the organization, and every user of the Mac could read it.
+  Now an address is written as `a…@example.com`, with the start of the hat's number beside it where Hats knows the hat.
+  Long numbers keep their first 8 characters, the name of the organization is not written, and only you can read the
+  file. Hats changes the earlier lines the same way at its first start and keeps every line. `last-sign-in.log` is
+  treated the same, and the sign-in code you paste is no longer kept in it.
 - **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces
