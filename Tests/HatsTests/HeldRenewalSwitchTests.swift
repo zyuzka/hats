@@ -79,7 +79,8 @@ final class HeldRenewalSwitchTests: XCTestCase {
             profile: { _ in .unreachable },
             now: Date.init,
             log: { [unowned self] operation, _ in self.logged.append(operation) },
-            mustWait: { _ in false }
+            mustWait: { _ in false },
+            measure: { _, _ in .fits }
         )
         world.renewals = renewals
 

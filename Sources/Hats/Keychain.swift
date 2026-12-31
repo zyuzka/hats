@@ -20,16 +20,28 @@ struct KeychainError: LocalizedError {
 
 enum Keychain {
     static func storedValue(printed: String) -> Data {
-        let digits = Array(printed.utf8)
-        guard !digits.isEmpty, digits.count % 2 == 0, digits.allSatisfy(isLowerHexDigit) else {
+        guard let bytes = findBytes(inHex: Data(printed.utf8)), bytes.contains(where: isNotPrintable) else {
             return Data(printed.utf8)
         }
+
+        return bytes
+    }
+
+    static func getLogin(storedAs stored: Data) -> Data {
+        guard let bytes = findBytes(inHex: stored),
+              (try? JSONSerialization.jsonObject(with: bytes)) is [String: Any] else { return stored }
+
+        return bytes
+    }
+
+    private static func findBytes(inHex text: Data) -> Data? {
+        let digits = Array(text)
+        guard !digits.isEmpty, digits.count % 2 == 0, digits.allSatisfy(isLowerHexDigit) else { return nil }
         var bytes: [UInt8] = []
         bytes.reserveCapacity(digits.count / 2)
         for index in stride(from: 0, to: digits.count, by: 2) {
             bytes.append(hexValue(digits[index]) << 4 | hexValue(digits[index + 1]))
         }
-        guard bytes.contains(where: isNotPrintable) else { return Data(printed.utf8) }
 
         return Data(bytes)
     }
@@ -43,7 +55,7 @@ enum Keychain {
     }
 
     private static func isNotPrintable(_ byte: UInt8) -> Bool {
-        byte < 0x20 || byte == 0x7f
+        byte < 0x20 || byte >= 0x7f
     }
 
     static func delete(

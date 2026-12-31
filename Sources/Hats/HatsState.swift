@@ -12,6 +12,7 @@ struct HatRowState: Identifiable, Equatable {
     let usage: UsageReading?
     let usageTrouble: UsageTrouble?
     let hasNoLimits: Bool
+    let largeLogin: LiveLoginTooLarge?
     let roomSeenAt: Date?
     let askedAt: Date?
     let roseWhileParked: Int?
@@ -30,6 +31,7 @@ struct HatRowState: Identifiable, Equatable {
         usage: UsageReading?,
         usageTrouble: UsageTrouble?,
         hasNoLimits: Bool = false,
+        largeLogin: LiveLoginTooLarge? = nil,
         roomSeenAt: Date? = nil,
         askedAt: Date? = nil,
         roseWhileParked: Int? = nil,
@@ -49,6 +51,7 @@ struct HatRowState: Identifiable, Equatable {
         self.usage = usage
         self.usageTrouble = usageTrouble
         self.hasNoLimits = hasNoLimits
+        self.largeLogin = isWearing ? nil : largeLogin
         self.roomSeenAt = roomSeenAt
         self.askedAt = askedAt
         self.roseWhileParked = roseWhileParked
@@ -79,6 +82,8 @@ struct HatRowState: Identifiable, Equatable {
         isOnVacation = hat.vacationSince != nil
         tool = hat.wornTool
     }
+
+    var switchBlocker: String? { blocker ?? largeLogin.map { _ in HatsCopy.loginTooLargeToPutOn } }
 
     var isSkippedByTheSwitch: Bool { isOnVacation && !isWearing }
 

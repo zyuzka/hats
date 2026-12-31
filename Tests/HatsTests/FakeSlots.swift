@@ -113,7 +113,8 @@ final class FakeSlots {
                     at: now,
                     since: .distantPast
                 )
-            }
+            },
+            measure: { Keychain.measure(service: $0, account: "me", login: $1) }
         )
     }
 }

@@ -132,7 +132,8 @@ final class PollStepTests: XCTestCase {
             profile: { _ in .unreachable },
             now: { self.now },
             log: { _, _ in },
-            mustWait: { _ in false }
+            mustWait: { _ in false },
+            measure: { _, _ in .fits }
         )
 
         XCTAssertEqual(asked, 0,

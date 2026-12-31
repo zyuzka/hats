@@ -37,7 +37,7 @@ extension HatsSnapshot {
             timeZone: timeZone
         ).1
 
-        return DeadEndBanner(line: line, signInTo: theOneHatToSignInTo(by))
+        return DeadEndBanner(line: line, signInTo: theOneHatToSignInTo(by, on: tool))
     }
 
     func hasOnlyHatsThatAreStillHere(_ warning: AutoSwitchWarning?) -> Bool {
@@ -86,9 +86,10 @@ extension HatsSnapshot {
         }
     }
 
-    private func theOneHatToSignInTo(_ by: AutoSwitchDeadEnd.StrandedBy) -> ShutOutHat? {
+    private func theOneHatToSignInTo(_ by: AutoSwitchDeadEnd.StrandedBy, on tool: Tool) -> ShutOutHat? {
         guard case .othersNeedSigningIn(let only, let also) = by.withoutThoseWithNoLimits,
-              also.isEmpty else { return nil }
+              also.isEmpty,
+              !rows(of: tool).contains(where: { $0.id == only.id && $0.blocker == nil && $0.largeLogin != nil }) else { return nil }
 
         return only
     }

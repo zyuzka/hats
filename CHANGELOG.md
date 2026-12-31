@@ -10,6 +10,15 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A large Claude login is never visible to other programs while Hats writes it.** A login grows when Claude Code keeps
+  the logins of MCP servers in it. When it was too long for the safe way, Hats passed it in the arguments of the macOS
+  `security` command, and any program on the Mac could read it there for a moment. Hats no longer does that. The safe way
+  now takes logins almost twice as long. When a login still does not fit, Hats does not put that hat on, leaves the live
+  login and the account name as they are, and says how large the login is and what to do. Auto-switch passes over such a
+  hat and takes the next one, and the row of the hat says why. You can still click the hat to try. When an automatic
+  change stops half-way and the earlier login is too large to put back, a notification says where that login is and what to
+  do. A login with letters outside English is now read back correctly too, also when an earlier version stored it in a
+  coded form.
 - **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes
   off, then puts on the next one. When Claude Code renewed the live login between these two steps, the hat that came off
   kept a used-up login and could ask you to sign in again. Now Hats reads the live login once more before it replaces

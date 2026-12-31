@@ -18,6 +18,7 @@ extension Keychain {
             )
         }
         guard route(for: service) == .hatsOwned else { return try findIt() }
+        func findOwn() throws -> Data? { try findIt().map(getLogin(storedAs:)) }
         func look() -> OwnRead {
             ownItemLock.lock()
             defer { ownItemLock.unlock() }
@@ -33,7 +34,7 @@ extension Keychain {
         }
         var own = look()
         if case .refused = own {
-            if let value = try findIt() { return value }
+            if let value = try findOwn() { return value }
             own = look()
         }
         if case .refused = own { return nil }
@@ -44,7 +45,7 @@ extension Keychain {
         )
         guard case .found(let data) = own else { return nil }
 
-        return data
+        return getLogin(storedAs: data)
     }
 
     private static func findValue(
