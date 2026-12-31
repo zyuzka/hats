@@ -165,10 +165,10 @@ class World:
         if os.path.exists(path):
             self.age(path, 60 / DAY)
 
-    def log(self):
+    def log(self, back=1):
         try:
             with open(os.path.join(self.markers, "runs.log"), encoding="utf-8") as f:
-                return json.loads(f.read().splitlines()[-1])
+                return json.loads(f.read().splitlines()[-back])
         except (OSError, IndexError):
             return {}
 
@@ -799,7 +799,8 @@ def case_records():
         code, out = world.save(note)
         check("save: a broken record does not stop it and goes to runs.log",
               code == 0 and "marker: " in out and any(name.startswith("99990-") for name in os.listdir(world.markers))
-              and world.log().get("outcome") == "record-not-updated", "%s %s" % (out, world.log()))
+              and world.log(2).get("outcome") == "record-not-updated" and world.log().get("outcome") == "saved",
+              "%s %s" % (out, world.log(2)))
     if os.getuid() != 0:
         with World() as world:
             note, stamp = world.note(), os.path.join(world.markers, "saves.stamp")

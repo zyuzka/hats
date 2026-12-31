@@ -10,6 +10,9 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The plugin's own log joins a saved note with its return after `/clear`.** `runs.log` gets a line for each save, and the
+  line of the return names the save, the session that made it, how much text the model got and whether the note was cut.
+  The new fields hold no paths, topics or text. They are described in `docs/handoff-events.md`.
 - **An old note no longer comes back after `/clear` as your current work.** The plugin gave back the last note of the
   Claude window whatever its age, also one that another session saved, and one you had long worked past. Now a
   note older than **Keep resume notes** and one with no readable save time stay back, and so does one of another

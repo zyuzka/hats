@@ -6,3 +6,4 @@ deadline = None
 check_errors = []
 tell = False
 printed = False
+given_text = None

@@ -3987,6 +3987,70 @@ empty "a refused note with a reader: nothing for the model" "$(CMP=0 start clear
 same "a refused note: after /clear the process is not a reader" "нет" "$(readers_of "$real_note")"
 has "a refused note: runs.log" "outcome=note-expired cleared=1" "$(tl outcome cleared)"
 
+# --- hats-handoff-events v1 (docs/handoff-events.md): one save joined with its hand-overs in runs.log
+events_sample="$(dirname "$0")/fixtures/handoff-events-v1/runs.jsonl"
+events() { python3 -I - "$trace" "$events_sample" "$1" <<'EOF'
+import json
+import re
+import sys
+
+NEW = ("v", "command", "checkpoint_id", "from_session", "note_sha256", "note_units", "now_heading", "given_units", "cut")
+lines = [json.loads(line) for line in open(sys.argv[1], encoding="utf-8")]
+lines = [line for line in lines if line.get("v") == 1]
+saves = [line for line in lines if line["command"] == "save"]
+starts = [line for line in lines if line["command"] == "start"]
+pairs = [(save, start) for save in saves for start in starts if save["checkpoint_id"] == start["checkpoint_id"]]
+what = sys.argv[3]
+if what == "pairs":
+    print(len(saves), len(starts), len(pairs), len({line["checkpoint_id"] for line in saves}))
+elif what == "sessions":
+    print(all(save["session"] == start["from_session"] for save, start in pairs))
+elif what == "same-note":
+    print(" ".join(str(save["note_sha256"] == start["note_sha256"]) for save, start in pairs))
+elif what == "last":
+    print(" ".join("%s=%s" % (key, lines[-1].get(key)) for key in ("outcome", "now_heading", "cut")))
+elif what == "units":
+    print(lines[-1].get("given_units"))
+elif what == "private":
+    text = json.dumps([{key: line[key] for key in NEW if key in line} for line in lines], ensure_ascii=False)
+    print(re.findall(r"/|@|задача|сейчас", text))
+elif what == "shape":
+    def shapes(found):
+        return sorted({(line["command"], line["outcome"], key, type(value).__name__) for line in found for key, value in line.items() if key in NEW})
+    sample = [json.loads(line) for line in open(sys.argv[2], encoding="utf-8")]
+    kinds = {(line["command"], line["outcome"]) for line in lines}
+    print(shapes(lines) == shapes([line for line in sample if (line["command"], line["outcome"]) in kinds]))
+EOF
+}
+event_save() { CLAUDE_CODE_SESSION_ID="$1" save "$proj" "$note" "задача А" >/dev/null; }
+reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null; sleep 1.1
+printf '# Записка\n\n## NOW\n\nвторая редакция\n' >"$note"; event_save ev-2; sid=ev-3; out=$(CMP=0 start clear)
+same "events: two saves and two /clear make two different pairs" "2 2 2 2" "$(events pairs)"
+same "events: from_session of the hand-over is the session of the save" True "$(events sessions)"
+same "events: the note was not changed in between" "True True" "$(events same-note)"
+same "events: the hand-over, not cut" "outcome=gave-note now_heading=None cut=False" "$(events last)"
+same "events: given_units is the length of the model's text" "$(printf '%s' "$out" | python3 -I -c 'import sys; print(len(sys.stdin.buffer.read().decode().encode("utf-16-le")) // 2)')" "$(events units)"
+same "events: the new fields hold no path, address, topic or text" "[]" "$(events private)"
+same "events: the same fields and kinds as in the sample" True "$(events shape)"
+reset; event_save ev-1; printf 'дописано\n' >>"$note"; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a note changed after the save is seen by its sha256" False "$(events same-note)"
+reset; python3 -I -c 'print("## NOW\n\n" + "слово слово\n" * 900)' >"$note"; event_save ev-1
+same "events: a save, the heading is there" "outcome=saved now_heading=True cut=None" "$(events last)"
+sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a long note is cut" "outcome=gave-note now_heading=None cut=True" "$(events last)"
+reset; printf 'без раздела\n[… cut, the rest is in the file]\nконец\n' >"$note"; event_save ev-1
+same "events: a save without the heading" "outcome=saved now_heading=False cut=None" "$(events last)"
+sid=ev-2; CMP=0 start clear >/dev/null
+same "events: the words of the cut inside the note are not a cut" "outcome=gave-note now_heading=None cut=False" "$(events last)"
+reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null; sid=ev-9; CMP=0 start clear >/dev/null
+same "events: a refusal is joined with the save too, with no size" "outcome=handed-elsewhere now_heading=None cut=None" "$(events last)"
+same "events: a refusal, the same fields as in the sample" True "$(events shape)"
+reset; save "$proj" "$note" "задача А" | grep -c "^marker:" >/dev/null; sid=ev-2; CMP=0 start clear >/dev/null
+same "events: a save with no session id has no session" "1 1 1 1" "$(events pairs)"
+reset; mkdir "$trace"
+has "events: the log cannot be written, the note is saved" "marker: " "$(CLAUDE_CODE_SESSION_ID=ev-1 save "$proj" "$note" "задача А")"
+sid=ev-2; has "events: the log cannot be written, the note is given" "строка сейчас" "$(CMP=0 start clear)"
+
 # --- задача 20-02: возможные секреты в записке, теме, пути и репликах. Секреты выдуманы и собраны из
 # кусков при запуске (fake.py), чтобы в файле теста не было строки вида настоящего ключа. Вызовы с
 # совпадением идут с CMP=0: образец секреты не скрывает. leak ищет в тексте любой кусок секрета в 8 знаков.

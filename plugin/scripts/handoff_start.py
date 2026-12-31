@@ -20,6 +20,7 @@ from handoff_consts import (
 from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
 from handoff_files import read_note, same_path, usable
+from handoff_events import set_event_of_start, set_given
 from handoff_fresh import get_refusal, get_refused_line, set_branch
 from handoff_markers import (
     checked_markers,
@@ -82,6 +83,8 @@ def cmd_start(seen):
             return 0
         seen["pid"] = proc[0]
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
+        if own:
+            set_event_of_start(own[0], seen)
         given = handed_session(own[0]) if own and session else None
         refusal = get_refusal(data, own[0], session, seen) if own and given is None else None
         if given is not None and given == session:
@@ -148,6 +151,11 @@ def cmd_start(seen):
             record_handed(own[0], session)
         receiver = "none" if not session else ("new" if given is None else "same")
         seen.update(outcome="gave-note", receiver=receiver)
+        set_given(
+            text,
+            sha,
+            seen,
+        )
         return 0
     user, model, listed = find_closed_list(cwd, markers, seen)
     say(user, model)
