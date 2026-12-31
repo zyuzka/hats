@@ -2,13 +2,10 @@ import Foundation
 
 extension AccountStore {
     func requireConsent(to login: LoginToKeep) throws {
-        if let owner = findAddressOfAnotherHat(login.live, than: login.hat) {
-            throw SwitchError.identityMismatch(expected: login.hat.email, actual: owner)
+        if isReplacingALogin(login), let owner = findAnotherHat(of: login.live, than: login.hat) {
+            throw SwitchError.identityMismatch(expected: login.hat.email, actual: owner.email)
         }
-        guard let found = findLoginOfAnotherOwner(login) else {
-            guard operation?.consent == nil else { throw SwitchError.liveMoved("another login") }
-            return
-        }
+        guard let found = findLoginOfAnotherOwner(login) else { return try requireTheAgreedLogins(login) }
         guard operation?.consent != found.consent else {
             operation?.isConsentUsed = true
             return
@@ -26,7 +23,9 @@ extension AccountStore {
             kept: live,
             owner: findOwner(of: live, over: stored, of: hat)
         )
-        guard !hasExchanged(live), findAddressOfAnotherHat(live, than: hat) == nil,
+        guard !hasExchanged(live),
+              !isSaidToBeOfAnotherAddress(live, than: hat),
+              findAnotherHat(of: live, than: hat) == nil,
               let found = findLoginOfAnotherOwner(login) else {
             return anotherOwners.clear(hat.id)
         }
@@ -50,9 +49,25 @@ extension AccountStore {
         throw SwitchError.liveMoved("another login")
     }
 
+    private func requireTheAgreedLogins(_ login: LoginToKeep) throws {
+        guard let operation, let consent = operation.consent else { return }
+        let isAboutTheseLogins = consent.hat == login.hat.id
+            && consent.login == CredentialPayload(raw: login.live).loginMark
+            && consent.stored == login.stored.map { CredentialPayload(raw: $0).loginMark }
+        guard isAboutTheseLogins, ClaudeOwner.compare(.of(login.hat.identity), login.owner?.owner) == .same else {
+            throw SwitchError.liveMoved("another login")
+        }
+        operation.isConsentUsed = true
+    }
+
+    private func isReplacingALogin(_ login: LoginToKeep) -> Bool {
+        guard let stored = login.stored, LiveLoginState.of(stored) != .emptied else { return false }
+
+        return !LiveLoginMatch.isSameLogin(stored, login.live)
+    }
+
     private func findLoginOfAnotherOwner(_ login: LoginToKeep) -> LoginOfAnotherOwner? {
-        guard let stored = login.stored, LiveLoginState.of(stored) != .emptied,
-              !LiveLoginMatch.isSameLogin(stored, login.live),
+        guard let stored = login.stored, isReplacingALogin(login),
               let kept = NamedOwner.of(login.hat.identity), let new = login.owner,
               ClaudeOwner.compare(kept.owner, new.owner) == .another
         else { return nil }
@@ -72,16 +87,20 @@ extension AccountStore {
         )
     }
 
-    private func findAddressOfAnotherHat(_ live: Data, than hat: Account) -> String? {
+    private func isSaidToBeOfAnotherAddress(_ live: Data, than hat: Account) -> Bool {
+        findAnswer(about: CredentialPayload(raw: live)).map { !Account.sameAddress($0.email, hat.email) } ?? false
+    }
+
+    private func findAnotherHat(of live: Data, than hat: Account) -> Account? {
         let payload = CredentialPayload(raw: live)
         if let said = findAnswer(about: payload) {
-            let owner = LoginOwners.findHat(named: said, among: claudeHats)
-            return owner?.id == hat.id ? nil : owner?.email ?? said.email
+            guard !Account.sameAddress(said.email, hat.email) else { return nil }
+            return LoginOwners.findHat(named: said, among: claudeHats).flatMap { $0.id == hat.id ? nil : $0 }
         }
-        guard let account = payload.owner?.accountUUID else { return nil }
+        guard let account = payload.owner?.accountUUID, ClaudeOwner.of(hat.identity) != nil else { return nil }
         let holders = claudeHats.filter { ClaudeOwner.of($0.identity)?.accountUUID == account }
 
-        return holders.contains { $0.id == hat.id } ? nil : holders.first?.email
+        return holders.contains { $0.id == hat.id } ? nil : holders.first
     }
 
     private func findAnswer(about payload: CredentialPayload) -> TokenIdentity? {

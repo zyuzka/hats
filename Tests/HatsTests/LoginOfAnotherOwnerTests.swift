@@ -324,6 +324,54 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         }
     }
 
+    func testTheFirstLoginOfASecondHatOfOneAccountIsStored() throws {
+        try reset()
+        let ofB = OwnerSamples.login("first-of-b", "p", "o1")
+        keychain.contents[Slot.parked(b.id)] = nil
+        try store.commit { [b] accounts, _ in
+            for index in accounts.indices where accounts[index].id == b?.id {
+                accounts[index].identity = nil
+                accounts[index].hasStoredCredentials = false
+            }
+        }
+        keychain.contents[own] = ofB
+        names.mutate { $0[own] = b.email }
+        try CLIState.writeIdentity(OwnerSamples.identity(b, "p", "o1"), to: stateFile)
+        store.findSaidOwner = { [unowned self] _ in OwnerSamples.says(b, "p", "o1") }
+        let configuration = try store.findConfiguration().get()
+
+        try store.atOnce { try store.capture(into: b.id, using: configuration) }
+
+        XCTAssertEqual(keychain.contents[Slot.parked(b.id)], ofB)
+        XCTAssertEqual(keychain.contents[slotOfA], one)
+    }
+
+    func testAnAccountThatChangedItsAddressDoesNotStopTheSwitch() throws {
+        for identity in [OwnerSamples.identity(a, nil, nil), OwnerSamples.identity(a, "p", "o2")] {
+            try reset()
+            setStored(two, identity: identity)
+            store.findSaidOwner = {
+                guard $0.accessToken == "two" else { return nil }
+                return TokenIdentity(email: "new@b.com", accountUUID: "p", organizationUUID: "o2", organizationName: nil)
+            }
+
+            XCTAssertNoThrow(try go(through: .switching))
+
+            XCTAssertEqual(keychain.contents[slotOfA], two)
+        }
+    }
+
+    func testAnOwnerThatTurnsOutToBeTheStoredOneFinishesTheAgreedChange() throws {
+        try reset(live: OwnerSamples.login("new"))
+        let found = try XCTUnwrap(getRefusal(at: .switching))
+        owners.value = ["new": .identity(OwnerSamples.says(a, "p", "o1"))]
+
+        XCTAssertNoThrow(try go(through: .switching, agreeingTo: found.consent))
+
+        XCTAssertEqual(keychain.contents[slotOfA], OwnerSamples.login("new"))
+        XCTAssertEqual(ownerOfA, ClaudeOwner(account: "p", organization: "o1"))
+    }
+
     func testConsentLetsNothingElseBeReplaced() throws {
         for door in [Door.switching, .signingInToAnother, .capturing] {
             try reset()
