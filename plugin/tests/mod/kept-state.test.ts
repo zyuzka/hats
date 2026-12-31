@@ -426,7 +426,7 @@ describe('the time of the own clear', () => {
   })
 })
 
-describe('the own prompt after the clear, stopped by its own hook', () => {
+describe('the own prompt after the clear, stopped by the last check before it is sent', () => {
   const clearWithIdRead = async ($: any, scene: any, onIdRead: () => Promise<unknown>) => {
     useFile(scene)
     scene.world.onBoxRead = async (count: number) => {
@@ -438,7 +438,7 @@ describe('the own prompt after the clear, stopped by its own hook', () => {
     }
     await saveAndClear(scene)
   }
-  const getEndLines = (scene: any) => scene.world.logs.filter((line: string) => /^(drop|cleared)/.test(line))
+  const getEndLines = (scene: any) => scene.world.logs.filter((line: string) => /go on by itself|^(drop|cleared)/.test(line))
 
   test('a hook of the mod failed: the reason names it and what to type', { plugins: [TELL_DROPS] }, async ($, on) => {
     const scene = createScene($, { on })
@@ -449,7 +449,7 @@ describe('the own prompt after the clear, stopped by its own hook', () => {
     })
 
     expect(getEndLines(scene)).toEqual([
-      'drop: hats: a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"',
+      'a plugin hook failed, so the session does not go on by itself; the note is in context — type "continue"',
     ])
   })
 
@@ -461,7 +461,7 @@ describe('the own prompt after the clear, stopped by its own hook', () => {
     })
 
     expect(getEndLines(scene)).toEqual([
-      'drop: hats: another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"',
+      'another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"',
     ])
   })
 })

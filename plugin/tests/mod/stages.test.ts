@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import {
   NEXT_SESSION,
   NOTE_TEXT,
+  REFUSE_PROMPTS_OF_A_RUN,
   SESSION,
   STAGES,
   STAGE_FILE,
@@ -498,7 +499,7 @@ describe('the prompt after the own clear that did not enter', () => {
     expect(scene.world.logs.filter((line: string) => line.startsWith('cleared'))).toEqual([NOT_CONTINUED])
   })
 
-  test('refused by the own prompt hook: the reason itself says what to type, no second line', async ($, on) => {
+  test('stopped by the last check: the reason itself says what to type, no second line', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene)
     scene.world.onBoxRead = async (count: number) => {
@@ -509,6 +510,17 @@ describe('the prompt after the own clear that did not enter', () => {
 
     expect(scene.world.prompts).toEqual([scene.world.prompts[0]])
     expect(HOOK_FAILED_DROP).toContain('type "continue"')
+    expect(scene.world.logs.filter((line: string) => line.startsWith('cleared'))).toEqual([])
+  })
+
+  test('sent only after /clear has ended, as Claude Code 2.1.358 demands', { plugins: [REFUSE_PROMPTS_OF_A_RUN] }, async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene)
+
+    await saveAndClear(scene)
+
+    expect(scene.world.runs).toEqual(ANCHOR_AND_CLEAR)
+    expect(scene.world.prompts.filter((prompt: any) => prompt.origin?.asUser === true)).toHaveLength(1)
     expect(scene.world.logs.filter((line: string) => line.startsWith('cleared'))).toEqual([])
   })
 

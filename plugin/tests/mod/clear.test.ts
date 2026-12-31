@@ -1403,7 +1403,7 @@ describe('after the own /clear', () => {
     ])
   })
 
-  test('the session changes before the own prompt hook reads it: the plugin prompt is dropped', async ($, on) => {
+  test('the session changes before the plugin prompt is sent: not sent, and the reason is told', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.onBoxRead = async count => {
       if (count === 3) scene.world.sessionId = OTHER_SESSION
@@ -1416,6 +1416,7 @@ describe('after the own /clear', () => {
       RESTART_56,
       REQUEST_56,
       CLEARING,
+      'another session is open, so the cleared one does not go on by itself; open it with /resume and type "continue"',
     ])
   })
 

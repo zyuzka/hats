@@ -58,6 +58,27 @@ export const TELL_DROPS = {
   },
 }
 
+export const REFUSE_PROMPTS_OF_A_RUN = {
+  name: 'refuse-prompts-of-a-run',
+  tier: 'prepend' as const,
+  register(on: any) {
+    let running = 0
+    on('command.run', async (_: any, e: any, next: any) => {
+      running += 1
+      try {
+        return await next(e)
+      } finally {
+        running -= 1
+      }
+    })
+    on('prompt.submit', (_: any, e: any, next: any) => {
+      if (running > 0 && e.origin?.kind === 'plugin') throw new Error('prompt.submit: called from a command.run hook')
+
+      return next(e)
+    })
+  },
+}
+
 type Entry = { text: string; mtimeMs: number; kind: 'file' | 'dir' | 'other' }
 
 type SceneOptions = {

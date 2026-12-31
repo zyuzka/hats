@@ -189,7 +189,12 @@ async function tellAfterFailure($, current) {
 }
 
 async function onClearDone($, current) {
-  if (current.stage !== 'queued' || chain !== current) return
+  if (chain !== current) return
+  if (current.stage === 'clearing') {
+    await goOn($, current)
+    return
+  }
+  if (current.stage !== 'queued') return
   const id = await $.session.id().catch(() => null)
   if (current.stage !== 'queued') return
   if (typeof id !== 'string' || id === current.request.sessionId) {
@@ -289,6 +294,17 @@ async function goOn($, current) {
     tellUser($, DRAFT_AFTER_LINE)
     return
   }
+  const id = await $.session.id().catch(() => {
+    current.hasHookFailed = true
+    return null
+  })
+  if (current.stage !== 'clearing') return
+  const drop = findContinueDrop(current, id)
+  if (drop !== null) {
+    finish(current)
+    if (drop !== CONTINUE_DROPPED) tellUser($, drop.replace(/^hats: /, ''))
+    return
+  }
   current.stage = 'continuing'
   current.text = getContinueText(current.request.percent, current.tasks)
   $.prompt.submit({ text: current.text, asUser: true })
@@ -318,7 +334,6 @@ export async function runOwnClear($, e, next) {
   }
   current.newId = id
   await noteOwnClear($, current, current.ranAt)
-  await goOn($, current)
 
   return out
 }
