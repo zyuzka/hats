@@ -11,26 +11,32 @@ import handoff_state
 from handoff_clock import get_now, time_budget
 from handoff_consts import (
     ENDED_AGE,
+    ENDED_BEFORE_LIMIT,
     ENDED_BUDGET_S,
     ENDED_LIMIT,
     FUTURE_SPARE,
+    REFUSED_CLEARED_AGAIN,
     REFUSED_EXPIRED,
     REFUSED_OTHER_SESSION,
     REFUSED_UNDATED,
     SESSION_ID,
+    STAGE_LIMIT,
+    STAGES_FOLDER,
     STAMP,
     USER_LINE_START,
 )
-from handoff_files import get_small_json
+from handoff_files import get_small_json, usable
 from handoff_markers import get_ended_file, get_shown_age, marker_file, saved_time, session_id
 from handoff_paths import state_dir
 from handoff_proc import claude_process
+from handoff_requests import get_journal_entry, get_lines_from_end, get_open_journal, get_sent_time, get_until
 from handoff_runlog import write_trace
 from handoff_text import clip, get_shown, get_topic
-from hats_common import write_text_whole
+from hats_common import get_state_root, write_text_whole
 
 
 def get_refusal(
+    data,
     marker,
     session,
     seen,
@@ -38,6 +44,7 @@ def get_refusal(
     """The outcome that keeps the note back, or None; a check that fails gives the note as before and says so."""
     try:
         return find_refusal(
+            data,
             marker,
             session,
             seen,
@@ -48,6 +55,7 @@ def get_refusal(
 
 
 def find_refusal(
+    data,
     marker,
     session,
     seen,
@@ -62,7 +70,7 @@ def find_refusal(
     if saver is None:
         seen["ended"] = "no-session"
         return None
-    ended, reason = find_ended(
+    ended, reason, before = find_ended(
         marker,
         saved,
         now,
@@ -70,9 +78,84 @@ def find_refusal(
     if ended is None or ended == session:
         seen["ended"] = reason or "new-session"
         return None
-    seen["ended"] = "same" if ended == saver else "other"
+    if ended == saver:
+        seen["ended"] = "same"
+        return None
+    if is_branch(
+        data,
+        marker,
+        ended,
+        saved,
+    ):
+        seen["ended"] = "branch"
+        marker["_branch"] = ended
+        return None
+    seen["ended"] = "other"
 
-    return None if ended == saver else "other-session"
+    return "cleared-again" if saver in before else "other-session"
+
+
+def is_branch(
+    data,
+    marker,
+    ended,
+    saved,
+):
+    """Whether the session that ended is a copy (/branch) of the one that saved the note, made after the save.
+
+    /branch copies the conversation into the journal of a new session, so the output of the save itself stands there;
+    any other session of the process has no such output later than saved_at, or its own save would be the marker."""
+    given = data.get("transcript_path")
+    if not usable(given) or not os.path.isabs(given):
+        return False
+    fd, size = get_open_journal(os.path.join(os.path.dirname(given), ended + ".jsonl"))
+    if fd is None:
+        return False
+    name = os.path.basename(marker["_path"]).encode("utf-8")
+    try:
+        return any(name in line and is_save_output(
+            line,
+            marker,
+            saved,
+        ) for line in get_lines_from_end(
+            fd,
+            size,
+            get_until(),
+        ))
+    except TimeoutError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def is_save_output(
+    line,
+    marker,
+    saved,
+):
+    entry = get_journal_entry(line)
+    result = entry.get("toolUseResult") if entry else None
+    stdout = result.get("stdout") if isinstance(result, dict) else None
+    sent = get_sent_time(entry) if entry else None
+    if entry is None or entry.get("type") != "user" or not isinstance(stdout, str) or sent is None:
+        return False
+
+    return sent >= saved and f"marker: {marker['_path']}" in stdout.split("\n")
+
+
+def is_cleared_by_mod(marker):
+    """Whether the mod itself cleared the session right after this save: it lets no message in between them, and its
+    stage file says "cleared" before /clear runs."""
+    root, session, saved = get_state_root(), marker.get("session"), saved_time(marker)
+    if root is None or session is None or saved is None:
+        return False
+    state, data = get_small_json(os.path.join(root, STAGES_FOLDER, session + ".json"), STAGE_LIMIT)
+    if state != "ok" or not isinstance(data, dict) or data.get("stage") != "cleared":
+        return False
+    at, named = get_time(data.get("at")), data.get("marker")
+    is_this = isinstance(named, str) and os.path.basename(named) == os.path.basename(marker["_path"])
+
+    return is_this and at is not None and at >= saved and abs(get_now() - at) <= ENDED_AGE
 
 
 def find_ended(
@@ -80,22 +163,56 @@ def find_ended(
     saved,
     now,
 ):
-    """The session that this /clear ended, or None and why it is not known.
+    """The session that this /clear ended, or None and why it is not known, and the sessions that a /clear ended just
+    before it, after the save.
 
     A record older than the save, or than ENDED_AGE, is of an earlier /clear: SessionEnd of this one did not run
     or was cut short."""
     state, data = get_small_json(get_ended_file(marker["_path"]), ENDED_LIMIT)
     if state == "absent":
-        return None, "no-record"
-    if state != "ok" or not isinstance(data, dict):
-        return None, "bad-record"
-    session, at = data.get("session"), get_time(data.get("at"))
-    if not isinstance(session, str) or not SESSION_ID.fullmatch(session) or at is None:
-        return None, "bad-record"
-    if at < saved or now - at > ENDED_AGE or at - now > ENDED_AGE:
-        return None, "old-record"
+        return None, "no-record", ()
+    found = get_end(data) if state == "ok" else None
+    if found is None:
+        return None, "bad-record", ()
+    session, at = found
+    if at < saved or abs(now - at) > ENDED_AGE:
+        return None, "old-record", ()
+    before = [get_end(item) for item in get_before(data)]
 
-    return session, None
+    return session, None, {end[0] for end in before if end is not None and end[1] >= saved}
+
+
+def get_end(item):
+    """The session and the time of one record, or None when it is not one."""
+    if not isinstance(item, dict):
+        return None
+    session, at = item.get("session"), get_time(item.get("at"))
+    if not isinstance(session, str) or not SESSION_ID.fullmatch(session) or at is None:
+        return None
+
+    return session, at
+
+
+def get_before(data):
+    before = data.get("before")
+
+    return before if isinstance(before, list) else []
+
+
+def get_earlier_ends(path, now):
+    """The ends that lead to this one, newest first: each /clear at most ENDED_AGE after the one before it."""
+    state, data = get_small_json(path, ENDED_LIMIT)
+    found = get_end(data) if state == "ok" else None
+    if found is None or abs(now - found[1]) > ENDED_AGE:
+        return []
+
+    return [
+        {
+            "session": found[0],
+            "at": data["at"],
+        },
+        *get_before(data),
+    ][:ENDED_BEFORE_LIMIT]
 
 
 def get_time(value):
@@ -110,6 +227,7 @@ def get_refused_line(marker, refusal):
         "note-expired": REFUSED_EXPIRED.format(get_shown_age().days, get_shown(marker["saved_at"])),
         "note-undated": REFUSED_UNDATED,
         "other-session": REFUSED_OTHER_SESSION,
+        "cleared-again": REFUSED_CLEARED_AGAIN,
     }[refusal]
 
     return f"{USER_LINE_START} anchor \"{get_topic(marker)}\" not given — {reason}: {get_shown(marker['note'])}"
@@ -147,10 +265,15 @@ def record_ended(seen):
     marker_path = os.path.join(state_dir(), marker_file(*proc))
     if not os.path.isfile(marker_path):
         return
+    path, now = get_ended_file(marker_path), get_now()
     write_text_whole(
         state_dir(),
-        os.path.basename(get_ended_file(marker_path)),
-        json.dumps({"session": session_id(data), "at": get_now().strftime(STAMP)}),
+        os.path.basename(path),
+        json.dumps({
+            "session": session_id(data),
+            "at": now.strftime(STAMP),
+            "before": get_earlier_ends(path, now),
+        }),
     )
     seen.update(outcome="recorded", pid=proc[0])
 

@@ -12,6 +12,9 @@ FUTURE_SPARE = timedelta(minutes=5)
 ENDED_AGE = timedelta(minutes=2)
 ENDED_BUDGET_S = 1.0
 ENDED_LIMIT = 4 * 1024
+ENDED_BEFORE_LIMIT = 5
+STAGES_FOLDER = "session-thresholds"
+STAGE_LIMIT = 64 * 1024
 CLEAN_BUDGET_S = 0.5
 CLEAN_FIRST_SHARE = 0.6
 CLEAN_LIMIT = 20
@@ -201,6 +204,12 @@ REQUESTS_SOURCES = {
 REQUESTS_WORK_SOURCES = REQUESTS_SOURCES | {
     "suggestion_accepted",
 }
+WORK_TOOLS = {
+    "Agent",
+    "Bash",
+    "Edit",
+    "Write",
+}
 REQUESTS_NOT_TYPED = (
     "<bash-",
     "<command-",
@@ -230,13 +239,18 @@ REQUESTS_USER_LINE = "Hats handoff: continuing — your last request: «{}»"
 REFUSED_EXPIRED = "it was saved more than {} days ago ({})"
 REFUSED_UNDATED = "its save time cannot be read or is in the future"
 REFUSED_OTHER_SESSION = "another session of this Claude process saved it"
+REFUSED_CLEARED_AGAIN = "/clear ran again before the plugin gave it back to the first cleared session"
 OWN_FIRST = "[handoff] This session continues the note \"{}\", saved {} by this same Claude process{}: {}"
-OWN_FIRST_AFTER = (
-    "[handoff] The note \"{}\" was saved {} by this same Claude process{}; after the save the user sent {}, and the "
-    "note does not cover that work: {}"
+OWN_FIRST_AFTER = "[handoff] The note \"{}\" was saved {} by this same Claude process{}; {}: {}"
+AFTER_SENT = "after the save the user sent {}, and the note does not cover that work"
+AFTER_WENT_ON = "the session went on working after the save, and the note does not cover that work"
+AFTER_UNCHECKED = (
+    "whether the session went on working after the save could not be checked, so the note may not cover all of its work"
 )
 OWN_EDITED = " and changed after it was saved"
-USER_AFTER = "saved {}; {} came after it, and the note does not cover that work"
+USER_AFTER = "saved {}; {}"
+USER_AFTER_SENT = "{} came after it, and the note does not cover that work"
+USER_AFTER_UNCHECKED = "whether the session went on working after that could not be checked"
 USER_EDITED = "the note was changed after it was saved"
 ALL_VERIFIED = "quotes and numbers: quotes and arithmetic checked, other figures name a source that was not run"
 NOTHING_CHECKED = "quotes and numbers: none outside code and the header — nothing checked"

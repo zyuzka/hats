@@ -30,129 +30,23 @@ from handoff_consts import (
     REQUESTS_TEXT_LIMIT,
     REQUESTS_USER_LIMIT,
     REQUESTS_USER_LINE,
-    REQUESTS_WORK_SOURCES,
     SESSION_ID,
 )
 from handoff_files import usable
-from handoff_markers import saved_time
 from handoff_secrets import get_withheld
 from handoff_text import cap_middle, get_model_text, get_shown, get_units
 
 PASTE = re.compile(r'<pasted_content id="([^"\n]{0,64})">.*?</pasted_content id="\1">', re.DOTALL)
 PASTE_OPEN = "<pasted_content"
 PASTE_SHOWN = "[pasted text, not shown]"
+JOURNAL_TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?Z")
 PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 WHITESPACE = re.compile(r"\s+")
 
 
-def find_requests(data, marker, session, seen):
-    """The block's lines and the user's last message, or None; seen["requests"] says what happened."""
-    path, reason = find_journal(
-        data,
-        marker,
-        session,
-    )
-    if path is None:
-        seen["requests"] = reason
-        return None
-    try:
-        pairs = find_pairs(path, get_until())
-    except TimeoutError:
-        seen["requests"] = "late"
-        return None
-    except Exception as error:
-        seen.update(requests="error", requests_error=type(error).__name__)
-        return None
-    if pairs is None:
-        seen["requests"] = "no-journal"
-        return None
-    lines, shown = get_block(pairs, "Claude Code")
-    if lines is None:
-        seen["requests"] = "none"
-        return None
-    seen["requests"] = shown
-
-    return {
-        "lines": lines,
-        "last": pairs[-1][1],
-    }
-
-
-def find_work_after(
-    data,
-    marker,
-    session,
-    seen,
-):
-    """How many messages the user sent after the save and whether that is all of them, or None when there were
-    none or it is not known; seen["after"] says which."""
-    path, reason = find_journal(
-        data,
-        marker,
-        session,
-    )
-    if path is None:
-        seen["after"] = reason
-        return None
-    try:
-        count, end = find_count_after(
-            path,
-            saved_time(marker),
-            get_until(),
-        )
-    except Exception as error:
-        seen.update(after="error", after_error=type(error).__name__)
-        return None
-    is_whole = end == "reached"
-    seen["after"] = count if count or is_whole else end
-    if count and not is_whole:
-        seen["after_end"] = end
-
-    return (count, is_whole) if count else None
-
-
-def find_count_after(
-    path,
-    saved,
-    until,
-):
-    """The user's messages sent after `saved` on the journal's last chain, and how the walk ended: "reached" the
-    save or the session's start, "late", "not-reached" (the read limit or a gap in the chain), "no-time" (a message
-    whose time cannot be read, which is not counted), "no-journal"."""
-    fd, size = get_open_journal(path)
-    if fd is None:
-        return 0, "no-journal"
-    walk = {
-        "at": None,
-        "count": 0,
-        "end": None,
-        "past": "reached",
-    }
-    try:
-        for entry in get_chain(get_lines_from_end(
-            fd,
-            size,
-            until,
-        ), walk):
-            sent = get_sent_time(entry)
-            if sent is not None and sent <= saved:
-                return walk["count"], walk["past"]
-            if not is_user_work(entry):
-                continue
-            if sent is None:
-                walk["past"] = "no-time"
-            else:
-                walk["count"] += 1
-    except TimeoutError:
-        return walk["count"], "late"
-    finally:
-        os.close(fd)
-
-    return walk["count"], walk["end"]
-
-
 def get_chain(lines, walk):
-    """The entries of the journal's last chain, newest first; walk["end"] is set when they are over."""
+    """The entries of the journal's last chain, newest first; walk["end"] says how they ended: "start", the
+    session's first entry, or "not-reached", the read limit or a gap."""
     waiting = {}
     is_started = False
     for line in lines:
@@ -168,7 +62,7 @@ def get_chain(lines, walk):
             walk["at"] = get_parent(found)
             yield found
         if walk["at"] is None:
-            walk["end"] = walk["past"]
+            walk["end"] = "start"
             return
     walk["end"] = "not-reached"
 
@@ -176,16 +70,12 @@ def get_chain(lines, walk):
 def get_sent_time(entry):
     """The entry's time in whole seconds, as saved_at is written; None when it cannot be read."""
     stamp = entry.get("timestamp")
-    if not isinstance(stamp, str) or not stamp.endswith("Z"):
+    if not isinstance(stamp, str) or not JOURNAL_TIME.fullmatch(stamp):
         return None
     try:
         return datetime.strptime(stamp[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
     except ValueError:
         return None
-
-
-def is_user_work(entry):
-    return is_sent_by_user(entry, REQUESTS_WORK_SOURCES) and not is_not_request(get_message_text(entry).strip())
 
 
 def get_until():
@@ -201,7 +91,7 @@ def find_journal(
     marker,
     session,
 ):
-    old = marker.get("session")
+    old = marker.get("_branch") or marker.get("session")
     if not isinstance(old, str) or not SESSION_ID.fullmatch(old):
         return None, "no-session"
     if old == session:
@@ -263,60 +153,6 @@ def get_lines_from_end(
         yield rest
 
 
-def find_pairs(path, until):
-    """Up to three [paragraph or None, message] pairs, oldest first; None when the journal cannot be opened.
-
-    Raises TimeoutError past `until`."""
-    fd, size = get_open_journal(path)
-    if fd is None:
-        return None
-    try:
-        pairs = find_walked_pairs(get_lines_from_end(
-            fd,
-            size,
-            until,
-        ))
-        if time.monotonic() >= until:
-            raise TimeoutError
-        return pairs
-    finally:
-        os.close(fd)
-
-
-def find_walked_pairs(lines):
-    entries = {}
-    walk = {
-        "at": None,
-        "started": False,
-        "done": False,
-        "pairs": [],
-        "waiting": None,
-    }
-    for line in lines:
-        entry = get_entry(line)
-        if entry is None:
-            continue
-        entries[entry["uuid"]] = entry
-        if not walk["started"]:
-            walk.update(at=entry["uuid"], started=True)
-        set_walk_advanced(walk, entries)
-        if is_walk_done(walk):
-            break
-
-    return list(reversed(walk["pairs"]))
-
-
-def set_walk_advanced(walk, entries):
-    while walk["at"] in entries and not walk["done"]:
-        entry = entries.pop(walk["at"])
-        walk["at"] = entry["parent"]
-        set_walk_step(walk, entry)
-
-
-def is_walk_done(walk):
-    return walk["done"] or walk["at"] is None
-
-
 def set_walk_step(walk, entry):
     if entry["kind"] == "user" and len(walk["pairs"]) == REQUESTS_PAIR_LIMIT:
         walk["done"] = True
@@ -350,16 +186,12 @@ def get_parent(entry):
     return parent if isinstance(parent, str) and parent else None
 
 
-def get_entry(line):
-    entry = get_journal_entry(line)
-    if entry is None:
-        return None
+def get_entry(entry):
+    kind = get_kind(entry)
 
     return {
-        "uuid": entry["uuid"],
-        "parent": get_parent(entry),
-        "kind": get_kind(entry),
-        "text": get_entry_text(entry),
+        "kind": kind,
+        "text": "" if kind == "other" else get_entry_text(entry),
     }
 
 
@@ -422,8 +254,16 @@ def get_without_pastes(text):
 
 
 def get_message_text(entry):
+    return get_content_text(get_content(entry))
+
+
+def get_content(entry):
     message = entry.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
+
+    return message.get("content") if isinstance(message, dict) else None
+
+
+def get_content_text(content):
     if isinstance(content, str):
         return content
     if not isinstance(content, list):

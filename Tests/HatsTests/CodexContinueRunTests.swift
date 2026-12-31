@@ -172,6 +172,33 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertEqual(lines.map(\.0), ["codexContinue.done"])
     }
 
+    private func handedAndEnded(_ handedAt: String, _ endedAt: String) throws -> Bool {
+        var info = stat()
+        XCTAssertEqual(lstat(notes.appendingPathComponent("\(session).md").path, &info), 0)
+        let written = info.st_mtimespec.tv_sec * 1_000_000_000 + info.st_mtimespec.tv_nsec
+        let text = #"{"handed": \#(written), "handed_at": "\#(handedAt)", "stale": false}"#
+        try Data(text.utf8).write(to: notes.appendingPathComponent("\(session).state.json"))
+
+        return CodexNotes.isStale(for: session, endedAt: try XCTUnwrap(CodexContinue.findTime(endedAt)), in: notes)
+    }
+
+    func testAHandOverAndTheEndOfATurnInOneSecondAreOrdered() throws {
+        XCTAssertTrue(try handedAndEnded("2026-12-01T12:00:00.100Z", "2026-12-01T12:00:00.900Z"), "handed, then the turn ended")
+        XCTAssertFalse(try handedAndEnded("2026-12-01T12:00:00.900Z", "2026-12-01T12:00:00.100Z"), "the turn ended, then handed")
+    }
+
+    func testTimesInWholeSecondsAreStillRead() throws {
+        XCTAssertTrue(try handedAndEnded("2026-12-01T12:00:00Z", "2026-12-01T12:00:01Z"))
+        XCTAssertFalse(try handedAndEnded("2026-12-01T12:00:01Z", "2026-12-01T12:00:00Z"))
+        XCTAssertFalse(try handedAndEnded("2026-12-01T12:00:00Z", "2026-12-01T12:00:00.900Z"), "the order is not known")
+        XCTAssertFalse(try handedAndEnded("2026-12-01T12:00:00.900Z", "2026-12-01T12:00:00Z"), "the order is not known")
+        XCTAssertTrue(try handedAndEnded("2026-12-01T12:00:00.100Z", "2026-12-01T12:00:01Z"))
+    }
+
+    func testTheNoteOnContinuingNamesTheNoteItNeeds() {
+        XCTAssertTrue(HatsCopy.continueCodexNote.contains("a resume note written since its last compaction"))
+    }
+
     func testAStateWithoutAHandOverOrOneThatCannotBeReadChangesNothing() throws {
         try serviceIsUp()
         let state = notes.appendingPathComponent("\(session).state.json")

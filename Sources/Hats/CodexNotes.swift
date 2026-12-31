@@ -26,10 +26,13 @@ enum CodexNotes {
               let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let handed = fields["handed"] as? Int,
               handed == note.st_mtimespec.tv_sec * 1_000_000_000 + note.st_mtimespec.tv_nsec,
-              let handedAt = (fields["handed_at"] as? String).flatMap({ CodexContinue.stamps.date(from: $0) })
+              let stamp = fields["handed_at"] as? String,
+              let handedAt = CodexContinue.findTime(stamp)
         else { return false }
+        let isWholeSecond = CodexContinue.stamps.date(from: stamp) != nil
+        let end = isWholeSecond ? Date(timeIntervalSince1970: endedAt.timeIntervalSince1970.rounded(.down)) : endedAt
 
-        return handedAt < endedAt || fields["stale"] as? Bool == true
+        return handedAt < end || fields["stale"] as? Bool == true
     }
 
     static func hasNote(for session: String, in folder: URL) -> Bool {

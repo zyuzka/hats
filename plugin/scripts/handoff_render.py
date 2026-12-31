@@ -138,13 +138,6 @@ def get_rest_line(text, spans):
     return NOTE_SECRET_LINE.format(*get_found_lines(text, spans)[0]) + "."
 
 
-def get_after_words(after):
-    count, is_whole = after
-    noun = "message" if count == 1 else "messages"
-
-    return f"{count} {noun}" if is_whole else f"at least {count} {noun}"
-
-
 def get_own_first(marker):
     """The first line for the model; marker["_after"] and ["_edited"] say what happened after the save."""
     edited = OWN_EDITED if marker.get("_edited") else ""
@@ -155,7 +148,7 @@ def get_own_first(marker):
     ]
     path = get_model_path(marker["note"])
     if marker.get("_after"):
-        return OWN_FIRST_AFTER.format(*head, get_after_words(marker["_after"]), path)
+        return OWN_FIRST_AFTER.format(*head, marker["_after"]["model"], path)
 
     return OWN_FIRST.format(*head, path)
 

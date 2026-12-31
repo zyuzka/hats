@@ -12,10 +12,13 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **An old note no longer comes back after `/clear` as your current work.** The plugin gave back the last note of the
   Claude window whatever its age, also one that another session saved, and one you had long worked past. Now a
-  note older than **Keep resume notes**, one with no readable save time and one of another session stay back: you
-  see the reason and the path, and the file is not touched. When you sent messages after the save, the note comes
-  back with its time and their number, and says that it does not cover that work. A note changed after the save
-  says so. A note saved just before `/clear` comes back as before.
+  note older than **Keep resume notes** and one with no readable save time stay back, and so does one of another
+  session when the plugin knows which session `/clear` ended: you see the reason and the path, and the file is not
+  touched. When you sent messages after the save, the note comes back with its time and their number, and says that it does not
+  cover that work. It also says so when the session went on working by itself, and says when this could not be checked. A
+  note changed after the save says so. A note saved just before `/clear` comes back as before.
+- **`/clear` is no longer offered for a note past its term.** A session past its anchor threshold is asked to save
+  again instead.
 - **Codex: a note that has not changed since an earlier compaction says so.** The session gets it back with the time it
   was written, and Hats does not start a turn of its own from it.
 - **A login that Claude Code renews while Hats stores it is no longer lost.** Hats stores the login of the hat that comes

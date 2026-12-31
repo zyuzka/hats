@@ -23,6 +23,16 @@ enum CodexContinue {
     static let freshFor: TimeInterval = 10 * 60
     static let largestFile = 64 * 1024
     static let stamps = ISO8601DateFormatter()
+    static let exactStamps: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+
+        return formatter
+    }()
+
+    static func findTime(_ text: String) -> Date? {
+        exactStamps.date(from: text) ?? stamps.date(from: text)
+    }
 
     static func scan(_ folder: URL, now: Date) -> CodexWindowScan {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -94,7 +104,7 @@ enum CodexContinue {
               object["session"] as? String == session,
               let percent = object["percent"] as? Int
         else { return nil }
-        let stamp = (object["written_at"] as? String).flatMap { stamps.date(from: $0) }
+        let stamp = (object["written_at"] as? String).flatMap(findTime)
 
         return CodexWindowMark(
             session: session,

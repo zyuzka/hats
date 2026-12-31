@@ -44,6 +44,7 @@ HANDED_KEYS = (
     "handed",
     "handed_at",
     "stale",
+    "compacted",
 )
 KEEP_NOTES_DAYS = range(7, 366)
 DEFAULT_KEEP_DAYS = 30
@@ -132,6 +133,13 @@ def get_folder(path):
 
 def get_now_stamp():
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def get_exact_stamp():
+    """The time to a millisecond: Hats orders the end of a turn and a hand-over of the same second by it."""
+    now = time.time_ns() // 10 ** 6
+
+    return "%s.%03dZ" % (time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now // 1000)), now % 1000)
 
 
 def is_threshold(value, allowed):

@@ -33,7 +33,7 @@ from handoff_marks import (
     get_taken_kind,
 )
 from handoff_proc import get_pid_state, get_verdict
-from handoff_render import get_after_words, find_left_out, get_joined, get_kept, get_list_line, get_list_text
+from handoff_render import find_left_out, get_joined, get_kept, get_list_line, get_list_text
 from handoff_requests import get_user_request_line
 from handoff_text import cap_utf16, get_shown, get_topic, get_units
 
@@ -167,7 +167,7 @@ def get_took_output(mark, authors):
 
 def get_user_caveats(marker):
     after = marker.get("_after")
-    lines = [USER_AFTER.format(get_shown(marker["saved_at"]), get_after_words(after))] if after else []
+    lines = [USER_AFTER.format(get_shown(marker["saved_at"]), after["user"])] if after else []
 
     return lines + ([USER_EDITED] if marker.get("_edited") else [])
 

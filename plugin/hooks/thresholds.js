@@ -35,6 +35,7 @@ export const KEPT = {
   noteUnread: 'the note could not be read',
   noteChanged: 'the note changed after this session wrote it',
   noteGiven: 'the note was already given to another session',
+  noteExpired: 'the note is older than the term of the resume notes',
   noPlugin: 'the plugin files are not in place',
   handoffOff: 'HANDOFF_OFF=1 keeps the note from coming back after /clear',
   sessionChanged: 'the session changed',
@@ -86,6 +87,10 @@ const MARKER_NONEMPTY_FIELDS = [
   'note',
 ]
 
+const KEEP_DAYS = 30
+const KEEP_RANGE = { low: 7, high: 365 }
+const DAY_S = 24 * 60 * 60
+const FUTURE_SPARE_S = 5 * 60
 const PERCENT_RANGE = { low: 0, high: 100 }
 const WARN_RANGE = { low: 10, high: 94 }
 const SAVE_RANGE = { low: 11, high: 95 }
@@ -410,6 +415,23 @@ export const isMarkerFresh = (savedAt, askedAtMs) => {
   const seconds = getStampSeconds(savedAt)
 
   return seconds !== null && seconds >= Math.floor(askedAtMs / 1000)
+}
+
+export const findKeepDays = text => {
+  try {
+    const days = JSON.parse(text)?.keep_notes_days
+
+    return isWholeIn(days, KEEP_RANGE) ? days : KEEP_DAYS
+  } catch {
+    return KEEP_DAYS
+  }
+}
+
+export const isInTerm = (savedAt, term) => {
+  const seconds = getStampSeconds(savedAt)
+  const age = seconds === null ? null : Math.floor(term.now / 1000) - seconds
+
+  return age !== null && age >= -FUTURE_SPARE_S && age <= term.days * DAY_S
 }
 
 const isUsableText = value => typeof value === 'string' && value !== '' && !value.includes('\0')

@@ -34,7 +34,6 @@ from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
 from handoff_render import get_list_blocks, get_receiver, get_unlisted_line, render_own
-from handoff_requests import find_requests, find_work_after
 from handoff_taken import (
     find_plan,
     find_plan_temps,
@@ -47,6 +46,7 @@ from handoff_taken import (
     set_unlisted,
 )
 from handoff_text import clip, get_shown, get_topic
+from handoff_walk import find_journal_facts
 from hats_common import unattended
 
 
@@ -83,7 +83,7 @@ def cmd_start(seen):
         seen["pid"] = proc[0]
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
         given = handed_session(own[0]) if own and session else None
-        refusal = get_refusal(own[0], session, seen) if own and given is None else None
+        refusal = get_refusal(data, own[0], session, seen) if own and given is None else None
         if handoff_state.tell:
             set_unlisted(
                 proc,
@@ -121,13 +121,7 @@ def cmd_start(seen):
                 None,
             )
             return 0
-        own[0]["_requests"] = find_requests(
-            data,
-            own[0],
-            session,
-            seen,
-        )
-        own[0]["_after"] = find_work_after(
+        own[0]["_requests"], own[0]["_after"] = find_journal_facts(
             data,
             own[0],
             session,

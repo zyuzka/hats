@@ -3352,10 +3352,12 @@ same "реплики, отметка без номера: строка поль�
 has "реплики, отметка без номера: runs.log" '"requests": "no-session"' "$(tail -1 "$markers/runs.log")"
 reset; mine_fixed; same_plain=$(sid="$new_sid" start clear)
 same "реплики, отметка без номера: вывод совпадает с выводом без функции" "$same_plain" "$plain"
+# Журнал не прочитан: меняется только первая строка — она говорит, что работу после сохранения проверить не удалось.
+from_second() { printf '%s\n' "$1" | tail -n +2; }
 reset; mine_with_session "$old_sid"
-out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
-same "реплики, журнала нет: вывод как без функции" "$same_plain" "$out"
-same "реплики, журнала нет: строка пользователю прежняя" "Hats handoff: continuing anchor \"задача А\" — $real_note" "$(told)"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
+same "реплики, журнала нет: со второй строки вывод как без функции" "$(from_second "$same_plain")" "$(from_second "$out")"
+has "реплики, журнала нет: первая строка говорит, что проверить не удалось" "could not be checked" "$(printf '%s\n' "$out" | head -1)"
 has "реплики, журнала нет: runs.log" '"requests": "no-journal"' "$(tail -1 "$markers/runs.log")"
 make_journal "$foreign"; again
 out=$(START_EXTRA="$with_journal" sid="$old_sid" start clear)
@@ -3365,11 +3367,11 @@ again; out=$(sid="$new_sid" start clear)
 same "реплики, нет transcript_path: вывод как без функции" "$same_plain" "$out"
 has "реплики, нет transcript_path: runs.log" '"requests": "no-transcript-path"' "$(tail -1 "$markers/runs.log")"
 rm -f "$journal"; mkdir -p "$journal"; again
-out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
-same "реплики, на месте журнала папка: вывод как без функции" "$same_plain" "$out"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
+same "реплики, на месте журнала папка: со второй строки вывод как без функции" "$(from_second "$same_plain")" "$(from_second "$out")"
 rm -rf "$journal"; make_journal "$foreign" "$work/elsewhere.jsonl"; ln -s "$work/elsewhere.jsonl" "$journal"; again
-out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
-same "реплики, журнал — ссылка: не читается" "$same_plain" "$out"
+out=$(START_EXTRA="$with_journal" sid="$new_sid" CMP=0 start clear)
+same "реплики, журнал — ссылка: не читается" "$(from_second "$same_plain")" "$(from_second "$out")"
 rm -f "$journal" "$work/elsewhere.jsonl"
 mine_with_session "../x"; make_journal "$foreign"; again
 out=$(START_EXTRA="$with_journal" sid="$new_sid" start clear)
@@ -3413,7 +3415,7 @@ lines = []
 parent = None
 def add(entry):
     global parent
-    entry.update(parentUuid=parent, uuid="b%05d" % len(lines), isSidechain=False)
+    entry.update(parentUuid=parent, uuid="b%05d" % len(lines), isSidechain=False, timestamp="2026-12-20T10:00:00Z")
     lines.append(json.dumps(entry, ensure_ascii=False))
     parent = entry["uuid"]
 add({"type": "user", "message": {"role": "user", "content": "ДАЛЕКО"}, "origin": {"kind": "human"}, "promptSource": "typed"})
@@ -3436,15 +3438,17 @@ read_count=$(python3 -I -B - "$work/loose" "$journal" <<'EOF'
 import os
 import sys
 sys.path.insert(0, sys.argv[1])
-import handoff_requests
+import handoff_walk
 calls = []
 real = os.pread
 def counted(fd, size, offset):
     calls.append((offset, size))
     return real(fd, size, offset)
-handoff_requests.os.pread = counted
+os.pread = counted
 import time
-pairs = handoff_requests.find_pairs(sys.argv[2], time.monotonic() + 5)
+from datetime import datetime, timezone
+walk, _ = handoff_walk.get_walks(sys.argv[2], datetime(2026, 1, 1, tzinfo=timezone.utc), "/x/n.md", time.monotonic() + 5)
+pairs = walk["pairs"][::-1]
 spans = sorted(calls)
 overlap = any(a[0] + a[1] > b[0] for a, b in zip(spans, spans[1:]))
 print(sum(size for _, size in calls) <= 8 * 1024 * 1024, not overlap, pairs[-1][1] if pairs else None)
@@ -3458,11 +3462,11 @@ late=$(python3 -I -B - "$work/loose" "$journal" "$jdir/$new_sid.jsonl" <<'EOF'
 import sys
 import time
 sys.path.insert(0, sys.argv[1])
-import handoff_requests
+import handoff_walk
 import handoff_state
 handoff_state.deadline = time.monotonic() - 1
 seen = {}
-found = handoff_requests.find_requests({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666"}, "new", seen)
+found = handoff_walk.find_journal_facts({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666", "saved_at": "2026-12-20T10:00:00Z", "note": "/x/n.md"}, "new", seen)[0]
 print(found, seen.get("requests"))
 EOF
 )
@@ -3507,15 +3511,13 @@ has "служебный ответ без пометки: абзац — нас�
 lacks "служебный ответ без пометки: его в блоке нет" "No response requested." "$out"
 same "служебные тексты: копия совпадает с window_fill_count" "True" "$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import handoff_consts, window_fill_count; print(handoff_consts.REQUESTS_SYNTHETIC_TEXTS == window_fill_count.SYNTHETIC_TEXTS)' "$plugin_root/scripts" 2>&1)"
 make_journal '[["agent", "абзац"], ["human", "просьба"]]'
-same "реплики, срок вышел после последнего чтения: TimeoutError" "TimeoutError" "$(python3 -I -B -c 'import itertools, sys
+same "реплики, срок вышел после последнего чтения: late" "late" "$(python3 -I -B -c 'import datetime, itertools, sys
 sys.path.insert(0, sys.argv[1])
-import handoff_requests
+import handoff_walk
 ticks = itertools.chain([0.0], itertools.repeat(100.0))
-handoff_requests.time.monotonic = lambda: next(ticks)
-try:
-    print(handoff_requests.find_pairs(sys.argv[2], 1.0))
-except TimeoutError:
-    print("TimeoutError")' "$work/loose" "$journal" 2>&1)"
+handoff_walk.time.monotonic = lambda: next(ticks)
+saved = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+print(handoff_walk.get_walks(sys.argv[2], saved, "/x/n.md", 1.0)[0]["end"])' "$work/loose" "$journal" 2>&1)"
 
 # Строки-заглушки Claude Code (модель <synthetic>, isApiErrorMessage) — не абзац, который пользователь видел.
 reset; mine_with_session "$old_sid"
@@ -3535,11 +3537,11 @@ reset; mine_with_session "$old_sid"; make_journal "$foreign"
 short=$(python3 -I -B - "$work/loose" "$journal" "$jdir/$new_sid.jsonl" <<'EOF'
 import sys
 sys.path.insert(0, sys.argv[1])
-import handoff_requests
-real = handoff_requests.os.pread
-handoff_requests.os.pread = lambda fd, size, offset: real(fd, size, offset)[:-1]
+import handoff_walk
+real = handoff_walk.os.pread
+handoff_walk.os.pread = lambda fd, size, offset: real(fd, size, offset)[:-1]
 seen = {}
-found = handoff_requests.find_requests({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666"}, "new", seen)
+found = handoff_walk.find_journal_facts({"transcript_path": sys.argv[3]}, {"session": "0d5e1c2a-1111-4222-8333-944455556666", "saved_at": "2026-12-20T10:00:00Z", "note": "/x/n.md"}, "new", seen)[0]
 print(found, seen.get("requests"), seen.get("requests_error"))
 EOF
 )
@@ -3600,10 +3602,72 @@ has "читатель и реплики: блок у модели" "| user: че
 # is the fixed point below, and each call names its own now (get_now of handoff_clock.py). BODY-LINE is a line of the
 # note's body: a note that is not given leaves no piece of it anywhere in the output.
 saved_point="2026-12-01T12:00:00Z"
-stale_reset() {  # stale_reset [keep_notes_days] — a note with BODY-LINE, no marker; no thresholds file without the argument
+said() {  # said <file> <time|kind|text>... — the journal of the session, one chain; kinds: human, queued, taken, image, peer, agent, gap;
+  # mid, mid-image, mid-peer — sent in the middle of a turn; same — the message of the step before it once more; skill, by-mod,
+  # builtin — a command; task — a turn a background task started; call — <tool>:<command or path>; steps — the command
+  # that lists the own steps, with its output; saved — the output of save
+  mkdir -p "$jdir"
+  python3 -I - "$@" <<'EOF'
+import json
+import sys
+OWN = 'sh "/p/scripts/py.sh" "/p'
+SOURCES = {"human": "typed", "queued": "queued", "taken": "suggestion_accepted", "image": "typed"}
+lines, parent = [], None
+def put(entry):
+    lines.append(json.dumps(dict({"parentUuid": parent, "isSidechain": False}, **entry), ensure_ascii=False))
+for index, step in enumerate(sys.argv[2:]):
+    at, kind, text = step.split("|", 2)
+    entry = {"parentUuid": parent, "isSidechain": False, "uuid": "w%d" % index, "timestamp": at}
+    if kind in ("mid", "mid-image", "mid-peer"):
+        prompt = [{"type": "image", "source": {}}] if kind == "mid-image" else text
+        entry.update(type="attachment", attachment={
+            "type": "queued_command", "commandMode": "prompt", "prompt": prompt, "source_uuid": "s%d" % index,
+            "delivery_id": "d%d" % index, "origin": {"kind": "peer" if kind == "mid-peer" else "human"}})
+    elif kind == "same":
+        entry.update(type="user", message={"role": "user", "content": text}, origin={"kind": "human"}, promptSource="queued",
+                     deliveryId="d%d" % (index - 1))
+    elif kind in ("skill", "by-mod"):
+        entry.update(type="user", message={"role": "user", "content": "<command-message>%s</command-message>\n<command-name>/%s</command-name>" % (text, text)})
+        if kind == "by-mod":
+            entry.update(origin={"kind": "plugin"})
+    elif kind == "builtin":
+        entry.update(type="user", message={"role": "user", "content": "<command-name>/%s</command-name>\n<command-message>%s</command-message>" % (text, text)})
+    elif kind == "task":
+        entry.update(type="user", message={"role": "user", "content": "<task-notification>x</task-notification>"}, origin={"kind": "task-notification"}, promptSource="system")
+    elif kind in ("call", "steps"):
+        name, _, given = text.partition(":") if kind == "call" else ("Bash", "", OWN + '/scripts/anchor-steps.py"')
+        field = "command" if name in ("Bash", "Agent") else "file_path"
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "tool_use", "id": "t%d" % index, "name": name, "input": {field: given}}]})
+        if kind == "steps":
+            put(entry)
+            parent = entry["uuid"]
+            entry = {"parentUuid": parent, "isSidechain": False, "uuid": "r%d" % index, "timestamp": at, "type": "user",
+                     "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t%d" % index, "content": text.replace("/", "\n")}]}}
+    elif kind == "saved":
+        entry.update(type="user", message={"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]}, toolUseResult={"stdout": text + "\nindex updated", "stderr": ""})
+    elif kind in SOURCES:
+        content = [{"type": "image", "source": {}}] if kind == "image" else text
+        entry.update(type="user", message={"role": "user", "content": content}, origin={"kind": "human"}, promptSource=SOURCES[kind])
+    elif kind == "peer":
+        entry.update(type="user", message={"role": "user", "content": text}, origin={"kind": "peer"}, promptSource="system")
+    else:
+        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "text", "text": text}]})
+    parent = "gone" if kind == "gap" else entry["uuid"]
+    lines.append(json.dumps(entry, ensure_ascii=False))
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+EOF
+}
+before_save="2026-12-01T11:50:00.100Z|human|сделай отчёт"
+anchor_word="2026-12-01T11:59:50.000Z|human|анкор"
+at_save="2026-12-01T12:00:00.900Z|agent|записка сохранена"
+later="2026-12-01T12:20:00.000Z|human|раз"
+# stale_reset [keep_notes_days] — a note with BODY-LINE, no marker, a journal whose last entry is of the save; no
+# thresholds file without the argument
+stale_reset() {
   reset; hats_home=$(mktemp -d "$work/hats.XXXXXX")
   if [ -n "${1:-}" ]; then printf '{"keep_notes_days": %s}' "$1" >"$hats_home/window-thresholds.json"; fi
-  printf '## NOW\n\nBODY-LINE\n' >"$note"
+  printf '## NOW\n\nBODY-LINE\n' >"$note"; said "$journal" "$at_save"
 }
 own_mark="4242-Mon-Nov-9-10-00-00-2026"
 stale_marker() {  # stale_marker <saved_at> <session or -> [sha256] — the marker of the own process, under its own name
@@ -3730,37 +3794,22 @@ same "hooks.json: the ended command as written, through sh -c, records the sessi
   "$rc $out $(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["session"])' "$markers/$own_mark.ended" 2>&1)"
 
 # messages of the user after the save: given, the first line names the time and the number, no «continues»
-said() {  # said <file> <time|kind|text>... — the journal of the session, one chain; kinds: human, queued, taken, image, peer, agent, gap
-  mkdir -p "$jdir"
-  python3 -I - "$@" <<'EOF'
-import json
-import sys
-SOURCES = {"human": "typed", "queued": "queued", "taken": "suggestion_accepted", "image": "typed"}
-lines, parent = [], None
-for index, step in enumerate(sys.argv[2:]):
-    at, kind, text = step.split("|", 2)
-    entry = {"parentUuid": parent, "isSidechain": False, "uuid": "w%d" % index, "timestamp": at}
-    if kind in SOURCES:
-        content = [{"type": "image", "source": {}}] if kind == "image" else text
-        entry.update(type="user", message={"role": "user", "content": content}, origin={"kind": "human"}, promptSource=SOURCES[kind])
-    elif kind == "peer":
-        entry.update(type="user", message={"role": "user", "content": text}, origin={"kind": "peer"}, promptSource="system")
-    else:
-        entry.update(type="assistant", message={"role": "assistant", "content": [{"type": "text", "text": text}]})
-    parent = "gone" if kind == "gap" else entry["uuid"]
-    lines.append(json.dumps(entry, ensure_ascii=False))
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    f.write("\n".join(lines) + "\n")
-EOF
+went_on="the session went on working after the save, and the note does not cover that work"
+unchecked="whether the session went on working after the save could not be checked, so the note may not cover all of its work"
+after_line() {  # after_line <words> — «went-on», «unchecked» or how many messages
+  local words="after the save the user sent $1, and the note does not cover that work"
+  if [ "$1" = went-on ]; then words="$went_on"; elif [ "$1" = unchecked ]; then words="$unchecked"; fi
+  printf '[handoff] The note "задача А" was saved %s by this same Claude process; %s: %s' "$saved_point" "$words" "$real_note"
 }
-before_save="2026-12-01T11:50:00.100Z|human|сделай отчёт"
-anchor_word="2026-12-01T11:59:50.000Z|human|анкор"
-at_save="2026-12-01T12:00:00.900Z|agent|записка сохранена"
-later="2026-12-01T12:20:00.000Z|human|раз"
-after_line() { printf '[handoff] The note "задача А" was saved %s by this same Claude process; after the save the user sent %s, and the note does not cover that work: %s' "$saved_point" "$1" "$real_note"; }
-after_case() {  # after_case <label> <words or -> <runs.log after> <steps...> — «-»: the first line as before
+mod_cleared() {  # mod_cleared <at> [stage] [marker] — the stage file of the mod for the session that saved the note
+  mkdir -p "$hats_home/session-thresholds"
+  printf '{"session": "%s", "stage": "%s", "marker": "%s", "at": "%s"}' "$old_sid" "${2:-cleared}" "${3:-$markers/$own_mark.json}" "$1" \
+    >"$hats_home/session-thresholds/$old_sid.json"
+}
+after_case() {  # after_case <label> <words or -> <runs.log after> <steps...> — «-»: the first line as before; MOD — arguments of mod_cleared
   local label="$1" words="$2" logged="$3" want; shift 3
   stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$@"
+  if [ -n "${MOD:-}" ]; then mod_cleared $MOD; fi
   start_at "2026-12-01T13:00:00Z" >"$work/after.txt"; out=$(cat "$work/after.txt")
   if [ "$words" = - ]; then want="$first_line"; else want=$(after_line "$words"); fi
   same "$label: the first line" "$want" "$(printf '%s\n' "$out" | head -1)"
@@ -3776,19 +3825,107 @@ same "one message: the user gets the time and the number" "Hats handoff: anchor 
 Hats handoff: continuing — your last request: «теперь другое»" "$(told)"
 after_case "typed, queued, a suggestion, an image; not a command, the anchor word or another session" "4 messages" 4 \
   "$before_save" "$at_save" "$later" "2026-12-01T12:21:00.000Z|queued|два" \
-  "2026-12-01T12:22:00.000Z|taken|три" "2026-12-01T12:23:00.000Z|image|" "2026-12-01T12:24:00.000Z|human|<command-name>/clear</command-name>" \
+  "2026-12-01T12:22:00.000Z|taken|три" "2026-12-01T12:23:00.000Z|image|" "2026-12-01T12:24:00.000Z|builtin|clear" \
   "2026-12-01T12:25:00.000Z|human|Якорь" "2026-12-01T12:26:00.000Z|peer|чужое"
 after_case "one second after the save counts, the same second does not" "1 message" 1 \
   "2026-12-01T12:00:00.999Z|human|в ту же секунду" "2026-12-01T12:00:01.000Z|human|через секунду"
 after_case "the chain breaks after a message: at least" "at least 1 message" 1 "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "$later"
 same "the chain breaks after a message: runs.log says why" '"not-reached"' "$(log_field after_end)"
-after_case "the chain breaks before any message: not known, as before" - '"not-reached"' "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
-after_case "a message whose time cannot be read: not known, as before" - '"no-time"' "$before_save" "когда-то|human|раз"
+after_case "the chain breaks before any message: said so" unchecked '"not-reached"' "$before_save" "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
+same "not known: the user gets it too" "Hats handoff: anchor \"задача А\" — $real_note
+   saved $saved_point; whether the session went on working after that could not be checked" "$(told)"
+for broken_time in "когда-то" "2026-12-01T12:20:00brokenZ" "2026-12-01T12:20:00.Z" "2026-12-01T12:20:00.000Zx" "2026-13-01T12:20:00.000Z"; do
+  after_case "a message with the time «${broken_time}»: said so" unchecked '"no-time"' "$before_save" "$broken_time|human|раз"
+done
 after_case "the whole journal is after the save" "1 message" 1 "$later"
 
-# the journal cannot be read: the text of before, the reason in runs.log
+# a message sent in the middle of a turn, a message written twice, the user's commands
+after_case "a message in the middle of a turn, one with an image; not one of another session or the anchor word" "2 messages" 2 "$before_save" "$at_save" \
+  "2026-12-01T12:20:00.000Z|mid|и тесты" "2026-12-01T12:21:00.000Z|mid-image|" "2026-12-01T12:22:00.000Z|mid-peer|чужое" "2026-12-01T12:23:00.000Z|mid|Анкор"
+after_case "one message in both forms counts once" "1 message" 1 "$before_save" "$at_save" "2026-12-01T12:20:00.000Z|mid|и тесты" "2026-12-01T12:20:01.000Z|same|и тесты"
+after_case "a command of a skill is work" "1 message" 1 "$before_save" "$at_save" "2026-12-01T12:20:00.000Z|skill|bmad-build"
+after_case "a built-in command, the anchor command and one a mod ran are not" - 0 "$before_save" "$at_save" \
+  "2026-12-01T12:20:00.000Z|builtin|model" "2026-12-01T12:21:00.000Z|builtin|compact" "2026-12-01T12:22:00.000Z|skill|hats:anchor" "2026-12-01T12:23:00.000Z|by-mod|other:thing"
+
+# the session went on by itself after the save: calls that work on the task, not the steps of the anchor
+own_script='sh "/p/scripts/py.sh" "/p/scripts'
+for call in "Edit:/work/a.py" "Write:/work/a.py" "Bash:make test" "Agent:x" "Bash:$own_script/handoff.py\" check /n && make" "Bash:git -C /r status -sb; make" "Bash:git commit -m x"; do
+  after_case "the turn went on after the save, «${call}»" went-on 0 "$before_save" "$anchor_word" "$at_save" "2026-12-01T12:00:05.000Z|call|$call" "2026-12-01T12:00:09.000Z|agent|готово"
+  same "the turn went on, «${call}»: runs.log" true "$(log_field went_on)"
+done
+same "the turn went on: the user line" "Hats handoff: anchor \"задача А\" — $real_note
+   saved $saved_point; $went_on
+Hats handoff: continuing — your last request: «сделай отчёт»" "$(told)"
+after_case "a background task started a turn that worked" went-on 0 "$before_save" "$at_save" "2026-12-01T12:05:00.000Z|task|" "2026-12-01T12:05:05.000Z|call|Edit:/work/a.py"
+after_case "the steps of the anchor after the save are not work" - 0 "$before_save" "$anchor_word" "$at_save" \
+  "2026-12-01T12:00:02.000Z|call|Read:$mem/MEMORY.md" "2026-12-01T12:00:03.000Z|call|Edit:$real_mem/MEMORY.md" "2026-12-01T12:00:04.000Z|call|Edit:$real_note" \
+  "2026-12-01T12:00:05.000Z|call|Bash:$own_script/handoff.py\" save --note \"/n.md\" --topic \"a; b\" 2>&1" \
+  "2026-12-01T12:00:06.000Z|steps|before anchor: none/after anchor: none" "2026-12-01T12:00:07.000Z|call|Bash:git status -sb" \
+  "2026-12-01T12:00:08.000Z|call|Bash:git -C /r log --oneline origin/main.. | wc -l" "2026-12-01T12:00:09.000Z|call|Bash:git stash list"
+after_case "the user's own steps after the anchor are not work" - 0 "$before_save" "$anchor_word" "$at_save" \
+  "2026-12-01T12:00:06.000Z|steps|after anchor:/- skill:daily-journal" "2026-12-01T12:00:07.000Z|call|Write:/vault/day.md" "2026-12-01T12:00:08.000Z|call|Bash:git commit -m x"
+after_case "a turn after the own steps is work" went-on 0 "$before_save" "$anchor_word" "$at_save" \
+  "2026-12-01T12:00:06.000Z|steps|after anchor:/- skill:daily-journal" "2026-12-01T12:05:00.000Z|task|" "2026-12-01T12:05:05.000Z|call|Bash:make"
+
+# the mod cleared the session itself, right after the save: the text of before, also when the check cannot be made
+mod_at="2026-12-01T12:59:50Z"
+MOD="$mod_at" after_case "cleared by the mod, the walk is cut short" - '"not-reached"' "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
+same "cleared by the mod: runs.log" '"mod"' "$(log_field cleared_by)"
+MOD="$mod_at" after_case "cleared by the mod, a call in the turn of the anchor" - 0 "$before_save" "$at_save" "2026-12-01T12:00:05.000Z|call|Bash:grep -n x /n"
+MOD="$mod_at" after_case "cleared by the mod, a later turn worked" went-on 0 "$before_save" "$at_save" "2026-12-01T12:05:00.000Z|task|" "2026-12-01T12:05:05.000Z|call|Bash:make"
+MOD="$mod_at" after_case "cleared by the mod, a message after the save" "1 message" 1 "$before_save" "$at_save" "$later"
+for mod in "2026-12-01T12:57:59Z" "$mod_at kept" "$mod_at cleared /x/1-other.json" "garbage"; do
+  MOD="$mod" after_case "a stage file of something else («${mod}»)" unchecked '"not-reached"' "2026-12-01T12:10:00.000Z|gap|x" "2026-12-01T12:20:00.000Z|agent|ответ"
+done
+
+# /branch after the save: the session that ended is a copy of the one that saved, with the output of the save in it
+marker_line="marker: $markers/$own_mark.json"
+branch_journal="$jdir/$s2.jsonl"
+branch_case() {  # branch_case <label> <steps of the journal of S2...> — S1 saved, /clear ended S2
+  local label="$1"; shift
+  stale_reset; stale_marker "$saved_point" "$old_sid"; said "$branch_journal" "$@"; ended_at "2026-12-01T12:59:59Z" "$s2" >/dev/null
+  start_at "2026-12-01T13:00:00Z" >"$work/after.txt"; out=$(cat "$work/after.txt")
+}
+branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|$marker_line" "$at_save"
+same "/branch after the save: given, the first line as before" "$first_line" "$(printf '%s\n' "$out" | head -1)"
+same "/branch after the save: runs.log" '"branch"' "$(log_field ended)"
+has "/branch after the save: the last messages come from the branch" "| user: сделай отчёт" "$out"
+branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|$marker_line" "$at_save" "$later"
+same "/branch after the save, a message in the branch" "$(after_line "1 message")" "$(printf '%s\n' "$out" | head -1)"
+branch_case "x" "$before_save" "$at_save" "$later"
+refused "a session without the output of the save" "$out" other-session "$other_reason"
+branch_case "x" "2026-12-01T11:59:59.900Z|saved|$marker_line" "$later"
+refused "an earlier save of the other session" "$out" other-session "$other_reason"
+branch_case "x" "$before_save" "2026-12-01T12:00:00.500Z|saved|marker: /other/$own_mark.json" "2026-12-01T12:20:00.000Z|human|$marker_line"
+refused "the path of the marker in other words" "$out" other-session "$other_reason"
+
+# two /clear in a row: the first one had no time to hand the note over
+again_reason="/clear ran again before the plugin gave it back to the first cleared session"
+s3="22222222-3333-4333-8444-955566667777"
 stale_reset; stale_marker "$saved_point" "$old_sid"
-same "no journal: the first line as before" "$first_line" "$(start_at "2026-12-01T13:00:00Z" | head -1)"
+ended_at "2026-12-01T12:10:00Z" "$old_sid" >/dev/null; ended_at "2026-12-01T12:10:03Z" "$s2" >/dev/null
+out=$(start_at "2026-12-01T12:10:04Z"); refused "two /clear in a row" "$out" cleared-again "$again_reason"
+ended_at "2026-12-01T12:10:05Z" "$s3" >/dev/null
+out=$(start_at "2026-12-01T12:10:06Z"); refused "three /clear in a row" "$out" cleared-again "$again_reason"
+stale_reset; stale_marker "$saved_point" "$old_sid"
+ended_at "2026-12-01T12:10:00Z" "$old_sid" >/dev/null; ended_at "2026-12-01T12:12:01Z" "$s2" >/dev/null
+out=$(start_at "2026-12-01T12:12:02Z"); refused "a /clear more than 2 minutes after the first" "$out" other-session "$other_reason"
+stale_reset; stale_marker "$saved_point" "$old_sid"
+ended_at "2026-12-01T11:59:59Z" "$old_sid" >/dev/null; ended_at "2026-12-01T12:00:30Z" "$s2" >/dev/null
+out=$(start_at "2026-12-01T12:00:31Z"); refused "the first /clear was before the save" "$out" other-session "$other_reason"
+
+# one reading of the journal for the messages and for the count
+stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$before_save" "$at_save" "$later"
+start_at "2026-12-01T13:00:00Z" "$new_sid" "read = os.pread
+def counted(*args):
+    open('$work/reads.txt', 'a').write('read\\n')
+    return read(*args)
+os.pread = counted" >/dev/null
+same "the journal is read once for both" "1" "$(grep -c read "$work/reads.txt")"
+
+# the journal cannot be read: said so, the reason in runs.log
+stale_reset; stale_marker "$saved_point" "$old_sid"; rm "$journal"
+same "no journal: the first line says so" "$(after_line unchecked)" "$(start_at "2026-12-01T13:00:00Z" | head -1)"
 same "no journal: runs.log" '"no-journal"' "$(log_field after)"
 for broken in 'KeyError|"error"' 'TimeoutError|"late"'; do
   stale_reset; stale_marker "$saved_point" "$old_sid"; said "$journal" "$before_save" "$later"
@@ -3796,7 +3933,7 @@ for broken in 'KeyError|"error"' 'TimeoutError|"late"'; do
     raise ${broken%%|*}
     yield
 swap(\"get_lines_from_end\", broken)")
-  same "the walk failed (${broken%%|*}): the first line as before" "$first_line" "$(printf '%s\n' "$out" | head -1)"
+  same "the walk failed (${broken%%|*}): the first line says so" "$(after_line unchecked)" "$(printf '%s\n' "$out" | head -1)"
   same "the walk failed (${broken%%|*}): runs.log" "${broken##*|}" "$(log_field after)"
 done
 

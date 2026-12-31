@@ -25,12 +25,15 @@ the user. The path, in the text for the model and in the user's line, goes throu
 
 A note that did not change since an earlier compaction (finding K4): every hand-over leaves in
 <session id>.state.json "handed" (the note's st_mtime_ns), "handed_at" (the time) and "stale" (whether that note had
-been handed back before, unchanged). When the note's st_mtime_ns is still the one of the last hand-over, the text
+been handed back before, unchanged) and "compacted" (which compaction it was). When the note's st_mtime_ns is still the one of the last hand-over, the text
 says when the note was written and that a compaction already came after it, so it does not cover the work since;
 the user's line says the same, and the journal line carries "stale": true. Hats reads the three fields
 (CodexNotes.swift) and starts no turn of its own from such a note. A state without them, one written by an earlier
 version included, gives the text of before; a state that is there and cannot be read does too, and goes to the
-journal as state-unreadable.
+journal as state-unreadable. A note that is not there or cannot be read leaves these fields as they were.
+The hook run twice for one compaction is not a second compaction: find_compaction takes the time of the session
+file's last `compacted` line, only when no answer or call of the model stands after it, and the same time as at the
+last hand-over leaves the fields as they were. Without such a line the hand-over counts as a new compaction.
 
 With a note, the user's last messages from the session file Codex wrote (transcript_path of the hook's
 input) go first, before the line that says where the note is, and the user line gets a second line with the
@@ -52,7 +55,7 @@ import hats_codex as hats
 from note_file import NOTE_LIMIT, READ_LIMIT, read_note
 from note_secrets import get_head_whole
 from note_text import LINE_BREAK, get_model_path, get_shown
-from user_requests import find_requests, get_user_request_line
+from user_requests import find_compaction, find_requests, get_user_request_line
 
 SCRIPT = "note_back"
 QUOTE = "> "
@@ -159,21 +162,37 @@ def get_state(notes, session):
     return state or {}
 
 
+def find_compaction_or_none(data):
+    try:
+        return find_compaction(data)
+    except Exception as error:
+        hats.journal(SCRIPT, "SessionStart", "compaction-unknown", error=type(error).__name__)
+        return None
+
+
 def set_handed(
     notes,
     session,
     note,
+    compaction,
 ):
     """Arms the warning again and records this hand-over; note["stale"] says the note was handed back before."""
-    state = {"announced": False, "loud": 0}
+    last = hats.get_handed(get_state(notes, session))
     if note is not None:
-        note["stale"] = get_state(notes, session).get("handed") == note["mtime_ns"]
-        state.update(
-            handed=note["mtime_ns"],
-            handed_at=hats.get_now_stamp(),
-            stale=note["stale"],
-        )
-    hats.write_whole(notes, session + ".state.json", state)
+        is_same = last.get("handed") == note["mtime_ns"]
+        is_repeat = is_same and compaction is not None and last.get("compacted") == compaction
+        note["stale"] = last.get("stale") is True if is_repeat else is_same
+        last = last if is_repeat else {
+            "handed": note["mtime_ns"],
+            "handed_at": hats.get_exact_stamp(),
+            "stale": note["stale"],
+            "compacted": compaction,
+        }
+    hats.write_whole(notes, session + ".state.json", {
+        "announced": False,
+        "loud": 0,
+        **last,
+    })
 
 
 def run(data):
@@ -193,6 +212,7 @@ def run(data):
             notes,
             session,
             note,
+            find_compaction_or_none(data),
         )
     if note is None:
         hats.journal(

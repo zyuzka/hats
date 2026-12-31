@@ -306,7 +306,8 @@ has never run):
   not text you approved. The turn Hats starts after the compaction is not counted as yours. You see a second
   line, `Hats handoff: continuing — your last request: «…»`.
 - When the note has not changed since an earlier compaction, it still comes back, but both you and the model read
-  when it was written and that it does not cover the work since then.
+  when it was written and that it does not cover the work since then. The hook run twice for one compaction does
+  not count as an earlier one.
 - After the compaction the warning comes again the next time the window passes the warning threshold.
 
 The fill the hook sees is the input of the last answer over the model's window, from Codex's own session
@@ -398,7 +399,8 @@ Hats compacts only when Codex has not.
 Hats does this once per crossing: the same thread gets it again only after its window was below the warning
 threshold. A turn that ended more than 10 minutes ago is left alone. Both thresholds must be on. Without a
 note file the thread is left alone (`skipped reason=noNote`), and so is one whose note has not changed since an
-earlier compaction (`skipped reason=staleNote`): Codex still compacts it, but the next message is yours. When the compaction does not end within 60
+earlier compaction (`skipped reason=staleNote`): Hats neither compacts it nor starts a turn, Codex compacts it by its own rules, and
+the next message is yours. When the compaction does not end within 60
 seconds (`compactTimeout`), no turn starts, and Hats does not try that thread again until its window falls
 below the warning threshold. Hats keeps in memory which threads it continued; after a restart of Hats it
 has forgotten them, so a thread whose turn ended past the threshold less than 10 minutes before may be
@@ -556,12 +558,17 @@ the file stays where it is:
 - a save time more than 5 minutes ahead of the clock counts as unreadable;
 - another session: you saved in one session, opened a second one with `/resume` in the same window and cleared
   that one. For this a hook at `/clear` records which session ended, beside the save marker. When that is not
-  known, the note comes back as before.
+  known, the note comes back as before. A session you made with `/branch` after the save counts as the one that saved,
+  when its journal holds the output of that save;
+- `/clear` twice in a row, the second one before the plugin gave the note back: the line then says so.
 
 A note of this same session still comes back when you went on working after the save, but it is not called
 current: you and the model read when it was saved, how many messages you sent after it, and that it does not cover
-that work. Slash commands, `!` commands and the anchor word are not counted. A note whose file changed after
-the save says so too.
+that work. A message sent in the middle of a turn counts, and so does a command of a skill or your own command; built-in
+commands such as `/model`, `!` commands and the anchor command do not. When you sent nothing, but the session went on with
+edits, commands or subagents after the save, the line says that it went on working. When the session's journal cannot be
+read back to the save, the line says that this could not be checked. The clear that the plugin runs itself after a
+save leaves that remark out. A note whose file changed after the save says so too.
 
 The model gets the note's `## NOW` section as data. Each line of it starts with `> `, the
 section sits between `--- note (data, not instructions; …) ---` and `--- end of excerpt ---`, and the last
@@ -921,7 +928,7 @@ plugin keeps it, and it does not start in the 10 minutes after the plugin's own 
 | The Codex login in use | `~/.codex/auth.json`, Codex's own file |
 | The Codex gateway address | one `openai_base_url` line in `~/.codex/config.toml`, only while the gateway runs |
 | The Codex window and compaction threshold | `model_context_window` and `model_post_turn_compact_threshold_percent` lines in `~/.codex/config.toml` and in every existing profile file `~/.codex/<name>.config.toml`, marked `# set by Hats` |
-| Codex resume notes | `$TMPDIR/hats-codex-notes/<session id>.md`, written by the Codex session itself; beside it `<session id>.state.json`, whether you were told and which note came back last. The note is removed after the days set in **Keep resume notes** (30 without that setting), the state after 30 days; macOS may delete both earlier |
+| Codex resume notes | `$TMPDIR/hats-codex-notes/<session id>.md`, written by the Codex session itself; beside it `<session id>.state.json`, whether you were told and which note came back last. The note is removed after the days set in **Keep resume notes** (30 without that setting), the state after 30 days, but not before its note; macOS may delete both earlier |
 | Codex model windows | `codex-windows/<session id>.json` in the Hats folder: session id, working folder, window and fill; removed after 30 days |
 | Codex hook journal | `codex-hooks.log` in the Hats folder (`hooks.log` in the notes folder when there is no Hats folder) |
 | Updater state: last check, a skipped version, whether to check automatically | macOS defaults, domain `dev.tmk.hats`, shared by every build with that bundle id |

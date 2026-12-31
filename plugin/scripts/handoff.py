@@ -271,7 +271,7 @@ recorded, as before.
 
 Every `start` run appends one JSON line to `runs.log` beside the markers: time, how long it took,
 source, session, folder, Claude process and the decision — `off`, `bad-input`, `skipped`,
-`unattended`, `no-process`, `note-expired`, `note-undated`, `other-session` (below), `no-own-marker`, `note-gone` (this process has a marker, but nothing is
+`unattended`, `no-process`, `note-expired`, `note-undated`, `other-session`, `cleared-again` (below), `no-own-marker`, `note-gone` (this process has a marker, but nothing is
 left at its note's path), `handed-elsewhere`, `note-unreadable` (the own note
 could not be read: no permission, over the size limit or not a regular file; the user gets "could not
 read the note of anchor …, not given", the model nothing, and nothing is recorded, so the note is given
@@ -311,28 +311,49 @@ When the own note does not go back as current (2026-12-31). Before the note is r
 reason and the path and nothing for the model, when it was saved longer ago than the shown age (`note-expired`; exactly
 the age still counts, in whole seconds), when saved_at cannot be read or is more than 5 minutes ahead
 (`note-undated`), and when another session of this process saved it (`other-session`: S1 saves, /resume opens
-S2, /clear ends S2). The file, the marker and `.handed` stay as they are, and the process is taken off the
+S2, /clear ends S2). The outcome is `cleared-again`, with words of its own, when /clear ended the session that saved
+the note and then, before the note was handed over, the next one too. The file, the marker and `.handed` stay as they are, and the process is taken off the
 readers of the note. A note already given to this same session is given again without these checks.
 Which session /clear ended comes from `ended`, the SessionEnd hook with the matcher clear: it writes <marker>.ended
-({"session", "at"}) beside the marker of its process, only when there is one, and `save` removes it with the marker.
+({"session", "at", "before"}) beside the marker of its process, only when there is one, and `save` removes it with the
+marker. "before" holds up to 5 earlier ends, newest first, each at most 2 minutes before the next.
 The hooks reference (read 2026-12-31) says that SessionEnd carries session_id and reason and that its hooks have 1.5 s
 at /clear, which a plugin's own timeout does not raise; it does not say in words that SessionEnd ends before SessionStart
 begins. So the record counts only when it is not older than the save, not more than 2 minutes away from now and not of
 the new session; else the session that ended is not known and the note is given as before. runs.log
-says so in `ended`: `same`, `other`, `no-session` (the marker names no session), `no-record`, `bad-record`,
+says so in `ended`: `same`, `branch`, `other`, `no-session` (the marker names no session), `no-record`, `bad-record`,
 `old-record` or `new-session`; a check that raised gives the note as before and leaves `fresh` "error" with
 `fresh_error`. `ended` writes a line of its own: `recorded`, `no-process`, `bad-input` or `error`.
-A note that goes back can still be behind the work. find_work_after (handoff_requests.py) walks the journal of the
-session that saved it from the end, as the messages above, and counts what the user sent after saved_at (in whole
-seconds): messages typed, queued or taken from a suggestion, one with only an image included; not the anchor
-command, a slash or `!` command, nor a message of an abandoned branch. With one or more the first line for the
-model says "The note … was saved … by this same Claude process; after the save the user sent N messages, and the note does
-not cover that work", without "continues", and the user line has no "continuing" and gets a line with the time and
-the number; "at least N" when the walk stopped before the save (time, the 8 MB
-limit, a gap) or met a message whose time cannot be read. With none, or with
-nothing known, the text is the one of before; runs.log `after` holds the number or the reason (the reasons of
-`requests`, `not-reached` or `no-time`), and `after_end` why a number is not whole. A note whose bytes no longer
-have the sha256 of the marker is marked "changed after it was saved" in both lines, and runs.log gets `edited`.
+`branch` is a session made with /branch after the save: it has a session id of its own, and its journal is a copy of the
+conversation (sessions.md of the Claude Code documentation, read 2026-12-31), so the output of the save, the line
+"marker: <path>" of this marker, stands in it at saved_at or later (is_branch). Such a session counts as the one
+that saved the note, and its journal is read below. No field of a journal line that names the session a branch came from was
+found: none of the 795 journals on the machine has one, and the program 2.1.358 holds no key `forkedFrom`.
+A note that goes back can still be behind the work. handoff_walk.py goes through the journal of the session that
+saved it once, from the end, for the messages below and for what came after saved_at (in whole seconds). It counts
+the user's messages: typed, queued or taken from a suggestion, one with only an image included; those sent in the
+middle of a turn, which Claude Code writes as an attachment `queued_command` with commandMode "prompt" and origin human; and
+commands of skills and of the user, whose line starts with <command-message>. Not counted: the anchor
+command, a built-in command (its line starts with <command-name>), a `!` command, a command a mod ran, a message of an
+abandoned branch. One message in two forms counts once (uuid, source_uuid, delivery ids).
+With one or more the first line for the model says "The note … was saved … by this same Claude process; after the save
+the user sent N messages, and the note does not cover that work", without "continues", and the user line has no "continuing" and
+gets a line with the time and the number; "at least N" when the walk stopped before the save (time, the 8 MB
+limit, a gap) or met a message whose time cannot be read.
+With no message, a call of Edit, Write, Bash or Agent after the save gives "the session went on working after the
+save", without a number. The steps of the anchor itself are not such a call: the note, MEMORY.md beside it,
+handoff.py and anchor-steps.py through py.sh, `git status -sb`, `git log --oneline` and `git stash list`, each as a
+single command; and, once anchor-steps.py has listed steps under `after anchor:`, every call to the end of that turn.
+When the journal does not say (the reasons `late`, `error`, `no-journal`, `not-reached`, `no-time`), the first line
+says that this could not be checked. The mod's own /clear is the exception: its stage file
+(session-thresholds/<session>.json of the Hats folder) says `cleared` with this marker, not older than the save and at
+most 2 minutes old. The mod lets no input in between the save and that /clear, so the text is the one of before, also when
+the turn of the anchor made another call; runs.log has `cleared_by` "mod". A marker without a session id and an input
+without transcript_path leave the text of before too: nothing names the journal.
+runs.log `after` holds the number or the reason (the reasons of `requests`, `not-reached` or `no-time`),
+`after_end` why a number is not whole, `after_error` the type of an error, and `went_on` true for the calls. A note
+whose bytes no longer have the sha256 of the marker is marked "changed after it was saved" in both lines, and
+runs.log gets `edited`.
 
 The user's last messages (task 20-01b, user decisions of 2026-12-20). The note is a model's text, so after
 /clear the hook also gives the model, word for word, what the user typed in the session that saved it:
@@ -615,6 +636,7 @@ handoff_runlog.py   runs.log: lock, rotation, one line per run
 handoff_marks.py    names, shapes and reads of the taken/ mark files and their readers
 handoff_facts.py    who else reads a note and the lines about it
 handoff_requests.py the user's last messages from the session journal, for the block above the note
+handoff_walk.py     the one pass over that journal: those messages and the work after the save
 handoff_created.py  the records of the notes that `new` created
 handoff_clean.py    the removal of notes older than the term
 handoff_taken.py    writes in taken/: its lock, whole-file writes, the plan, the unlisting
