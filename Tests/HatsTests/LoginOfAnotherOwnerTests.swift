@@ -249,6 +249,23 @@ final class LoginOfAnotherOwnerTests: ShownLoginCase {
         XCTAssertNotNil(getRefusal(at: .switching), "the next login of o2 still meets the question")
     }
 
+    func testAStaleStateFileCostsTheHatNoneOfItsFields() throws {
+        let kept = CLIIdentity(
+            oauthAccount: OwnerSamples.identity(a, "p", "o1").oauthAccount
+                .merging(["displayName": .string("Anna")]) { own, _ in own },
+            userID: "user-of-a"
+        )
+        try reset(live: OwnerSamples.login("new", "p", "o1"), liveOwner: ("p", "o2"))
+        setStored(one, identity: kept)
+
+        try go(through: .switching)
+
+        let identity = try XCTUnwrap(store.claudeHats.first { $0.id == a.id }?.identity)
+        XCTAssertEqual(keychain.contents[slotOfA], OwnerSamples.login("new", "p", "o1"))
+        guard case .string("Anna")? = identity.oauthAccount["displayName"] else { return XCTFail("the name is gone") }
+        XCTAssertEqual(identity.userID, "user-of-a")
+    }
+
     func testAnAnswerWithoutAnOrganizationIsCompletedFromTheStateFile() throws {
         try reset(live: OwnerSamples.login("new"))
         owners.value = ["new": .identity(OwnerSamples.says(a, "p", nil))]
