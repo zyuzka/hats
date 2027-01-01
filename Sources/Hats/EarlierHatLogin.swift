@@ -15,7 +15,7 @@ final class EarlierHatLogin {
     private var settled: Data?
     private var isKeeping = false
     private var told: [String: String]?
-    private var failed: (login: Data, times: Int, at: Date)?
+    private var unanswered: (login: Data, times: Int, at: Date)?
     private let now: () -> Date
 
     init(
@@ -43,9 +43,9 @@ final class EarlierHatLogin {
     static func getPause(after times: Int) -> TimeInterval { min(pow(2, Double(times - 1)), longestPause) }
 
     private func isResting(_ login: Data) -> Bool {
-        guard let failed, failed.login == login else { return false }
+        guard let unanswered, unanswered.login == login else { return false }
 
-        return now() < failed.at.addingTimeInterval(Self.getPause(after: failed.times))
+        return now() < unanswered.at.addingTimeInterval(Self.getPause(after: unanswered.times))
     }
 
     private func settle(_ login: Data, by result: Result<RenewalOutcome, Error>) {
@@ -58,7 +58,9 @@ final class EarlierHatLogin {
         case .failure(is SignInNoLongerWanted):
             return
         case .failure(let error):
-            failed = (login, failed?.login == login ? (failed?.times ?? 0) + 1 : 1, now())
+            if error is OwnerNotTold {
+                unanswered = (login, unanswered?.login == login ? (unanswered?.times ?? 0) + 1 : 1, now())
+            }
             line["reason"] = error.localizedDescription
             guard line != told else { return }
             told = line

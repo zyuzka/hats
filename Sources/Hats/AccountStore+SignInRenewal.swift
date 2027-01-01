@@ -69,7 +69,8 @@ extension AccountStore {
 
     private func isProven(_ renewal: RenewalToKeep, toBeOf hat: Account) throws -> Bool {
         let known = ClaudeOwner.of(hat.identity)
-        let isShared = claudeHats.contains {
+        let isTargetGone = !claudeHats.contains { $0.id == renewal.target }
+        let isShared = isTargetGone || claudeHats.contains {
             guard $0.id != hat.id else { return false }
             let match = ClaudeOwner.compare(ClaudeOwner.of($0.identity), known)
 
@@ -83,11 +84,8 @@ extension AccountStore {
         let verdict = try getProfileVerdict(on: renewal.login, expecting: hat.email)
         guard let said = verdict.identity else { throw OwnerNotTold(reading: verdict.reading) }
 
-        return (isShared ? Account.sameAddress(said.email, hat.email) : isOf(hat, said))
+        return LoginOwners.findHat(named: said, among: claudeHats)?.id == hat.id
+            && (!isShared || Account.sameAddress(said.email, hat.email))
             && ClaudeOwner.compare(ClaudeOwner.of(said), known) != .another
-    }
-
-    private func isOf(_ hat: Account, _ said: TokenIdentity) -> Bool {
-        LoginOwners.findHat(named: said, among: claudeHats)?.id == hat.id
     }
 }
