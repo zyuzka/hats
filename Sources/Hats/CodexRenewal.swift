@@ -11,6 +11,10 @@ enum CodexRenewal {
         let idToken: String?
         let accessToken: String?
         let refreshToken: String?
+
+        func getSpentMark(of auth: CodexAuth) -> String? {
+            refreshToken == nil || refreshToken == auth.refreshToken ? nil : auth.renewalMark
+        }
     }
 
     enum Answer: Equatable {
@@ -97,7 +101,7 @@ enum CodexRenewal {
     ) -> Merge {
         if let id = answer.idToken {
             guard let identity = CodexIdentity.of(idToken: id) else {
-                return answer.refreshToken == nil ? .unreadableOwner : .wrongOwner
+                return answer.getSpentMark(of: auth) == nil ? .unreadableOwner : .wrongOwner
             }
             guard identity.owner == owner else { return .wrongOwner }
         }

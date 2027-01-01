@@ -15,6 +15,7 @@ extension CodexDesk {
             lookForCodexWrite(after: sent, for: hat, step: 0, of: steps) { [self] written in
                 if let mark = sent.renewalMark { refusals.endTheWait(of: login, sent: mark, of: hat.id) }
                 guard let written else { return then(getOutcomeWithoutACodexWrite(sent, refused: login, for: hat)) }
+                endThePause(of: hat, madeFor: sent)
                 rereadTheGatewayLogin?()
                 then(.fresh(written))
             }

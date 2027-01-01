@@ -9,6 +9,8 @@ final class CodexRefusedLogins {
     struct Refusal {
         let login: CodexRefusedLogin
         var isFinal: Bool
+
+        var isBlocking: Bool { !isFinal || login.mark != nil }
     }
 
     private let lock = NSLock()
@@ -32,6 +34,13 @@ final class CodexRefusedLogins {
         defer { lock.unlock() }
         guard held[id]?[mark]?.login == login else { return }
         held[id]?[mark]?.isFinal = true
+    }
+
+    func forget(_ mark: String?, of id: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let mark else { return }
+        held[id]?.removeValue(forKey: mark)
     }
 
     func findUnfinished() -> [(id: String, login: CodexRefusedLogin)] {
@@ -76,6 +85,17 @@ extension CodexDesk {
         return .askCodex(sent, login)
     }
 
+    func pause(_ hat: CodexTicket, afterSending auth: CodexAuth, at now: Date) {
+        backoff.failed(hat.id, at: now, pollingEvery: interval)
+        pausedFor[hat.id] = auth.renewalMark
+    }
+
+    func endThePause(of hat: CodexTicket, madeFor sent: CodexAuth) {
+        guard let mark = sent.renewalMark, pausedFor[hat.id] == mark else { return }
+        backoff.succeeded(hat.id)
+        pausedFor.removeValue(forKey: hat.id)
+    }
+
     func hasAnotherLoginInTheSlot(than sent: CodexAuth, _ hat: CodexTicket) -> Bool {
         guard !mustWaitForTheSlot(of: hat, since: .distantPast),
               let stored = try? world.keychain.read(Slot.codexParked(hat.id)), let auth = CodexAuth(data: stored),
@@ -94,7 +114,7 @@ extension CodexDesk {
                   let auth = CodexAuth(data: live),
                   auth.owner == hat.owner,
                   let refusal = findRefusal(of: auth, for: hat),
-                  !refusal.isFinal || refusal.login.mark != nil
+                  refusal.isBlocking
             else { return nil }
 
             return { [self] in

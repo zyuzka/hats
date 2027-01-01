@@ -659,4 +659,69 @@ final class CodexRefusedRenewalTests: XCTestCase {
 
         XCTAssertFalse(desk.hasAnotherLoginInTheSlot(than: sent, ticket), "the keychain was asked again at once")
     }
+
+    func testAParkedHatIsAskedAgainAfterARefusalWithoutACode() throws {
+        server.answers = [(401, nil)]
+        try poll()
+        try putOn(personal)
+        XCTAssertEqual(server.sentRefreshTokens.count, 2, "the change of hats asks for the hat that is taken off")
+        server.renewed(["access_token": CodexFixture.accessToken(expiresAt: clock + 30 * 86_400, tag: "new")])
+
+        for _ in 0 ..< 12 where !server.answers.isEmpty { try poll() }
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1", "work-1", "work-1"])
+        XCTAssertNil(hat(work)?.blocker())
+    }
+
+    func testANetworkPauseAfterASuccessIsNotARefusal() throws {
+        server.answers = [(401, nil)]
+        try poll()
+        server.renewed(["access_token": CodexFixture.accessToken(expiresAt: clock + 3600, tag: "new")])
+        for _ in 0 ..< 12 where !server.answers.isEmpty { try poll() }
+        XCTAssertNil(hat(work)?.blocker())
+
+        for _ in 0 ..< 6 {
+            try poll()
+            XCTAssertNil(hat(work)?.blocker())
+        }
+        XCTAssertGreaterThan(server.sentRefreshTokens.count, 2)
+    }
+
+    func testATokenThatWasNotReplacedIsNotSpentByALostAnswer() throws {
+        keychain.contents[Slot.codexParked(personal.id)] = login(CodexFixture.personal, refresh: "p-1")
+        server.renewed(["access_token": "access-2"])
+        keychain.writeFailures = [Slot.codexParked(personal.id)]
+        try poll()
+        XCTAssertEqual(desk.heldIDs(), [personal.id])
+        store.noteTheQuit(of: desk, at: clock)
+        keychain.writeFailures = []
+        launch()
+        server.renewed(["access_token": "access-3", "refresh_token": "p-3"])
+
+        try poll()
+
+        XCTAssertEqual(CodexFixture.refreshToken(in: keychain.contents[Slot.codexParked(personal.id)]), "p-3")
+        XCTAssertNil(hat(personal)?.blocker())
+    }
+
+    func testTheWaitEndsThePauseOfTheOldLogin() throws {
+        server.answers = [(401, nil), (401, nil)]
+        try poll()
+        duringPause = { [unowned self] in try? login(CodexFixture.work, refresh: "work-2").write(to: home.auth) }
+        try poll()
+        duringPause = {}
+        server.renewed(["access_token": "access-3", "refresh_token": "work-3"])
+
+        try poll()
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1", "work-1", "work-2"])
+    }
+
+    func testAnUnreadableAccountWithTheSameTokenIsAFailure() throws {
+        server.renewed(["id_token": "not-a-token", "refresh_token": "work-1"])
+
+        try poll()
+
+        XCTAssertNil(hat(work)?.blocker())
+    }
 }

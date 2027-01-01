@@ -10,6 +10,7 @@ final class CodexDesk {
     var held: [String: Data] = [:]
     private var heldFields: [String: CodexRenewal.Fields] = [:]
     var backoff = RenewalBackoff()
+    var pausedFor: [String: String] = [:]
     let refusals = CodexRefusedLogins()
     var heldFromRelogin: [String: Data] = [:]
     var rereadTheGatewayLogin: (() -> Void)?
@@ -96,7 +97,7 @@ final class CodexDesk {
               let auth = CodexAuth(data: stored), auth.owner == hat.owner,
               let refresh = auth.refreshToken else { return nil }
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }
-        if let refusal = findRefusal(of: auth, for: hat) {
+        if let refusal = findRefusal(of: auth, for: hat), refusal.isBlocking {
             return hat.needsSignIn ? nil : .needsSignIn(hat.id, refusal.login)
         }
         if hat.needsSignIn, hat.isFreedFromTheRefusal(by: auth) { return .renewed(hat.id, stored) }
@@ -116,13 +117,14 @@ final class CodexDesk {
             return .needsSignIn(hat.id, noteRefused(auth, of: hat, because: why, isFinal: true))
         case .refusedWithoutACode(let why):
             Journal.log("codex.renew.needsSignIn", ["hat": String(hat.id.prefix(8)), "reason": why])
-            backoff.failed(hat.id, at: now, pollingEvery: interval)
+            pause(hat, afterSending: auth, at: now)
             return .needsSignIn(hat.id, CodexRefusedLogin(why: why, mark: nil))
         case .failed(let why):
             Journal.log("codex.renew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
-            backoff.failed(hat.id, at: now, pollingEvery: interval)
+            pause(hat, afterSending: auth, at: now)
             return .failed(hat.id, why)
         case .renewed(let fields):
+            refusals.forget(auth.renewalMark, of: hat.id)
             switch CodexRenewal.merge(fields, into: auth, owner: hat.owner, at: world.now(), encode: encode) {
             case .wrongOwner:
                 Journal.log("codex.renew.wrongOwner", ["hat": String(hat.id.prefix(8))])
@@ -133,18 +135,18 @@ final class CodexDesk {
             case .unreadableOwner:
                 Journal.log("codex.renew.ownerUnreadable", ["hat": String(hat.id.prefix(8))])
                 heldFields.removeValue(forKey: hat.id)
-                backoff.failed(hat.id, at: now, pollingEvery: interval)
+                pause(hat, afterSending: auth, at: now)
                 return .failed(hat.id, "the renewed login names no account")
             case .unwritable:
                 Journal.log("codex.renew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 heldFields[hat.id] = fields
-                mark(hat.id, unsaved: true, spending: auth.renewalMark)
-                backoff.failed(hat.id, at: now, pollingEvery: interval)
+                mark(hat.id, unsaved: true, spending: fields.getSpentMark(of: auth))
+                pause(hat, afterSending: auth, at: now)
                 return .notSaved(hat.id)
             case .merged(let data):
                 heldFields.removeValue(forKey: hat.id)
                 held[hat.id] = data
-                mark(hat.id, unsaved: true, spending: auth.renewalMark)
+                mark(hat.id, unsaved: true, spending: fields.getSpentMark(of: auth))
                 return save(data, for: hat)
             }
         }
