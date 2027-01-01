@@ -5,6 +5,13 @@ import XCTest
 final class CodexGatewayKeyTests: CodexGatewayTestCase {
     private let key = "sk-made-up-for-the-test"
 
+    private func createToken(product: String?) -> String {
+        var claims = ["user_id": "service-account-one"]
+        claims["wif_product"] = product
+
+        return CodexFixture.jwt(["session_id": "family-one", CodexIdentity.authClaim: claims])
+    }
+
     func testAKeyIsSeenInAnySpellingAndALoginIsNotTakenForOne() {
         let rows: [([(String, String)], Bool)] = [
             ([("Authorization", "Bearer \(key)")], true),
@@ -12,6 +19,10 @@ final class CodexGatewayKeyTests: CodexGatewayTestCase {
             ([("AUTHORIZATION", "  Bearer   Sk-Proj-made-up ")], true),
             ([("Authorization", key)], true),
             ([("Authorization", "Bearer eyJ.made.up"), ("Authorization", "Bearer \(key)")], true),
+            ([("Authorization", "Bearer \(createToken(product: "api"))")], true),
+            ([("Authorization", "Bearer \(createToken(product: "chatgpt"))")], false),
+            ([("Authorization", "Bearer \(createToken(product: nil))")], false),
+            ([("Authorization", "Bearer \(token(workLogin))")], false),
             ([("Authorization", "Bearer eyJhbGci.sk-inside.made-up")], false),
             ([("Authorization", "Bearer task-sk-made-up")], false),
             ([("Authorization", "Bearer ")], false),
