@@ -100,3 +100,6 @@ if (( failures > 0 )); then
     exit 1
 fi
 echo "package-appcast: all checks passed"
+
+# In the same CI step, so that the list of steps stays as it is.
+bash ./package-leaks.test.sh
