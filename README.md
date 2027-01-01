@@ -40,6 +40,11 @@ Not affiliated with Anthropic.
   login that it reads the usage with, Hats asks `api.anthropic.com` which account the token belongs to. When a hat
   you do not wear holds the login of another account, its row says whose it is and that the hat needs signing in,
   and auto-switch passes over it. The stored login is not changed.
+  When a change of hat was cut off halfway, the login in use can belong to another account than the hat that is on. The
+  row of that hat then says whose login it is. It shows no current usage, and auto-switch does nothing until this is put
+  right. Click the hat to put its own login back; if the other account has no hat, add it first.
+  Hats does not put on a stored login that belongs to another hat. When the login names the account of another hat, Hats
+  asks Anthropic; when Anthropic does not answer, the account named inside decides.
 
 ## What it does not do
 
@@ -196,6 +201,9 @@ it runs, Hats writes one line into the top of `~/.codex/config.toml`:
 ```toml
 openai_base_url = "http://127.0.0.1:8788/<secret>/codex"
 ```
+
+A request that carries an API key is refused: the gateway would spend the plan of the hat instead. A key of a form that
+Hats does not know still passes.
 
 Every request Codex sends there goes on to ChatGPT with the login of the hat you wear right now, so a
 thread started after the gateway came on changes hats between two requests without noticing. A request
@@ -405,7 +413,7 @@ threshold. A turn that ended more than 10 minutes ago is left alone. Both thresh
 note file the thread is left alone (`skipped reason=noNote`), and so is one whose note has not changed since an
 earlier compaction (`skipped reason=staleNote`): Hats neither compacts it nor starts a turn, Codex compacts it by its own rules, and
 the next message is yours. When the compaction does not end within 60
-seconds (`compactTimeout`), no turn starts, and Hats does not try that thread again until its window falls
+seconds (`compactTimeout`), or Codex reports an error instead (`compactFailed`, Hats then stops waiting at once), no turn starts, and Hats does not try that thread again until its window falls
 below the warning threshold. Hats keeps in memory which threads it continued; after a restart of Hats it
 has forgotten them, so a thread whose turn ended past the threshold less than 10 minutes before may be
 continued once more.
@@ -422,7 +430,7 @@ What to know:
   requests from the service; it writes `codexContinue.serviceRequest` with the method to its log.
 - The log says `codexContinue.done` with `compactedBy=codex` or `compactedBy=hats`, or `codexContinue.skipped`
   and `codexContinue.failed` with a reason (`active`, `newTurn`, `busyNotCompacted`, `notLoaded`, `noNote`,
-  `noService`, `compactTimeout` and others). When the service did not give the last turn, the line says why
+  `noService`, `compactTimeout`, `compactFailed` and others). When the service did not give the last turn, the line says why
   in `detail=turnsFailed …`. A line is written when the name, reason or thread differs from the previous
   line; the same line in a row is written once, so two threads or two reasons taking turns each write again.
 - A `/compact` you typed yourself is a turn of its own with only the compaction in it, and Hats reads it as
