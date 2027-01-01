@@ -47,6 +47,19 @@ struct UsagePollBatch {
         }
     }
 
+    func getBatchWithoutTheAnswersAboutAnother() -> UsagePollBatch {
+        var batch = self
+        for id in troublesOfTheWornLogin.keys {
+            batch.readings.removeValue(forKey: id)
+            batch.answered.removeValue(forKey: id)
+            batch.troubles.removeValue(forKey: id)
+            batch.refused.remove(id)
+            batch.liveCredential = nil
+        }
+
+        return batch
+    }
+
     func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
         readings.keys.reduce(into: answered) { times, id in
             times[id] = times[id] ?? AnswerTime(askedAt: landed, readAt: landed)

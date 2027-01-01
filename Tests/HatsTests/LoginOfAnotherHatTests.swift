@@ -279,7 +279,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
         XCTAssertEqual(percent(rig, "a"), 70)
     }
 
-    func testATornSwitchKeepsTheReadingAtTheWornHat() {
+    func testATornSwitchTellsThePersonAndShowsNoNumberAtTheWornHat() {
         let rig = createRig()
         rig.store("token-b", of: "a")
         rig.answers["token-b"] = rig.used(80)
@@ -289,7 +289,8 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.poll()
 
         XCTAssertEqual(rereads, 1)
-        XCTAssertEqual(percent(rig, "a"), 80)
+        XCTAssertNil(percent(rig, "a"), "the number is of the other account")
+        XCTAssertEqual(percent(rig, "b"), 80)
         XCTAssertEqual(rig.watch.troubles["a"], .wornLoginIsAnothers("b@example.com", isAHat: true), "the person is told")
         XCTAssertNil(rig.accounts[0].authRefusedAt)
         XCTAssertEqual(verdicts(rig, of: "a"), ["another hat's"])
@@ -889,7 +890,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
         rig.answers["live-b"] = rig.used(20)
         rig.slots.profiles["live-b"] = knowingTheOwner ? says("b") : nil
         rig.poll()
-        XCTAssertEqual(percent(rig, "a"), 20)
+        XCTAssertEqual(percent(rig, "a"), knowingTheOwner ? nil : 20)
         rig.answers["live-b"] = rig.used(99)
 
         return rig
@@ -913,7 +914,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
             rig.answers["live-b"] = rig.used(20)
             rig.slots.profiles["live-b"] = knowsTheOwner ? says("b") : .errored(500)
             rig.poll()
-            XCTAssertEqual(percent(rig, "a"), 20)
+            XCTAssertEqual(percent(rig, "a"), knowsTheOwner ? nil : 20)
 
             rig.slots.profiles["live-b"] = says("b")
             rig.answers["live-b"] = rig.used(99)
@@ -948,7 +949,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
         rig.poll()
 
-        XCTAssertEqual(percent(rig, "a"), 89)
+        XCTAssertNil(percent(rig, "a"))
         XCTAssertEqual(rig.watch.withoutLimits.adding(to: rig.watch.readings)["a"], .withoutLimits)
     }
 

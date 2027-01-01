@@ -74,8 +74,12 @@ final class ShownLoginDeskTests: ShownLoginCase {
             XCTAssertEqual(desk.shown.identity, .account(worn.email))
             XCTAssertEqual(
                 watch.readings[worn.id]?.session?.percent,
-                10,
+                isTorn ? nil : 10,
                 "the live login of the current folder"
+            )
+            XCTAssertEqual(
+                watch.troubles[worn.id],
+                isTorn ? .wornLoginIsAnothers(a.display, isAHat: true) : nil
             )
             XCTAssertEqual(watch.lastPoll?.liveSlot, own)
         }

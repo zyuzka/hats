@@ -20,11 +20,10 @@ enum UsageTrouble: Equatable {
         switch self {
         case .codex(let trouble, _):
             return trouble.keepsAnEarlierReading
-        case .fetchFailed, .renewalFailed, .renewalSkipped, .credentialUnanswered, .sessionsUnread,
-             .wornLoginIsAnothers:
+        case .fetchFailed, .renewalFailed, .renewalSkipped, .credentialUnanswered, .sessionsUnread:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
-             .parkedNeedsLogin, .anothersLogin, .liveSlotUnknown:
+             .parkedNeedsLogin, .anothersLogin, .wornLoginIsAnothers, .liveSlotUnknown:
             return false
         }
     }
@@ -70,7 +69,6 @@ enum UsageTrouble: Equatable {
     }
 
     func staleLine(timeZone: TimeZone, now: Date) -> String? {
-        if isAboutTheWornLogin { return onTheRow }
         guard case .codex(let codex, let seenAt) = self, let seenAt, codex.keepsAnEarlierReading else { return nil }
         return codex.staleLine(seenAt: seenAt, timeZone: timeZone, now: now)
     }
