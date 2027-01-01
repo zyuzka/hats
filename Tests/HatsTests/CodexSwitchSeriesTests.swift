@@ -42,6 +42,7 @@ final class CodexSwitchSeriesTests: XCTestCase {
             let step = "switch \(index + 1) to \(target.id)"
             let renewed = "\(worn.id)-after-\(index + 1)"
             server.renewed(["access_token": "access-\(renewed)", "refresh_token": renewed])
+            let sent = server.sentRefreshTokens + [newest[worn.id]]
             newest[worn.id] = renewed
             var result: Result<CodexWorn, Error>?
             desk.wear(target, among: hats, over: worn.owner) { outcome, _ in result = outcome }
@@ -50,6 +51,7 @@ final class CodexSwitchSeriesTests: XCTestCase {
                 return XCTFail("\(step): nothing was put on")
             }
             XCTAssertEqual([put, outgoing], [target.id, worn.id], step)
+            XCTAssertEqual(server.sentRefreshTokens, sent, "\(step): one renewal, with the newest login")
             worn = target
             assertHolds(try? Data(contentsOf: home.auth), loginOf: worn, "\(step), auth.json")
             for hat in hats where hat.id != worn.id {
