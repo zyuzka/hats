@@ -10,6 +10,11 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
+  after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
+  your own words under `User's limits:`, and to drop the ones you lifted. The session that goes on is asked to keep to
+  them, and to check that a push, a merge, a message or a deletion is not done yet before it does one. The same holds for
+  Codex. These are requests to the model, not a lock.
 - **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
   `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
   the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
