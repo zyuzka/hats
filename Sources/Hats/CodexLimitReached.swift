@@ -8,12 +8,14 @@ struct CodexLimitReached: Equatable {
     let notAllowed: [CodexTicket]
 
     func withoutGoneHats(in rows: [HatRowState]) -> CodexLimitReached {
-        CodexLimitReached(
+        let left = Set(rows.filter { !$0.isSkippedByTheSwitch }.map(\.id))
+
+        return CodexLimitReached(
             refusedBy: refusedBy,
             worn: worn,
             hasMoved: hasMoved,
-            passedOver: passedOver,
-            notAllowed: notAllowed.filter { hat in rows.contains { $0.id == hat.id && !$0.isSkippedByTheSwitch } }
+            passedOver: passedOver.filter { left.contains($0.id) },
+            notAllowed: notAllowed.filter { left.contains($0.id) }
         )
     }
 

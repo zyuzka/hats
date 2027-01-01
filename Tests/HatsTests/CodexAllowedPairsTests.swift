@@ -80,8 +80,9 @@ final class CodexAllowedPairsTests: XCTestCase {
         XCTAssertEqual(loaded.codexAllowedPairs, settings.codexAllowedPairs)
     }
 
-    func testARemovedHatTakesItsPairsWithItAlsoWhenItsLoginStaysInTheKeychain() throws {
-        for staysInTheKeychain in [false, true] {
+    func testARemovedHatIsForgottenWithOneSaveAlsoWhenItsLoginStaysInTheKeychain() throws {
+        for (tool, staysInTheKeychain) in [(Tool.codex, false), (.codex, true), (.claudeCode, false), (.claudeCode, true)] {
+            let name = "\(tool), stays: \(staysInTheKeychain)"
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("hats-pairs-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: folder) }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -93,27 +94,38 @@ final class CodexAllowedPairsTests: XCTestCase {
                 index: folder.appendingPathComponent("accounts.json"),
                 fetchingTokenIdentity: OfflineProfile.fetch
             )
-            let hats = try [CodexFixture.work, CodexFixture.personal].map { person in
+            let third = CodexFixture.Person(user: "user-c", account: "acct-third", email: "c@example.com")
+            let codex = try [CodexFixture.work, CodexFixture.personal, third].map { person in
                 try store.addCodexHat(
                     CodexNewHat(name: nil, email: person.email, browser: .safari),
                     login: CodexFixture.login(person, refresh: "r"),
                     isLive: false
                 )
             }
+            let claude = try ["a@example.com", "b@example.com"].map { try store.add(email: $0, browser: nil) }
+            let gone = tool == .codex ? codex[1].id : claude[1].id
+            let members = store.codexTickets.map(CodexMember.init)
             var settings = AppSettings()
-            settings.codexAllowedPairs = .every(among: store.codexTickets.map(CodexMember.init))
+            settings.codexAllowedPairs = .every(among: members)
+            settings.codexAutoSwitch.order = codex.map(\.id)
+            settings.autoSwitch.order = claude.map(\.id)
             try settings.save(to: file)
-            if staysInTheKeychain { keychain.deleteFailures = [Slot.codexParked(hats[1].id)] }
+            if staysInTheKeychain { keychain.deleteFailures = [Slot.codexParked(gone), Slot.parked(gone)] }
+            var saves = 0
 
             let removal = Result {
-                try store.remove(hats[1].id) {
-                    settings.codexAllowedPairs.forget(hats[1].id)
-                    XCTAssertNil(settings.findTroubleSaving(to: file))
+                try store.remove(gone, forgettingIn: settings) {
+                    saves += 1
+                    XCTAssertNil($0.findTroubleSaving(to: file), name)
                 }
             }
 
-            if case .failure = removal { XCTAssertTrue(staysInTheKeychain) } else { XCTAssertFalse(staysInTheKeychain) }
-            XCTAssertEqual(AppSettings.loaded(from: file).codexAllowedPairs, .init(), "stays: \(staysInTheKeychain)")
+            if case .failure = removal { XCTAssertTrue(staysInTheKeychain, name) } else { XCTAssertFalse(staysInTheKeychain, name) }
+            XCTAssertEqual(saves, 1, name)
+            let kept = AppSettings.loaded(from: file)
+            XCTAssertEqual(kept.codexAllowedPairs, .every(among: members.filter { $0.hat != gone }), name)
+            XCTAssertEqual(kept.codexAutoSwitch.order, codex.map(\.id).filter { $0 != gone }, name)
+            XCTAssertEqual(kept.autoSwitch.order, claude.map(\.id).filter { $0 != gone }, name)
         }
     }
 
@@ -130,7 +142,7 @@ final class CodexAllowedPairsTests: XCTestCase {
             isLive: false
         )
 
-        XCTAssertThrowsError(try store.remove(only.id) { XCTFail("the hat is still there") })
+        XCTAssertThrowsError(try store.remove(only.id, forgettingIn: .init()) { _ in XCTFail("the hat is still there") })
     }
 
     func testSettingsFromBeforeAllowNothing() throws {
@@ -189,6 +201,26 @@ final class CodexAllowedPairsTests: XCTestCase {
         XCTAssertEqual(model.snapshot.settings.codexAllowedPairs, allowing([(members[0], members[1])]))
     }
 
+    func testTwoHatsWithOneNameAndOneOrganizationAreToldApartByTheirNumbers() {
+        let model = HatsModel()
+        let hats = [
+            ("aaaaaaaa-1", "Work", "one"), ("b", "Home", "two"), ("cccccccc-1", "Work", "one"), ("d", "Work", "three"),
+        ]
+        model.snapshot.codexRows = hats.map { id, name, organization in
+            var hat = Account(id: id, email: "\(id)@example.com", name: name, tool: .codex)
+            hat.codexOwner = CodexOwner(userID: id, accountID: organization)
+            return HatRowState(hat: hat, isWearing: false, usage: nil, usageTrouble: nil)
+        }
+        let members = hats.map { CodexMember(hat: $0.0, organization: $0.2) }
+        let pairs = allowing([0, 2, 3].map { (members[$0], members[1]) }).pairs
+
+        XCTAssertEqual(pairs.map(model.snapshot.getTitle), [
+            "Work (organization one, hat aaaaaaaa) ↔ Home",
+            "Work (organization one, hat cccccccc) ↔ Home",
+            "Work (organization three) ↔ Home",
+        ])
+    }
+
     func testTheWindowNamesBothHatsAndSaysThatTheWholeConversationsGo() {
         let prompt = CodexMoveQuestion(from: "Work", to: "Personal", canBeRemembered: true).prompt
 
@@ -213,14 +245,15 @@ final class CodexAllowedPairsTests: XCTestCase {
             ("AppDelegate+CodexOrganization", "PopoverSettle.runOutsideTheMainQueue("),
             ("AppDelegate+CodexOrganization", "isGatewayOn: isTheCodexGatewayWanted || codex.gateway.isServing"),
             ("AppDelegate+CodexOrganization", "limit.withoutGoneHats(in: codexRows(chromeNames: [:]))"),
+            ("AppDelegate+Codex", "rule: broker.createPairsCheck(to: ticket)"),
             ("AppDelegate+Codex", "threads: { [run = codex.gateway] in run.openThreads }"),
-            ("AppDelegate+Codex", "rule: codex.gateway.broker.createLeaveCheck(to: ticket)"),
-            ("AppDelegate+CodexAutoChoice", "mayLeave: codex.gateway.broker.createLeaveCheck(to: ticket)"),
-            ("AppDelegate+CodexAutoSwitchToggle", "settings.showTheCodexSwitchBackAgain()"),
-            ("AppDelegate+Actions", "self.settings.codexAllowedPairs.forget(id)"),
+            ("AppDelegate+Codex", "mayLeave: broker.createLeaveCheck(to: ticket, when: asked.createLeaveCheck("),
+            ("AppDelegate+CodexAutoChoice", "mayLeave: codex.gateway.broker.createPollCheck(to: ticket)"),
+            ("AppDelegate+CodexAutoSwitchToggle", "settings.startTheCodexSwitchBack(whileChanging: changingOnCodex)"),
+            ("AppDelegate+Actions", "self.store.remove(id, forgettingIn: self.settings) {\n                    self.settings = $0\n                    self.saveSettings()\n"),
             ("AppDelegate+HandWorn", "allowed: codexSwitchScope"),
             ("AppDelegate+CodexOrganization", "PromptWindow.ask(question.prompt, keys: CodexMoveQuestion.keys)"),
-            ("AppDelegate+CodexGateway", "allowed: codexSwitchScope"),
+            ("AppDelegate+CodexGateway", "allowed: settings.codexAllowedPairs,\n            forThePoll: codexSwitchScope"),
             ("AppDelegate+CodexAutoSwitch", "allowed: codexSwitchScope"),
             ("AppDelegate+CodexAutoChoice", "allowed: codexSwitchScope"),
             ("AppDelegate+Redraw", "dropTheOutdatedCodexPairs()\n        snapshot.settings = settings\n        snapshot.codexSwitchScope = codexSwitchScope"),

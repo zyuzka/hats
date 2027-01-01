@@ -51,6 +51,31 @@ final class CodexQuestionQueueTests: XCTestCase {
         )
     }
 
+    func testTheMenuIsClosedFirstAndTheQuestionOpensAfterItSettles() {
+        for (isMenuShown, expected) in [(true, ["close", "later", "ask"]), (false, ["ask"])] {
+            var steps: [String] = []
+            var settled: (() -> Void)?
+
+            PopoverSettle.runOutsideTheMainQueue(
+                isShown: isMenuShown,
+                close: { steps.append("close") },
+                later: {
+                    steps.append("later")
+                    settled = $0
+                },
+                work: { steps.append("ask") }
+            )
+            if isMenuShown {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                XCTAssertEqual(steps, ["close", "later"], "the question waits until the menu is closed")
+            }
+            settled?()
+            spin { steps.last == "ask" }
+
+            XCTAssertEqual(steps, expected, "menu: \(isMenuShown)")
+        }
+    }
+
     func testAnUnfinishedSwitchEndsAndANewRequestGoesWhileTheQuestionIsOpen() throws {
         quiet.journaling = { _, _ in }
         door.serve(quiet)

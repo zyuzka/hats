@@ -12,7 +12,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
 
     private var lastToldAllAtLimit: Date?
     private let hatsLock = NSLock()
-    private var storedHats = CodexGatewayHats(allowed: .inside(CodexAllowedPairs()))
+    private var storedHats = CodexGatewayHats(allowed: CodexAllowedPairs(), forThePoll: .inside(CodexAllowedPairs()))
 
     init(desk: CodexDesk, state: CodexGatewayState) {
         self.desk = desk

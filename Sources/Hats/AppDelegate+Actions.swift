@@ -117,12 +117,10 @@ extension AppDelegate: HatsActions {
                   HatDialogs.hasConfirmedRemoval(of: hat),
                   self.hasConfirmedLosingTheCodexGateway(by: hat) else { return }
             do {
-                try self.store.remove(id) {
-                    self.settings.codexAllowedPairs.forget(id)
+                try self.store.remove(id, forgettingIn: self.settings) {
+                    self.settings = $0
                     self.saveSettings()
                 }
-                self.settings.forgetInTheSwitches(id)
-                self.saveSettings()
                 self.redraw()
                 self.usage.poll(self.hatsForUsage(), from: .person)
             } catch {

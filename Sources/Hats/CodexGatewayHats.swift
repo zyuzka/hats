@@ -4,7 +4,8 @@ struct CodexGatewayHats: Equatable {
     var all: [CodexTicket] = []
     var candidates: [CodexTicket] = []
     var withoutLimits: [HatWithoutLimits] = []
-    var allowed: CodexSwitchScope
+    var allowed: CodexAllowedPairs
+    var forThePoll: CodexSwitchScope
 
     static func findCandidates(
         in hats: [Account],
@@ -45,12 +46,14 @@ struct CodexGatewayHats: Equatable {
         withoutLimits.filter { !tried.contains($0.id) }
     }
 
-    func allowsGoing(from owner: CodexOwner?, to next: CodexTicket) -> Bool {
-        allowed.allowsGoing(from: all.first { $0.owner == owner }.map(CodexMember.init), to: CodexMember(next))
+    func allowsGoing(from owner: CodexOwner?, to next: CodexTicket, in scope: CodexSwitchScope) -> Bool {
+        scope.allowsGoing(from: all.first { $0.owner == owner }.map(CodexMember.init), to: CodexMember(next))
     }
 
+    func hasStill(_ hat: CodexTicket) -> Bool { all.contains { $0.id == hat.id && $0.owner == hat.owner } }
+
     private func isAllowed(_ hat: CodexTicket, after wearing: String) -> Bool {
-        allowsGoing(from: all.first { $0.id == wearing }?.owner, to: hat)
+        allowsGoing(from: all.first { $0.id == wearing }?.owner, to: hat, in: .inside(allowed))
     }
 
     private func canPutOn(_ hat: CodexTicket) -> Bool {
@@ -59,8 +62,24 @@ struct CodexGatewayHats: Equatable {
 }
 
 extension CodexGatewayDesk {
-    func createLeaveCheck(to target: CodexTicket) -> CodexLeaveCheck {
-        { [weak self] owner in self?.hats.allowsGoing(from: owner, to: target) ?? false }
+    func createLeaveCheck(to target: CodexTicket, when isAllowed: @escaping CodexLeaveCheck) -> CodexLeaveCheck {
+        { [weak self] owner in self?.hats.hasStill(target) == true && isAllowed(owner) }
+    }
+
+    func createPairsCheck(to target: CodexTicket) -> CodexLeaveCheck {
+        createLeaveCheck(to: target) { [weak self] owner in
+            guard let hats = self?.hats else { return false }
+
+            return hats.allowsGoing(from: owner, to: target, in: .inside(hats.allowed))
+        }
+    }
+
+    func createPollCheck(to target: CodexTicket) -> CodexLeaveCheck {
+        createLeaveCheck(to: target) { [weak self] owner in
+            guard let hats = self?.hats else { return false }
+
+            return hats.allowsGoing(from: owner, to: target, in: hats.forThePoll)
+        }
     }
 }
 

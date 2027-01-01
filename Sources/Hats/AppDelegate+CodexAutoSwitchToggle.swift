@@ -12,8 +12,7 @@ extension AppDelegate {
     }
 
     func switchBackCodex() {
-        guard let record = settings.codexAutoSwitchRecord else { return }
-        settings.showTheCodexSwitchBackAgain()
+        guard let record = settings.startTheCodexSwitchBack(whileChanging: changingOnCodex) else { return }
         saveSettings()
         wearByHand(record.from, from: .switchBack)
     }

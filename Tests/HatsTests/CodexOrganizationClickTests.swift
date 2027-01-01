@@ -9,10 +9,20 @@ final class CodexOrganizationClickTests: XCTestCase {
     private let work = CodexFixture.ticket("hat-work-0123", CodexFixture.work)
     private let personal = CodexFixture.ticket("hat-personal-0123", CodexFixture.personal)
     private lazy var same = CodexFixture.ticket("hat-same-0123", colleague)
-    private lazy var desk = CodexDesk(world: server.world(home: home, keychain: keychain))
-    private lazy var hats = [work, personal, same]
+    private lazy var desk: CodexDesk = {
+        var world = server.world(home: home, keychain: keychain)
+        world.run = { [unowned self] in if isHeld { line.append($0) } else { $0() } }
+        return CodexDesk(world: world)
+    }()
+    private lazy var broker = CodexGatewayDesk(desk: desk, state: CodexGatewayState())
+    private lazy var run = CodexGatewayRun(broker: broker, watchEvery: 3600)
+    private lazy var hats = [work, personal, same] { didSet { tellTheBroker() } }
     private var threads = 1
-    private var settings = AppSettings()
+    private lazy var countThreads: () -> Int = { [unowned self] in threads }
+    private var settings = AppSettings() { didSet { tellTheBroker() } }
+    private var isHeld = false
+    private var line: [() -> Void] = []
+    private var changing: String?
     private var answer = CodexMoveAnswer.cancel
     private var onAsk: () -> Void = {}
     private var onAllow: () -> Void = {}
@@ -27,10 +37,21 @@ final class CodexOrganizationClickTests: XCTestCase {
         try CodexFixture.login(CodexFixture.work, refresh: "work-live").write(to: home.auth)
         keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
         keychain.contents[Slot.codexParked(same.id)] = CodexFixture.login(colleague, refresh: "c-1")
+        tellTheBroker()
     }
 
     override func tearDown() {
+        run.stop()
         try? FileManager.default.removeItem(at: home.url)
+    }
+
+    private func tellTheBroker() {
+        broker.hats = CodexGatewayHats(
+            all: hats,
+            candidates: hats,
+            allowed: settings.codexAllowedPairs,
+            forThePoll: .inside(settings.codexAllowedPairs)
+        )
     }
 
     private var liveHat: String? {
@@ -57,7 +78,7 @@ final class CodexOrganizationClickTests: XCTestCase {
             lookAtTheLogin: {},
             worn: { [unowned self] in staleWorn ?? liveHat },
             hats: { [unowned self] in hats },
-            threads: { [unowned self] in threads },
+            threads: countThreads,
             allowed: { [unowned self] in .inside(settings.codexAllowedPairs) },
             settle: { $0() },
             ask: { [unowned self] question in
@@ -86,22 +107,19 @@ final class CodexOrganizationClickTests: XCTestCase {
             put: { [unowned self] hat, asked, done in
                 guard let target = hats.first(where: { $0.id == hat.id }) else { return done(false) }
                 let expected = hats.first { $0.id == asked.over }?.owner
-                let gateway = CodexGatewayHats(all: hats, allowed: .inside(.init()))
+                changing = hat.id
                 desk.wear(
                     target,
                     among: hats,
                     over: expected,
-                    mayLeave: asked.createLeaveCheck(
+                    mayLeave: broker.createLeaveCheck(to: target, when: asked.createLeaveCheck(
                         expecting: expected,
-                        threads: { [unowned self] in threads },
-                        rule: { [unowned self] owner in
-                            var now = gateway
-                            now.allowed = .inside(settings.codexAllowedPairs)
-                            return now.allowsGoing(from: owner, to: target)
-                        }
-                    ),
+                        threads: countThreads,
+                        rule: broker.createPairsCheck(to: target)
+                    )),
                     written: { done(HandWear.hasChanged(by: .success($0))) },
                     then: { [unowned self] result, _ in
+                        changing = nil
                         if case .failure(let error) = result { refused = error as? CodexError }
                     }
                 )
@@ -366,6 +384,20 @@ final class CodexOrganizationClickTests: XCTestCase {
     }
 
     func testTheButtonToSwitchBackStaysAfterTheQuestionIsCancelled() {
+        rememberASwitchFromPersonal()
+
+        pressSwitchBack()
+
+        XCTAssertEqual(asked.count, 1)
+        XCTAssertEqual(liveHat, work.id)
+        var snapshot = HatsSnapshot()
+        snapshot.showTheBanners(of: settings, keeping: nil)
+        XCTAssertEqual(snapshot.banner(on: .codex)?.record.from, personal.id, "the menu opens again with the button")
+        pressSwitchBack()
+        XCTAssertEqual(asked.count, 2, "the button works after Cancel")
+    }
+
+    private func rememberASwitchFromPersonal() {
         settings.codexAutoSwitchRecord = AutoSwitchRecord(
             firedAt: CodexFixture.now,
             from: personal.id,
@@ -375,15 +407,82 @@ final class CodexOrganizationClickTests: XCTestCase {
             cause: .reachedALimit,
             seenInPopover: true
         )
-        settings.showTheCodexSwitchBackAgain()
+    }
 
-        click(on: personal.id, from: .switchBack)
+    private func pressSwitchBack() {
+        guard let record = settings.startTheCodexSwitchBack(whileChanging: changing) else { return }
+        click(on: record.from, from: .switchBack)
+    }
 
-        XCTAssertEqual(asked.count, 1)
+    func testTheButtonToSwitchBackDoesNothingWhileTheHatIsChanging() {
+        rememberASwitchFromPersonal()
+        answer = .once
+        isHeld = true
+
+        pressSwitchBack()
+        pressSwitchBack()
+
+        XCTAssertEqual(asked.count, 1, "the question is not asked twice")
+        XCTAssertEqual(line.count, 1, "one write waits")
+        isHeld = false
+        line.removeFirst()()
+        XCTAssertEqual(liveHat, personal.id)
+    }
+
+    func testAHatRemovedWhileItsLoginIsReadIsNotPutOnByAClick() {
+        for (count, given) in [(0, CodexMoveAnswer.cancel), (1, .once)] {
+            hats = [work, personal, same]
+            (threads, answer, refused) = (count, given, nil)
+            whenTheLoginOfPersonalIsRead { [unowned self] in hats.removeAll { $0.id == personal.id } }
+
+            click(on: personal.id)
+
+            XCTAssertEqual(liveHat, work.id, "conversations: \(count)")
+            XCTAssertEqual(refused, .changedMeanwhile(personal.title), "conversations: \(count)")
+        }
+    }
+
+    func testTheRealGatewayDecidesWhetherAClickAsks() throws {
+        let secret = String(repeating: "7a", count: 32)
+        countThreads = { [unowned self] in run.openThreads }
+
+        XCTAssertTrue(run.start(port: 0, secret: secret).isServing)
+        run.state.noteThread("thread")
+        click(on: personal.id)
+        XCTAssertEqual(asked.count, 1, "a conversation goes through the gateway")
         XCTAssertEqual(liveHat, work.id)
-        var snapshot = HatsSnapshot()
-        snapshot.showTheBanners(of: settings, keeping: nil)
-        XCTAssertEqual(snapshot.banner(on: .codex)?.record.from, personal.id, "the menu opens again with the button")
+
+        run.stop()
+        click(on: personal.id)
+        XCTAssertEqual(asked.count, 1, "the gateway is off")
+        XCTAssertEqual(liveHat, personal.id)
+    }
+
+    func testAGatewayThatCannotTakeItsPortAsksNothingAndStillHoldsThePollToThePairs() throws {
+        let secret = String(repeating: "7a", count: 32)
+        let other = CodexGatewayRun(
+            broker: CodexGatewayDesk(
+                desk: CodexDesk(world: server.world(home: home, keychain: keychain)),
+                state: CodexGatewayState()
+            ),
+            watchEvery: 3600
+        )
+        defer { other.stop() }
+        XCTAssertTrue(other.start(port: 0, secret: secret).isServing)
+        countThreads = { [unowned self] in run.openThreads }
+
+        XCTAssertFalse(run.start(port: try XCTUnwrap(other.servingPort), secret: secret).isServing)
+        run.state.noteThread("thread")
+
+        broker.hats.forThePoll = .of(
+            isGatewayOn: CodexGatewayWanted.isWanted(hasCodexHats: true, enabled: nil) || run.isServing,
+            pairs: settings.codexAllowedPairs
+        )
+        XCTAssertFalse(broker.createPollCheck(to: personal)(work.owner), "the poll keeps to the allowed pairs")
+        XCTAssertTrue(broker.createPollCheck(to: same)(work.owner))
+        click(on: personal.id)
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(liveHat, personal.id)
     }
 
     private func findJournalLines(during act: () -> Void) throws -> [Substring] {

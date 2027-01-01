@@ -9,8 +9,14 @@ extension AccountStore {
         claudeHats.first { $0.id == activeID }.map { $0.identity?.email ?? $0.email }
     }
 
-    func remove(_ id: String, whenTheHatIsGone forget: () -> Void) throws {
-        defer { if !accounts.contains(where: { $0.id == id }) { forget() } }
+    func remove(_ id: String, forgettingIn settings: AppSettings, save: (AppSettings) -> Void) throws {
+        defer {
+            if !accounts.contains(where: { $0.id == id }) {
+                var left = settings
+                left.forgetInTheSwitches(id)
+                save(left)
+            }
+        }
         try remove(id)
     }
 

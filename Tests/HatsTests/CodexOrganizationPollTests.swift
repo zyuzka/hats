@@ -180,13 +180,14 @@ final class CodexOrganizationPollTests: XCTestCase {
         refusedBy: String = "A",
         worn: String = "A",
         hasMoved: Bool = false,
+        passedOver: [HatWithoutLimits] = [],
         notAllowed: [CodexTicket]
     ) -> CodexLimitReached {
         CodexLimitReached(
             refusedBy: refusedBy,
             worn: worn,
             hasMoved: hasMoved,
-            passedOver: [],
+            passedOver: passedOver,
             notAllowed: notAllowed
         )
     }
@@ -205,6 +206,14 @@ final class CodexOrganizationPollTests: XCTestCase {
         var resting = hat("b", in: "two")
         resting.vacationSince = now
         XCTAssertEqual(say(ClaudeDoors.codexRows([hat("a", in: "one"), resting], worn: "a", now: now)), HatsCopy.codexAllAtLimit)
+    }
+
+    func testAHatWithoutLimitsThatIsGoneIsNotNamedAtALimit() {
+        let limit = createLimit(passedOver: [HatWithoutLimits(id: "b", title: "B")], notAllowed: [])
+        let say = { (shown: [HatRowState]) in HatsCopy.getCodexLimit(limit.withoutGoneHats(in: shown), withRoom: []).1 }
+
+        XCTAssertNotEqual(say(rows([("a", "one", 100), ("b", "one", nil)])), HatsCopy.codexAllAtLimit)
+        XCTAssertEqual(say(rows([("a", "one", 100)])), HatsCopy.codexAllAtLimit)
     }
 
     func testTheBannerOfAHatThatIsGoneIsNotShown() {

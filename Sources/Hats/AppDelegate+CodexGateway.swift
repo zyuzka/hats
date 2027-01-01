@@ -58,7 +58,8 @@ extension AppDelegate {
             all: store.codexTickets,
             candidates: candidates,
             withoutLimits: CodexGatewayHats.findWithoutLimits(among: candidates, usage: codex.usage.book),
-            allowed: codexSwitchScope
+            allowed: settings.codexAllowedPairs,
+            forThePoll: codexSwitchScope
         )
     }
 

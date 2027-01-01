@@ -86,12 +86,15 @@ extension CodexDesk {
         guard CodexAuth(data: incoming)?.owner == target.owner else {
             throw CodexError.notTheSameOwner(target.title)
         }
+        func checkThatItMayLeave(_ owner: CodexOwner?) throws {
+            guard mayLeave(owner) else { throw CodexError.changedMeanwhile(target.title) }
+        }
         var outgoing: CodexTicket?
         var parked: Data?
         let written = try swapLive(in: incoming, hush: hush) { live in
             guard let live else {
                 guard !needsALiveLogin else { throw CodexError.liveMoved(nil) }
-                guard mayLeave(nil) else { throw CodexError.changedMeanwhile(target.title) }
+                try checkThatItMayLeave(nil)
                 return .write
             }
             let owner = try ownerOf(live)
@@ -100,7 +103,7 @@ extension CodexDesk {
             guard let hat = hats.first(where: { $0.owner == owner }) else {
                 throw CodexError.foreignLogin(CodexAuth(data: live)?.identity?.email ?? owner.accountID)
             }
-            guard mayLeave(owner) else { throw CodexError.changedMeanwhile(target.title) }
+            try checkThatItMayLeave(owner)
             let leaving = heldFromRelogin[hat.id] ?? held[hat.id] ?? live
             try world.keychain.writeVerified(leaving, to: Slot.codexParked(hat.id), label: hat.title)
             Journal.log("codex.park.outgoing", [
@@ -108,6 +111,7 @@ extension CodexDesk {
                 "payload": Journal.fingerprint(leaving),
                 "renewedInMemory": String(leaving != live),
             ])
+            try checkThatItMayLeave(owner)
             forget(hat.id)
             outgoing = hat
             parked = leaving

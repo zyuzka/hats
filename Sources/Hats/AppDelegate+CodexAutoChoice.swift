@@ -49,7 +49,7 @@ extension AppDelegate {
                 target: ticket,
                 insteadOf: record.from,
                 among: store.codexTickets,
-                mayLeave: codex.gateway.broker.createLeaveCheck(to: ticket)
+                mayLeave: codex.gateway.broker.createPollCheck(to: ticket)
             ),
             titles: { titles[$0] ?? $0 }
         )

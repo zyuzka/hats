@@ -9,14 +9,22 @@ struct CodexNamed: Equatable {
     init(_ row: HatRowState) {
         (member, title) = (CodexMember(hat: row.id, organization: row.codexOrganization), row.title)
     }
+
+    var shownOrganization: String {
+        "organization \(member.organization.map(JournalPrivacy.getShortNumber) ?? "unknown")"
+    }
 }
 
 extension [CodexNamed] {
     func getTitle(of id: String) -> String? {
         guard let named = first(where: { $0.member.hat == id }) else { return nil }
-        guard contains(where: { $0.member.hat != id && $0.title == named.title }) else { return named.title }
-        let number = named.member.organization.map(JournalPrivacy.getShortNumber) ?? "unknown"
+        let namesakes = filter { $0.member.hat != id && $0.title == named.title }
+        guard !namesakes.isEmpty else { return named.title }
+        let organization = named.shownOrganization
+        guard namesakes.contains(where: { $0.shownOrganization == organization }) else {
+            return "\(named.title) (\(organization))"
+        }
 
-        return "\(named.title) (organization \(number))"
+        return "\(named.title) (\(organization), hat \(JournalPrivacy.getShortNumber(id)))"
     }
 }

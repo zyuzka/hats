@@ -22,7 +22,8 @@ extension CodexGatewayHats {
             all: all,
             candidates: candidates,
             withoutLimits: withoutLimits,
-            allowed: .inside(.every(among: all.map(CodexMember.init)))
+            allowed: .every(among: all.map(CodexMember.init)),
+            forThePoll: .inside(.every(among: all.map(CodexMember.init)))
         )
     }
 }

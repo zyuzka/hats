@@ -46,7 +46,7 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
     private func setHats(_ hats: [CodexTicket], allowed: [CodexAllowedPair?] = []) {
         var pairs = CodexAllowedPairs()
         for pair in allowed.compactMap({ $0 }) { pairs.allow(pair) }
-        real.hats = CodexGatewayHats(all: hats, candidates: hats, withoutLimits: [], allowed: .inside(pairs))
+        real.hats = CodexGatewayHats(all: hats, candidates: hats, allowed: pairs, forThePoll: .inside(pairs))
         real.noticeTheLiveFile()
     }
 
@@ -88,7 +88,7 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
     func testAPermissionTakenAwayWhileTheLoginIsReadStopsTheSwitchAndTheNoticeNamesTheHat() {
         setHats([work, personal], allowed: [pair(work, personal)])
         keychain.whenRead = { [unowned self] in
-            if $0 == Slot.codexParked(personal.id) { real.hats.allowed = .inside(.init()) }
+            if $0 == Slot.codexParked(personal.id) { real.hats.allowed = .init() }
         }
 
         XCTAssertEqual(ask().status, 429)
@@ -104,13 +104,13 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
             setHats([work, personal], allowed: [pair(work, personal)])
             real.desk.noteWorn(work.id)
             keychain.whenRead = { [unowned self] in
-                if $0 == Slot.codexParked(personal.id) { real.hats.allowed = .of(isGatewayOn: isOn, pairs: .init()) }
+                if $0 == Slot.codexParked(personal.id) { takeThePermissionsAway(isGatewayOn: isOn) }
             }
             let pick = CodexAutoPick(
                 target: personal,
                 insteadOf: work.id,
                 among: [work, personal],
-                mayLeave: real.createLeaveCheck(to: personal)
+                mayLeave: real.createPollCheck(to: personal)
             )
             var outcome: CodexAutoWear?
 
@@ -118,6 +118,84 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
 
             XCTAssertEqual(outcome == .notWanted, !isWorn, "\(String(describing: outcome)), the gateway on: \(isOn)")
             XCTAssertEqual(state.login?.hatID, isWorn ? personal.id : work.id, "the gateway on: \(isOn)")
+        }
+    }
+
+    private func takeThePermissionsAway(isGatewayOn: Bool) {
+        real.hats.allowed = .init()
+        real.hats.forThePoll = .of(isGatewayOn: isGatewayOn, pairs: .init())
+    }
+
+    func testAPermissionTakenAwayWhileTheOldLoginIsParkedStopsTheSwitch() {
+        setHats([work, personal], allowed: [pair(work, personal)])
+        let renewed = CodexFixture.login(CodexFixture.work, refresh: "work-held")
+        real.desk.held[work.id] = renewed
+        var parked = 0
+        keychain.whenWritten = { [unowned self] in
+            guard $0 == Slot.codexParked(work.id) else { return }
+            parked += 1
+            takeThePermissionsAway(isGatewayOn: true)
+        }
+
+        XCTAssertEqual(ask().status, 429)
+
+        XCTAssertEqual(parked, 1)
+        XCTAssertEqual(sentTokens, [token(workLogin)])
+        XCTAssertEqual(try Data(contentsOf: home.auth), workLogin)
+        XCTAssertEqual(state.login?.hatID, work.id)
+        XCTAssertEqual(real.desk.held[work.id], renewed, "the renewed login of the hat that stays is not forgotten")
+    }
+
+    func testAGatewayThatStopsWhileARefusedRequestWaitsGivesTheLimitNoOtherHat() {
+        for isStoppedDuringTheRead in [false, true] {
+            setHats([work, personal], allowed: isStoppedDuringTheRead ? [pair(work, personal)] : [])
+            if isStoppedDuringTheRead {
+                keychain.whenRead = { [unowned self] in
+                    if $0 == Slot.codexParked(personal.id) { takeThePermissionsAway(isGatewayOn: false) }
+                }
+            } else {
+                takeThePermissionsAway(isGatewayOn: false)
+            }
+            var answers: [CodexGatewayLogin?] = []
+
+            real.usageLimit(state.login!, tried: [work.id]) { answers.append($0) }
+
+            XCTAssertEqual(answers, [nil], "during the read: \(isStoppedDuringTheRead)")
+            XCTAssertEqual(try Data(contentsOf: home.auth), workLogin, "during the read: \(isStoppedDuringTheRead)")
+        }
+    }
+
+    func testAHatRemovedWhileItsLoginIsReadIsPutOnByNoDoor() {
+        let changes: [(String, [CodexTicket])] = [
+            ("removed", [work, same]),
+            ("another owner", [work, CodexFixture.ticket(personal.id, colleague)]),
+        ]
+        for (name, left) in changes {
+            for isOn in [true, false] {
+                setHats([work, personal], allowed: [pair(work, personal)])
+                real.hats.forThePoll = .of(isGatewayOn: isOn, pairs: real.hats.allowed)
+                real.desk.noteWorn(work.id)
+                keychain.whenRead = { [unowned self] in
+                    if $0 == Slot.codexParked(personal.id) { real.hats.all = left }
+                }
+                let pick = CodexAutoPick(
+                    target: personal,
+                    insteadOf: work.id,
+                    among: [work, personal],
+                    mayLeave: real.createPollCheck(to: personal)
+                )
+                var outcome: CodexAutoWear?
+
+                real.desk.wear(deciding: { pick }) { outcome = $0 }
+
+                XCTAssertEqual(outcome, .notWanted, "the poll, \(name), the gateway on: \(isOn)")
+                XCTAssertEqual(try Data(contentsOf: home.auth), workLogin, "the poll, \(name), the gateway on: \(isOn)")
+            }
+            setHats([work, personal], allowed: [pair(work, personal)])
+
+            real.usageLimit(state.login!, tried: [work.id]) { XCTAssertNil($0, "the limit, \(name)") }
+
+            XCTAssertEqual(try Data(contentsOf: home.auth), workLogin, "the limit, \(name)")
         }
     }
 
@@ -198,7 +276,8 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
             all: [work, personal, same],
             candidates: [work, personal, same],
             withoutLimits: [],
-            allowed: .inside(CodexAllowedPairs())
+            allowed: CodexAllowedPairs(),
+            forThePoll: .anyHat
         )
 
         XCTAssertFalse(hats.hasEveryoneRefused([work.id], wearing: work.id), "the hat of the same organization")

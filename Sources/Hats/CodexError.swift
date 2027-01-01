@@ -82,7 +82,8 @@ enum CodexError: LocalizedError, Equatable {
                 + "~/.codex/auth.json as it is"
         case .changedMeanwhile(let hat):
             return "the Codex login, its conversations or your permissions changed while Hats was putting "
-                + "\(hat) on. Nothing was written. Click the hat again, and Hats asks first if it has to."
+                + "\(hat) on. Hats left ~/.codex/auth.json as it is. Click the hat again, and Hats asks "
+                + "first if it has to."
         }
     }
 

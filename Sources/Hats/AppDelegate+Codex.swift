@@ -83,15 +83,16 @@ extension AppDelegate {
               let ticket = store.codexTicket(hat) else { return done(false) }
         changingOnCodex = id
         redraw()
+        let broker = codex.gateway.broker
         codex.desk.wear(
             ticket,
             among: store.codexTickets,
             over: expected,
-            mayLeave: asked.createLeaveCheck(
+            mayLeave: broker.createLeaveCheck(to: ticket, when: asked.createLeaveCheck(
                 expecting: expected,
                 threads: { [run = codex.gateway] in run.openThreads },
-                rule: codex.gateway.broker.createLeaveCheck(to: ticket)
-            ),
+                rule: broker.createPairsCheck(to: ticket)
+            )),
             written: { [weak self] in self?.noteTheWrittenCodexWear($0, of: id, then: done) },
             then: { [weak self] result, renewed in
                 guard let self else { return }

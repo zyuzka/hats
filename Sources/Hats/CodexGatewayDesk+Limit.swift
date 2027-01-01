@@ -99,7 +99,7 @@ extension CodexGatewayDesk {
                     hat,
                     among: hats.all,
                     over: expected,
-                    mayLeave: createLeaveCheck(to: hat),
+                    mayLeave: createPairsCheck(to: hat),
                     needsALiveLogin: true,
                     hush: hush
                 )
