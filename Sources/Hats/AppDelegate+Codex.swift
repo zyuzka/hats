@@ -62,7 +62,8 @@ extension AppDelegate {
     func noteTheLostCodexAnswers() {
         let lost = codex.desk.heldIDs()
         for id in lost { Journal.log("codex.renew.lost", ["hat": String(id.prefix(8))]) }
-        store.noteCodexRenewals(lost.map { .needsSignIn($0, "the renewed login was not saved before Hats quit") })
+        let unsaved = CodexRefusedLogin(why: "the renewed login was not saved before Hats quit", mark: nil)
+        store.noteCodexRenewals(lost.map { .needsSignIn($0, unsaved) })
     }
 
     func codexRows(chromeNames: [String: String]) -> [HatRowState] {

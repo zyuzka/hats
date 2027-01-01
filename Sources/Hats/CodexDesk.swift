@@ -8,6 +8,7 @@ final class CodexDesk {
     var held: [String: Data] = [:]
     private var heldFields: [String: CodexRenewal.Fields] = [:]
     var backoff = RenewalBackoff()
+    let refusals = CodexRefusedLogins()
     var heldFromRelogin: [String: Data] = [:]
     var rereadTheGatewayLogin: (() -> Void)?
     private var worn: String?
@@ -83,6 +84,7 @@ final class CodexDesk {
         guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)),
               let auth = CodexAuth(data: stored), let refresh = auth.refreshToken else { return nil }
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }
+        if let refusal = findRefusal(of: auth, for: hat) { return .needsSignIn(hat.id, refusal.login) }
         guard backoff.allows(hat.id, at: now) else { return nil }
         guard forced || CodexRenewal.isDue(auth, at: now) else { return nil }
         let reply = world.send(CodexRenewal.request(refreshToken: refresh))
@@ -96,7 +98,7 @@ final class CodexDesk {
         case .needsSignIn(let why):
             Journal.log("codex.renew.needsSignIn", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.succeeded(hat.id)
-            return .needsSignIn(hat.id, why)
+            return .needsSignIn(hat.id, noteRefused(auth, of: hat, because: why, isFinal: true))
         case .failed(let why):
             Journal.log("codex.renew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.failed(hat.id, at: now, pollingEvery: interval)
@@ -107,7 +109,8 @@ final class CodexDesk {
                 Journal.log("codex.renew.wrongOwner", ["hat": String(hat.id.prefix(8))])
                 heldFields.removeValue(forKey: hat.id)
                 backoff.succeeded(hat.id)
-                return .needsSignIn(hat.id, "the renewed login names another account")
+                let why = "the renewed login names another account"
+                return .needsSignIn(hat.id, noteRefused(auth, of: hat, because: why, isFinal: true))
             case .unwritable:
                 Journal.log("codex.renew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 heldFields[hat.id] = fields

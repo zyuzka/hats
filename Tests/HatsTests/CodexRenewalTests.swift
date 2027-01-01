@@ -76,7 +76,7 @@ final class CodexRenewalTests: XCTestCase {
         var results: [CodexRenewed] = []
         desk.renew([work]) { results = $0 }
 
-        XCTAssertEqual(results, [.needsSignIn(work.id, "the renewed login names another account")],
+        XCTAssertEqual(results, [.needsSignIn(work.id, CodexFixture.refused("the renewed login names another account", "w"))],
                        "the stored refresh token is spent, so the hat needs a sign-in")
         XCTAssertEqual(slot(work), stored)
     }
@@ -98,8 +98,8 @@ final class CodexRenewalTests: XCTestCase {
         var results: [CodexRenewed] = []
         desk.renew([work]) { results = $0 }
 
-        XCTAssertEqual(results, [.needsSignIn(work.id, "refresh_token_reused")])
-        desk.renew([CodexTicket(id: work.id, owner: work.owner, title: work.title, needsSignIn: true)]) { _ in }
+        XCTAssertEqual(results, [.needsSignIn(work.id, CodexFixture.refused("refresh_token_reused", "w"))])
+        desk.renew([CodexTicket(id: work.id, owner: work.owner, title: work.title, needsSignIn: true, refusedRenewal: nil)]) { _ in }
         XCTAssertEqual(server.sent.count, 1)
     }
 

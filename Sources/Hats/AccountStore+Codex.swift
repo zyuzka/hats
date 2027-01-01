@@ -9,7 +9,13 @@ struct CodexNewHat {
 extension AccountStore {
     func codexTicket(_ hat: Account, at now: Date = Date()) -> CodexTicket? {
         guard hat.wornTool == .codex, let owner = hat.codexOwner else { return nil }
-        return CodexTicket(id: hat.id, owner: owner, title: hat.title, needsSignIn: hat.blocker(at: now) != nil)
+        return CodexTicket(
+            id: hat.id,
+            owner: owner,
+            title: hat.title,
+            needsSignIn: hat.blocker(at: now) != nil,
+            refusedRenewal: hat.refusedRenewal
+        )
     }
 
     var codexTickets: [CodexTicket] { codexHats.compactMap { codexTicket($0) } }
@@ -69,11 +75,20 @@ extension AccountStore {
         let identity = try checkCodexLogin(data, expecting: hat.email)
         guard identity.owner == owner else { throw CodexError.notTheSameOwner(hat.title) }
 
-        return CodexTicket(id: id, owner: owner, title: hat.title, needsSignIn: false)
+        return CodexTicket(
+            id: id,
+            owner: owner,
+            title: hat.title,
+            needsSignIn: false,
+            refusedRenewal: hat.refusedRenewal
+        )
     }
 
     func noteCodexLogin(_ id: String, login data: Data, signedIn: Bool, at now: Date = Date()) {
-        guard let identity = CodexAuth(data: data)?.identity else { return }
+        guard let auth = CodexAuth(data: data), let identity = auth.identity else { return }
+        if !signedIn, codexHats.contains(where: { $0.id == id && $0.isFreedFromTheRefusal(by: auth) }) {
+            Journal.log("codex.refusalCleared", ["hat": JournalPrivacy.getShortNumber(id)])
+        }
         record("a Codex login") { accounts, _ in
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
             accounts[index] = accounts[index].withCodexLogin(data, identity: identity, at: signedIn ? now : nil)
@@ -81,8 +96,12 @@ extension AccountStore {
     }
 
     func noticeCodexLive(_ live: Data?) {
-        let owner = live.flatMap { CodexAuth(data: $0)?.owner }
-        let worn = owner.flatMap { owner in codexHats.first { $0.codexOwner == owner }?.id }
+        let auth = live.flatMap(CodexAuth.init(data:))
+        let hat = auth?.owner.flatMap { owner in codexHats.first { $0.codexOwner == owner } }
+        let worn = hat?.id
+        if let live, let auth, let hat, hat.isFreedFromTheRefusal(by: auth) {
+            noteCodexLogin(hat.id, login: live, signedIn: false)
+        }
         let hasMoved = worn != codexActiveID
         guard hasMoved || hasUnsavedChanges else { return }
         if hasMoved { Journal.log("codex.wornNoticed", ["hat": worn.map { String($0.prefix(8)) } ?? "none"]) }
@@ -109,10 +128,10 @@ extension AccountStore {
             switch result {
             case .renewed(let id, let data):
                 noteCodexLogin(id, login: data, signedIn: false)
-            case .needsSignIn(let id, _):
+            case .needsSignIn(let id, let refused):
                 record("a refused Codex login") { accounts, _ in
                     guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-                    accounts[index].authRefusedAt = now
+                    accounts[index] = accounts[index].afterARefusal(of: refused.mark, at: now)
                 }
             case .failed, .notSaved:
                 continue
@@ -126,21 +145,5 @@ extension AccountStore {
         } catch {
             Journal.log("codex.notRecorded", ["what": what, "reason": error.localizedDescription])
         }
-    }
-}
-
-extension Account {
-    func withCodexLogin(_ data: Data, identity: CodexIdentity, at signedIn: Date?) -> Account {
-        var hat = self
-        hat.hasStoredCredentials = true
-        hat.codexOwner = identity.owner
-        hat.codexPlan = identity.plan ?? hat.codexPlan
-        hat.accessExpiresAt = CodexAuth(data: data)?.accessExpiry
-        if let signedIn {
-            hat.lastLoginAt = signedIn
-            hat.authRefusedAt = nil
-        }
-
-        return hat
     }
 }

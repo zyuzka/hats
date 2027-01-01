@@ -1,20 +1,5 @@
 import Foundation
 
-enum CodexWornRenewal: Equatable {
-    case fresh(Data)
-    case notDue(Data)
-    case elsewhere
-    case needsSignIn(String)
-    case failed(String)
-}
-
-enum CodexWornStep {
-    case settled(CodexWornRenewal)
-    case write(Data, CodexAuth)
-    case refresh(String, CodexAuth, Date)
-    case afterTheSignInAgain
-}
-
 extension CodexDesk {
     static let codexWriteStep: TimeInterval = 0.5
 
@@ -24,6 +9,8 @@ extension CodexDesk {
             return .done(outcome)
         case .afterTheSignInAgain:
             return .done(.failed("a sign-in again of the hat is still pending"))
+        case .refusedJustNow(let auth, let why):
+            return .askCodex(auth, why)
         case .write(let data, let old):
             return .done(writeWorn(data, for: hat, replacing: old, hush: hush))
         case .refresh(let refresh, let auth, let now):
@@ -46,10 +33,16 @@ extension CodexDesk {
         if let refused, auth.accessToken != refused { return .settled(.fresh(live)) }
         if heldFromRelogin[hat.id] != nil { return refused == nil ? .settled(.notDue(live)) : .afterTheSignInAgain }
         if let pending = held[hat.id] { return .write(pending, auth) }
+        if let refusal = findRefusal(of: auth, for: hat) {
+            return refusal.isFinal
+                ? .settled(.needsSignIn(refusal.login))
+                : .refusedJustNow(auth, refusal.login.why)
+        }
         let now = world.now()
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }
         guard let refresh = auth.refreshToken else {
-            return .settled(.needsSignIn("the live login has no refresh token"))
+            let why = "the live login has no refresh token"
+            return .settled(.needsSignIn(CodexRefusedLogin(why: why, mark: nil)))
         }
         guard refused != nil || backoff.allows(hat.id, at: now) else { return .settled(.notDue(live)) }
 
@@ -68,7 +61,8 @@ extension CodexDesk {
             switch CodexRenewal.merge(fields, into: auth, owner: hat.owner, at: world.now(), encode: encode) {
             case .wrongOwner:
                 Journal.log("codex.wornRenew.wrongOwner", ["hat": String(hat.id.prefix(8))])
-                return .done(.needsSignIn("the renewed login names another account"))
+                let why = "the renewed login names another account"
+                return .done(.needsSignIn(noteRefused(auth, of: hat, because: why, isFinal: true)))
             case .unwritable:
                 Journal.log("codex.wornRenew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 return .done(.failed("the renewed login could not be encoded"))
@@ -79,6 +73,7 @@ extension CodexDesk {
             }
         case .needsSignIn(let why):
             Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
+            _ = noteRefused(auth, of: hat, because: why, isFinal: false)
             return .askCodex(auth, why)
         case .failed(let why):
             Journal.log("codex.wornRenew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])

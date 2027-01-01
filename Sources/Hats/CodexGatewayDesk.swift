@@ -5,7 +5,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     let state: CodexGatewayState
     var onWorn: ((String, CodexWorn, [CodexRenewed]) -> Void)?
     var onLogin: ((String, Data) -> Void)?
-    var onNeedsSignIn: ((String, String) -> Void)?
+    var onNeedsSignIn: ((String, CodexRefusedLogin) -> Void)?
     var onAllAtLimit: (([HatWithoutLimits]) -> Void)?
 
     static let allAtLimitQuiet: TimeInterval = 600
@@ -44,8 +44,8 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                 case .fresh(let data), .notDue(let data):
                     world.onMain { self.onLogin?(hat.id, data) }
                     then(state.login.map(CodexGatewayRecovery.retry) ?? .unreachable)
-                case .needsSignIn(let why):
-                    world.onMain { self.onNeedsSignIn?(hat.id, why) }
+                case .needsSignIn(let refused):
+                    world.onMain { self.onNeedsSignIn?(hat.id, refused) }
                     then(.needsSignIn)
                 case .elsewhere:
                     guard let current = state.login, current.hatID != refused.hatID else { return then(.unreachable) }
@@ -67,7 +67,8 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     }
 
     func refusedAgain(_ login: CodexGatewayLogin) {
-        world.onMain { self.onNeedsSignIn?(login.hatID, "the upstream refused the renewed login") }
+        let refused = CodexRefusedLogin(why: "the upstream refused the renewed login", mark: nil)
+        world.onMain { self.onNeedsSignIn?(login.hatID, refused) }
     }
 
     func renewTheWorn(_ hat: CodexTicket) {
@@ -76,8 +77,8 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                 switch renewal {
                 case .fresh(let data):
                     world.onMain { self.onLogin?(hat.id, data) }
-                case .needsSignIn(let why):
-                    world.onMain { self.onNeedsSignIn?(hat.id, why) }
+                case .needsSignIn(let refused):
+                    world.onMain { self.onNeedsSignIn?(hat.id, refused) }
                 case .notDue, .elsewhere, .failed:
                     break
                 }

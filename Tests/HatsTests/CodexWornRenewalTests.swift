@@ -92,7 +92,7 @@ final class CodexWornRenewalTests: XCTestCase {
     func testARefusalWithNoWriteFromCodexIn30SecondsNeedsASignIn() {
         server.answers = [(400, Data(#"{"error":"refresh_token_reused"}"#.utf8))]
 
-        XCTAssertEqual(desk.findWornRenewal(work), .needsSignIn("refresh_token_reused"))
+        XCTAssertEqual(desk.findWornRenewal(work), .needsSignIn(CodexFixture.refused("refresh_token_reused", "work-1")))
         XCTAssertEqual(Double(pauses) * CodexDesk.codexWriteStep, 30, accuracy: 0.01)
         XCTAssertEqual(live(), dueLogin)
     }

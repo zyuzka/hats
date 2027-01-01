@@ -5,6 +5,7 @@ struct CodexTicket: Equatable {
     let owner: CodexOwner
     let title: String
     let needsSignIn: Bool
+    let refusedRenewal: String?
 }
 
 struct CodexWorld {
@@ -53,7 +54,7 @@ struct CodexWorld {
 
 enum CodexRenewed: Equatable {
     case renewed(String, Data)
-    case needsSignIn(String, String)
+    case needsSignIn(String, CodexRefusedLogin)
     case failed(String, String)
     case notSaved(String)
 }

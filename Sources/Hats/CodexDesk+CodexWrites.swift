@@ -13,7 +13,8 @@ extension CodexDesk {
         case .askCodex(let sent, let why):
             let steps = max(1, Int((world.waitForCodex / Self.codexWriteStep).rounded(.up)))
             lookForCodexWrite(after: sent, for: hat, step: 0, of: steps) { [self] written in
-                guard let written else { return then(.needsSignIn(why)) }
+                let login = noteRefused(sent, of: hat, because: why, isFinal: true)
+                guard let written else { return then(.needsSignIn(login)) }
                 rereadTheGatewayLogin?()
                 then(.fresh(written))
             }

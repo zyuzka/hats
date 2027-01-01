@@ -26,14 +26,22 @@ extension CodexDesk {
     }
 
     func renewWorn(_ hat: CodexTicket, refused: String?, then: @escaping (CodexWornRenewal) -> Void) {
-        guard case .settled(let outcome) = findTheWornRenewalStep(hat, refused: refused) else {
-            return inLine(.renew, isOnTheQueue: true, skipping: nil) { [self] job in
-                let next = getWornRenewalUpToTheWait(hat, refused: refused, hush: job)
-                return { [self] in settleWornRenewal(next, for: hat, then: then) }
-            }
+        let skip: CodexLineSkip?
+        switch findTheWornRenewalStep(hat, refused: refused) {
+        case .settled(let outcome):
+            rereadTheGatewayLogin?()
+            return then(outcome)
+        case .refusedJustNow(let auth, let why):
+            return settleWornRenewal(.askCodex(auth, why), for: hat, then: then)
+        case .refresh:
+            skip = createSkipOfARefused(hat, refused: refused, then: then)
+        case .write, .afterTheSignInAgain:
+            skip = nil
         }
-        rereadTheGatewayLogin?()
-        then(outcome)
+        inLine(.renew, isOnTheQueue: true, skipping: skip) { [self] job in
+            let next = getWornRenewalUpToTheWait(hat, refused: refused, hush: job)
+            return { [self] in settleWornRenewal(next, for: hat, then: then) }
+        }
     }
 
     func swapLive(
