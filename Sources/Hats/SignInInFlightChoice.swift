@@ -12,6 +12,13 @@ struct SignInInFlightQuestion {
     let buttons: [String]
     private let choices: [SignInInFlightChoice]
 
+    static let ofAnEarlierLaunch = SignInInFlightQuestion(
+        title: "A sign-in from before the restart of Hats is still running",
+        text: HatsCopy.signInOfAnEarlierLaunch,
+        buttons: ["Cancel that sign-in", "Cancel"],
+        choices: [.abandonIt, .leaveItAlone]
+    )
+
     static func of(isPreparing: Bool) -> SignInInFlightQuestion {
         guard isPreparing else {
             return SignInInFlightQuestion(

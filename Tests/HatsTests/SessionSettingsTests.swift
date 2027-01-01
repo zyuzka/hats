@@ -424,7 +424,7 @@ final class SessionSettingsTests: XCTestCase {
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
         let store = createStore(createSystem(sessions: [alt, other]))
         let hat = try store.add(email: targetEmail, browser: .safari)
-        let flow = LoginFlow(store: store, window: window)
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { _, _ in }
 
         XCTAssertThrowsError(try flow.begin(hat.id, expecting: hat.email)) {
@@ -454,7 +454,8 @@ final class SessionSettingsTests: XCTestCase {
         let flow = LoginFlow(
             store: store,
             world: watchWorld,
-            window: window
+            window: window,
+            processFile: nil
         )
         flow.journaling = { _, _ in }
 
@@ -581,7 +582,7 @@ final class SessionSettingsTests: XCTestCase {
         let folder = CLIState.namedFileDirectory(environment: started, home: home.path)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: folder.appendingPathComponent(".claude.json"))
-        let flow = LoginFlow(store: store, window: window)
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { _, _ in }
         flow.syncWithWorld = { _, claim, configuration, done in
             guard let claim = claim(), let outcome = try? store.reconcileWithLiveLogin(

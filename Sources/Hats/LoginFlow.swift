@@ -8,6 +8,7 @@ final class LoginFlow {
     private let window: SignInWindowFace
     private var model: SignInModel?
     private var afterTheSignInStops: (() -> Void)?
+    private var afterTheEarlierStops: (() -> Void)?
     var generations = WatchGeneration()
     private var replacements = 0
     private var replacementInHand: Int?
@@ -32,10 +33,11 @@ final class LoginFlow {
     init(
         store: AccountStore,
         world injected: LoginWatchWorld? = nil,
-        window: SignInWindowFace = SignInWindow()
+        window: SignInWindowFace = SignInWindow(),
+        processFile: URL?
     ) {
         self.window = window
-        let inFlight = SignInInFlight()
+        let inFlight = SignInInFlight(processFile: processFile)
         self.store = store
         self.inFlight = inFlight
         let world = injected ?? .of(store: store, signIn: inFlight)
@@ -59,6 +61,10 @@ final class LoginFlow {
 
     func canStartALogin() -> Bool { !isStarting && !world.loginInFlight() }
 
+    var question: SignInInFlightQuestion {
+        !isStarting && inFlight.isOfAnEarlierLaunch ? .ofAnEarlierLaunch : .of(isPreparing: isStarting)
+    }
+
     func showTheSignInWindow() {
         guard let model else { return }
         window.show(model)
@@ -70,10 +76,25 @@ final class LoginFlow {
             Journal.log("signIn.abandonAsked")
             return
         }
-        guard isReplacing || inFlight.run?.isInFlight == true else { return resume() }
+        guard isReplacing || inFlight.run?.isInFlight == true else { return stopTheEarlier(then: resume) }
         afterTheSignInStops = resume
         Journal.log("signIn.abandonAsked")
         cancelTheSignIn()
+    }
+
+    private func stopTheEarlier(then resume: @escaping () -> Void) {
+        guard inFlight.isOfAnEarlierLaunch else { return resume() }
+        let isBeingStopped = afterTheEarlierStops != nil
+        afterTheEarlierStops = resume
+        guard !isBeingStopped else { return }
+        inFlight.stopTheEarlier { [self] result in
+            let resume = afterTheEarlierStops
+            afterTheEarlierStops = nil
+            RunLoop.main.perform { [sayItDidNotStart] in
+                if case .failure(let error) = result { return sayItDidNotStart(error) }
+                resume?()
+            }
+        }
     }
 
     var isAbandoned: Bool { isStarting && afterTheSignInStops != nil }

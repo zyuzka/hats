@@ -41,7 +41,7 @@ final class SignInStartTests: XCTestCase {
             index: home.appendingPathComponent("accounts.json"),
             fetchingTokenIdentity: OfflineProfile.fetch
         )
-        let flow = LoginFlow(store: store, window: window)
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { [unowned self] in lines.append(($0, $1)) }
         flow.sayItDidNotStart = { XCTFail("said without need: \($0.localizedDescription)") }
 
