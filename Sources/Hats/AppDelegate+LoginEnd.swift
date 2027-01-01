@@ -29,12 +29,12 @@ extension AppDelegate {
     }
 
     func isTheCodexLoginStillEnded(_ login: EndedLogin) -> Bool {
-        guard let live = try? codex.desk.world.home.readLive() else { return false }
+        guard let hat = store.codexHats.first(where: { $0.id == login.hat }),
+              let live = try? codex.desk.world.home.readLive() else { return false }
 
         return CodexAutoSwitch.isStillEnded(
             live,
-            of: login.hat,
-            ownedBy: store.codexHats.first { $0.id == login.hat }?.codexOwner,
+            of: hat,
             in: codex.usage.book,
             at: codex.desk.world.now()
         )

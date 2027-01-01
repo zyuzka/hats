@@ -3,7 +3,11 @@ import AppKit
 extension AppDelegate {
     func addCodexHat(_ wanted: NewHat) {
         let new = CodexNewHat(name: wanted.name, email: wanted.email, browser: wanted.browser)
-        if let live = Self.liveLoginToAdopt(in: .real, as: wanted.email) {
+        if let live = Self.liveLoginToAdopt(
+            in: .real,
+            as: wanted.email,
+            besides: store.codexHats
+        ) {
             do {
                 let hat = try store.addCodexHat(new, login: live, isLive: true)
                 codex.desk.noteWorn(hat.id)
@@ -17,14 +21,25 @@ extension AppDelegate {
         }
         signInToCodex(as: wanted.email, hat: wanted.name ?? wanted.email, browser: wanted.browser) { [weak self] data in
             guard let self else { return }
-            _ = try self.store.addCodexHat(new, login: data, isLive: false)
+            let worn = self.store.codexActiveID
+            try self.codex.desk.addHat(new, login: data, to: self.store) { [weak self] in
+                self?.showTheCodexSignIn($0)
+            }
+            if self.store.codexActiveID != worn { self.dropTheCodexSwitchBack() }
         }
     }
 
-    static func liveLoginToAdopt(in home: CodexHome, as email: String, at now: Date = Date()) -> Data? {
+    static func liveLoginToAdopt(
+        in home: CodexHome,
+        as email: String,
+        besides hats: [Account],
+        at now: Date = Date()
+    ) -> Data? {
         guard (try? home.requireFileStore()) != nil,
               let live = try? home.readLiveChecked(),
               isAlreadySignedIn(live, as: email, at: now) else { return nil }
+        let owner = CodexAuth(data: live)?.owner
+        guard !hats.contains(where: { $0.codexOwner == owner }) else { return nil }
 
         return live
     }
@@ -44,17 +59,17 @@ extension AppDelegate {
         }
         signInToCodex(as: hat.email, hat: hat.title, browser: browser) { [weak self] data in
             guard let self else { return }
-            let ticket = try self.store.checkCodexRelogin(id, login: data)
-            let isWorn = self.store.codexActiveID == id
-            let tickets = self.store.codexTickets
-            self.codex.desk.relogin(ticket, with: data, isWorn: isWorn, among: tickets) { stored, result in
-                self.store.noteCodexRelogin(id, login: data, stored: stored, outcome: try? result.get())
-                if case .failure(let error) = result {
-                    HatDialogs.present(error, title: "Could not finish the Codex login")
-                }
-                self.redraw()
+            try self.codex.desk.signInAgain(id, login: data, in: self.store) { [weak self] in
+                self?.showTheCodexSignIn($0)
             }
         }
+    }
+
+    private func showTheCodexSignIn(_ result: Result<CodexWorn?, Error>) {
+        if case .failure(let error) = result {
+            HatDialogs.present(error, title: "Could not finish the Codex login")
+        }
+        redraw()
     }
 
     func signInToCodex(

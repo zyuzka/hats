@@ -114,7 +114,7 @@ final class CodexGatewayRunConfigTests: XCTestCase {
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
         XCTAssertEqual(settings.gatewayPort, 9000)
         XCTAssertFalse(settings.showsHatNameInTheMenuBar)
-        XCTAssertEqual(settings.codexGatewayPort, 8788)
+        XCTAssertEqual(settings.codexPort, 8788)
         XCTAssertNil(settings.isCodexGatewayEnabled)
         XCTAssertNil(settings.codexGatewaySecret)
         XCTAssertFalse(settings.codexConfigCreatedByHats)

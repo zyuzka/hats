@@ -8,12 +8,8 @@ struct NewHat {
 }
 
 enum HatDialogs {
-    static func hasConfirmedRemoval(of hat: Account) -> Bool {
-        PromptWindow.ask(HatPrompt(
-            title: "Remove \(hat.title)?",
-            text: "Its stored login is deleted from this Mac. You can add the hat again later.",
-            buttons: ["Remove", "Cancel"]
-        ), keys: .enterPicksTheFirst) == 0
+    static func hasConfirmedRemoval(of hat: Account, codex: CodexRemoval?) -> Bool {
+        PromptWindow.ask(HatsCopy.removing(hat, codex: codex), keys: .enterPicksTheFirst) == 0
     }
 
     static let wearingOnVacationKeys = PromptKeys.enterCancels

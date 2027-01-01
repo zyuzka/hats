@@ -1,6 +1,8 @@
 import Foundation
 
 extension HatsCopy {
+    static let codexPortIsTheClaudeOne = "the Claude gateway uses this port — choose another one"
+
     static let codexServiceUnnamedAccount = "another account"
 
     static func getCodexServiceOtherWorkspace(_ email: String) -> String { "\(email) in another workspace" }

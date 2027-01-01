@@ -13,7 +13,7 @@ extension SettingsDrafts {
         case .settle: return settings.gatewaySettleSeconds
         case .codexSessionSwitch: return settings.codexAutoSwitch.sessionThresholdPercent
         case .codexWeeklySwitch: return settings.codexAutoSwitch.weeklyThresholdPercent
-        case .codexPort: return settings.codexGatewayPort
+        case .codexPort: return settings.codexPort
         case .codexWindow: return settings.codexContextWindow
         case .keepNotes: return settings.contextThresholds.keepNotesDays
         }
@@ -33,6 +33,10 @@ extension SettingsDrafts {
         }
         if let plain = Self.getPlainField(field) {
             let decision = TypedNumber.getRangeDecision(text, current: current, range: Self.getRange(plain))
+            if field == .codexPort, case .apply(let port) = decision, !settings.isAUsableCodexPort(port) {
+                let reason = HatsCopy.codexPortIsTheClaudeOne
+                return SettingsFieldState(text: text, reason: reason, applicable: nil, isRefusedDraft: isDraft)
+            }
             return Self.getState(text, decision: decision, isDraft: isDraft, reason: HatsCopy.getRangeRefusal(plain))
         }
         let bounds = getBounds(field, in: settings)
