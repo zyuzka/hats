@@ -23,6 +23,7 @@ extension AppDelegate {
         snapshot.hasFullDiskAccess = FullDiskAccess.isGranted()
         snapshot.gatewaySessions = somebodyLooks ? GatewayProcess.sessionRows : popover.model.snapshot.gatewaySessions
         snapshot.environment = gatewayEnvironment
+        dropTheOutdatedCodexPairs()
         snapshot.settings = settings
         snapshot.settingsNotSaved = settingsNotSaved
         snapshot.showTheBanners(

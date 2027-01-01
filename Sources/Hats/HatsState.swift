@@ -25,6 +25,7 @@ struct HatRowState: Identifiable, Equatable {
     let loginAction: String
     let isOnVacation: Bool
     let tool: Tool
+    let codexOrganization: String?
 
     init(
         hat: Account,
@@ -86,6 +87,7 @@ struct HatRowState: Identifiable, Equatable {
         loginAction = HatsCopy.loginAction(for: hat)
         isOnVacation = hat.vacationSince != nil
         tool = hat.wornTool
+        codexOrganization = hat.codexOwner?.accountID
     }
 
     var switchBlocker: String? { blocker ?? largeLogin.map { _ in HatsCopy.loginTooLargeToPutOn } }

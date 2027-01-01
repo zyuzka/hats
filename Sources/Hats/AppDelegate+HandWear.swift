@@ -28,6 +28,9 @@ extension AppDelegate {
                 )
             },
             confirm: { HatDialogs.hasConfirmedWearingOnVacation($0) },
+            leave: { [weak self] hat, from, asked, go in
+                self?.askBeforeAnotherCodexOrganization(hat, from: from, asked: asked, go: go)
+            },
             put: { [weak self] hat, asked, done in self?.putOn(hat, asked: asked, then: done) },
             redraw: { [weak self] in self?.redraw() },
             journaling: { [weak self] operation, line in self?.store.journaling(operation, line) },

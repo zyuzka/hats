@@ -24,6 +24,7 @@ enum AutoSwitchDeadEnd: Equatable {
     static let othersAreSpentOrOnVacationReason = "othersAreSpentOrOnVacation"
 
     static let othersHaveNoLimitsReason = "othersHaveNoLimits"
+    static let othersAreOfAnotherOrganizationReason = "othersAreOfAnotherOrganization"
 
     indirect enum StrandedBy: Equatable {
         case noOtherHat
@@ -32,6 +33,7 @@ enum AutoSwitchDeadEnd: Equatable {
         case othersAreSpentOrOnVacation(freesUpAt: Date?, onVacation: [HatOnVacation])
         case othersAreOnVacation([HatOnVacation])
         case othersHaveNoLimits([HatWithoutLimits], besides: StrandedBy)
+        case othersAreOfAnotherOrganization([HatOfAnotherOrganization])
 
         func isTheSameReasonAs(_ other: StrandedBy) -> Bool {
             switch (self, other) {
@@ -47,6 +49,8 @@ enum AutoSwitchDeadEnd: Equatable {
                 return HatsCopy.getOthersOnVacation(mine) == HatsCopy.getOthersOnVacation(theirs)
             case (.othersHaveNoLimits(let mine, let besideMine), .othersHaveNoLimits(let theirs, let besideTheirs)):
                 return mine == theirs && besideMine.isTheSameReasonAs(besideTheirs)
+            case (.othersAreOfAnotherOrganization(let mine), .othersAreOfAnotherOrganization(let theirs)):
+                return Set(mine.map(\.id)) == Set(theirs.map(\.id))
             default:
                 return self == other
             }
@@ -56,7 +60,7 @@ enum AutoSwitchDeadEnd: Equatable {
             switch self {
             case .othersAreOnVacation(let away), .othersAreSpentOrOnVacation(_, let away): return away
             case .othersHaveNoLimits(_, let besides): return besides.hatsOnVacation
-            case .noOtherHat, .othersNeedSigningIn, .othersAreSpent: return nil
+            case .noOtherHat, .othersNeedSigningIn, .othersAreSpent, .othersAreOfAnotherOrganization: return nil
             }
         }
 
@@ -67,6 +71,7 @@ enum AutoSwitchDeadEnd: Equatable {
             case .othersAreSpent: return "othersAreSpent"
             case .othersAreSpentOrOnVacation: return AutoSwitchDeadEnd.othersAreSpentOrOnVacationReason
             case .othersAreOnVacation: return AutoSwitchDeadEnd.othersAreOnVacationReason
+            case .othersAreOfAnotherOrganization: return AutoSwitchDeadEnd.othersAreOfAnotherOrganizationReason
             case .othersHaveNoLimits(_, .noOtherHat): return AutoSwitchDeadEnd.othersHaveNoLimitsReason
             case .othersHaveNoLimits(_, let besides):
                 return "\(besides.journalReason),\(AutoSwitchDeadEnd.othersHaveNoLimitsReason)"

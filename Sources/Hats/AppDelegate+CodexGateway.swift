@@ -25,10 +25,7 @@ extension AppDelegate {
             self?.store.noteCodexRenewals([.needsSignIn(id, refused)])
             self?.redraw()
         }
-        broker.onAllAtLimit = { passedOver in
-            let text = HatsCopy.getCodexAllAtLimit(passingOver: passedOver)
-            Notifier.post(title: text.0, body: text.1)
-        }
+        broker.onAllAtLimit = { [weak self] in self?.tellTheCodexLimit($0) }
         codex.gateway.state.onReading = { [weak self] id, sighting in
             DispatchQueue.main.async {
                 guard let self, self.codex.usage.note(sighting, for: id) == .taken else { return }
@@ -60,7 +57,8 @@ extension AppDelegate {
         return CodexGatewayHats(
             all: store.codexTickets,
             candidates: candidates,
-            withoutLimits: CodexGatewayHats.findWithoutLimits(among: candidates, usage: codex.usage.book)
+            withoutLimits: CodexGatewayHats.findWithoutLimits(among: candidates, usage: codex.usage.book),
+            allowed: settings.codexAllowedPairs
         )
     }
 

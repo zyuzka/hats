@@ -17,6 +17,7 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now),
+            allowed: settings.codexAllowedPairs,
             at: now
         )
 

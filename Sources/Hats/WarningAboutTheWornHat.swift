@@ -48,9 +48,10 @@ extension HatsSnapshot {
         var ended: String?
         if case .loginEnded(let login, _) = warning { ended = login.hat }
         guard ended == nil || rows.contains(where: { $0.id == ended }) else { return false }
-        let withoutLimits = warning?.strandedBy?.hatsWithoutLimits ?? []
-        guard withoutLimits.allSatisfy({ named in
-            rows.contains { $0.id == named.id && !$0.isSkippedByTheSwitch }
+        let withoutLimits = warning?.strandedBy?.hatsWithoutLimits.map(\.id) ?? []
+        let ofAnotherOrganization = warning?.strandedBy?.hatsOfAnotherOrganization.map(\.id) ?? []
+        guard (withoutLimits + ofAnotherOrganization).allSatisfy({ named in
+            rows.contains { $0.id == named && !$0.isSkippedByTheSwitch }
         }) else { return false }
         if let warning, let away = findHatsNamedOnVacation(in: warning) {
             return Set(away.map(\.id)) == Set(rows.filter { $0.isSkippedByTheSwitch && $0.id != ended }.map(\.id))

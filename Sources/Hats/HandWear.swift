@@ -97,6 +97,7 @@ struct HandWearFlow {
     let shownIn: () -> CLIConfiguration?
     let settle: (@escaping () -> Void) -> Void
     let confirm: (Account) -> Bool
+    let leave: (Account, HandWear.From, HandWear.Asked, @escaping (HandWear.Asked) -> Void) -> Void
     let put: (Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
@@ -131,10 +132,12 @@ struct HandWearFlow {
 
     private func wear(_ chosen: Account, from: HandWear.From, asked: HandWear.Asked) {
         guard chosen.isSwitchable else { return redraw() }
-        put(chosen, asked) { hasChanged in
-            guard hasChanged else { return }
-            journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
-            keepOn(chosen)
+        leave(chosen, from, asked) { asked in
+            put(chosen, asked) { hasChanged in
+                guard hasChanged else { return }
+                journaling("wear.byHand", HandWear.wornLine(chosen, from: from))
+                keepOn(chosen)
+            }
         }
     }
 

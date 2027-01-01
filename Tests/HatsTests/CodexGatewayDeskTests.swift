@@ -25,7 +25,7 @@ final class CodexGatewayDeskTests: XCTestCase {
         broker.hats = CodexGatewayHats(all: [work, personal, third], candidates: [work, personal, third])
         broker.onAllAtLimit = { [unowned self] in
             toldAllAtLimit += 1
-            passedOver = $0
+            passedOver = $0.passedOver
         }
         broker.onWorn = { [unowned self] id, _, _ in worn.append(id) }
         broker.noticeTheLiveFile()
