@@ -330,6 +330,26 @@ describe('a restart that does not clear', () => {
     expectKept(scene, getMissingReason(['b7x3k9']), 'kept-work-not-in-note')
   })
 
+  const TEAMMATE = { id: 't9jf7very', type: 'teammate', status: 'running', description: 'Winston reviews' }
+
+  test('a teammate beside a task the note does not name: only the task is named', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+
+    await finish(scene, await startTyped(scene), getSteps(scene, { tasks: [TEAMMATE, ...BACKGROUND] }))
+
+    expectKept(scene, getMissingReason(['b7x3k9']), 'kept-work-not-in-note')
+  })
+
+  test('a teammate alone does not stop the clear', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+
+    await finish(scene, await startTyped(scene), getSteps(scene, { tasks: [TEAMMATE] }))
+
+    expectGoesOn(scene, TYPED)
+  })
+
   test('HANDOFF_OFF=1: the note is saved and the window stays', async ($, on) => {
     const scene = createScene($, { on, env: { HANDOFF_OFF: '1' } })
     await begin(scene)
