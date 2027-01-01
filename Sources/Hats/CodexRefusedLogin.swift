@@ -27,15 +27,11 @@ final class CodexRefusedLogins {
         return held[id]?[mark]
     }
 
-    func endTheWait(for mark: String, of id: String) {
+    func endTheWait(of login: CodexRefusedLogin, sent mark: String, of id: String) {
         lock.lock()
         defer { lock.unlock() }
-        guard let refusal = held[id]?[mark] else { return }
-        if refusal.login.mark == nil {
-            held[id]?.removeValue(forKey: mark)
-        } else {
-            held[id]?[mark]?.isFinal = true
-        }
+        guard held[id]?[mark]?.login == login else { return }
+        held[id]?[mark]?.isFinal = true
     }
 
     func findUnfinished() -> [(id: String, login: CodexRefusedLogin)] {
@@ -81,7 +77,8 @@ extension CodexDesk {
     }
 
     func hasAnotherLoginInTheSlot(than sent: CodexAuth, _ hat: CodexTicket) -> Bool {
-        guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)), let auth = CodexAuth(data: stored),
+        guard !mustWaitForTheSlot(of: hat, since: .distantPast),
+              let stored = try? world.keychain.read(Slot.codexParked(hat.id)), let auth = CodexAuth(data: stored),
               auth.owner == hat.owner, auth.problem == nil else { return false }
 
         return auth.renewalMark != sent.renewalMark
@@ -96,7 +93,8 @@ extension CodexDesk {
             guard let live = try? world.home.readLiveChecked(),
                   let auth = CodexAuth(data: live),
                   auth.owner == hat.owner,
-                  findRefusal(of: auth, for: hat) != nil
+                  let refusal = findRefusal(of: auth, for: hat),
+                  !refusal.isFinal || refusal.login.mark != nil
             else { return nil }
 
             return { [self] in

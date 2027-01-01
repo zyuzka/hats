@@ -96,7 +96,9 @@ enum CodexRenewal {
         encode: (CodexAuth) throws -> Data = { try $0.data() }
     ) -> Merge {
         if let id = answer.idToken {
-            guard let identity = CodexIdentity.of(idToken: id) else { return .unreadableOwner }
+            guard let identity = CodexIdentity.of(idToken: id) else {
+                return answer.refreshToken == nil ? .unreadableOwner : .wrongOwner
+            }
             guard identity.owner == owner else { return .wrongOwner }
         }
         let renewed = auth.renewed(

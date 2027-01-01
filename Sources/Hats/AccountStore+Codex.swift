@@ -117,6 +117,13 @@ extension AccountStore {
         }
     }
 
+    func noteTheQuit(of desk: CodexDesk, at now: Date = Date()) {
+        noteCodexRenewals(desk.findLostAnswers(), at: now)
+        let unmarked = Set(codexHats.filter { $0.refusedRenewal == nil }.map(\.id))
+        let unfinished = desk.refusals.findUnfinished().filter { unmarked.contains($0.id) }
+        noteCodexRenewals(unfinished.map { .needsSignIn($0.id, $0.login) }, at: now)
+    }
+
     func noteCodexRenewals(_ results: [CodexRenewed], at now: Date = Date()) {
         for result in results {
             switch result {

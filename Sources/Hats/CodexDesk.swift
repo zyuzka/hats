@@ -1,6 +1,8 @@
 import Foundation
 
 final class CodexDesk {
+    static let lostBeforeTheSave = "the renewed login was not saved before Hats quit"
+
     let world: CodexWorld
     var interval: TimeInterval = 300
     var encode: (CodexAuth) throws -> Data = { try $0.data() }
@@ -13,7 +15,7 @@ final class CodexDesk {
     var rereadTheGatewayLogin: (() -> Void)?
     private var worn: String?
     private let unsavedLock = NSLock()
-    private var unsaved: Set<String> = []
+    private var unsaved: [String: String?] = [:]
 
     init(world: CodexWorld) { self.world = world }
 
@@ -67,13 +69,22 @@ final class CodexDesk {
         unsavedLock.lock()
         defer { unsavedLock.unlock() }
 
-        return unsaved.sorted()
+        return unsaved.keys.sorted()
     }
 
-    func mark(_ id: String, unsaved isUnsaved: Bool) {
+    func findLostAnswers() -> [CodexRenewed] {
         unsavedLock.lock()
         defer { unsavedLock.unlock() }
-        if isUnsaved { unsaved.insert(id) } else { unsaved.remove(id) }
+
+        return unsaved.sorted { $0.key < $1.key }.map { id, spent in
+            .needsSignIn(id, CodexRefusedLogin(why: Self.lostBeforeTheSave, mark: spent))
+        }
+    }
+
+    func mark(_ id: String, unsaved isUnsaved: Bool, spending spent: String? = nil) {
+        unsavedLock.lock()
+        defer { unsavedLock.unlock() }
+        if isUnsaved { unsaved.updateValue(spent, forKey: id) } else { unsaved.removeValue(forKey: id) }
     }
 
     func renewOne(_ hat: CodexTicket, forced: Bool) -> CodexRenewed? {
@@ -82,12 +93,13 @@ final class CodexDesk {
         let now = world.now()
         guard !mustWaitForTheSlot(of: hat, since: .distantPast) else { return nil }
         guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)),
-              let auth = CodexAuth(data: stored), let refresh = auth.refreshToken else { return nil }
-        if hat.needsSignIn, hat.isFreedFromTheRefusal(by: auth) { return .renewed(hat.id, stored) }
+              let auth = CodexAuth(data: stored), auth.owner == hat.owner,
+              let refresh = auth.refreshToken else { return nil }
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }
         if let refusal = findRefusal(of: auth, for: hat) {
             return hat.needsSignIn ? nil : .needsSignIn(hat.id, refusal.login)
         }
+        if hat.needsSignIn, hat.isFreedFromTheRefusal(by: auth) { return .renewed(hat.id, stored) }
         guard backoff.allows(hat.id, at: now) else { return nil }
         guard forced || CodexRenewal.isDue(auth, at: now) else { return nil }
         let reply = world.send(CodexRenewal.request(refreshToken: refresh))
@@ -126,13 +138,13 @@ final class CodexDesk {
             case .unwritable:
                 Journal.log("codex.renew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 heldFields[hat.id] = fields
-                mark(hat.id, unsaved: true)
+                mark(hat.id, unsaved: true, spending: auth.renewalMark)
                 backoff.failed(hat.id, at: now, pollingEvery: interval)
                 return .notSaved(hat.id)
             case .merged(let data):
                 heldFields.removeValue(forKey: hat.id)
                 held[hat.id] = data
-                mark(hat.id, unsaved: true)
+                mark(hat.id, unsaved: true, spending: auth.renewalMark)
                 return save(data, for: hat)
             }
         }

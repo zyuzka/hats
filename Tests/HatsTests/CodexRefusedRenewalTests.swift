@@ -442,7 +442,11 @@ final class CodexRefusedRenewalTests: XCTestCase {
         _ = desk.noteRefused(first, of: ticket, because: "x", isFinal: false)
         _ = desk.noteRefused(second, of: ticket, because: "y", isFinal: false)
 
-        desk.refusals.endTheWait(for: try XCTUnwrap(first.renewalMark), of: work.id)
+        desk.refusals.endTheWait(
+            of: CodexRefusedLogin(why: "x", mark: first.renewalMark),
+            sent: try XCTUnwrap(first.renewalMark),
+            of: work.id
+        )
 
         XCTAssertEqual(desk.findRefusal(of: first, for: ticket)?.isFinal, true)
         XCTAssertEqual(desk.findRefusal(of: second, for: ticket)?.isFinal, false)
@@ -527,5 +531,130 @@ final class CodexRefusedRenewalTests: XCTestCase {
             job.close()
         }
         waitUntil("the next job runs") { isNextRun.value }
+    }
+
+    func testA401OfTheModelKeepsThePauseAfterARefusalWithoutACode() throws {
+        server.answers = [(401, nil), (401, nil)]
+        try poll()
+
+        XCTAssertEqual(try recover(), .needsSignIn)
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
+    }
+
+    func testAnEarlierRefusedLoginInTheSlotDoesNotFreeTheHat() throws {
+        try refuseTheWorn()
+        try login(CodexFixture.work, refresh: "work-2").write(to: home.auth)
+        server.answers = [(400, reused)]
+        try poll()
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1", "work-2"])
+        keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-1")
+        try login(CodexFixture.personal, refresh: "p-1", endsIn: 30 * 86_400).write(to: home.auth)
+
+        for _ in 0 ..< 2 { try poll() }
+
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1", "work-2"])
+    }
+
+    func testTheQuitKeepsALaterRefusalAndSavesAnUnfinishedOne() throws {
+        let first = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-1")))
+        _ = desk.noteRefused(first, of: try ticket(work), because: "x", isFinal: false)
+        store.noteTheQuit(of: desk, at: clock)
+        XCTAssertEqual(hat(work)?.refusedRenewal, first.renewalMark)
+        let later = CodexFixture.refused("y", "work-2")
+        store.noteCodexRenewals([.needsSignIn(work.id, later)], at: clock)
+
+        store.noteTheQuit(of: desk, at: clock)
+
+        XCTAssertEqual(hat(work)?.refusedRenewal, later.mark)
+    }
+
+    func testASpentTokenOfAParkedHatIsNotSentAfterTheQuit() throws {
+        keychain.contents[Slot.codexParked(personal.id)] = login(CodexFixture.personal, refresh: "p-1")
+        server.renewed(["access_token": "access-2", "refresh_token": "p-2"])
+        keychain.writeFailures = [Slot.codexParked(personal.id)]
+        try poll()
+        XCTAssertEqual(desk.heldIDs(), [personal.id])
+        store.noteTheQuit(of: desk, at: clock)
+        keychain.writeFailures = []
+
+        launch()
+        try poll()
+
+        XCTAssertEqual(server.sentRefreshTokens.filter { $0 == "p-1" }.count, 1)
+        XCTAssertEqual(hat(personal)?.refusedRenewal, CredentialPayload.getRenewalMark(of: "p-1"))
+    }
+
+    func testALoginOfAnotherOwnerInTheSlotIsNotRenewed() throws {
+        try refuseTheWorn()
+        try putOn(personal)
+        keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.personal, refresh: "p-9")
+
+        for _ in 0 ..< 2 { try poll() }
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
+        XCTAssertEqual(hat(work)?.codexOwner, CodexFixture.work.owner)
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+    }
+
+    func testAnUnreadableFileDoesNotHideTheRefusal() throws {
+        keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-0")
+        server.answers = [(400, reused)]
+        duringPause = { [home] in
+            try? FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: home.auth.path)
+        }
+
+        try poll()
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: home.auth.path)
+        XCTAssertEqual(hat(work)?.refusedRenewal, CredentialPayload.getRenewalMark(of: "work-1"))
+    }
+
+    func testAnUnreadableAccountWithANewTokenSpendsTheOldOne() throws {
+        server.renewed(["id_token": "not-a-token", "refresh_token": "work-2"])
+
+        for _ in 0 ..< 4 { try poll() }
+
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
+        XCTAssertEqual(CodexFixture.refreshToken(in: try home.readLive()), "work-1")
+    }
+
+    func testAnEarlierWaitDoesNotEndTheWaitOfANewRefusalOfTheSameToken() throws {
+        let ticket = try ticket(work)
+        let sent = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-1")))
+        _ = desk.noteRefused(sent, of: ticket, because: "named", isFinal: false)
+
+        desk.refusals.endTheWait(
+            of: CodexRefusedLogin(why: "http 401", mark: nil),
+            sent: try XCTUnwrap(sent.renewalMark),
+            of: work.id
+        )
+
+        XCTAssertEqual(desk.refusals.findUnfinished().count, 1)
+    }
+
+    func testTheWaitKeepsThePauseOfTheNewLogin() throws {
+        server.answers = [(400, reused)]
+        duringPause = { [unowned self] in
+            try? login(CodexFixture.work, refresh: "work-2").write(to: home.auth)
+            desk.backoff.failed(work.id, at: clock, pollingEvery: 300)
+        }
+
+        try poll()
+
+        XCTAssertFalse(desk.backoff.allows(work.id, at: clock))
+    }
+
+    func testASilentKeychainIsNotAskedAgainAfterTheWait() throws {
+        let ticket = try ticket(work)
+        let sent = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-1")))
+        keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-2")
+        XCTAssertTrue(desk.hasAnotherLoginInTheSlot(than: sent, ticket))
+        keychain.silentReads = [Slot.codexParked(work.id)]
+        XCTAssertFalse(desk.hasAnotherLoginInTheSlot(than: sent, ticket))
+        keychain.silentReads = []
+
+        XCTAssertFalse(desk.hasAnotherLoginInTheSlot(than: sent, ticket), "the keychain was asked again at once")
     }
 }

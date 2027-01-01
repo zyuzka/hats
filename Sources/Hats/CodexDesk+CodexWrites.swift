@@ -13,9 +13,8 @@ extension CodexDesk {
         case .askCodex(let sent, let login):
             let steps = max(1, Int((world.waitForCodex / Self.codexWriteStep).rounded(.up)))
             lookForCodexWrite(after: sent, for: hat, step: 0, of: steps) { [self] written in
-                if let mark = sent.renewalMark { refusals.endTheWait(for: mark, of: hat.id) }
+                if let mark = sent.renewalMark { refusals.endTheWait(of: login, sent: mark, of: hat.id) }
                 guard let written else { return then(getOutcomeWithoutACodexWrite(sent, refused: login, for: hat)) }
-                backoff.succeeded(hat.id)
                 rereadTheGatewayLogin?()
                 then(.fresh(written))
             }
@@ -27,8 +26,8 @@ extension CodexDesk {
         refused login: CodexRefusedLogin,
         for hat: CodexTicket
     ) -> CodexWornRenewal {
-        let live = (try? world.home.readLiveChecked()).flatMap { $0 }.flatMap(CodexAuth.init(data:))
-        guard live?.owner != hat.owner, hasAnotherLoginInTheSlot(than: sent, hat) else { return .needsSignIn(login) }
+        guard let live = try? world.home.readLiveChecked(), CodexAuth(data: live)?.owner != hat.owner,
+              hasAnotherLoginInTheSlot(than: sent, hat) else { return .needsSignIn(login) }
         Journal.log("codex.wornRenew.slotHasANewerLogin", ["hat": String(hat.id.prefix(8))])
 
         return .elsewhere

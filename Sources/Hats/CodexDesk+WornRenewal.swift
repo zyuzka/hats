@@ -33,12 +33,13 @@ extension CodexDesk {
         if let refused, auth.accessToken != refused { return .settled(.fresh(live)) }
         if heldFromRelogin[hat.id] != nil { return refused == nil ? .settled(.notDue(live)) : .afterTheSignInAgain }
         if let pending = held[hat.id] { return .write(pending, auth) }
-        if let refusal = findRefusal(of: auth, for: hat) {
-            return refusal.isFinal
-                ? .settled(.needsSignIn(refusal.login))
-                : .refusedJustNow(auth, refusal.login)
-        }
         let now = world.now()
+        if let refusal = findRefusal(of: auth, for: hat) {
+            guard refusal.isFinal else { return .refusedJustNow(auth, refusal.login) }
+            if refusal.login.mark != nil || !backoff.allows(hat.id, at: now) {
+                return .settled(.needsSignIn(refusal.login))
+            }
+        }
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }
         guard let refresh = auth.refreshToken else {
             let why = "the live login has no refresh token"
@@ -72,7 +73,7 @@ extension CodexDesk {
                 return .done(.failed("the renewed login could not be encoded"))
             case .merged(let data):
                 held[hat.id] = data
-                mark(hat.id, unsaved: true)
+                mark(hat.id, unsaved: true, spending: auth.renewalMark)
                 return .done(writeWorn(data, for: hat, replacing: auth, hush: hush))
             }
         case .needsSignIn(let why):
