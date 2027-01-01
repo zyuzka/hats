@@ -5,26 +5,41 @@ extension CodexUsageRead {
 }
 
 extension CodexUsagePoll {
-    static func dropRefusalsOfReplacedLogins(
+    static func findReplacedLogins(
+        _ reads: [CodexUsageRead],
+        of asks: [CodexUsageAsk],
+        for tickets: [CodexTicket],
+        desk: CodexDesk,
+        then: @escaping ([String: SeenLogin]) -> Void
+    ) {
+        guard reads.contains(where: \.isARefusedLogin) else { return then([:]) }
+        desk.world.run {
+            then(getReplacedLogins(
+                reads,
+                of: asks,
+                for: tickets,
+                desk: desk
+            ))
+        }
+    }
+
+    private static func getReplacedLogins(
         _ reads: [CodexUsageRead],
         of asks: [CodexUsageAsk],
         for tickets: [CodexTicket],
         desk: CodexDesk
-    ) -> [CodexUsageRead] {
-        reads.filter { read in
-            guard read.isARefusedLogin,
-                  let asked = asks.first(where: { $0.id == read.id })?.login,
-                  let ticket = tickets.first(where: { $0.id == read.id }) else { return true }
-            let now = CodexUsageStep.of(
-                ticket,
-                isWorn: read.isWorn,
-                desk: desk,
-                personAskedAt: nil
-            ).getLogin(isWorn: read.isWorn)
-            guard let now, now.fingerprint != asked.fingerprint else { return true }
+    ) -> [String: SeenLogin] {
+        var replaced: [String: SeenLogin] = [:]
+        for read in reads where read.isARefusedLogin {
+            guard let asked = asks.first(where: { $0.id == read.id })?.login,
+                  let ticket = tickets.first(where: { $0.id == read.id }),
+                  let token = desk.findAccessToken(of: ticket) else { continue }
+            let now = SeenLogin(token: token, isWorn: read.isWorn)
+            guard now.fingerprint != asked.fingerprint else { continue }
             Journal.log("codexUsage.refusalOfAnEarlierLogin", ["hat": String(read.id.prefix(8))])
-
-            return false
+            replaced[read.id] = now
         }
+
+        return replaced
     }
 }

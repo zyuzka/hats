@@ -241,6 +241,43 @@ final class CodexUsageWaitTests: XCTestCase {
         XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused)
     }
 
+    func testARefusalOfALoginThatWasRenewedAfterASwitchIsNotBooked() throws {
+        try CodexFixture.login(CodexFixture.personal, refresh: "p").write(to: home.auth)
+        server.answers = [(401, nil)]
+        server.duringSend = { [unowned self] in
+            store("p-fresh")
+            try? CodexFixture.login(CodexFixture.work, refresh: "w").write(to: home.auth)
+        }
+        let poll = createPoll()
+
+        poll.poll([personal], worn: personal.id) {}
+
+        XCTAssertEqual(server.sent.count, 1)
+        XCTAssertNil(poll.book.troubles[personal.id], "the login in the cell is newer than the refused one")
+        XCTAssertNotEqual(poll.book.getRoomSeenAt(personal.id), .distantPast)
+    }
+
+    func testALoginReplacedDuringASecondRefusalTakesTheFirstRefusalAway() {
+        store("p")
+        server.answers = [(401, nil), (401, nil), (401, nil)]
+        let poll = createPoll()
+        poll.poll([personal], worn: nil) {}
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused)
+        clock = clock.addingTimeInterval(CodexUsagePoll.interval)
+        server.duringSend = { [unowned self] in store("p-fresh") }
+        var landed = 0
+
+        poll.poll([personal], worn: nil) { landed += 1 }
+
+        XCTAssertEqual(server.sent.count, 2)
+        XCTAssertNil(poll.book.troubles[personal.id], "the row still asks for a sign-in")
+        XCTAssertNotEqual(poll.book.getRoomSeenAt(personal.id), .distantPast)
+        XCTAssertEqual(landed, 1, "the menu is drawn again")
+
+        poll.poll([personal], worn: nil) {}
+        XCTAssertEqual(server.sent.count, 3, "the new login waits for nothing")
+    }
+
     func testARefusalStandsWhenTheLoginCannotBeReadAgain() {
         store("p")
         server.answers = [(401, nil)]

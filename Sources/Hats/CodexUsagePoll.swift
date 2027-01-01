@@ -64,11 +64,22 @@ final class CodexUsagePoll {
                         send: send
                     )
                 }
-                let land = { (reads: [CodexUsageRead]) in
-                    world.onMain { self?.land(reads, of: asks, isForAPerson: personAskedAt != nil, then: then) }
+                Self.findReplacedLogins(
+                    reads,
+                    of: asks,
+                    for: due,
+                    desk: desk
+                ) { replaced in
+                    world.onMain {
+                        self?.land(
+                            reads.filter { replaced[$0.id] == nil },
+                            of: asks,
+                            replaced: replaced,
+                            isForAPerson: personAskedAt != nil,
+                            then: then
+                        )
+                    }
                 }
-                guard reads.contains(where: \.isARefusedLogin) else { return land(reads) }
-                world.run { land(Self.dropRefusalsOfReplacedLogins(reads, of: asks, for: due, desk: desk)) }
             }
         }
     }
@@ -76,22 +87,21 @@ final class CodexUsagePoll {
     private func land(
         _ reads: [CodexUsageRead],
         of asks: [CodexUsageAsk],
+        replaced: [String: SeenLogin],
         isForAPerson: Bool,
         then: () -> Void
     ) {
         isReading = false
         let troubles = book.troubles
-        for ask in asks where kept.contains(ask.id) { noteTheLogin(of: ask) }
+        for ask in asks where kept.contains(ask.id) {
+            guard let login = replaced[ask.id] ?? ask.login else { continue }
+            book.note(login, for: ask.id)
+        }
         for read in reads where kept.contains(read.id) { record(read) }
         if isForAPerson || !reads.isEmpty || troubles != book.troubles { then() }
         let next = personsRequest
         personsRequest = nil
         next?()
-    }
-
-    private func noteTheLogin(of ask: CodexUsageAsk) {
-        guard let login = ask.login else { return }
-        book.note(login, for: ask.id)
     }
 
     func record(_ read: CodexUsageRead) {
