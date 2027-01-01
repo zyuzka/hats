@@ -1,12 +1,24 @@
 import Foundation
 
 struct CodexLimitReached: Equatable {
+    let refusedBy: String
     let worn: String
+    let hasMoved: Bool
     let passedOver: [HatWithoutLimits]
     let notAllowed: [CodexTicket]
 
+    func withoutGoneHats(in rows: [HatRowState]) -> CodexLimitReached {
+        CodexLimitReached(
+            refusedBy: refusedBy,
+            worn: worn,
+            hasMoved: hasMoved,
+            passedOver: passedOver,
+            notAllowed: notAllowed.filter { hat in rows.contains { $0.id == hat.id && !$0.isSkippedByTheSwitch } }
+        )
+    }
+
     func findHatsWithRoom(in rows: [HatRowState], at now: Date) -> [HatOfAnotherOrganization] {
-        AutoSwitchPolicy.untilTheLimitItself.findHatsWithRoom(
+        AutoSwitchPolicy.findHatsWithRoom(
             among: notAllowed.map(\.id),
             titles: Dictionary(notAllowed.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }),
             readings: CodexAutoSwitch.readings(of: rows, at: now),
@@ -17,15 +29,14 @@ struct CodexLimitReached: Equatable {
 }
 
 struct CodexRoomNotices: Equatable {
-    private var hats: Set<String> = []
-    private var toldAt: Date?
+    private var toldAt: [String: Date] = [:]
 
     mutating func shouldTell(about named: [HatOfAnotherOrganization], at now: Date) -> Bool {
-        let named = Set(named.map(\.id))
-        if let toldAt, now.timeIntervalSince(toldAt) < CodexGatewayDesk.allAtLimitQuiet,
-           !hats.isDisjoint(with: named) { return false }
-        hats = named
-        toldAt = now
+        let wasToldJustNow = named.contains { hat in
+            toldAt[hat.id].map { now.timeIntervalSince($0) < CodexGatewayDesk.allAtLimitQuiet } ?? false
+        }
+        guard !wasToldJustNow else { return false }
+        for hat in named { toldAt[hat.id] = now }
 
         return true
     }

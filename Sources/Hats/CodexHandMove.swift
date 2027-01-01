@@ -30,17 +30,18 @@ struct CodexMoveQuestion: Equatable {
 struct CodexHandMove {
     let lookAtTheLogin: () -> Void
     let worn: () -> String?
-    let ticket: (String) -> CodexTicket?
+    let hats: () -> [CodexTicket]
     let threads: () -> Int
-    let allowed: () -> CodexAllowedPairs
+    let allowed: () -> CodexSwitchScope
     let settle: (@escaping () -> Void) -> Void
     let ask: (CodexMoveQuestion) -> CodexMoveAnswer
     let allow: (CodexAllowedPair) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
 
-    func start(_ id: String, _ asked: HandWear.Asked, go: @escaping (HandWear.Asked) -> Void) {
-        guard threads() > 0 else { return go(asked) }
+    func start(_ hat: Account, _ asked: HandWear.Asked, go: @escaping (HandWear.Asked) -> Void) {
+        guard hat.wornTool == .codex, threads() > 0 else { return go(asked) }
+        let id = hat.id
         lookAtTheLogin()
         let seen = worn()
         guard asked.over == nil || asked.over == seen else {
@@ -48,12 +49,18 @@ struct CodexHandMove {
         }
         guard seen != id, let next = ticket(id) else { return go(asked) }
         let here = seen.flatMap(ticket)
-        let sure = HandWear.Asked(over: seen, shownIn: asked.shownIn)
         let member = here.map(CodexMember.init)
-        guard !allowed().allowsGoing(from: member, to: CodexMember(next)) else { return go(sure) }
+        guard !allowed().allowsGoing(from: member, to: CodexMember(next)) else {
+            return go(.init(over: seen, shownIn: asked.shownIn, isAnswered: false))
+        }
         let pair = member.flatMap { CodexAllowedPair.of($0, CodexMember(next)) }
         settle {
-            let answer = ask(CodexMoveQuestion(from: here?.title, to: next.title, canBeRemembered: pair != nil))
+            let names = hats().map(CodexNamed.init)
+            let answer = ask(CodexMoveQuestion(
+                from: here.map { names.getTitle(of: $0.id) ?? $0.title },
+                to: names.getTitle(of: id) ?? next.title,
+                canBeRemembered: pair != nil
+            ))
             guard answer != .cancel else { return cancel(id, from: seen, because: "declined") }
             lookAtTheLogin()
             guard worn() == seen, seen.flatMap(ticket)?.owner == here?.owner else {
@@ -63,9 +70,11 @@ struct CodexHandMove {
                 return cancel(id, from: seen, because: "theChosenHatChanged")
             }
             if answer == .always, let pair { allow(pair) }
-            go(sure)
+            go(.init(over: seen, shownIn: asked.shownIn, isAnswered: true))
         }
     }
+
+    private func ticket(_ id: String) -> CodexTicket? { hats().first { $0.id == id } }
 
     private func cancel(_ id: String, from seen: String?, because reason: String) {
         journaling("codex.move.cancelled", [
@@ -74,5 +83,15 @@ struct CodexHandMove {
             "to": JournalPrivacy.getShortNumber(id),
         ])
         redraw()
+    }
+}
+
+extension HandWear.Asked {
+    func createLeaveCheck(
+        expecting owner: CodexOwner?,
+        threads: @escaping () -> Int,
+        rule: @escaping CodexLeaveCheck
+    ) -> CodexLeaveCheck {
+        isAnswered ? { $0 == owner } : { threads() == 0 || rule($0) }
     }
 }

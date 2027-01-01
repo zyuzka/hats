@@ -191,7 +191,7 @@ final class CodexKeychainSilenceTests: XCTestCase {
             usage: book,
             now: now
         )
-        shown.settings.codexAllowedPairs = .every(among: shown.codexRows)
+        shown.codexSwitchScope = .inside(.every(among: shown.codexRows))
         for (waiting, chosen) in [([], "b"), (["b"], "c"), (["b", "c"], nil)] as [(Set<String>, String?)] {
             shown.codexKeychain = KeychainStanding(isLiveSlotSilent: false, waitingHats: waiting)
             let outcome = CodexAutoSwitch.outcome(

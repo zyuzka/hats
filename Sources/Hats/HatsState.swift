@@ -137,6 +137,7 @@ struct HatsSnapshot: Equatable {
     var settingsNotSaved: String?
     var keychain = KeychainStanding.answering
     var codexKeychain = KeychainStanding.answering
+    var codexSwitchScope = CodexSwitchScope.inside(CodexAllowedPairs())
 
     var wearing: HatRowState? { rows.first(where: \.isWearing) }
 

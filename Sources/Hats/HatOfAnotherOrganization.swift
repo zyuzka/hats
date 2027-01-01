@@ -7,26 +7,27 @@ struct HatOfAnotherOrganization: Equatable {
 }
 
 extension AutoSwitchPolicy {
-    static let untilTheLimitItself = AutoSwitchPolicy(
+    private static let untilTheLimitItself = AutoSwitchPolicy(
         isOn: true,
         sessionThresholdPercent: 100,
         weeklyThresholdPercent: 100
     )
 
-    func findHatsWithRoom(
+    static func findHatsWithRoom(
         among hats: [String],
         titles: [String: String],
         readings: [String: UsageReading],
         roomSeenAt: [String: Date],
         at now: Date
     ) -> [HatOfAnotherOrganization] {
-        let known = getReadingsForChoosing(
+        let policy = untilTheLimitItself
+        let known = policy.getReadingsForChoosing(
             readings,
             roomSeenAt: roomSeenAt,
             at: now
         )
-        let withRoom = hats.filter { room(for: $0, readings: known) == .free }
-        let perhaps = hats.filter { room(for: $0, readings: known) == .unknown }
+        let withRoom = hats.filter { policy.room(for: $0, readings: known) == .free }
+        let perhaps = hats.filter { policy.room(for: $0, readings: known) == .unknown }
 
         return (withRoom.isEmpty ? perhaps : withRoom).map {
             HatOfAnotherOrganization(id: $0, title: titles[$0] ?? $0, isKnownToHaveRoom: !withRoom.isEmpty)
@@ -40,7 +41,7 @@ extension AutoSwitchPolicy {
     ) -> AutoSwitchDecision {
         guard !world.notAllowed.isEmpty, case .nowhereToGo(.atALimit(let limit, _)) = decision else { return decision }
         let others = candidates(after: world.wearing, among: world.notAllowed)
-        let withRoom = findHatsWithRoom(
+        let withRoom = Self.findHatsWithRoom(
             among: others,
             titles: world.titles,
             readings: world.readings,
@@ -76,7 +77,7 @@ extension AutoSwitchDeadEnd.StrandedBy {
 }
 
 extension CodexAutoSwitch {
-    static func findNotAllowed(in rows: [HatRowState], allowed: CodexAllowedPairs) -> Set<String> {
+    static func findNotAllowed(in rows: [HatRowState], allowed: CodexSwitchScope) -> Set<String> {
         let worn = rows.first(where: \.isWearing).map { CodexMember(hat: $0.id, organization: $0.codexOrganization) }
 
         return Set(rows.filter { row in

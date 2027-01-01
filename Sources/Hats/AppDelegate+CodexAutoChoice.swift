@@ -17,7 +17,7 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: settleTheCodexHandWorn(rows: rows, keychain: keychain, at: now),
-            allowed: settings.codexAllowedPairs,
+            allowed: codexSwitchScope,
             at: now
         )
 
@@ -45,7 +45,12 @@ extension AppDelegate {
         return CodexAutoChoice(
             record: record,
             outcome: outcome,
-            pick: CodexAutoPick(target: ticket, insteadOf: record.from, among: store.codexTickets),
+            pick: CodexAutoPick(
+                target: ticket,
+                insteadOf: record.from,
+                among: store.codexTickets,
+                mayLeave: codex.gateway.broker.createLeaveCheck(to: ticket)
+            ),
             titles: { titles[$0] ?? $0 }
         )
     }

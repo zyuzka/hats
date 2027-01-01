@@ -22,14 +22,14 @@ extension CodexGatewayHats {
             all: all,
             candidates: candidates,
             withoutLimits: withoutLimits,
-            allowed: .every(among: all.map(CodexMember.init))
+            allowed: .inside(.every(among: all.map(CodexMember.init)))
         )
     }
 }
 
 extension CodexAutoSwitch {
     static func world(of rows: [HatRowState], keychain: KeychainStanding, at now: Date) -> AutoSwitchWorld {
-        world(of: rows, keychain: keychain, allowed: .every(among: rows), at: now)
+        world(of: rows, keychain: keychain, allowed: .inside(.every(among: rows)), at: now)
     }
 
     static func outcome(
@@ -44,7 +44,7 @@ extension CodexAutoSwitch {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
-            allowed: .every(among: rows),
+            allowed: .inside(.every(among: rows)),
             at: now
         )
     }
@@ -61,7 +61,7 @@ extension CodexAutoSwitch {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
-            allowed: .every(among: rows),
+            allowed: .inside(.every(among: rows)),
             at: now
         )
     }
@@ -72,6 +72,40 @@ extension CodexAutoSwitch {
         keychain: KeychainStanding,
         at now: Date
     ) -> String? {
-        nextHat(policy: policy, rows: rows, keychain: keychain, allowed: .every(among: rows), at: now)
+        nextHat(policy: policy, rows: rows, keychain: keychain, allowed: .inside(.every(among: rows)), at: now)
+    }
+}
+
+extension CodexDesk {
+    func wear(
+        _ target: CodexTicket,
+        among hats: [CodexTicket],
+        over expected: CodexOwner?,
+        written: ((CodexWorn) -> Void)? = nil,
+        then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
+    ) {
+        wear(target, among: hats, over: expected, mayLeave: { _ in true }, written: written, then: then)
+    }
+
+    func wearNow(
+        _ target: CodexTicket,
+        among hats: [CodexTicket],
+        needsALiveLogin: Bool,
+        hush: CodexWriteJob?
+    ) throws -> CodexWorn {
+        try wearNow(
+            target,
+            among: hats,
+            over: nil,
+            mayLeave: { _ in true },
+            needsALiveLogin: needsALiveLogin,
+            hush: hush
+        )
+    }
+}
+
+extension CodexAutoPick {
+    init(target: CodexTicket, insteadOf: String, among: [CodexTicket]) {
+        self.init(target: target, insteadOf: insteadOf, among: among, mayLeave: { _ in true })
     }
 }

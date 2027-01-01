@@ -52,7 +52,7 @@ final class ClickOnTheWornHatTests: OffMainCase {
             shownIn: { [unowned self] in desk.shown.configuration },
             settle: { $0() },
             confirm: { _ in confirming },
-            leave: { _, _, asked, go in go(asked) },
+            leave: { _, asked, go in go(asked) },
             put: { [unowned self] hat, wanted, _ in
                 askedOver.append(wanted.over)
                 puttings.append(putOn(hat))

@@ -27,7 +27,7 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
-            allowed: settings.codexAllowedPairs,
+            allowed: codexSwitchScope,
             at: now
         )
         let reason = CodexAutoSwitch.reasonForHolding(
@@ -35,7 +35,7 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
-            allowed: settings.codexAllowedPairs,
+            allowed: codexSwitchScope,
             at: now
         )
         let warning = findCodexWarning(for: outcome, rows: rows, holding: reason)

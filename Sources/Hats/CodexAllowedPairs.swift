@@ -35,6 +35,22 @@ struct CodexAllowedPair: Codable, Equatable {
     }
 }
 
+enum CodexSwitchScope: Equatable {
+    case anyHat
+    case inside(CodexAllowedPairs)
+
+    static func of(isGatewayOn: Bool, pairs: CodexAllowedPairs) -> CodexSwitchScope {
+        isGatewayOn ? .inside(pairs) : .anyHat
+    }
+
+    func allowsGoing(from worn: CodexMember?, to next: CodexMember) -> Bool {
+        switch self {
+        case .anyHat: return true
+        case .inside(let pairs): return pairs.allowsGoing(from: worn, to: next)
+        }
+    }
+}
+
 struct CodexAllowedPairs: Codable, Equatable {
     private(set) var pairs: [CodexAllowedPair] = []
 

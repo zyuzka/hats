@@ -12,7 +12,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
 
     private var lastToldAllAtLimit: Date?
     private let hatsLock = NSLock()
-    private var storedHats = CodexGatewayHats(allowed: CodexAllowedPairs())
+    private var storedHats = CodexGatewayHats(allowed: .inside(CodexAllowedPairs()))
 
     init(desk: CodexDesk, state: CodexGatewayState) {
         self.desk = desk
@@ -57,11 +57,20 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         }
     }
 
-    func tellAllAtLimit(_ hats: CodexGatewayHats, tried: Set<String>, wearing: String) {
+    func tellAllAtLimit(
+        _ hats: CodexGatewayHats,
+        tried earlier: Set<String>,
+        refusedBy refused: String,
+        wearing: String
+    ) {
+        let tried = earlier.union([refused])
         guard hats.hasEveryoneRefused(tried, wearing: wearing) else { return }
         let now = world.now()
+        let getTitle = { id in hats.all.first { $0.id == id }?.title ?? "a hat that is gone" }
         let limit = CodexLimitReached(
-            worn: hats.all.first { $0.id == wearing }?.title ?? "the hat that is on",
+            refusedBy: getTitle(refused),
+            worn: getTitle(wearing),
+            hasMoved: tried.count > 1,
             passedOver: hats.findPassedOver(tried),
             notAllowed: hats.findNotAllowed(tried, wearing: wearing)
         )

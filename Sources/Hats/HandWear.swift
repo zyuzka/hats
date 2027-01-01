@@ -14,6 +14,7 @@ enum HandWear {
     struct Asked {
         let over: String?
         let shownIn: CLIConfiguration?
+        let isAnswered: Bool
     }
 
     static func shouldAsk(_ hat: Account, from: From) -> Bool {
@@ -97,7 +98,7 @@ struct HandWearFlow {
     let shownIn: () -> CLIConfiguration?
     let settle: (@escaping () -> Void) -> Void
     let confirm: (Account) -> Bool
-    let leave: (Account, HandWear.From, HandWear.Asked, @escaping (HandWear.Asked) -> Void) -> Void
+    let leave: (Account, HandWear.Asked, @escaping (HandWear.Asked) -> Void) -> Void
     let put: (Account, HandWear.Asked, @escaping (Bool) -> Void) -> Void
     let redraw: () -> Void
     let journaling: (String, [String: String]) -> Void
@@ -109,7 +110,7 @@ struct HandWearFlow {
         noteTheClick(clicked)
         let shown = shownIn()
         guard HandWear.shouldAsk(clicked, from: .menu) else {
-            return wear(clicked, from: .menu, asked: .init(over: nil, shownIn: shown))
+            return wear(clicked, from: .menu, asked: .init(over: nil, shownIn: shown, isAnswered: false))
         }
         let asked = sighting(of: clicked)
         settle {
@@ -120,19 +121,19 @@ struct HandWearFlow {
             guard let now = hat(id), now.isSwitchable, !HandWear.isStale(asked: asked, now: sighting(of: now)) else {
                 return redraw()
             }
-            wear(now, from: .menu, asked: .init(over: asked.worn, shownIn: shown))
+            wear(now, from: .menu, asked: .init(over: asked.worn, shownIn: shown, isAnswered: false))
         }
     }
 
     func wear(_ id: String, from: HandWear.From) {
         guard let chosen = hat(id) else { return redraw() }
         noteTheClick(chosen)
-        wear(chosen, from: from, asked: .init(over: nil, shownIn: shownIn()))
+        wear(chosen, from: from, asked: .init(over: nil, shownIn: shownIn(), isAnswered: false))
     }
 
     private func wear(_ chosen: Account, from: HandWear.From, asked: HandWear.Asked) {
         guard chosen.isSwitchable else { return redraw() }
-        leave(chosen, from, asked) { asked in
+        leave(chosen, asked) { asked in
             put(chosen, asked) { hasChanged in
                 guard hasChanged else { return }
                 journaling("wear.byHand", HandWear.wornLine(chosen, from: from))

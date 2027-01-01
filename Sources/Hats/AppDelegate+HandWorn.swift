@@ -23,7 +23,7 @@ extension AppDelegate {
         let world = CodexAutoSwitch.world(
             of: rows,
             keychain: keychain,
-            allowed: settings.codexAllowedPairs,
+            allowed: codexSwitchScope,
             at: now
         )
         handWornClicks.settle(in: world, at: now)

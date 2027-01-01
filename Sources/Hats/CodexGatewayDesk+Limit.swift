@@ -65,7 +65,7 @@ extension CodexGatewayDesk {
     ) {
         guard let current else { return then(nil) }
         guard current.shift != refused.shift, !tried.contains(current.hatID) else {
-            tellAllAtLimit(hats, tried: tried.union([refused.hatID]), wearing: current.hatID)
+            tellAllAtLimit(hats, tried: tried, refusedBy: refused.hatID, wearing: current.hatID)
             return then(nil)
         }
         then(current)
@@ -84,7 +84,7 @@ extension CodexGatewayDesk {
         guard let current = state.login else { return none }
         guard current.shift == refused.shift else {
             guard tried.contains(current.hatID) else { return untried }
-            tellAllAtLimit(hats, tried: tried, wearing: current.hatID)
+            tellAllAtLimit(hats, tried: tried, refusedBy: refused.hatID, wearing: current.hatID)
             return none
         }
         let expected = hats.all.first { $0.id == refused.hatID }?.owner
@@ -99,6 +99,7 @@ extension CodexGatewayDesk {
                     hat,
                     among: hats.all,
                     over: expected,
+                    mayLeave: createLeaveCheck(to: hat),
                     needsALiveLogin: true,
                     hush: hush
                 )
@@ -121,7 +122,7 @@ extension CodexGatewayDesk {
                 ])
             }
         }
-        tellAllAtLimit(hats, tried: tried.union([refused.hatID]), wearing: current.hatID)
+        tellAllAtLimit(self.hats, tried: tried, refusedBy: refused.hatID, wearing: current.hatID)
 
         return none
     }

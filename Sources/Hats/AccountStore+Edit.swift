@@ -9,6 +9,11 @@ extension AccountStore {
         claudeHats.first { $0.id == activeID }.map { $0.identity?.email ?? $0.email }
     }
 
+    func remove(_ id: String, whenTheHatIsGone forget: () -> Void) throws {
+        defer { if !accounts.contains(where: { $0.id == id }) { forget() } }
+        try remove(id)
+    }
+
     func remove(_ id: String) throws {
         try requireReadableIndex()
         guard id != activeID, id != codexActiveID else { throw SwitchError.cannotRemoveActive }

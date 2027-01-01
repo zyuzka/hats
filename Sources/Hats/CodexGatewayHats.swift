@@ -4,7 +4,7 @@ struct CodexGatewayHats: Equatable {
     var all: [CodexTicket] = []
     var candidates: [CodexTicket] = []
     var withoutLimits: [HatWithoutLimits] = []
-    var allowed: CodexAllowedPairs
+    var allowed: CodexSwitchScope
 
     static func findCandidates(
         in hats: [Account],
@@ -45,12 +45,22 @@ struct CodexGatewayHats: Equatable {
         withoutLimits.filter { !tried.contains($0.id) }
     }
 
+    func allowsGoing(from owner: CodexOwner?, to next: CodexTicket) -> Bool {
+        allowed.allowsGoing(from: all.first { $0.owner == owner }.map(CodexMember.init), to: CodexMember(next))
+    }
+
     private func isAllowed(_ hat: CodexTicket, after wearing: String) -> Bool {
-        allowed.allowsGoing(from: all.first { $0.id == wearing }.map(CodexMember.init), to: CodexMember(hat))
+        allowsGoing(from: all.first { $0.id == wearing }?.owner, to: hat)
     }
 
     private func canPutOn(_ hat: CodexTicket) -> Bool {
         !hat.needsSignIn && !withoutLimits.contains { $0.id == hat.id }
+    }
+}
+
+extension CodexGatewayDesk {
+    func createLeaveCheck(to target: CodexTicket) -> CodexLeaveCheck {
+        { [weak self] owner in self?.hats.allowsGoing(from: owner, to: target) ?? false }
     }
 }
 

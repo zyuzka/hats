@@ -46,12 +46,79 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
     private func setHats(_ hats: [CodexTicket], allowed: [CodexAllowedPair?] = []) {
         var pairs = CodexAllowedPairs()
         for pair in allowed.compactMap({ $0 }) { pairs.allow(pair) }
-        real.hats = CodexGatewayHats(all: hats, candidates: hats, withoutLimits: [], allowed: pairs)
+        real.hats = CodexGatewayHats(all: hats, candidates: hats, withoutLimits: [], allowed: .inside(pairs))
         real.noticeTheLiveFile()
     }
 
     private func pair(_ one: CodexTicket, _ other: CodexTicket) -> CodexAllowedPair? {
         .of(CodexMember(one), CodexMember(other))
+    }
+
+    private func reached(refusedBy: CodexTicket, worn: CodexTicket, hasMoved: Bool) -> CodexLimitReached {
+        CodexLimitReached(
+            refusedBy: refusedBy.title,
+            worn: worn.title,
+            hasMoved: hasMoved,
+            passedOver: [],
+            notAllowed: [personal]
+        )
+    }
+
+    private func sayThatPersonalHasRoom() throws -> (String, String) {
+        let room = HatOfAnotherOrganization(id: personal.id, title: personal.title, isKnownToHaveRoom: true)
+
+        return HatsCopy.getCodexLimit(try XCTUnwrap(told.value.last), withRoom: [room])
+    }
+
+    func testTheNoticeNamesTheHatThatAnsweredLastAndTheHatThatIsOnNow() throws {
+        setHats([work, personal, same])
+        let onSame = try XCTUnwrap(wear(same.id, sameLogin))
+        wear(work.id, workLogin)
+        var answer: CodexGatewayLogin?
+
+        real.usageLimit(onSame, tried: [work.id, same.id]) { answer = $0 }
+
+        XCTAssertNil(answer)
+        XCTAssertEqual(told.value, [reached(refusedBy: same, worn: work, hasMoved: true)])
+        let text = try sayThatPersonalHasRoom()
+        XCTAssertTrue(text.1.hasPrefix("Codex was told about the limit of hat-c. hat-a is on now. hat-b has room."), text.1)
+        XCTAssertFalse(text.0.contains("did not switch"), text.0)
+    }
+
+    func testAPermissionTakenAwayWhileTheLoginIsReadStopsTheSwitchAndTheNoticeNamesTheHat() {
+        setHats([work, personal], allowed: [pair(work, personal)])
+        keychain.whenRead = { [unowned self] in
+            if $0 == Slot.codexParked(personal.id) { real.hats.allowed = .inside(.init()) }
+        }
+
+        XCTAssertEqual(ask().status, 429)
+
+        XCTAssertEqual(sentTokens, [token(workLogin)])
+        XCTAssertEqual(try Data(contentsOf: home.auth), workLogin)
+        XCTAssertEqual(told.value, [reached(refusedBy: work, worn: work, hasMoved: false)])
+    }
+
+    func testAPermissionTakenAwayWhileTheLoginIsReadStopsThePollToo() {
+        for (isOn, isWorn) in [(true, false), (false, true)] {
+            XCTAssertNoThrow(try workLogin.write(to: home.auth))
+            setHats([work, personal], allowed: [pair(work, personal)])
+            real.desk.noteWorn(work.id)
+            keychain.whenRead = { [unowned self] in
+                if $0 == Slot.codexParked(personal.id) { real.hats.allowed = .of(isGatewayOn: isOn, pairs: .init()) }
+            }
+            let pick = CodexAutoPick(
+                target: personal,
+                insteadOf: work.id,
+                among: [work, personal],
+                mayLeave: real.createLeaveCheck(to: personal)
+            )
+            var outcome: CodexAutoWear?
+
+            real.desk.wear(deciding: { pick }) { outcome = $0 }
+
+            XCTAssertEqual(outcome == .notWanted, !isWorn, "\(String(describing: outcome)), the gateway on: \(isOn)")
+            XCTAssertEqual(state.login?.hatID, isWorn ? personal.id : work.id, "the gateway on: \(isOn)")
+        }
     }
 
     private var sentTokens: [String] {
@@ -80,7 +147,7 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
         XCTAssertEqual(state.login?.hatID, work.id)
         XCTAssertEqual(try Data(contentsOf: home.auth), workLogin)
         XCTAssertEqual(told.value, [
-            CodexLimitReached(worn: work.title, passedOver: [], notAllowed: [personal]),
+            reached(refusedBy: work, worn: work, hasMoved: false),
         ], "told once in ten minutes")
     }
 
@@ -110,7 +177,7 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
         XCTAssertEqual(told.value.map(\.notAllowed), [[personal]])
     }
 
-    func testAnAllowedHatThatRefusedAndAHatThatWasNotAllowedAreToldApart() {
+    func testAnAllowedHatThatRefusedAndAHatThatWasNotAllowedAreToldApart() throws {
         refusing.mutate { [unowned self] in $0.insert(token(sameLogin)) }
         setHats([work, personal, same])
 
@@ -118,8 +185,12 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
 
         XCTAssertEqual(sentTokens, [token(workLogin), token(sameLogin)])
         XCTAssertEqual(told.value, [
-            CodexLimitReached(worn: same.title, passedOver: [], notAllowed: [personal]),
+            reached(refusedBy: same, worn: same, hasMoved: true),
         ])
+        XCTAssertEqual(state.login?.hatID, same.id)
+        let text = try sayThatPersonalHasRoom()
+        XCTAssertEqual(text.0, "Codex was told about a limit")
+        XCTAssertTrue(text.1.hasPrefix("Codex was told about the limit of hat-c. hat-c is on now. hat-b has room."), text.1)
     }
 
     func testWhileAnAllowedHatHasNotRefusedNothingIsTold() {
@@ -127,7 +198,7 @@ final class CodexOrganizationLimitTests: CodexGatewayTestCase {
             all: [work, personal, same],
             candidates: [work, personal, same],
             withoutLimits: [],
-            allowed: CodexAllowedPairs()
+            allowed: .inside(CodexAllowedPairs())
         )
 
         XCTAssertFalse(hats.hasEveryoneRefused([work.id], wearing: work.id), "the hat of the same organization")

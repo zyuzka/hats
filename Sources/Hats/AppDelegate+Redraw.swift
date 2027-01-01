@@ -25,6 +25,7 @@ extension AppDelegate {
         snapshot.environment = gatewayEnvironment
         dropTheOutdatedCodexPairs()
         snapshot.settings = settings
+        snapshot.codexSwitchScope = codexSwitchScope
         snapshot.settingsNotSaved = settingsNotSaved
         snapshot.showTheBanners(
             of: settings,

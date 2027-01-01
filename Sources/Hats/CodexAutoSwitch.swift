@@ -4,7 +4,7 @@ enum CodexAutoSwitch {
     static func world(
         of rows: [HatRowState],
         keychain: KeychainStanding,
-        allowed: CodexAllowedPairs,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchWorld {
         let eligible = AutoSwitchEngine.eligible(in: rows)
@@ -40,7 +40,7 @@ enum CodexAutoSwitch {
         rows: [HatRowState],
         keychain: KeychainStanding,
         handWorn: HandWornHat?,
-        allowed: CodexAllowedPairs,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchOutcome {
         let world = world(
@@ -62,7 +62,7 @@ enum CodexAutoSwitch {
         rows: [HatRowState],
         keychain: KeychainStanding,
         handWorn: HandWornHat?,
-        allowed: CodexAllowedPairs,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchHold? {
         let world = world(
@@ -83,7 +83,7 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
-        allowed: CodexAllowedPairs,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> String? {
         let world = world(

@@ -6,7 +6,7 @@ extension AppDelegate {
             status: codex.gateway.status,
             hasCodexHats: !store.codexHats.isEmpty,
             configNote: codex.gateway.configNote,
-            threads: codex.gateway.isServing ? codex.gateway.state.threadIDs.count : 0,
+            threads: codex.gateway.openThreads,
             staleServiceAccount: CodexServiceStaleLogin.shared.account
         )
     }

@@ -35,7 +35,7 @@ final class HandWearCodexTests: XCTestCase {
                 try? onConfirm()
                 return answer
             },
-            leave: { _, _, asked, go in go(asked) },
+            leave: { _, asked, go in go(asked) },
             put: { [unowned self] hat, asked, done in
                 let target = hat.id == work.id ? work : personal
                 let expected = [work, personal].first { $0.id == asked.over }?.owner

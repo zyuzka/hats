@@ -1,29 +1,23 @@
 import AppKit
 
 extension AppDelegate {
-    func askBeforeAnotherCodexOrganization(
-        _ hat: Account,
-        from: HandWear.From,
-        asked: HandWear.Asked,
-        go: @escaping (HandWear.Asked) -> Void
-    ) {
-        guard hat.wornTool == .codex else { return go(asked) }
-        codexHandMove.start(hat.id, asked) { [weak self] asked in
-            if from == .switchBack { self?.dropTheCodexSwitchBack() }
-            go(asked)
-        }
+    var codexSwitchScope: CodexSwitchScope {
+        .of(
+            isGatewayOn: isTheCodexGatewayWanted || codex.gateway.isServing,
+            pairs: settings.codexAllowedPairs
+        )
     }
 
-    private var codexHandMove: CodexHandMove {
+    var codexHandMove: CodexHandMove {
         CodexHandMove(
             lookAtTheLogin: { [weak self] in self?.noticeTheWornCodexHat() },
             worn: { [weak self] in self?.store.codexActiveID },
-            ticket: { [weak self] id in self?.store.codexTickets.first { $0.id == id } },
-            threads: { [weak self] in self?.codexGatewayFace.threads ?? 0 },
-            allowed: { [weak self] in self?.settings.codexAllowedPairs ?? CodexAllowedPairs() },
+            hats: { [weak self] in self?.store.codexTickets ?? [] },
+            threads: { [weak self] in self?.codex.gateway.openThreads ?? 0 },
+            allowed: { [weak self] in self?.codexSwitchScope ?? .inside(CodexAllowedPairs()) },
             settle: { [weak self] work in
                 guard let self else { return }
-                PopoverSettle.run(
+                PopoverSettle.runOutsideTheMainQueue(
                     isShown: self.popover.isShown,
                     close: { self.popover.close() },
                     later: self.afterThePopoverSettles,
@@ -60,6 +54,7 @@ extension AppDelegate {
 
     func tellTheCodexLimit(_ limit: CodexLimitReached) {
         let now = Date()
+        let limit = limit.withoutGoneHats(in: codexRows(chromeNames: [:]))
         let hats = limit.findHatsWithRoom(in: codexRows(chromeNames: [:]), at: now)
         guard hats.isEmpty || codexSwitch.roomNotices.shouldTell(about: hats, at: now) else { return }
         let text = HatsCopy.getCodexLimit(limit, withRoom: hats)

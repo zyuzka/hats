@@ -73,7 +73,12 @@ extension AppDelegate {
         )
     }
 
-    func wearCodex(_ id: String, over expected: CodexOwner?, then done: @escaping (Bool) -> Void) {
+    func wearCodex(
+        _ id: String,
+        over expected: CodexOwner?,
+        asked: HandWear.Asked,
+        then done: @escaping (Bool) -> Void
+    ) {
         guard let hat = store.codexHats.first(where: { $0.id == id }),
               let ticket = store.codexTicket(hat) else { return done(false) }
         changingOnCodex = id
@@ -82,6 +87,11 @@ extension AppDelegate {
             ticket,
             among: store.codexTickets,
             over: expected,
+            mayLeave: asked.createLeaveCheck(
+                expecting: expected,
+                threads: { [run = codex.gateway] in run.openThreads },
+                rule: codex.gateway.broker.createLeaveCheck(to: ticket)
+            ),
             written: { [weak self] in self?.noteTheWrittenCodexWear($0, of: id, then: done) },
             then: { [weak self] result, renewed in
                 guard let self else { return }
@@ -92,7 +102,7 @@ extension AppDelegate {
                 case .failure(let error):
                     done(false)
                     if case CodexError.liveMoved = error, expected != nil { break }
-                    HatDialogs.present(error)
+                    RunLoop.main.perform { HatDialogs.present(error) }
                 }
                 self.redraw()
             }

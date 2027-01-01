@@ -30,9 +30,8 @@ struct CodexAllowedPairsList: View {
 
 extension HatsSnapshot {
     func getTitle(of pair: CodexAllowedPair) -> String {
-        let titles = [pair.one, pair.other].map { member in
-            codexRows.first { $0.id == member.hat }?.title ?? HatsCopy.codexHatThatIsGone
-        }
+        let names = codexRows.map(CodexNamed.init)
+        let titles = [pair.one, pair.other].map { names.getTitle(of: $0.hat) ?? HatsCopy.codexHatThatIsGone }
 
         return titles.joined(separator: " ↔ ")
     }

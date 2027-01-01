@@ -1,10 +1,11 @@
 import Foundation
 
 extension AppSettings {
+    mutating func showTheCodexSwitchBackAgain() { codexAutoSwitchRecord?.seenInPopover = false }
+
     mutating func forgetInTheSwitches(_ id: String) {
         autoSwitch.order.removeAll { $0 == id }
         codexAutoSwitch.order.removeAll { $0 == id }
-        codexAllowedPairs.forget(id)
         toldLoginEnds?.forget(id)
         if handWorn?.hat == id { handWorn = nil }
         if codexHandWorn?.hat == id { codexHandWorn = nil }

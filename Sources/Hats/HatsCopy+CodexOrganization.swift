@@ -2,6 +2,7 @@ import Foundation
 
 extension HatsCopy {
     static let codexNotSwitchedTitle = "Hats did not switch the Codex hat"
+    static let codexLimitPassedOnTitle = "Codex was told about a limit"
     static let codexPairsTitle = "Hats switches between these hats of different organizations without asking"
     static let codexPairRemove = "Remove"
     static let codexHatThatIsGone = "a hat that is gone"
@@ -42,15 +43,22 @@ extension HatsCopy {
             + "To switch, click one of them in the Hats menu."
     }
 
-    static func getCodexRoomElsewhere(_ worn: String, _ hats: [HatOfAnotherOrganization]) -> (String, String) {
-        (codexNotSwitchedTitle, "Codex was told about the limit of \(worn). " + getOthersOfAnotherOrganization(hats))
+    static func getCodexRoomElsewhere(
+        _ limit: CodexLimitReached,
+        _ hats: [HatOfAnotherOrganization]
+    ) -> (String, String) {
+        let told = "Codex was told about the limit of \(limit.refusedBy). "
+        let others = getOthersOfAnotherOrganization(hats)
+        guard limit.hasMoved else { return (codexNotSwitchedTitle, told + others) }
+
+        return (codexLimitPassedOnTitle, told + "\(limit.worn) is on now. " + others)
     }
 
     static func getCodexLimit(
         _ limit: CodexLimitReached,
         withRoom hats: [HatOfAnotherOrganization]
     ) -> (String, String) {
-        guard hats.isEmpty else { return getCodexRoomElsewhere(limit.worn, hats) }
+        guard hats.isEmpty else { return getCodexRoomElsewhere(limit, hats) }
         let said = getCodexAllAtLimit(passingOver: limit.passedOver)
         guard !limit.notAllowed.isEmpty else { return said }
         let titles = limit.notAllowed.map(\.title)
