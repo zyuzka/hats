@@ -36,8 +36,8 @@ struct SignInProcess: Codable, Equatable {
 
     var isRunning: Bool { Self.find(pid) == self }
 
-    func isStillAwaited(at now: Date = Date()) -> Bool {
-        abs(now.timeIntervalSince1970 - TimeInterval(seconds)) < Self.longestWait && isRunning
+    func isOverdue(at now: Date) -> Bool {
+        now.timeIntervalSince1970 - TimeInterval(seconds) >= Self.longestWait
     }
 
     func save(to url: URL) {
@@ -48,5 +48,18 @@ struct SignInProcess: Codable, Equatable {
         }
     }
 
-    func hasBeenStopped() -> Bool { isRunning && kill(pid, SIGTERM) == 0 }
+    func stop() {
+        guard isRunning else { return }
+        kill(pid, SIGTERM)
+    }
+
+    func hasEnded(within limit: TimeInterval) -> Bool {
+        let end = DispatchTime.now() + limit
+        while isRunning {
+            guard DispatchTime.now() < end else { return false }
+            usleep(50_000)
+        }
+
+        return true
+    }
 }

@@ -7,12 +7,21 @@ struct SignInAttempt {
     let mustStillHold: () throws -> Void
 }
 
+struct EarlierSignInStillRunning: LocalizedError {
+    let pid: Int32
+
+    var errorDescription: String? { HatsCopy.earlierSignInStillRunning(pid) }
+}
+
 final class SignInInFlight {
     private let lock = NSLock()
     private var held: SignInAttempt?
     private var isOver = true
     private let processFile: URL?
     private var earlier: SignInProcess?
+    private var hasStoppedTheOverdue = false
+    var longestStop: TimeInterval = 5
+    var now: () -> Date = { Date() }
 
     init(processFile: URL?) {
         self.processFile = processFile
@@ -44,10 +53,20 @@ final class SignInInFlight {
 
     private func isTheEarlierAwaited() -> Bool {
         guard let process = earlier else { return false }
-        guard !process.isStillAwaited() else { return true }
-        forgetTheEarlier()
+        guard process.isRunning else {
+            forgetTheEarlier()
+            return false
+        }
+        stopIfOverdue(process)
 
-        return false
+        return true
+    }
+
+    private func stopIfOverdue(_ process: SignInProcess) {
+        guard !hasStoppedTheOverdue, process.isOverdue(at: now()) else { return }
+        hasStoppedTheOverdue = true
+        Journal.log("signIn.earlierTimedOut")
+        process.stop()
     }
 
     private func forgetTheEarlier() {
@@ -60,12 +79,19 @@ final class SignInInFlight {
         SignInProcess.forget(in: processFile)
     }
 
-    func stopTheEarlier() {
+    func stopTheEarlier(then done: @escaping (Result<Void, Error>) -> Void) {
         lock.lock()
-        defer { lock.unlock() }
-        guard let process = earlier else { return }
-        Journal.log("signIn.earlierStopped", ["isStopped": String(process.hasBeenStopped())])
-        forgetTheEarlier()
+        let process = earlier
+        lock.unlock()
+        guard let process else { return done(.success(())) }
+        DispatchQueue.global(qos: .userInitiated).async { [longestStop] in
+            process.stop()
+            let hasEnded = process.hasEnded(within: longestStop)
+            Journal.log("signIn.earlierStopped", ["hasEnded": String(hasEnded)])
+            DispatchQueue.main.async {
+                done(hasEnded ? .success(()) : .failure(EarlierSignInStillRunning(pid: process.pid)))
+            }
+        }
     }
 
     func begin(_ attempt: SignInAttempt) {

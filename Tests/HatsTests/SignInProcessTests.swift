@@ -7,16 +7,33 @@ final class SignInProcessTests: OffMainCase {
 
     override func tearDown() {
         for child in children where child.isRunning {
-            child.terminate()
+            kill(child.processIdentifier, SIGKILL)
             child.waitUntilExit()
         }
         super.tearDown()
     }
 
     private func startAChild() throws -> (child: Process, seen: SignInProcess) {
+        try start("/bin/sleep", ["120"], writingTo: nil)
+    }
+
+    private func startAChildThatDoesNotStop() throws -> (child: Process, seen: SignInProcess) {
+        let output = Pipe()
+        let started = try start("/bin/sh", ["-c", "trap '' TERM; echo ready; exec sleep 120"], writingTo: output)
+        XCTAssertEqual(output.fileHandleForReading.availableData, Data("ready\n".utf8))
+
+        return started
+    }
+
+    private func start(
+        _ path: String,
+        _ arguments: [String],
+        writingTo output: Pipe?
+    ) throws -> (child: Process, seen: SignInProcess) {
         let child = Process()
-        child.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        child.arguments = ["120"]
+        child.executableURL = URL(fileURLWithPath: path)
+        child.arguments = arguments
+        if let output { child.standardOutput = output }
         try child.run()
         children.append(child)
 
@@ -38,9 +55,9 @@ final class SignInProcessTests: OffMainCase {
         XCTAssertTrue(seen.isRunning)
         for other in others {
             XCTAssertFalse(other.isRunning, "\(other)")
-            XCTAssertFalse(other.hasBeenStopped(), "\(other)")
+            other.stop()
         }
-        XCTAssertTrue(child.isRunning, "a process with a reused number is not touched")
+        XCTAssertFalse(seen.hasEnded(within: 0.3), "a process with a reused number is not touched")
 
         child.terminate()
         child.waitUntilExit()
@@ -53,13 +70,42 @@ final class SignInProcessTests: OffMainCase {
         for pid in [Int32.min, -1, 0, 1] { XCTAssertNil(SignInProcess.find(pid), "\(pid)") }
     }
 
-    func testASignInIsAwaitedAsLongAsItsWatchWouldLast() throws {
+    func testAnEarlierSignInIsLeftAloneAsLongAsItsWatchWouldLast() throws {
         let (_, seen) = try startAChild()
-        let start = getStart(of: seen)
+        seen.save(to: processFile)
+        let flow = launch()
+        for passed in [SignInProcess.longestWait - 1, -SignInProcess.longestWait] {
+            flow.inFlight.now = { [self] in getStart(of: seen).addingTimeInterval(passed) }
 
-        XCTAssertTrue(seen.isStillAwaited(at: start.addingTimeInterval(SignInProcess.longestWait - 1)))
-        XCTAssertFalse(seen.isStillAwaited(at: start.addingTimeInterval(SignInProcess.longestWait)))
-        XCTAssertFalse(seen.isStillAwaited(at: start.addingTimeInterval(-SignInProcess.longestWait)))
+            XCTAssertFalse(flow.canStartALogin())
+            XCTAssertFalse(seen.hasEnded(within: 0.3), "\(passed)")
+        }
+    }
+
+    func testAnOverdueSignInIsStoppedAndFreesTheNextOneWhenItEnds() throws {
+        let (child, seen) = try startAChild()
+        seen.save(to: processFile)
+        let flow = launch()
+        flow.inFlight.now = { [self] in getStart(of: seen).addingTimeInterval(SignInProcess.longestWait) }
+
+        XCTAssertFalse(flow.canStartALogin())
+        XCTAssertTrue(seen.hasEnded(within: 5))
+        child.terminate()
+        child.waitUntilExit()
+
+        XCTAssertTrue(flow.canStartALogin())
+    }
+
+    func testAnOverdueSignInThatDoesNotStopStillHoldsTheNextOne() throws {
+        let (_, seen) = try startAChildThatDoesNotStop()
+        seen.save(to: processFile)
+        let flow = launch()
+        flow.inFlight.now = { [self] in getStart(of: seen).addingTimeInterval(SignInProcess.longestWait) }
+
+        XCTAssertFalse(flow.canStartALogin())
+        XCTAssertFalse(seen.hasEnded(within: 0.3))
+        XCTAssertFalse(flow.canStartALogin(), "two processes would write one login")
+        XCTAssertEqual(SignInProcess.findSaved(in: processFile), seen)
     }
 
     func testAMissingOrDamagedFileBlocksNothing() throws {
@@ -128,15 +174,43 @@ final class SignInProcessTests: OffMainCase {
         XCTAssertEqual(flow.question.title, SignInInFlightQuestion.ofAnEarlierLaunch.title)
         XCTAssertEqual((0...2).map(flow.question.getChoice), [.abandonIt, .leaveItAlone, .leaveItAlone])
 
-        var hasResumed = false
-        flow.abandonTheSignIn { hasResumed = true }
+        var resumed: [String] = []
+        for wish in ["first", "second"] {
+            flow.abandonTheSignIn {
+                XCTAssertFalse(seen.isRunning, "a second sign-in would start beside it")
+                resumed.append(wish)
+            }
+        }
+        XCTAssertEqual(resumed, [])
+        runTheMainLoop(until: { !resumed.isEmpty })
 
-        XCTAssertTrue(hasResumed)
+        XCTAssertEqual(resumed, ["second"], "one wait goes on, and the last wish of the person counts")
         XCTAssertTrue(flow.canStartALogin())
         XCTAssertNil(SignInProcess.findSaved(in: processFile))
         child.waitUntilExit()
         XCTAssertEqual(child.terminationReason, .uncaughtSignal)
         XCTAssertEqual(child.terminationStatus, SIGTERM)
+    }
+
+    func testThePersonHearsThatTheEarlierSignInDidNotStop() throws {
+        let (child, seen) = try startAChildThatDoesNotStop()
+        seen.save(to: processFile)
+        let flow = launch()
+        flow.inFlight.longestStop = 0.3
+        var said: [String] = []
+        flow.sayItDidNotStart = { said.append($0.localizedDescription) }
+
+        flow.abandonTheSignIn { XCTFail("a second sign-in would start beside it") }
+        runTheMainLoop(until: { !said.isEmpty })
+
+        XCTAssertEqual(said, [HatsCopy.earlierSignInStillRunning(seen.pid)])
+        XCTAssertFalse(flow.canStartALogin())
+
+        kill(child.processIdentifier, SIGKILL)
+        child.waitUntilExit()
+        var hasResumed = false
+        flow.abandonTheSignIn { hasResumed = true }
+        XCTAssertTrue(hasResumed, "the person who ended the process by hand can go on")
     }
 
     func testASignInOfThisLaunchIsSavedWhileItRunsAndAskedAboutAsBefore() throws {
