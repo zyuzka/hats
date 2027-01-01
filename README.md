@@ -967,7 +967,7 @@ pass the check, the line is `not cleared, because the session was not saved: <wh
 
 When the session was already asked to anchor at its threshold, it is still cleared once. The word joins that anchor, and the
 note is written and saved after it. A `/hats:restart` typed during that anchor runs when its turn comes: it stops a `/clear` that the
-plugin has not run yet, and its own turn clears the session. When that `/clear` ran first, the command restarts the new session. Where the
+plugin has not run yet, and its own turn clears the session. Where the
 part of the plugin that runs inside Claude Code does not work, the command only saves, and the model tells you to type
 `/clear`. In a permission mode that asks, Claude Code can ask before the model calls the skill for the word; the typed
 `/hats:restart` needs no such call. The command is for Claude Code; the Codex plugin has neither «анкор» nor this one.

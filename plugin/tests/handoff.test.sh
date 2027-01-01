@@ -4158,6 +4158,31 @@ for _ in range(2):
 print(*left)
 EOF
 )
+reset; chain_file a; printf '{}' >"$chain_dir/old.json"
+chain_passes=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import importlib.util
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+spec = importlib.util.spec_from_file_location("stop_snapshot", os.path.join(sys.argv[1], "stop-snapshot.py"))
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+os.utime(os.path.join(folder, "old.json"), (1, 1))
+passes, scandir, listdir = [], os.scandir, os.listdir
+os.scandir = lambda path: passes.append("scandir") or scandir(path)
+os.listdir = lambda path: passes.append("listdir") or listdir(path)
+hook.tidy_folder(folder, time.monotonic())
+late = sorted(listdir(folder))
+hook.tidy_folder(folder, time.monotonic() + 3)
+print(",".join(late), ",".join(listdir(folder)) or "empty", ",".join(passes))
+EOF
+)
+same "the end of a turn: one pass of the folder for the chains and the sweep, and none past the time" "a.chain,old.json empty scandir,scandir" "$chain_passes"
 same "chains: at most 50 own files a run, the rest goes with the next one" "3 0" "$chain_left_by"
 reset; chain_file a 'outcome="kept-not-saved"' session=null checkpoint_id=null; chains >/dev/null
 same "chains: not saved, without an id of a save" '"kept-not-saved" null' "$(log_field outcome) $(log_field checkpoint_id)"
