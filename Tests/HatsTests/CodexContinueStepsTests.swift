@@ -432,6 +432,15 @@ final class CodexContinueStepsTests: XCTestCase {
         XCTAssertFalse(link.steps.contains("turn"))
     }
 
+    func testACompactionThatTheServiceStoppedStartsNoTurnAndNamesTheStatus() {
+        let link = FakeServiceLink()
+        link.compaction = .success(.stopped("systemError"))
+        let (outcome, compacted) = CodexContinueSteps.run("t", on: link) { _ in nil }
+        XCTAssertEqual(outcome, .failed("compactFailed", detail: "the thread went to systemError instead of idle"))
+        XCTAssertTrue(compacted, "the mark is used up, as after a timeout")
+        XCTAssertFalse(link.steps.contains("turn"))
+    }
+
     func testAConnectionLostAfterTheCompactionStartedCountsAsCompacted() {
         let link = FakeServiceLink()
         link.compaction = .success(.lost(.closed))
