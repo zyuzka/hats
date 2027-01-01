@@ -64,6 +64,10 @@ final class SignInRenewalTests: OffMainCase {
         XCTAssertTrue(window.isOpen, line: line)
     }
 
+    private var outcomes: [String?] {
+        lines.value.filter { $0.operation == "signIn.renewalSettled" }.map { $0.details["outcome"] }
+    }
+
     private func finishSigningInToB(with login: Data = OwnerSamples.login("live-b", "q", "o1")) throws {
         keychain.contents[own] = login
         try setName(b, "q", "o1")
@@ -106,6 +110,113 @@ final class SignInRenewalTests: OffMainCase {
         XCTAssertEqual(liveToken, "renewed-a")
     }
 
+    func testTheHatWhoseLoginWasStoredIsWatchedAndNotTheOneThatTheFileNames() throws {
+        try setName(c.email)
+        for slot in [own, slotOfA] { keychain.contents[slot] = OwnerSamples.login("live-a", "p", "o1") }
+        owners.value = ["live-a": .identity(OwnerSamples.says(a, "p", "o1"))]
+        try beginSigningIn(to: b)
+        keychain.contents[own] = OwnerSamples.login("renewed-a", "p", "o1")
+
+        runTheMainLoop(until: { token(of: a) == "renewed-a" })
+        XCTAssertNotEqual(token(of: c), "renewed-a")
+    }
+
+    func testARenewalIsSeenAlsoWhenTheLoginCouldNotBeReadAtTheStart() throws {
+        keychain.readFailures = [own]
+        try beginSigningIn(to: b)
+        keychain.readFailures = []
+        keychain.contents[own] = OwnerSamples.login("renewed-a", "p", "o1")
+
+        runTheMainLoop(until: { token(of: a) == "renewed-a" })
+    }
+
+    func testNumbersThatTwoHatsMayShareProveNothingWithoutTheAddress() throws {
+        try assertOnlyTheAddressProves(knowing: OwnerSamples.identity(b, "p", "o1"))
+    }
+
+    func testAHatThatNobodySignedInToMayBeOfTheSameAccount() throws {
+        try assertOnlyTheAddressProves(
+            knowing: CLIIdentity(oauthAccount: ["emailAddress": .string(b.email)], userID: nil)
+        )
+    }
+
+    private func assertOnlyTheAddressProves(knowing identityOfB: CLIIdentity) throws {
+        store.noteStored(b.id, payload: CredentialPayload(raw: login("stored-b")), identity: identityOfB)
+        try beginSigningIn(to: b)
+        keychain.contents[own] = OwnerSamples.login("new-b", "p", "o1")
+        waitForReadings()
+        XCTAssertEqual(writesOfA, [], "nobody has named the owner")
+
+        keychain.contents[own] = OwnerSamples.login("newer-b", "p", "o1")
+        owners.value = [
+            "newer-b": .identity(OwnerSamples.says(b, "p", "o1")),
+            "renewed-a": .identity(OwnerSamples.says(a, "p", "o1")),
+        ]
+        runTheMainLoop(until: { outcomes == ["ofAnotherOwner"] })
+        XCTAssertEqual(writesOfA, [])
+
+        keychain.contents[own] = OwnerSamples.login("renewed-a", "p", "o1")
+        runTheMainLoop(until: { token(of: a) == "renewed-a" })
+    }
+
+    func testALoginRenewedInTheFolderOfASessionIsStored() throws {
+        let other = home.appendingPathComponent("other")
+        let session = [CLIState.configDirVariable: other.path]
+        let slot = CLIState.credentialService(environment: session)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: stateFile, to: other.appendingPathComponent(".claude.json"))
+        keychain.contents[slot] = OwnerSamples.login("live-a", "p", "o1")
+        running.value = [session]
+        forgetTheSessions()
+        try beginSigningIn(to: b)
+        keychain.contents[slot] = OwnerSamples.login("renewed-a", "p", "o1")
+
+        runTheMainLoop(until: { token(of: a) == "renewed-a" })
+    }
+
+    func testAListThatCannotBeSavedDoesNotRepeatTheWriteOfTheLogin() throws {
+        try beginSigningIn(to: b)
+        let index = home.appendingPathComponent("accounts.json")
+        try FileManager.default.removeItem(at: index)
+        try FileManager.default.createDirectory(at: index, withIntermediateDirectories: true)
+        keychain.contents[own] = OwnerSamples.login("renewed-a", "p", "o1")
+        runTheMainLoop(until: { token(of: a) == "renewed-a" })
+        waitForReadings()
+
+        XCTAssertEqual(writesOfA, ["renewed-a"])
+        XCTAssertNil(refusals.first)
+        XCTAssertTrue(store.hasUnsavedChanges)
+    }
+
+    func testThePauseAfterAFailureGrowsAndANewLoginDoesNotWait() {
+        var now = Date()
+        var asked: [String?] = []
+        let watched = EarlierHatLogin(of: a, now: { now }, journaling: { _, _ in }) { login, _, done in
+            asked.append(CredentialPayload(raw: login).accessToken)
+            done(.failure(OwnerNotTold(reading: "silent")))
+        }
+        func see(_ token: String, after seconds: TimeInterval) -> Int {
+            now += seconds
+            asked = []
+            watched.see(LoginWatchReading(
+                identity: .account(a.email),
+                slot: .holding(OwnerSamples.login(token)),
+                isDone: false,
+                signInRunning: true,
+                loginInFlight: true
+            ))
+
+            return asked.count
+        }
+        XCTAssertEqual(see("one", after: 0), 1)
+        XCTAssertEqual(see("one", after: 0.9), 0)
+        XCTAssertEqual(see("one", after: 0.1), 1)
+        XCTAssertEqual(see("one", after: 1.9), 0)
+        XCTAssertEqual(see("one", after: 0.1), 1)
+        XCTAssertEqual(see("two", after: 0), 1, "another login is asked about at once")
+        XCTAssertEqual((1...8).map { EarlierHatLogin.getPause(after: $0) }, [1, 2, 4, 8, 16, 30, 30, 30])
+    }
+
     func testARenewedLoginIsStoredWhenTheSignInIsCancelled() throws {
         try beginSigningIn(to: b)
         keychain.contents[own] = OwnerSamples.login("renewed-a", "p", "o1")
@@ -146,11 +257,12 @@ final class SignInRenewalTests: OffMainCase {
         let other = OwnerSamples.login("other", "q", "o1")
         owners.value = ["other": .identity(OwnerSamples.says(a, "p", "o1"))]
         keychain.contents[own] = other
-        var answer: Result<Bool, Error>?
+        var answer: Result<RenewalOutcome, Error>?
         store.keepRenewedLogin(
             RenewalToKeep(
                 login: other,
                 hat: a.id,
+                target: b.id,
                 identity: .account(a.email),
                 configuration: store.findConfigurationOfHats()
             ),
@@ -159,7 +271,7 @@ final class SignInRenewalTests: OffMainCase {
         )
         runTheMainLoop(until: { answer != nil })
 
-        XCTAssertEqual(try answer?.get(), false)
+        XCTAssertEqual(try answer?.get(), .ofAnotherOwner)
         XCTAssertEqual(writesOfA, [])
     }
 

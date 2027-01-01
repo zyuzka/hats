@@ -1,10 +1,12 @@
 import Foundation
 
 final class EarlierHatLogin {
+    static let longestPause: TimeInterval = 30
+
     typealias Keeping = (
         _ login: Data,
         _ identity: LiveIdentity,
-        _ done: @escaping (_ isKept: Result<Bool, Error>) -> Void
+        _ done: @escaping (_ outcome: Result<RenewalOutcome, Error>) -> Void
     ) -> Void
 
     private let hat: Account
@@ -13,20 +15,24 @@ final class EarlierHatLogin {
     private var settled: Data?
     private var isKeeping = false
     private var told: [String: String]?
+    private var failed: (login: Data, times: Int, at: Date)?
+    private let now: () -> Date
 
     init(
         of hat: Account,
+        now: @escaping () -> Date = Date.init,
         journaling: @escaping (String, [String: String]) -> Void,
         keeping keep: @escaping Keeping
     ) {
         self.hat = hat
+        self.now = now
         self.journaling = journaling
         self.keep = keep
     }
 
     func see(_ reading: LoginWatchReading) {
         guard !isKeeping, case .holding(let login) = reading.slot, login != settled,
-              LiveLoginState.of(login).isHolding else { return }
+              LiveLoginState.of(login).isHolding, !isResting(login) else { return }
         isKeeping = true
         keep(login, reading.identity) { [self] result in
             isKeeping = false
@@ -34,15 +40,25 @@ final class EarlierHatLogin {
         }
     }
 
-    private func settle(_ login: Data, by result: Result<Bool, Error>) {
+    static func getPause(after times: Int) -> TimeInterval { min(pow(2, Double(times - 1)), longestPause) }
+
+    private func isResting(_ login: Data) -> Bool {
+        guard let failed, failed.login == login else { return false }
+
+        return now() < failed.at.addingTimeInterval(Self.getPause(after: failed.times))
+    }
+
+    private func settle(_ login: Data, by result: Result<RenewalOutcome, Error>) {
         var line = ["hat": hat.shortNumber, "live": Journal.fingerprint(login)]
         switch result {
-        case .success(let isKept):
+        case .success(let outcome):
             settled = login
-            if isKept { journaling("signIn.renewalKept", line) }
+            line["outcome"] = outcome.rawValue
+            journaling("signIn.renewalSettled", line)
         case .failure(is SignInNoLongerWanted):
             return
         case .failure(let error):
+            failed = (login, failed?.login == login ? (failed?.times ?? 0) + 1 : 1, now())
             line["reason"] = error.localizedDescription
             guard line != told else { return }
             told = line

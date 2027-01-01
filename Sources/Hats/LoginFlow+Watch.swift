@@ -6,6 +6,7 @@ extension LoginFlow {
         hat: String,
         identityBefore: LiveIdentity,
         credentialBefore: LiveSlotNow,
+        leaving earlierHat: String?,
         using configuration: CLIConfiguration
     ) {
         let generation = generations.take()
@@ -45,7 +46,7 @@ extension LoginFlow {
         }
         run.closeTheLoginWindow = { [weak self] in self?.cancelTheSignIn() }
         let earlier = findEarlierLogin(
-            of: identityBefore,
+            in: earlierHat,
             signingInTo: hat,
             using: configuration,
             during: generation
@@ -56,12 +57,12 @@ extension LoginFlow {
     }
 
     private func findEarlierLogin(
-        of identity: LiveIdentity,
+        in earlierHat: String?,
         signingInTo target: String,
         using configuration: CLIConfiguration,
         during generation: Int
     ) -> EarlierHatLogin? {
-        guard let worn = identity.email.flatMap(store.findClaudeHat), worn.id != target else { return nil }
+        guard let worn = store.claudeHats.first(where: { $0.id == earlierHat }), worn.id != target else { return nil }
 
         return EarlierHatLogin(of: worn, journaling: journaling) { [weak self] login, identity, done in
             guard let self else { return done(.failure(SignInNoLongerWanted())) }
@@ -69,6 +70,7 @@ extension LoginFlow {
                 RenewalToKeep(
                     login: login,
                     hat: worn.id,
+                    target: target,
                     identity: identity,
                     configuration: configuration
                 ),

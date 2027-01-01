@@ -48,12 +48,13 @@ extension AccountStore {
             return
         }
 
-        try store(
+        _ = try store(
             live,
             of: hat,
             among: compared.stored,
             using: configuration
         )
+        operation?.hatLeft = hat.id
     }
 
     func store(
@@ -61,7 +62,7 @@ extension AccountStore {
         of hat: Account,
         among logins: StoredLogins,
         using configuration: CLIConfiguration
-    ) throws {
+    ) throws -> LoginToKeep {
         let outgoing = try getLoginToKeep(
             of: live,
             for: hat,
@@ -69,6 +70,8 @@ extension AccountStore {
         )
         try requireNothingHasMoved(from: live, using: configuration)
         try park(outgoing, statedIn: configuration.stateFile())
+
+        return outgoing
     }
 
     private func getOwner(

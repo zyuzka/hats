@@ -168,11 +168,18 @@ extension LoginFlow {
                     hat: look.hat,
                     identityBefore: look.name.identity,
                     credentialBefore: look.name.facts.live ?? .unreadable,
+                    leaving: operation.hatLeft ?? findHatOfAnUnreadLogin(look.name),
                     using: look.configuration
                 )
             }
             done(result)
         }
+    }
+
+    private func findHatOfAnUnreadLogin(_ name: StatedName) -> String? {
+        guard !name.hasReadTheLogin else { return nil }
+
+        return name.identity.email.flatMap(store.findClaudeHat)?.id
     }
 
     func openTheSignIn(
