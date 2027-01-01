@@ -19,7 +19,7 @@ extension Keychain {
             kSecAttrAccount: account,
             kSecMatchLimit: kSecMatchLimitOne,
             kSecReturnData: true,
-            kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext: createSilentContext(),
         ]
         var found: CFTypeRef?
         let status = withoutInteraction { SecItemCopyMatching(query as CFDictionary, &found) }
@@ -115,7 +115,7 @@ extension Keychain {
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: staging,
             kSecAttrAccount: account,
-            kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext: createSilentContext(),
         ]
         let changes: [CFString: Any] = [
             kSecAttrService: service,
@@ -133,10 +133,10 @@ extension Keychain {
     static func withoutInteraction(_ body: () -> OSStatus) -> OSStatus {
         interactionLock.lock()
         defer { interactionLock.unlock() }
-        var allowed: DarwinBoolean = true
-        let known = SecKeychainGetUserInteractionAllowed(&allowed) == errSecSuccess
-        _ = SecKeychainSetUserInteractionAllowed(false)
-        defer { _ = SecKeychainSetUserInteractionAllowed(known ? allowed.boolValue : true) }
+        let windows: KeychainWindows = LoginKeychainWindows()
+        let wasAllowed = windows.isAllowed() ?? true
+        windows.setAllowed(false)
+        defer { windows.setAllowed(wasAllowed) }
         return body()
     }
 }

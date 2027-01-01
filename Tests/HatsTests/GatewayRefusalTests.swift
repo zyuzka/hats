@@ -119,7 +119,7 @@ final class GatewayRefusalTests: XCTestCase {
 
     func testANewSwitchMovesTheSameSessionAgain() {
         let (refusal, dial) = armed()
-        refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa", session: "S1")
+        _ = refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa", session: "S1")
 
         refusal.hasSwitched(to: "a@x.co")
         dial.advance(settle + 1)

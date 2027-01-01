@@ -43,7 +43,7 @@ extension ShownLoginDesk {
                     }
                 }
                 let stored = findReconciled(in: sync.outcome, reportingErrors: reportingErrors || agreed != nil)
-                if let agreed, stored == nil, !sync.hasFailed { present(SwitchError.identityUnknown) }
+                if agreed != nil, stored == nil, !sync.hasFailed { present(SwitchError.identityUnknown) }
                 done(stored ?? agreed?.address)
                 end()
             }
