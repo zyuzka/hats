@@ -94,6 +94,9 @@ jobs:
           python3 --version
           bash plugin/tests/handoff.test.sh
 
+      - name: Notes across sessions and processes
+        run: bash plugin/tests/continuity-audit.test.sh
+
       - name: Anchor reminder hook
         run: bash plugin/tests/anchor-nudge.test.sh
 
