@@ -42,7 +42,14 @@ extension CodexDesk {
         guard let pick = decided else { return .notWanted }
         guard isStillWorn(pick.insteadOf, among: pick.among) else { return .moved }
         let owner = pick.among.first { $0.id == pick.insteadOf }?.owner
-        switch getWearResult(pick.target, among: pick.among, over: owner, hush: job) {
+        let result = getWearResult(
+            pick.target,
+            among: pick.among,
+            over: owner,
+            needsALiveLogin: true,
+            hush: job
+        )
+        switch result {
         case .success(let worn): return .worn(worn, among: pick.among)
         case .failure(CodexError.liveMoved): return .moved
         case .failure(let error): return .failed(error.localizedDescription)
