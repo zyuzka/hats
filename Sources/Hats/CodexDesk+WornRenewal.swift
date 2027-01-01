@@ -1,20 +1,5 @@
 import Foundation
 
-enum CodexWornRenewal: Equatable {
-    case fresh(Data)
-    case notDue(Data)
-    case elsewhere
-    case needsSignIn(String)
-    case failed(String)
-}
-
-enum CodexWornStep {
-    case settled(CodexWornRenewal)
-    case write(Data, CodexAuth)
-    case refresh(String, CodexAuth, Date)
-    case afterTheSignInAgain
-}
-
 extension CodexDesk {
     static let codexWriteStep: TimeInterval = 0.5
 
@@ -24,6 +9,8 @@ extension CodexDesk {
             return .done(outcome)
         case .afterTheSignInAgain:
             return .done(.failed("a sign-in again of the hat is still pending"))
+        case .refusedJustNow(let auth, let login):
+            return .askCodex(auth, login)
         case .write(let data, let old):
             return .done(writeWorn(data, for: hat, replacing: old, hush: hush))
         case .refresh(let refresh, let auth, let now):
@@ -47,9 +34,16 @@ extension CodexDesk {
         if heldFromRelogin[hat.id] != nil { return refused == nil ? .settled(.notDue(live)) : .afterTheSignInAgain }
         if let pending = held[hat.id] { return .write(pending, auth) }
         let now = world.now()
+        if let refusal = findRefusal(of: auth, for: hat) {
+            guard refusal.isFinal else { return .refusedJustNow(auth, refusal.login) }
+            if refusal.isBlocking || !backoff.allows(hat.id, at: now) {
+                return .settled(.needsSignIn(refusal.login))
+            }
+        }
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }
         guard let refresh = auth.refreshToken else {
-            return .settled(.needsSignIn("the live login has no refresh token"))
+            let why = "the live login has no refresh token"
+            return .settled(.needsSignIn(CodexRefusedLogin(why: why, mark: nil)))
         }
         guard refused != nil || backoff.allows(hat.id, at: now) else { return .settled(.notDue(live)) }
 
@@ -65,24 +59,34 @@ extension CodexDesk {
     ) -> CodexWornNext {
         switch answer {
         case .renewed(let fields):
+            refusals.forget(auth.renewalMark, of: hat.id)
             switch CodexRenewal.merge(fields, into: auth, owner: hat.owner, at: world.now(), encode: encode) {
             case .wrongOwner:
                 Journal.log("codex.wornRenew.wrongOwner", ["hat": String(hat.id.prefix(8))])
-                return .done(.needsSignIn("the renewed login names another account"))
+                let why = "the renewed login names another account"
+                return .done(.needsSignIn(noteRefused(auth, of: hat, because: why, isFinal: true)))
+            case .unreadableOwner:
+                Journal.log("codex.wornRenew.ownerUnreadable", ["hat": String(hat.id.prefix(8))])
+                pause(hat, afterSending: auth, at: now)
+                return .done(.failed("the renewed login names no account"))
             case .unwritable:
                 Journal.log("codex.wornRenew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 return .done(.failed("the renewed login could not be encoded"))
             case .merged(let data):
                 held[hat.id] = data
-                mark(hat.id, unsaved: true)
+                mark(hat.id, unsaved: true, spending: fields.getSpentMark(of: auth))
                 return .done(writeWorn(data, for: hat, replacing: auth, hush: hush))
             }
         case .needsSignIn(let why):
             Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
-            return .askCodex(auth, why)
+            return .askCodex(auth, noteRefused(auth, of: hat, because: why, isFinal: false))
+        case .refusedWithoutACode(let why):
+            Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
+            pause(hat, afterSending: auth, at: now)
+            return waitForCodex(after: auth, refusedWithoutACode: why, for: hat)
         case .failed(let why):
             Journal.log("codex.wornRenew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
-            backoff.failed(hat.id, at: now, pollingEvery: interval)
+            pause(hat, afterSending: auth, at: now)
             return .done(.failed(why))
         }
     }

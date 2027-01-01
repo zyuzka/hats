@@ -23,7 +23,7 @@ final class CodexStoreLoginTests: XCTestCase {
         let person = CodexStoreTests.person()
         let hat = try store.addCodexHat(newHat(person), login: CodexFixture.login(person, refresh: "r"), isLive: false)
 
-        store.noteCodexRenewals([.needsSignIn(hat.id, "refresh_token_reused")], at: Date().addingTimeInterval(60))
+        store.noteCodexRenewals([.needsSignIn(hat.id, CodexFixture.refused("refresh_token_reused", "r"))], at: Date().addingTimeInterval(60))
         XCTAssertEqual(store.accounts.first { $0.id == hat.id }?.blocker(), .loginRefused)
         XCTAssertNil(store.codexTicket(try XCTUnwrap(store.codexHats.first { $0.id == hat.id }))?.isReady)
 

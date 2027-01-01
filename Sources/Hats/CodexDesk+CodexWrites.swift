@@ -2,7 +2,7 @@ import Foundation
 
 enum CodexWornNext {
     case done(CodexWornRenewal)
-    case askCodex(CodexAuth, String)
+    case askCodex(CodexAuth, CodexRefusedLogin)
 }
 
 extension CodexDesk {
@@ -10,14 +10,28 @@ extension CodexDesk {
         switch next {
         case .done(let outcome):
             then(outcome)
-        case .askCodex(let sent, let why):
+        case .askCodex(let sent, let login):
             let steps = max(1, Int((world.waitForCodex / Self.codexWriteStep).rounded(.up)))
             lookForCodexWrite(after: sent, for: hat, step: 0, of: steps) { [self] written in
-                guard let written else { return then(.needsSignIn(why)) }
+                if let mark = sent.renewalMark { refusals.endTheWait(of: login, sent: mark, of: hat.id) }
+                guard let written else { return then(getOutcomeWithoutACodexWrite(sent, refused: login, for: hat)) }
+                endThePause(of: hat, madeFor: sent)
                 rereadTheGatewayLogin?()
                 then(.fresh(written))
             }
         }
+    }
+
+    private func getOutcomeWithoutACodexWrite(
+        _ sent: CodexAuth,
+        refused login: CodexRefusedLogin,
+        for hat: CodexTicket
+    ) -> CodexWornRenewal {
+        guard let live = try? world.home.readLiveChecked(), CodexAuth(data: live)?.owner != hat.owner,
+              hasAnotherLoginInTheSlot(than: sent, hat) else { return .needsSignIn(login) }
+        Journal.log("codex.wornRenew.slotHasANewerLogin", ["hat": String(hat.id.prefix(8))])
+
+        return .elsewhere
     }
 
     private func lookForCodexWrite(

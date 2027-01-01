@@ -643,7 +643,7 @@ final class CodexOldReadingTests: XCTestCase {
             usage: book,
             ticket: { hat in
                 hat.codexOwner.map {
-                    CodexTicket(id: hat.id, owner: $0, title: hat.title, needsSignIn: hat.blocker(at: now) != nil)
+                    CodexTicket(id: hat.id, owner: $0, title: hat.title, needsSignIn: hat.blocker(at: now) != nil, refusedRenewal: nil)
                 }
             }
         )

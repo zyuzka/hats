@@ -97,6 +97,6 @@ final class CodexDeskTests: XCTestCase {
         let (_, renewed) = wear(personal)
 
         XCTAssertEqual(slot(work), liveWork, "the slot keeps the last login read from the file")
-        XCTAssertEqual(renewed, [.needsSignIn(work.id, "refresh_token_reused")])
+        XCTAssertEqual(renewed, [.needsSignIn(work.id, CodexFixture.refused("refresh_token_reused", "work-last-read"))])
     }
 }

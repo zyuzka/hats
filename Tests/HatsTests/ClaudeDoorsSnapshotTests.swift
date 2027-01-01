@@ -53,7 +53,7 @@ final class ClaudeDoorsSnapshotTests: ClaudeCodexPairCase {
     func testAClaudeDeadEndAndTheDotCountNoCodexHat() throws {
         try bothOrders { pair, order in
             makeTheClaudeHatWearable(pair)
-            pair.store.noteCodexRenewals([.needsSignIn(pair.codex.id, "refresh_token_reused")],
+            pair.store.noteCodexRenewals([.needsSignIn(pair.codex.id, CodexFixture.refused("refresh_token_reused", "spent"))],
                                          at: Date().addingTimeInterval(60))
             let resting = try pair.store.add(email: "rest-\(UUID().uuidString.prefix(8))@b.com", browser: nil)
             try pair.store.setVacation(resting.id, on: true, at: Date())

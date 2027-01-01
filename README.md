@@ -210,6 +210,8 @@ An expired login is renewed and the request repeated once; if the server refuses
 that the hat needs a sign-in, and if the renewal could not reach the server, Codex gets a 502 and repeats
 the turn itself. While the gateway runs, Hats also renews the hat you wear a day before its access token
 expires, in `auth.json` itself, and leaves the file alone when Codex has renewed it first.
+Hats does not send a refused login again. To clear the mark, sign in to the hat in Hats or run `codex login`
+with the same account.
 
 A thread counts as going through the gateway for 6 hours after its last request; an older one is only
 written to the log. Turning the gateway off, changing its port, quitting Hats or removing the last Codex
