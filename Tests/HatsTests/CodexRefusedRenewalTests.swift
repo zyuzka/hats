@@ -551,9 +551,11 @@ final class CodexRefusedRenewalTests: XCTestCase {
         keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-1")
         try login(CodexFixture.personal, refresh: "p-1", endsIn: 30 * 86_400).write(to: home.auth)
 
-        for _ in 0 ..< 2 { try poll() }
+        for _ in 0 ..< 2 {
+            try poll()
+            XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+        }
 
-        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
         XCTAssertEqual(server.sentRefreshTokens, ["work-1", "work-2"])
     }
 
