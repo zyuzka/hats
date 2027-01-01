@@ -4117,6 +4117,32 @@ if [ -e "$chain_dir/x.json" ]; then ok; else bad "chains: files of other kinds s
 reset; for n in 1 2 3 4; do chain_file "c$n"; done
 for n in 1 2 3; do chains >/dev/null & done; wait
 same "chains: three hooks at once write each chain once" "4 0" "$(chain_lines) $(chain_left)"
+reset; for n in $(seq 10 49); do chain_file "r$n"; done
+python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+import handoff_chains
+
+handoff_chains.CHAIN_BUDGET_S = 60
+start = time.monotonic() + 0.3
+children = []
+for _ in range(4):
+    child = os.fork()
+    if child == 0:
+        while time.monotonic() < start:
+            pass
+        handoff_chains.run_chains(time.monotonic() + 60)
+        os._exit(0)
+    children.append(child)
+for child in children:
+    os.waitpid(child, 0)
+EOF
+same "chains: four runs started at one moment write each of 40 chains once, and leave no file" "40 0" "$(chain_lines) $(ls -A "$chain_dir" | wc -l | tr -d ' ')"
 known=$(python3 -I - "$plugin_root" <<'EOF'
 import re
 import sys

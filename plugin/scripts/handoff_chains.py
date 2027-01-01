@@ -23,7 +23,7 @@ from handoff_consts import (
     TRACE_LOCK_S,
 )
 from handoff_events import CHECKPOINT_ID
-from handoff_files import get_small_json, same_path
+from handoff_files import get_small_json, remove_quietly, same_path
 from handoff_paths import config_root
 from handoff_runlog import write_trace
 from hats_common import get_state_root
@@ -61,8 +61,10 @@ def find_names(folder):
 
 
 def write_chain(path, until):
-    """Whether a line was written. The file goes first, so two hooks at once never write one end twice; it goes only when
-    the wait for the lock of runs.log still fits, and when the log cannot be written after that, the line is lost."""
+    """Whether a line was written. The file is taken by a rename first, so two hooks at once never write one end twice: on
+    macOS several processes can remove one file and each be told that it did (measured), while a rename succeeds for one.
+    It is taken only when the wait for the lock of runs.log still fits; when the log cannot be written after that, the
+    line is lost. The name it gets is one that the sweep of stop-snapshot.py removes if this run is killed."""
     began = time.monotonic()
     state, data = get_small_json(path, STAGE_LIMIT)
     seen = find_chain(data) if state == "ok" else None
@@ -71,12 +73,14 @@ def write_chain(path, until):
         return False
     if time.monotonic() + TRACE_LOCK_S >= until:
         return False
+    taken = os.path.join(os.path.dirname(path), f".tmp-chain-{os.getpid()}-{time.monotonic_ns()}.json")
     try:
-        os.unlink(path)
+        os.rename(path, taken)
     except OSError:
         return False
     if is_own:
         write_trace(seen, began)
+    remove_quietly(taken)
 
     return is_own
 
