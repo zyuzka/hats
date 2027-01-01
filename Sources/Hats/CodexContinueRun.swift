@@ -138,7 +138,7 @@ final class CodexContinueRun {
     }
 
     private func write(_ name: String, reason: String, mark: CodexWindowMark?, detail: String? = nil) {
-        guard lastLine.shouldWrite("\(name) \(reason) \(mark?.session ?? "")") else { return }
+        guard lastLine.shouldWrite(name + reason + (mark.map { $0.session + (detail ?? "") } ?? "")) else { return }
         var details = ["reason": reason]
         if let mark {
             details["session"] = mark.session

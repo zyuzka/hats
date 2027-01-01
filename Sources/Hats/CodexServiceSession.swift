@@ -64,7 +64,7 @@ final class CodexServiceSession: CodexServiceLink {
             of: thread,
             within: .seconds(Int64(within)),
             hasSeenActive: false,
-            isEndedByOtherStatus: false
+            isEndedByOtherStatus: true
         )
         _ = try client.call(
             "thread/compact/start",
@@ -75,8 +75,8 @@ final class CodexServiceSession: CodexServiceLink {
         )
 
         return findWaitEnd(timedOut: .timedOut, lost: CodexCompaction.lost) {
-            _ = try idle.wait()
-            return .idle
+            let status = try idle.wait()
+            return status == CodexThreadState.idle ? .idle : .stopped(status)
         }
     }
 

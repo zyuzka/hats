@@ -64,51 +64,44 @@ final class CodexUsagePoll {
                         send: send
                     )
                 }
-                world.onMain {
-                    guard let self else { return }
-                    self.isReading = false
-                    let troubles = self.book.troubles
-                    for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
-                    for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    if personAskedAt != nil || !reads.isEmpty || troubles != self.book.troubles { then() }
-                    let next = self.personsRequest
-                    self.personsRequest = nil
-                    next?()
+                Self.findReplacedLogins(
+                    reads,
+                    of: asks,
+                    for: due,
+                    desk: desk
+                ) { replaced in
+                    world.onMain {
+                        self?.land(
+                            reads.filter { replaced[$0.id] == nil },
+                            of: asks,
+                            replaced: replaced,
+                            isForAPerson: personAskedAt != nil,
+                            then: then
+                        )
+                    }
                 }
             }
         }
     }
 
-    private func noteTheLogin(of ask: CodexUsageAsk) {
-        guard let login = ask.login else { return }
-        book.note(login, for: ask.id)
-    }
-
-    static func perform(
-        _ ask: CodexUsageAsk,
-        now: () -> Date,
-        send: (URLRequest) -> (status: Int, body: Data?)
-    ) -> CodexUsageRead {
-        switch ask.step {
-        case .trouble(let trouble):
-            return CodexUsageRead(
-                id: ask.id,
-                sentAt: ask.askedAt,
-                outcome: .failed(trouble),
-                isWorn: ask.isWorn
-            )
-        case .read(let token, let accountID):
-            let sentAt = now()
-            let reply = send(CodexUsageFetch.request(token: token, accountID: accountID))
-            let outcome = CodexUsageFetch.outcome(status: reply.status, body: reply.body)
-
-            return CodexUsageRead(
-                id: ask.id,
-                sentAt: sentAt,
-                outcome: outcome,
-                isWorn: ask.isWorn
-            )
+    private func land(
+        _ reads: [CodexUsageRead],
+        of asks: [CodexUsageAsk],
+        replaced: [String: SeenLogin],
+        isForAPerson: Bool,
+        then: () -> Void
+    ) {
+        isReading = false
+        let troubles = book.troubles
+        for ask in asks where kept.contains(ask.id) {
+            guard let login = replaced[ask.id] ?? ask.login else { continue }
+            book.note(login, for: ask.id)
         }
+        for read in reads where kept.contains(read.id) { record(read) }
+        if isForAPerson || !reads.isEmpty || troubles != book.troubles { then() }
+        let next = personsRequest
+        personsRequest = nil
+        next?()
     }
 
     func record(_ read: CodexUsageRead) {

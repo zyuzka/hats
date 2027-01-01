@@ -45,7 +45,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                     world.onMain { self.onLogin?(hat.id, data) }
                     then(state.login.map(CodexGatewayRecovery.retry) ?? .unreachable)
                 case .needsSignIn(let why):
-                    world.onMain { self.onNeedsSignIn?(hat.id, why) }
+                    markTheHat(of: refused, why)
                     then(.needsSignIn)
                 case .elsewhere:
                     guard let current = state.login, current.hatID != refused.hatID else { return then(.unreachable) }
@@ -66,8 +66,32 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         world.onMain { self.onAllAtLimit?(hats.findPassedOver(tried)) }
     }
 
-    func refusedAgain(_ login: CodexGatewayLogin) {
-        world.onMain { self.onNeedsSignIn?(login.hatID, "the upstream refused the renewed login") }
+    func refusedAgain(_ login: CodexGatewayLogin, then: @escaping (CodexGatewayRecovery) -> Void) {
+        world.run { [self] in
+            guard let hat = hats.all.first(where: { $0.id == login.hatID }),
+                  let token = desk.findAccessToken(of: hat) else { return then(.needsSignIn) }
+            guard token != login.accessToken else {
+                markTheHat(of: login, "the upstream refused the renewed login")
+                return then(.needsSignIn)
+            }
+            noteARefusalOfAnEarlierLogin(login)
+            readTheLiveFile()
+            guard let current = state.login, current.accessToken != login.accessToken else { return then(.unreachable) }
+            then(.retry(current))
+        }
+    }
+
+    private func markTheHat(of refused: CodexGatewayLogin, _ why: String) {
+        world.onMain { [self] in
+            if let current = state.login, current.hatID == refused.hatID, current.accessToken != refused.accessToken {
+                return noteARefusalOfAnEarlierLogin(refused)
+            }
+            onNeedsSignIn?(refused.hatID, why)
+        }
+    }
+
+    private func noteARefusalOfAnEarlierLogin(_ login: CodexGatewayLogin) {
+        Journal.log("codexGateway.refusalOfAnEarlierLogin", ["hat": String(login.hatID.prefix(8))])
     }
 
     func renewTheWorn(_ hat: CodexTicket) {

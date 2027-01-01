@@ -16,7 +16,13 @@ extension CodexDesk {
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
         inLine(.wear, isOnTheQueue: false, skipping: nil) { [self] job in
-            let result = getWearResult(target, among: hats, over: expected, hush: job)
+            let result = getWearResult(
+                target,
+                among: hats,
+                over: expected,
+                needsALiveLogin: false,
+                hush: job
+            )
             return { [self] in
                 switch result {
                 case .success(let worn):
@@ -49,10 +55,17 @@ extension CodexDesk {
         _ target: CodexTicket,
         among hats: [CodexTicket],
         over expected: CodexOwner? = nil,
+        needsALiveLogin: Bool,
         hush: CodexWriteJob?
     ) -> Result<CodexWorn, Error> {
         do {
-            return .success(try wearNow(target, among: hats, over: expected, hush: hush))
+            return .success(try wearNow(
+                target,
+                among: hats,
+                over: expected,
+                needsALiveLogin: needsALiveLogin,
+                hush: hush
+            ))
         } catch {
             Journal.log("codex.wear.refused", [
                 "target": String(target.id.prefix(8)),
@@ -66,6 +79,7 @@ extension CodexDesk {
         _ target: CodexTicket,
         among hats: [CodexTicket],
         over expected: CodexOwner? = nil,
+        needsALiveLogin: Bool,
         hush: CodexWriteJob?
     ) throws -> CodexWorn {
         let incoming = try heldOrStored(target)
@@ -75,7 +89,10 @@ extension CodexDesk {
         var outgoing: CodexTicket?
         var parked: Data?
         let written = try swapLive(in: incoming, hush: hush) { live in
-            guard let live else { return .write }
+            guard let live else {
+                guard !needsALiveLogin else { throw CodexError.liveMoved(nil) }
+                return .write
+            }
             let owner = try ownerOf(live)
             if owner == target.owner { return .keep }
             if let expected, owner != expected { throw CodexError.liveMoved(owner.accountID) }

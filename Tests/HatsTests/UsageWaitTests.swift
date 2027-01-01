@@ -203,6 +203,103 @@ final class CodexUsageWaitTests: XCTestCase {
         XCTAssertNotNil(try findBlocker(of: hat, in: poll.book))
     }
 
+    func testARefusalOfALoginThatWasReplacedMeanwhileIsNotBooked() {
+        store("p")
+        server.answers = [(401, nil), (401, nil)]
+        server.duringSend = { [unowned self] in store("p-fresh") }
+        let poll = createPoll()
+        var landed = 0
+
+        poll.poll([personal], worn: nil) { landed += 1 }
+
+        XCTAssertEqual(server.sent.count, 1)
+        XCTAssertNil(poll.book.troubles[personal.id], "the row asks for a sign-in right after one")
+        XCTAssertNotEqual(poll.book.getRoomSeenAt(personal.id), .distantPast, "the automatic switch puts it last")
+        XCTAssertFalse(poll.isReading)
+
+        poll.poll([personal], worn: nil) { landed += 1 }
+
+        XCTAssertEqual(server.sent.count, 2, "the new login is asked about at the next poll")
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused, "its own refusal counts")
+        XCTAssertEqual(poll.book.getRoomSeenAt(personal.id), .distantPast)
+        XCTAssertEqual(landed, 1, "a poll that learned nothing decides nothing")
+    }
+
+    func testARefusalOfTheWornLoginIsJudgedByTheFile() throws {
+        try CodexFixture.login(CodexFixture.personal, refresh: "p").write(to: home.auth)
+        server.answers = [(401, nil), (401, nil)]
+        server.duringSend = { [unowned self] in
+            try? CodexFixture.login(CodexFixture.personal, refresh: "p-fresh").write(to: home.auth)
+        }
+        let poll = createPoll()
+
+        poll.poll([personal], worn: personal.id) {}
+        XCTAssertNil(poll.book.troubles[personal.id])
+
+        store("p-in-the-cell")
+        poll.poll([personal], worn: personal.id) {}
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused)
+    }
+
+    func testARefusalOfALoginThatWasRenewedAfterASwitchIsNotBooked() throws {
+        try CodexFixture.login(CodexFixture.personal, refresh: "p").write(to: home.auth)
+        server.answers = [(401, nil)]
+        server.duringSend = { [unowned self] in
+            store("p-fresh")
+            try? CodexFixture.login(CodexFixture.work, refresh: "w").write(to: home.auth)
+        }
+        let poll = createPoll()
+
+        poll.poll([personal], worn: personal.id) {}
+
+        XCTAssertEqual(server.sent.count, 1)
+        XCTAssertNil(poll.book.troubles[personal.id], "the login in the cell is newer than the refused one")
+        XCTAssertNotEqual(poll.book.getRoomSeenAt(personal.id), .distantPast)
+    }
+
+    func testALoginReplacedDuringASecondRefusalTakesTheFirstRefusalAway() {
+        store("p")
+        server.answers = [(401, nil), (401, nil), (401, nil)]
+        let poll = createPoll()
+        poll.poll([personal], worn: nil) {}
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused)
+        clock = clock.addingTimeInterval(CodexUsagePoll.interval)
+        server.duringSend = { [unowned self] in store("p-fresh") }
+        var landed = 0
+
+        poll.poll([personal], worn: nil) { landed += 1 }
+
+        XCTAssertEqual(server.sent.count, 2)
+        XCTAssertNil(poll.book.troubles[personal.id], "the row still asks for a sign-in")
+        XCTAssertNotEqual(poll.book.getRoomSeenAt(personal.id), .distantPast)
+        XCTAssertEqual(landed, 1, "the menu is drawn again")
+
+        poll.poll([personal], worn: nil) {}
+        XCTAssertEqual(server.sent.count, 3, "the new login waits for nothing")
+    }
+
+    func testARefusalStandsWhenTheLoginCannotBeReadAgain() {
+        store("p")
+        server.answers = [(401, nil)]
+        server.duringSend = { [unowned self] in keychain.contents[Slot.codexParked(personal.id)] = nil }
+        let poll = createPoll()
+
+        poll.poll([personal], worn: nil) {}
+
+        XCTAssertEqual(poll.book.troubles[personal.id], .loginRefused)
+    }
+
+    func testAnotherFailureOfAReplacedLoginIsStillBooked() {
+        store("p")
+        server.answers = [(429, nil)]
+        server.duringSend = { [unowned self] in store("p-fresh") }
+        let poll = createPoll()
+
+        poll.poll([personal], worn: nil) {}
+
+        XCTAssertEqual(poll.book.troubles[personal.id], .busy)
+    }
+
     private func findBlocker(of hat: Account, in book: CodexUsageBook) throws -> String? {
         let rows = ClaudeDoors.codexRows(
             [hat],
