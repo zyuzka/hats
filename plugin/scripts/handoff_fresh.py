@@ -28,9 +28,9 @@ from handoff_consts import (
     STAMP,
     USER_LINE_START,
 )
-from handoff_files import get_small_json, usable
-from handoff_markers import get_ended_file, get_shown_age, marker_file, saved_time, session_id
-from handoff_paths import state_dir
+from handoff_files import get_small_json, remove_quietly, usable
+from handoff_markers import get_ended_file, get_shown_age, load_markers, marker_file, saved_time, session_id
+from handoff_paths import allowed_note, state_dir
 from handoff_proc import claude_process
 from handoff_requests import (
     get_command,
@@ -259,6 +259,34 @@ def find_ended(
     return session, None, {end[0] for end in before if end is not None and end[1] >= saved}
 
 
+def find_ended_save(proc):
+    """The newest save on disk of the session this /clear ended, made in another Claude process (claude --resume), or None.
+
+    Only the person is told of it, and nothing is handed over. A process with a marker of its own, readable or not, goes
+    by that one. The record is of this /clear alone, so it is removed once read."""
+    own_path = os.path.join(state_dir(), marker_file(*proc))
+    if os.path.lexists(own_path):
+        return None
+    path = get_ended_file(own_path)
+    state, data = get_small_json(path, ENDED_LIMIT)
+    end = get_end(data) if state == "ok" else None
+    if state != "absent":
+        remove_quietly(path)
+    if end is None or abs(get_now() - end[1]) > ENDED_AGE:
+        return None
+    saves = find_saves(end[0])
+    if not saves:
+        return None
+    marker = max(saves, key=saved_time)
+    note = allowed_note(marker["note"], marker["cwd"])
+
+    return None if note is None else dict(marker, note=note)
+
+
+def find_saves(session):
+    return [marker for marker in load_markers() if marker.get("session") == session and saved_time(marker) is not None]
+
+
 def get_end(item):
     """The session and the time of one record, or None when it is not one."""
     if not isinstance(item, dict):
@@ -340,9 +368,9 @@ def record_ended(seen):
         seen["outcome"] = "no-process"
         return
     marker_path = os.path.join(state_dir(), marker_file(*proc))
-    if not os.path.isfile(marker_path):
-        return
     path, now = get_ended_file(marker_path), get_now()
+    if not os.path.isfile(marker_path) and not os.path.lexists(path) and not find_saves(session_id(data)):
+        return
     write_text_whole(
         state_dir(),
         os.path.basename(path),
