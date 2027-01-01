@@ -9,8 +9,8 @@ extension CodexDesk {
             return .done(outcome)
         case .afterTheSignInAgain:
             return .done(.failed("a sign-in again of the hat is still pending"))
-        case .refusedJustNow(let auth, let why):
-            return .askCodex(auth, why)
+        case .refusedJustNow(let auth, let login):
+            return .askCodex(auth, login)
         case .write(let data, let old):
             return .done(writeWorn(data, for: hat, replacing: old, hush: hush))
         case .refresh(let refresh, let auth, let now):
@@ -36,7 +36,7 @@ extension CodexDesk {
         if let refusal = findRefusal(of: auth, for: hat) {
             return refusal.isFinal
                 ? .settled(.needsSignIn(refusal.login))
-                : .refusedJustNow(auth, refusal.login.why)
+                : .refusedJustNow(auth, refusal.login)
         }
         let now = world.now()
         if refused == nil, !CodexRenewal.isDue(auth, at: now) { return .settled(.notDue(live)) }
@@ -63,6 +63,10 @@ extension CodexDesk {
                 Journal.log("codex.wornRenew.wrongOwner", ["hat": String(hat.id.prefix(8))])
                 let why = "the renewed login names another account"
                 return .done(.needsSignIn(noteRefused(auth, of: hat, because: why, isFinal: true)))
+            case .unreadableOwner:
+                Journal.log("codex.wornRenew.ownerUnreadable", ["hat": String(hat.id.prefix(8))])
+                backoff.failed(hat.id, at: now, pollingEvery: interval)
+                return .done(.failed("the renewed login names no account"))
             case .unwritable:
                 Journal.log("codex.wornRenew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 return .done(.failed("the renewed login could not be encoded"))
@@ -73,8 +77,11 @@ extension CodexDesk {
             }
         case .needsSignIn(let why):
             Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
-            _ = noteRefused(auth, of: hat, because: why, isFinal: false)
-            return .askCodex(auth, why)
+            return .askCodex(auth, noteRefused(auth, of: hat, because: why, isFinal: false))
+        case .refusedWithoutACode(let why):
+            Journal.log("codex.wornRenew.refused", ["hat": String(hat.id.prefix(8)), "reason": why])
+            backoff.failed(hat.id, at: now, pollingEvery: interval)
+            return waitForCodex(after: auth, refusedWithoutACode: why, for: hat)
         case .failed(let why):
             Journal.log("codex.wornRenew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.failed(hat.id, at: now, pollingEvery: interval)

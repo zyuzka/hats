@@ -341,4 +341,191 @@ final class CodexRefusedRenewalTests: XCTestCase {
         let refusal = CodexRenewed.needsSignIn(personal.id, CodexFixture.refused("refresh_token_reused", "p-1"))
         XCTAssertEqual(results, [refusal, refusal])
     }
+
+    func testATemporaryAnswerIsAskedAgainWithTheSameTokenAndMarksNothing() throws {
+        let revoked = Data(#"{"error":"invalid_grant"}"#.utf8)
+        server.answers = [(503, revoked), (429, nil), (500, nil)]
+        for _ in 0 ..< 12 where !server.answers.isEmpty { try poll() }
+        XCTAssertNil(hat(work)?.blocker())
+        server.renewed(["access_token": "access-2", "refresh_token": "work-2"])
+
+        for _ in 0 ..< 12 where !server.answers.isEmpty { try poll() }
+
+        XCTAssertEqual(server.sentRefreshTokens, Array(repeating: "work-1", count: 4))
+        XCTAssertEqual(CodexFixture.refreshToken(in: try home.readLive()), "work-2")
+    }
+
+    func testARefusalWithoutACodeIsAskedAgainAfterThePauseAndASuccessClearsTheMark() throws {
+        server.answers = [(401, nil), (401, nil)]
+        try poll()
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+        XCTAssertNil(hat(work)?.refusedRenewal)
+        for _ in 0 ..< 2 { try poll() }
+        XCTAssertEqual(server.sentRefreshTokens.count, 2, "the pause did not grow")
+        server.renewed(["access_token": CodexFixture.accessToken(expiresAt: clock + 30 * 86_400, tag: "new")])
+
+        for _ in 0 ..< 12 where !server.answers.isEmpty { try poll() }
+
+        XCTAssertEqual(server.sentRefreshTokens, Array(repeating: "work-1", count: 3))
+        XCTAssertNil(hat(work)?.blocker())
+    }
+
+    func testAnAnswerWithAnUnreadableAccountIsNotARefusal() throws {
+        server.renewed(["id_token": "not-a-token", "access_token": "access-2"])
+
+        try poll()
+
+        XCTAssertNil(hat(work)?.blocker())
+        XCTAssertEqual(CodexFixture.refreshToken(in: try home.readLive()), "work-1")
+    }
+
+    func testALateRefusalDoesNotMarkANewerLoginInTheSlot() throws {
+        server.answers = [(400, reused)]
+        var pauses = 0
+        duringPause = { [unowned self] in
+            pauses += 1
+            guard pauses == 1 else { return }
+            keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-2")
+            try? login(CodexFixture.personal, refresh: "p-1", endsIn: 30 * 86_400).write(to: home.auth)
+        }
+
+        try poll()
+
+        XCTAssertGreaterThan(pauses, 0)
+        XCTAssertNil(hat(work)?.blocker())
+    }
+
+    func testALateRefusalMarksTheSameLoginInTheSlot() throws {
+        server.answers = [(400, reused)]
+        duringPause = { [unowned self] in
+            keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-1")
+            try? login(CodexFixture.personal, refresh: "p-1", endsIn: 30 * 86_400).write(to: home.auth)
+        }
+
+        try poll()
+
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+    }
+
+    func testAMarkedHatWithAnotherLoginInTheSlotIsFreed() throws {
+        try refuseTheWorn()
+        try putOn(personal)
+        keychain.contents[Slot.codexParked(work.id)] = login(CodexFixture.work, refresh: "work-2", endsIn: 30 * 86_400)
+        launch()
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+
+        try poll()
+
+        XCTAssertNil(hat(work)?.blocker())
+        XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
+    }
+
+    func testAnIncompleteLoginLeavesTheMark() throws {
+        try refuseTheWorn()
+        clock += 60
+        let whole = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-2")))
+        var root = whole.root
+        var tokens = whole.tokens
+        tokens["access_token"] = ""
+        root["tokens"] = tokens
+        try CodexAuth(root: root).data().write(to: home.auth)
+
+        try noticeTheFile()
+
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+    }
+
+    func testAnEarlierWaitDoesNotWipeALaterRefusal() throws {
+        let ticket = try ticket(work)
+        let first = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-1")))
+        let second = try XCTUnwrap(CodexAuth(data: login(CodexFixture.work, refresh: "work-2")))
+        _ = desk.noteRefused(first, of: ticket, because: "x", isFinal: false)
+        _ = desk.noteRefused(second, of: ticket, because: "y", isFinal: false)
+
+        desk.refusals.endTheWait(for: try XCTUnwrap(first.renewalMark), of: work.id)
+
+        XCTAssertEqual(desk.findRefusal(of: first, for: ticket)?.isFinal, true)
+        XCTAssertEqual(desk.findRefusal(of: second, for: ticket)?.isFinal, false)
+        XCTAssertEqual(desk.refusals.findUnfinished().map(\.login.mark), [second.renewalMark])
+    }
+
+    func testARefusalIsKnownToTheQuitDuringTheWait() throws {
+        server.answers = [(400, reused)]
+        let unfinished = Locked<[CodexRefusedLogin]>([])
+        duringPause = { [unowned self] in unfinished.value = desk.refusals.findUnfinished().map(\.login) }
+
+        try poll()
+
+        XCTAssertEqual(unfinished.value, [CodexFixture.refused("refresh_token_reused", "work-1")])
+        XCTAssertTrue(desk.refusals.findUnfinished().isEmpty)
+    }
+
+    func testALoginOfTheSameSecondDoesNotClearAMarkWithoutAFingerprint() throws {
+        clock = Date(timeIntervalSince1970: clock.timeIntervalSince1970.rounded(.down) + 0.8)
+        store.noteCodexRenewals([.needsSignIn(work.id, CodexRefusedLogin(why: "x", mark: nil))], at: clock)
+        launch()
+        clock -= 0.6
+        try login(CodexFixture.work, refresh: "work-1").write(to: home.auth)
+
+        try noticeTheFile()
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+
+        clock += 1
+        try login(CodexFixture.work, refresh: "work-1").write(to: home.auth)
+        try noticeTheFile()
+        XCTAssertNil(hat(work)?.blocker())
+    }
+
+    private func fileNumber() throws -> Int? {
+        let path = folder.appendingPathComponent("accounts.json").path
+
+        return try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int
+    }
+
+    func testAKnownRefusalDoesNotRewriteTheIndex() throws {
+        try refuseTheWorn()
+        let before = try fileNumber()
+
+        for _ in 0 ..< 3 { try poll() }
+
+        XCTAssertEqual(try fileNumber(), before)
+    }
+
+    func testTheClearedMarkIsToldOnlyAfterItIsSaved() throws {
+        try refuseTheWorn()
+        let cleared = Locked(0)
+        store.journaling = { operation, _ in
+            if operation == "codex.refusalCleared" { cleared.mutate { $0 += 1 } }
+        }
+        let new = login(CodexFixture.work, refresh: "work-2")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        store.noteCodexLogin(work.id, login: new, signedIn: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
+        XCTAssertEqual(cleared.value, 0)
+
+        store.noteCodexLogin(work.id, login: new, signedIn: false)
+
+        XCTAssertNil(hat(work)?.blocker())
+        XCTAssertEqual(cleared.value, 1)
+    }
+
+    func testAGatewayThatCameDuringASkippedJobIsOpened() throws {
+        let fresh = CodexGatewayQuiet()
+        fresh.afterTheWrite = 0
+        let skip = CodexLineSkip { [door] in
+            door.serve(fresh)
+            return {}
+        }
+
+        door.line(.renew, skipping: skip) { _ in XCTFail("the job was not skipped") }
+
+        waitUntil("the new gateway is open") { !fresh.isClosed }
+        let isNextRun = Locked(false)
+        door.line(.renew, skipping: nil) { job in
+            isNextRun.value = true
+            job.close()
+        }
+        waitUntil("the next job runs") { isNextRun.value }
+    }
 }

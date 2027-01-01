@@ -67,7 +67,7 @@ final class HandWearFailedTests: OffMainCase {
         XCTAssertEqual(lines.value, [])
     }
 
-    func testAnAnswerNotToReplaceTheLoginOfAnotherOwnerHasItsOwnLine() throws {
+    func testAnAnswerNotToReplaceTheLoginOfAnotherOwnerIsWritten() throws {
         let one = try XCTUnwrap(ClaudeOwner(account: "a", organization: "o"))
         let owner = NamedOwner(owner: one, organization: nil)
         let found = LoginOfAnotherOwner(
@@ -81,6 +81,6 @@ final class HandWearFailedTests: OffMainCase {
 
         fail(with: SwitchError.loginOfAnotherOwner(found))
 
-        XCTAssertEqual(lines.value, [])
+        XCTAssertEqual(lines.value.count, 1)
     }
 }

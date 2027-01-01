@@ -12,6 +12,6 @@ enum CodexWornStep {
     case settled(CodexWornRenewal)
     case write(Data, CodexAuth)
     case refresh(String, CodexAuth, Date)
-    case refusedJustNow(CodexAuth, String)
+    case refusedJustNow(CodexAuth, CodexRefusedLogin)
     case afterTheSignInAgain
 }

@@ -17,6 +17,19 @@ extension Account {
         return hat
     }
 
+    func codexTicket(at now: Date = Date()) -> CodexTicket? {
+        guard wornTool == .codex, let codexOwner else { return nil }
+
+        return CodexTicket(
+            id: id,
+            owner: codexOwner,
+            title: title,
+            needsSignIn: blocker(at: now) != nil,
+            refusedRenewal: refusedRenewal,
+            refusedAt: authRefusedAt
+        )
+    }
+
     func afterARefusal(of mark: String?, at now: Date) -> Account {
         let isNews = mark != nil && mark != refusedRenewal
         guard isNews || !wasRefusedSinceTheLastLogin else { return self }
@@ -28,10 +41,6 @@ extension Account {
     }
 
     func isFreedFromTheRefusal(by auth: CodexAuth) -> Bool {
-        guard let authRefusedAt, auth.owner == codexOwner, let mark = auth.renewalMark else { return false }
-        if let refusedRenewal { return mark != refusedRenewal }
-        guard let issuedAt = auth.lastRefresh else { return false }
-
-        return issuedAt > authRefusedAt
+        codexTicket()?.isFreedFromTheRefusal(by: auth) == true
     }
 }

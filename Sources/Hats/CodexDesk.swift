@@ -77,14 +77,17 @@ final class CodexDesk {
     }
 
     func renewOne(_ hat: CodexTicket, forced: Bool) -> CodexRenewed? {
-        guard hat.id != worn, !hat.needsSignIn else { return nil }
+        guard hat.id != worn, !hat.needsSignIn || hat.refusedAt != nil else { return nil }
         if let pending = held[hat.id] { return save(pending, for: hat) }
         let now = world.now()
         guard !mustWaitForTheSlot(of: hat, since: .distantPast) else { return nil }
         guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)),
               let auth = CodexAuth(data: stored), let refresh = auth.refreshToken else { return nil }
+        if hat.needsSignIn, hat.isFreedFromTheRefusal(by: auth) { return .renewed(hat.id, stored) }
         if let fields = heldFields[hat.id] { return settle(.renewed(fields), for: hat, auth: auth, at: now) }
-        if let refusal = findRefusal(of: auth, for: hat) { return .needsSignIn(hat.id, refusal.login) }
+        if let refusal = findRefusal(of: auth, for: hat) {
+            return hat.needsSignIn ? nil : .needsSignIn(hat.id, refusal.login)
+        }
         guard backoff.allows(hat.id, at: now) else { return nil }
         guard forced || CodexRenewal.isDue(auth, at: now) else { return nil }
         let reply = world.send(CodexRenewal.request(refreshToken: refresh))
@@ -99,6 +102,10 @@ final class CodexDesk {
             Journal.log("codex.renew.needsSignIn", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.succeeded(hat.id)
             return .needsSignIn(hat.id, noteRefused(auth, of: hat, because: why, isFinal: true))
+        case .refusedWithoutACode(let why):
+            Journal.log("codex.renew.needsSignIn", ["hat": String(hat.id.prefix(8)), "reason": why])
+            backoff.failed(hat.id, at: now, pollingEvery: interval)
+            return .needsSignIn(hat.id, CodexRefusedLogin(why: why, mark: nil))
         case .failed(let why):
             Journal.log("codex.renew.failed", ["hat": String(hat.id.prefix(8)), "reason": why])
             backoff.failed(hat.id, at: now, pollingEvery: interval)
@@ -111,6 +118,11 @@ final class CodexDesk {
                 backoff.succeeded(hat.id)
                 let why = "the renewed login names another account"
                 return .needsSignIn(hat.id, noteRefused(auth, of: hat, because: why, isFinal: true))
+            case .unreadableOwner:
+                Journal.log("codex.renew.ownerUnreadable", ["hat": String(hat.id.prefix(8))])
+                heldFields.removeValue(forKey: hat.id)
+                backoff.failed(hat.id, at: now, pollingEvery: interval)
+                return .failed(hat.id, "the renewed login names no account")
             case .unwritable:
                 Journal.log("codex.renew.notEncoded", ["hat": String(hat.id.prefix(8))])
                 heldFields[hat.id] = fields

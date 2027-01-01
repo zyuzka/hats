@@ -31,8 +31,8 @@ extension CodexDesk {
         case .settled(let outcome):
             rereadTheGatewayLogin?()
             return then(outcome)
-        case .refusedJustNow(let auth, let why):
-            return settleWornRenewal(.askCodex(auth, why), for: hat, then: then)
+        case .refusedJustNow(let auth, let login):
+            return settleWornRenewal(.askCodex(auth, login), for: hat, then: then)
         case .refresh:
             skip = createSkipOfARefused(hat, refused: refused, then: then)
         case .write, .afterTheSignInAgain:

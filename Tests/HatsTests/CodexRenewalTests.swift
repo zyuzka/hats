@@ -84,13 +84,16 @@ final class CodexRenewalTests: XCTestCase {
     func testARefusedRefreshTokenNeedsASignInAndIsNotRetried() {
         for (status, body) in [
             (400, #"{"error":{"code":"refresh_token_reused"}}"#),
-            (401, #"{"error":"whatever"}"#),
             (400, #"{"error":"refresh_token_expired"}"#),
             (400, #"{"code":"refresh_token_invalidated"}"#),
             (400, #"{"error":"invalid_grant"}"#),
         ] {
             XCTAssertEqual(CodexRenewal.answer(status: status, body: Data(body.utf8)).isNeedsSignIn, true, body)
         }
+        XCTAssertEqual(
+            CodexRenewal.answer(status: 401, body: Data(#"{"error":"whatever"}"#.utf8)),
+            .refusedWithoutACode("http 401")
+        )
         keychain.contents[Slot.codexParked(work.id)] = CodexFixture.login(CodexFixture.work, refresh: "w",
                                                                           expiresAt: CodexFixture.now)
         server.answers = [(400, Data(#"{"error":{"code":"refresh_token_reused"}}"#.utf8))]

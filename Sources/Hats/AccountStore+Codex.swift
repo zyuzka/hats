@@ -8,14 +8,7 @@ struct CodexNewHat {
 
 extension AccountStore {
     func codexTicket(_ hat: Account, at now: Date = Date()) -> CodexTicket? {
-        guard hat.wornTool == .codex, let owner = hat.codexOwner else { return nil }
-        return CodexTicket(
-            id: hat.id,
-            owner: owner,
-            title: hat.title,
-            needsSignIn: hat.blocker(at: now) != nil,
-            refusedRenewal: hat.refusedRenewal
-        )
+        hat.codexTicket(at: now)
     }
 
     var codexTickets: [CodexTicket] { codexHats.compactMap { codexTicket($0) } }
@@ -80,19 +73,20 @@ extension AccountStore {
             owner: owner,
             title: hat.title,
             needsSignIn: false,
-            refusedRenewal: hat.refusedRenewal
+            refusedRenewal: hat.refusedRenewal,
+            refusedAt: hat.authRefusedAt
         )
     }
 
     func noteCodexLogin(_ id: String, login data: Data, signedIn: Bool, at now: Date = Date()) {
         guard let auth = CodexAuth(data: data), let identity = auth.identity else { return }
-        if !signedIn, codexHats.contains(where: { $0.id == id && $0.isFreedFromTheRefusal(by: auth) }) {
-            Journal.log("codex.refusalCleared", ["hat": JournalPrivacy.getShortNumber(id)])
-        }
-        record("a Codex login") { accounts, _ in
+        let isFreed = !signedIn && codexHats.contains { $0.id == id && $0.isFreedFromTheRefusal(by: auth) }
+        let isRecorded = record("a Codex login") { accounts, _ in
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
             accounts[index] = accounts[index].withCodexLogin(data, identity: identity, at: signedIn ? now : nil)
         }
+        guard isFreed, isRecorded else { return }
+        journaling("codex.refusalCleared", ["hat": JournalPrivacy.getShortNumber(id)])
     }
 
     func noticeCodexLive(_ live: Data?) {
@@ -129,21 +123,25 @@ extension AccountStore {
             case .renewed(let id, let data):
                 noteCodexLogin(id, login: data, signedIn: false)
             case .needsSignIn(let id, let refused):
-                record("a refused Codex login") { accounts, _ in
-                    guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-                    accounts[index] = accounts[index].afterARefusal(of: refused.mark, at: now)
-                }
+                guard let index = accounts.firstIndex(where: { $0.id == id }) else { continue }
+                let marked = accounts[index].afterARefusal(of: refused.mark, at: now)
+                guard marked.authRefusedAt != accounts[index].authRefusedAt
+                    || marked.refusedRenewal != accounts[index].refusedRenewal else { continue }
+                record("a refused Codex login") { accounts, _ in accounts[index] = marked }
             case .failed, .notSaved:
                 continue
             }
         }
     }
 
-    func record(_ what: String, _ change: (inout [Account], inout String?) -> Void) {
+    @discardableResult
+    func record(_ what: String, _ change: (inout [Account], inout String?) -> Void) -> Bool {
         do {
             try commit(change)
+            return true
         } catch {
             Journal.log("codex.notRecorded", ["what": what, "reason": error.localizedDescription])
+            return false
         }
     }
 }

@@ -52,7 +52,7 @@ final class CodexQuietDoor: @unchecked Sendable {
     private func begin(_ job: CodexWriteJob, on quiet: CodexGatewayQuiet?) {
         if let instead = job.skip?.findTheAnswerInstead() {
             instead()
-            return finished(job)
+            return job.close()
         }
         guard let quiet else { return job.work(job) }
         quiet.hush(job.writer) { hush in

@@ -6,6 +6,15 @@ struct CodexTicket: Equatable {
     let title: String
     let needsSignIn: Bool
     let refusedRenewal: String?
+    var refusedAt: Date?
+
+    func isFreedFromTheRefusal(by auth: CodexAuth) -> Bool {
+        guard let refusedAt, auth.owner == owner, auth.problem == nil else { return false }
+        if let refusedRenewal { return auth.renewalMark != refusedRenewal }
+        guard let issuedAt = auth.lastRefresh else { return false }
+
+        return issuedAt.timeIntervalSince1970.rounded(.down) > refusedAt.timeIntervalSince1970.rounded(.down)
+    }
 }
 
 struct CodexWorld {

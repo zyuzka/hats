@@ -8,24 +8,43 @@ struct CodexRefusedLogin: Equatable {
 final class CodexRefusedLogins {
     struct Refusal {
         let login: CodexRefusedLogin
-        let isFinal: Bool
+        var isFinal: Bool
     }
 
     private let lock = NSLock()
-    private var held: [String: Refusal] = [:]
+    private var held: [String: [String: Refusal]] = [:]
 
-    func note(_ login: CodexRefusedLogin, of id: String, isFinal: Bool) {
+    func note(_ login: CodexRefusedLogin, sent mark: String, of id: String, isFinal: Bool) {
         lock.lock()
         defer { lock.unlock() }
-        held[id] = Refusal(login: login, isFinal: isFinal)
+        held[id, default: [:]][mark] = Refusal(login: login, isFinal: isFinal)
     }
 
     func find(_ mark: String, of id: String) -> Refusal? {
         lock.lock()
         defer { lock.unlock() }
-        guard let refusal = held[id], refusal.login.mark == mark else { return nil }
 
-        return refusal
+        return held[id]?[mark]
+    }
+
+    func endTheWait(for mark: String, of id: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let refusal = held[id]?[mark] else { return }
+        if refusal.login.mark == nil {
+            held[id]?.removeValue(forKey: mark)
+        } else {
+            held[id]?[mark]?.isFinal = true
+        }
+    }
+
+    func findUnfinished() -> [(id: String, login: CodexRefusedLogin)] {
+        lock.lock()
+        defer { lock.unlock() }
+
+        return held.flatMap { id, refusals in
+            refusals.values.filter { !$0.isFinal && $0.login.mark != nil }.map { (id, $0.login) }
+        }
     }
 }
 
@@ -49,9 +68,23 @@ extension CodexDesk {
 
     func noteRefused(_ auth: CodexAuth, of hat: CodexTicket, because why: String, isFinal: Bool) -> CodexRefusedLogin {
         let login = CodexRefusedLogin(why: why, mark: auth.renewalMark)
-        refusals.note(login, of: hat.id, isFinal: isFinal)
+        if let mark = login.mark { refusals.note(login, sent: mark, of: hat.id, isFinal: isFinal) }
 
         return login
+    }
+
+    func waitForCodex(after sent: CodexAuth, refusedWithoutACode why: String, for hat: CodexTicket) -> CodexWornNext {
+        let login = CodexRefusedLogin(why: why, mark: nil)
+        if let mark = sent.renewalMark { refusals.note(login, sent: mark, of: hat.id, isFinal: false) }
+
+        return .askCodex(sent, login)
+    }
+
+    func hasAnotherLoginInTheSlot(than sent: CodexAuth, _ hat: CodexTicket) -> Bool {
+        guard let stored = try? world.keychain.read(Slot.codexParked(hat.id)), let auth = CodexAuth(data: stored),
+              auth.owner == hat.owner, auth.problem == nil else { return false }
+
+        return auth.renewalMark != sent.renewalMark
     }
 
     func createSkipOfARefused(

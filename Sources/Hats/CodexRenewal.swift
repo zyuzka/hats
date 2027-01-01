@@ -16,6 +16,7 @@ enum CodexRenewal {
     enum Answer: Equatable {
         case renewed(Fields)
         case needsSignIn(String)
+        case refusedWithoutACode(String)
         case failed(String)
     }
 
@@ -45,8 +46,8 @@ enum CodexRenewal {
 
     static func answer(status: Int, body: Data?) -> Answer {
         guard status != 0 else { return .failed("unreachable") }
-        if let refusal = refusal(in: body) { return .needsSignIn(refusal) }
-        guard status != 401 else { return .needsSignIn("http 401") }
+        if (400..<500).contains(status), let refusal = refusal(in: body) { return .needsSignIn(refusal) }
+        guard status != 401 else { return .refusedWithoutACode("http 401") }
         guard (200..<300).contains(status) else { return .failed("http \(status)") }
         guard let body, let payload = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
             return .failed("the answer could not be read")
@@ -83,6 +84,7 @@ enum CodexRenewal {
     enum Merge: Equatable {
         case merged(Data)
         case wrongOwner
+        case unreadableOwner
         case unwritable
     }
 
@@ -93,7 +95,10 @@ enum CodexRenewal {
         at now: Date,
         encode: (CodexAuth) throws -> Data = { try $0.data() }
     ) -> Merge {
-        if let id = answer.idToken, CodexIdentity.of(idToken: id)?.owner != owner { return .wrongOwner }
+        if let id = answer.idToken {
+            guard let identity = CodexIdentity.of(idToken: id) else { return .unreadableOwner }
+            guard identity.owner == owner else { return .wrongOwner }
+        }
         let renewed = auth.renewed(
             idToken: answer.idToken,
             accessToken: answer.accessToken,

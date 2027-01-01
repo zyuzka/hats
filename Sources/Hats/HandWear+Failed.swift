@@ -14,7 +14,7 @@ extension HandWear {
     private static func hasItsOwnLine(_ error: Error) -> Bool {
         if error is WornButNotSaved || error is HatLoginTooLarge || error is PreviousLoginTooLarge { return true }
         switch error as? SwitchError {
-        case .loginOfAnotherOwner, .rollbackFailed, .liveSlotMovedDuringRollback, .liveSlotUnreadableDuringRollback:
+        case .rollbackFailed, .liveSlotMovedDuringRollback, .liveSlotUnreadableDuringRollback:
             return true
         default:
             return false
