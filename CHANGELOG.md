@@ -14,6 +14,17 @@ what it shipped is folded into the single entry below, and public numbering star
   can change with a `git pull`, and «анкор» ran the new steps without showing them. Now it saves the session, shows the
   steps that are new or changed, does not run them, and asks at the end of its answer. After your yes they run from the
   next «анкор». After this update each project that has such a file asks once. Your general steps file is not asked about.
+- **Hats asks before Codex goes on under an account of another organization.** Codex sends the whole conversation with each
+  request, so after a change of hat the new account got all of it, and Hats did not ask. Now, when a conversation went
+  through the Codex gateway in the last 6 hours, a click on a hat of another organization opens a window. You can switch
+  once, or switch and not be asked again for these two hats; the second choice is missing when Hats does not know both
+  organizations or no Codex hat is on. Return and Escape both answer with Cancel. While the gateway is on, auto-switch and
+  the gateway at a limit change only to hats of the same organization and to pairs you allowed. When only another hat has
+  room, Hats stays on the hat and says which one to click: the gateway always with a notification, auto-switch in the menu
+  and, if "Notify me when it changes" is on, with a notification. **After the update no pair is allowed yet**, so the
+  first change to another organization at a limit does not happen until you click that hat. With the gateway off,
+  auto-switch works as before. Two personal ChatGPT accounts count as two organizations. Settings → Gateway lists the
+  allowed pairs, and each can be removed.
 - **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
   after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
   your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,
