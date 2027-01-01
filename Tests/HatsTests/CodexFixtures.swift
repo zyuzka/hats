@@ -57,6 +57,10 @@ enum CodexFixture {
 
     static func refreshToken(in data: Data?) -> String? { data.flatMap { CodexAuth(data: $0)?.refreshToken } }
 
+    static func refused(_ why: String, _ refresh: String) -> CodexRefusedLogin {
+        CodexRefusedLogin(why: why, mark: CredentialPayload.getRenewalMark(of: refresh))
+    }
+
     static func home() -> CodexHome {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("hats-codex-\(UUID().uuidString.prefix(8))")
@@ -69,7 +73,7 @@ enum CodexFixture {
     }
 
     static func ticket(_ id: String, _ person: Person) -> CodexTicket {
-        CodexTicket(id: id, owner: person.owner, title: id, needsSignIn: false)
+        CodexTicket(id: id, owner: person.owner, title: id, needsSignIn: false, refusedRenewal: nil)
     }
 }
 

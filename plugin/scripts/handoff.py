@@ -315,7 +315,9 @@ S2, /clear ends S2). The outcome is `cleared-again`, with words of its own, when
 the note and then, before the note was handed over, the next one too. The file, the marker and `.handed` stay as they are, and the process is taken off the
 readers of the note. A note already given to this same session is given again without these checks.
 Which session /clear ended comes from `ended`, the SessionEnd hook with the matcher clear: it writes <marker>.ended
-({"session", "at", "before"}) beside the marker of its process, only when there is one, and `save` removes it with the
+({"session", "at", "before"}) beside the marker of its process; without such a marker only when the session that ended has a save
+of another process or an earlier record is there. `start` removes a record without a marker once it has read it
+(find_ended_save) and names that save in the user's line: outcome `no-own-marker`, `named` true. `save` removes it with the
 marker. "before" holds up to 5 earlier ends, newest first, each at most 2 minutes before the next.
 The hooks reference (read 2026-12-31) says that SessionEnd carries session_id and reason and that its hooks have 1.5 s
 at /clear, which a plugin's own timeout does not raise; it does not say in words that SessionEnd ends before SessionStart

@@ -10,6 +10,13 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
+  the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
+  restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
+  mark at the next check, at most five minutes later. Before, the hat stayed marked until you signed in again in Hats.
+  When the server refuses without saying why, Hats tries the login again later, with a longer pause after each refusal.
+- **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
+  log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
 - **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
   `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
   the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
@@ -30,6 +37,9 @@ what it shipped is folded into the single entry below, and public numbering star
 - **Hats stops waiting when Codex cannot compact a thread.** The log names the reason (`compactFailed`).
 - **A browser sign-in is not forgotten after a restart of Hats.** Hats does not start a second one beside it and lets you
   cancel it. It stops such a sign-in by itself 15 minutes after it began.
+- **After `claude --resume` and `/clear` you see where the note of that session is.** When the note was saved before the
+  session was opened again, the plugin said only that this Claude process has no anchor. Now the line also names the topic,
+  the save time and the path, so you can ask Claude to read it. The plugin does not give such a note to the model by itself.
 - **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
   before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
   and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the

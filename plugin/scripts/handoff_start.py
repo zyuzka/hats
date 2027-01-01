@@ -21,7 +21,7 @@ from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
 from handoff_files import read_note, same_path, usable
 from handoff_events import set_event_of_start, set_given
-from handoff_fresh import get_refusal, get_refused_line, set_branch
+from handoff_fresh import find_ended_save, get_refusal, get_refused_line, set_branch
 from handoff_markers import (
     checked_markers,
     get_shown_age,
@@ -108,7 +108,7 @@ def cmd_start(seen):
                 say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(gone['note'])}", None)
                 return 0
             seen["outcome"] = "no-own-marker"
-            say(f"{USER_LINE_START} no anchor saved in this Claude process", None)
+            say(get_no_anchor_line(find_ended_save(proc), seen), None)
             return 0
         if given is not None and given != session:
             seen.update(outcome="handed-elsewhere", handed_to=clip(given))
@@ -162,6 +162,20 @@ def cmd_start(seen):
     say(user, model)
     clean_notes(seen, listed)
     return 0
+
+
+def get_no_anchor_line(saved, seen):
+    line = f"{USER_LINE_START} no anchor saved in this Claude process"
+    if saved is None:
+        return line
+    seen["named"] = True
+    given = handed_session(saved)
+    receiver = f" and already given to {get_receiver(given)}" if given else ""
+
+    return (
+        f"{line}; the cleared session has anchor \"{get_topic(saved)}\", saved in another one at "
+        f"{get_shown(saved['saved_at'])}{receiver} — to go on from it, ask Claude to read {get_shown(saved['note'])}"
+    )
 
 
 def cmd_list(cwd):

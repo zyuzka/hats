@@ -92,6 +92,7 @@ extension ShownLoginDesk {
            let email = store.claudeHats.first(where: { $0.id == wanted.hat })?.email {
             shown = .read(.account(email), using: configuration)
         }
+        noteTheFailure(of: wanted, in: result)
         wanted.settling(result)
         switch result {
         case .success:
@@ -104,5 +105,11 @@ extension ShownLoginDesk {
             wanted.refusing(error)
             wanted.done(result)
         }
+    }
+
+    private func noteTheFailure(of wanted: HatToPutOn, in result: Result<Bool, Error>) {
+        guard wanted.isByHand, case .failure(let error) = result,
+              let line = HandWear.failedLine(wanted.hat, on: .claudeCode, because: error) else { return }
+        store.journaling("wear.failed", line)
     }
 }

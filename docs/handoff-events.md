@@ -31,6 +31,9 @@ A save that failed leaves no line.
 
 Written at `/clear` when this Claude process has a save.
 
+A process without a save of its own writes a line without `v`, also when it names to the user the note that the cleared
+session saved in another process (`outcome` `no-own-marker`, `named` `true`). That is not a hand-over: the model got nothing.
+
 | Field | Value |
 |---|---|
 | `v` | 1 |

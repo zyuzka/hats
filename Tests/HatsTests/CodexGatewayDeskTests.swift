@@ -62,7 +62,7 @@ final class CodexGatewayDeskTests: XCTestCase {
     }
 
     func testAHatOnVacationOrNeedingASignInIsSkipped() {
-        let sleepy = CodexTicket(id: personal.id, owner: personal.owner, title: "p", needsSignIn: true)
+        let sleepy = CodexTicket(id: personal.id, owner: personal.owner, title: "p", needsSignIn: true, refusedRenewal: nil)
         broker.hats = CodexGatewayHats(all: [work, sleepy, third], candidates: [work, sleepy, third])
         XCTAssertEqual(limit(state.login, tried: [])?.hatID, third.id)
 

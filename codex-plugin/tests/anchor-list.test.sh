@@ -10,7 +10,8 @@ repo_root="$(cd "$plugin_root/.." && pwd)"
 HOOK="$plugin_root/scripts/anchor_list.py"
 unset CLAUDE_CODE_ENTRYPOINT CLAUDE_PID HANDOFF_OFF HANDOFF_TEST
 pass=0; fail=0; failures=""; skipped=""
-work=$(mktemp -d "${TMPDIR:-/tmp}/codex-anchor-list-test.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/codex-anchor-list-test.XXXXXX") && [ -n "$work" ] ||
+  { echo "anchor-list: no temporary folder" >&2; exit 1; }
 trap 'kill $(cat "$work"/*.pid 2>/dev/null) 2>/dev/null; rm -rf "$work"' EXIT INT TERM
 work=$(cd "$work" && pwd -P)
 
