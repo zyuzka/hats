@@ -21,8 +21,9 @@ final class FakeCodexBroker: CodexGatewayBroker {
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) { then(next) }
     }
 
-    func refusedAgain(_ login: CodexGatewayLogin) {
+    func refusedAgain(_ login: CodexGatewayLogin, then: @escaping (CodexGatewayRecovery) -> Void) {
         refusedAgainCalls.mutate { $0.append(login.hatID) }
+        then(.needsSignIn)
     }
 }
 

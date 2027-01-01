@@ -49,15 +49,14 @@ extension CodexGatewayExchange {
     }
 
     func recoverFrom401(_ login: CodexGatewayLogin) {
-        guard !retriedAfter401.contains(login.hatID), let broker = server.broker else {
-            server.broker?.refusedAgain(login)
+        guard let broker = server.broker else {
             Journal.log("codexGateway.needsSignIn", ["hat": String(login.hatID.prefix(8))])
             return refuse(CodexHeldAnswer.needsSignIn)
         }
-        retriedAfter401.insert(login.hatID)
         phase = .deciding
         landTheFlight()
-        broker.unauthorized(login) { [weak self] recovery in
+        let recover = retriedAfter401.insert(login.hatID).inserted ? broker.unauthorized : broker.refusedAgain
+        recover(login) { [weak self] recovery in
             self?.queue.addOperation {
                 guard let self else { return }
                 switch recovery {
