@@ -5,7 +5,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     let state: CodexGatewayState
     var onWorn: ((String, CodexWorn, [CodexRenewed]) -> Void)?
     var onLogin: ((String, Data) -> Void)?
-    var onNeedsSignIn: ((String, String) -> Void)?
+    var onNeedsSignIn: ((String, CodexRefusedLogin) -> Void)?
     var onAllAtLimit: (([HatWithoutLimits]) -> Void)?
 
     static let allAtLimitQuiet: TimeInterval = 600
@@ -44,8 +44,8 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                 case .fresh(let data), .notDue(let data):
                     world.onMain { self.onLogin?(hat.id, data) }
                     then(state.login.map(CodexGatewayRecovery.retry) ?? .unreachable)
-                case .needsSignIn(let why):
-                    markTheHat(of: refused, why)
+                case .needsSignIn(let login):
+                    markTheHat(of: refused, login)
                     then(.needsSignIn)
                 case .elsewhere:
                     guard let current = state.login, current.hatID != refused.hatID else { return then(.unreachable) }
@@ -71,7 +71,7 @@ final class CodexGatewayDesk: CodexGatewayBroker {
             guard let hat = hats.all.first(where: { $0.id == login.hatID }),
                   let token = desk.findAccessToken(of: hat) else { return then(.needsSignIn) }
             guard token != login.accessToken else {
-                markTheHat(of: login, "the upstream refused the renewed login")
+                markTheHat(of: login, CodexRefusedLogin(why: "the upstream refused the renewed login", mark: nil))
                 return then(.needsSignIn)
             }
             noteARefusalOfAnEarlierLogin(login)
@@ -81,12 +81,12 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         }
     }
 
-    private func markTheHat(of refused: CodexGatewayLogin, _ why: String) {
+    private func markTheHat(of refused: CodexGatewayLogin, _ login: CodexRefusedLogin) {
         world.onMain { [self] in
             if let current = state.login, current.hatID == refused.hatID, current.accessToken != refused.accessToken {
                 return noteARefusalOfAnEarlierLogin(refused)
             }
-            onNeedsSignIn?(refused.hatID, why)
+            onNeedsSignIn?(refused.hatID, login)
         }
     }
 
@@ -100,8 +100,8 @@ final class CodexGatewayDesk: CodexGatewayBroker {
                 switch renewal {
                 case .fresh(let data):
                     world.onMain { self.onLogin?(hat.id, data) }
-                case .needsSignIn(let why):
-                    world.onMain { self.onNeedsSignIn?(hat.id, why) }
+                case .needsSignIn(let refused):
+                    world.onMain { self.onNeedsSignIn?(hat.id, refused) }
                 case .notDue, .elsewhere, .failed:
                     break
                 }

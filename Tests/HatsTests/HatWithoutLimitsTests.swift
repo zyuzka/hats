@@ -380,7 +380,7 @@ final class CodexHatWithoutLimitsTests: XCTestCase {
                 in: ["e", "a", "b"].map(self.hat),
                 worn: worn,
                 usage: book,
-                ticket: { CodexTicket(id: $0.id, owner: $0.codexOwner!, title: $0.title, needsSignIn: false) }
+                ticket: { CodexTicket(id: $0.id, owner: $0.codexOwner!, title: $0.title, needsSignIn: false, refusedRenewal: nil) }
             )
 
             return CodexGatewayHats(

@@ -21,8 +21,8 @@ extension AppDelegate {
             self?.store.noteCodexLogin(id, login: data, signedIn: false)
             self?.redraw()
         }
-        broker.onNeedsSignIn = { [weak self] id, why in
-            self?.store.noteCodexRenewals([.needsSignIn(id, why)])
+        broker.onNeedsSignIn = { [weak self] id, refused in
+            self?.store.noteCodexRenewals([.needsSignIn(id, refused)])
             self?.redraw()
         }
         broker.onAllAtLimit = { passedOver in

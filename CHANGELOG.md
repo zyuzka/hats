@@ -15,6 +15,13 @@ what it shipped is folded into the single entry below, and public numbering star
   your own words under `User's limits:`, and to drop the ones you lifted. The session that goes on is asked to keep to
   them, and to check that a push, a merge, a message or a deletion is not done yet before it does one. The same holds for
   Codex. These are requests to the model, not a lock.
+- **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
+  the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
+  restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
+  mark at the next check, at most five minutes later. Before, the hat stayed marked until you signed in again in Hats.
+  When the server refuses without saying why, Hats tries the login again later, with a longer pause after each refusal.
+- **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
+  log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
 - **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
   `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
   the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the

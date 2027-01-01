@@ -21,23 +21,35 @@ final class CodexStoreOutcomeTests: XCTestCase {
 
     private func hat(_ id: String) -> Account? { store.accounts.first { $0.id == id } }
 
-    func testARenewalMovesTheExpiryAndKeepsTheRefusalAndTheSignIn() throws {
+    func testALoginWithTheRefusedTokenMovesTheExpiryAndKeepsTheRefusalAndTheSignIn() throws {
         let work = try codex(CodexFixture.work)
-        store.noteCodexRenewals([.needsSignIn(work.id, "x")], at: now.addingTimeInterval(60))
+        store.noteCodexRenewals([.needsSignIn(work.id, CodexFixture.refused("x", "r"))], at: now.addingTimeInterval(60))
         let refusedAt = hat(work.id)?.authRefusedAt
         let later = CodexFixture.now.addingTimeInterval(9 * 86_400)
 
-        store.noteCodexRenewals([.renewed(work.id, CodexFixture.login(CodexFixture.work, refresh: "r2",
+        store.noteCodexRenewals([.renewed(work.id, CodexFixture.login(CodexFixture.work, refresh: "r",
                                                                        expiresAt: later))])
 
         XCTAssertEqual(hat(work.id)?.accessExpiresAt, later)
+        XCTAssertNotNil(refusedAt)
         XCTAssertEqual(hat(work.id)?.authRefusedAt, refusedAt)
+        XCTAssertEqual(hat(work.id)?.lastLoginAt, now)
+    }
+
+    func testALoginWithAnotherTokenClearsTheRefusalAndIsNotASignIn() throws {
+        let work = try codex(CodexFixture.work)
+        store.noteCodexRenewals([.needsSignIn(work.id, CodexFixture.refused("x", "r"))], at: now.addingTimeInterval(60))
+
+        store.noteCodexRenewals([.renewed(work.id, CodexFixture.login(CodexFixture.work, refresh: "r2"))])
+
+        XCTAssertNil(hat(work.id)?.blocker())
+        XCTAssertNil(hat(work.id)?.refusedRenewal)
         XCTAssertEqual(hat(work.id)?.lastLoginAt, now)
     }
 
     func testSigningARefusedHatInAgainClearsItsBlocker() throws {
         let work = try codex(CodexFixture.work)
-        store.noteCodexRenewals([.needsSignIn(work.id, "x")], at: now.addingTimeInterval(60))
+        store.noteCodexRenewals([.needsSignIn(work.id, CodexFixture.refused("x", "r"))], at: now.addingTimeInterval(60))
         XCTAssertEqual(hat(work.id)?.blocker(), .loginRefused)
 
         store.noteCodexRelogin(work.id, login: CodexFixture.login(CodexFixture.work, refresh: "fresh"),
@@ -48,7 +60,7 @@ final class CodexStoreOutcomeTests: XCTestCase {
 
     func testASignInThatWasNotStoredChangesNothing() throws {
         let work = try codex(CodexFixture.work)
-        store.noteCodexRenewals([.needsSignIn(work.id, "x")], at: now.addingTimeInterval(60))
+        store.noteCodexRenewals([.needsSignIn(work.id, CodexFixture.refused("x", "r"))], at: now.addingTimeInterval(60))
 
         store.noteCodexRelogin(work.id, login: CodexFixture.login(CodexFixture.work, refresh: "fresh"),
                                stored: false, outcome: nil, at: now.addingTimeInterval(120))

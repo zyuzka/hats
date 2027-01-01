@@ -23,7 +23,7 @@ final class CodexRenewalAnswerTests: XCTestCase {
                                                                           expiresAt: CodexFixture.now)
         server.answers = [(400, Data(#"{"error":"invalid_grant","error_description":"dead"}"#.utf8))]
 
-        XCTAssertEqual(renew(), [.needsSignIn(work.id, "invalid_grant")])
+        XCTAssertEqual(renew(), [.needsSignIn(work.id, CodexFixture.refused("invalid_grant", "w"))])
     }
 
     func testAnAnswerThatCouldNotBeEncodedIsKeptAndOnlyTheSaveIsRepeated() throws {

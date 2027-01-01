@@ -145,7 +145,7 @@ final class CodexUsagePollTests: XCTestCase {
 
     func testAParkedHatThatNeedsSigningInIsNotRead() {
         keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: "p")
-        let blocked = CodexTicket(id: personal.id, owner: personal.owner, title: "p", needsSignIn: true)
+        let blocked = CodexTicket(id: personal.id, owner: personal.owner, title: "p", needsSignIn: true, refusedRenewal: nil)
         let poll = poll()
 
         poll.poll([blocked], worn: nil) {}
@@ -157,7 +157,7 @@ final class CodexUsagePollTests: XCTestCase {
     func testAWornHatThatNeedsSigningInIsStillReadFromTheLiveFile() throws {
         try CodexFixture.login(CodexFixture.work, refresh: "w").write(to: home.auth)
         server.answers = [(200, CodexUsageFetchTests.plus)]
-        let blocked = CodexTicket(id: work.id, owner: work.owner, title: "w", needsSignIn: true)
+        let blocked = CodexTicket(id: work.id, owner: work.owner, title: "w", needsSignIn: true, refusedRenewal: nil)
         let poll = poll()
 
         poll.poll([blocked], worn: work.id) {}
