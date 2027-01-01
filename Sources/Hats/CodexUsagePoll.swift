@@ -64,19 +64,29 @@ final class CodexUsagePoll {
                         send: send
                     )
                 }
-                world.onMain {
-                    guard let self else { return }
-                    self.isReading = false
-                    let troubles = self.book.troubles
-                    for ask in asks where self.kept.contains(ask.id) { self.noteTheLogin(of: ask) }
-                    for read in reads where self.kept.contains(read.id) { self.record(read) }
-                    if personAskedAt != nil || !reads.isEmpty || troubles != self.book.troubles { then() }
-                    let next = self.personsRequest
-                    self.personsRequest = nil
-                    next?()
+                let land = { (reads: [CodexUsageRead]) in
+                    world.onMain { self?.land(reads, of: asks, isForAPerson: personAskedAt != nil, then: then) }
                 }
+                guard reads.contains(where: \.isARefusedLogin) else { return land(reads) }
+                world.run { land(Self.dropRefusalsOfReplacedLogins(reads, of: asks, for: due, desk: desk)) }
             }
         }
+    }
+
+    private func land(
+        _ reads: [CodexUsageRead],
+        of asks: [CodexUsageAsk],
+        isForAPerson: Bool,
+        then: () -> Void
+    ) {
+        isReading = false
+        let troubles = book.troubles
+        for ask in asks where kept.contains(ask.id) { noteTheLogin(of: ask) }
+        for read in reads where kept.contains(read.id) { record(read) }
+        if isForAPerson || !reads.isEmpty || troubles != book.troubles { then() }
+        let next = personsRequest
+        personsRequest = nil
+        next?()
     }
 
     private func noteTheLogin(of ask: CodexUsageAsk) {
