@@ -74,8 +74,12 @@ final class ShownLoginDeskTests: ShownLoginCase {
             XCTAssertEqual(desk.shown.identity, .account(worn.email))
             XCTAssertEqual(
                 watch.readings[worn.id]?.session?.percent,
-                10,
+                isTorn ? nil : 10,
                 "the live login of the current folder"
+            )
+            XCTAssertEqual(
+                watch.troubles[worn.id],
+                isTorn ? .wornLoginIsAnothers(a.display, isAHat: true) : nil
             )
             XCTAssertEqual(watch.lastPoll?.liveSlot, own)
         }
@@ -264,7 +268,7 @@ final class ShownLoginDeskTests: ShownLoginCase {
 
     private func createFlow() throws -> LoginFlow {
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
-        let flow = LoginFlow(store: store, window: window)
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { _, _ in }
         desk.attach(to: flow)
 

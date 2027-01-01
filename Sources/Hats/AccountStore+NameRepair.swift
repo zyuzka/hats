@@ -111,7 +111,8 @@ extension AccountStore {
             among: seen.logins
         )
         let isHeldByAnother = (match.holders + match.unreadable).contains { $0 != target.id }
-        guard isHeldByAnother || hasAnAnswer(about: incoming) else { return }
+        let another = findAnotherHat(of: incoming, than: target)
+        guard isHeldByAnother || another != nil || hasAnAnswer(about: incoming) else { return }
         let verdict = try getProfileVerdict(on: incoming, expecting: target.email)
         let said = verdict.identity.map(getOwner(named:))
         journalOnce("incoming.owner", [
@@ -123,8 +124,9 @@ extension AccountStore {
             "owner": said?.email ?? "-",
             "ownerHat": said?.hat ?? "-",
         ])
-        guard let said, !Account.sameAddress(said.email, target.email) else { return }
+        if let said, Account.sameAddress(said.email, target.email) { return }
+        guard let owner = said?.display ?? another?.display else { return }
 
-        throw SwitchError.storedLoginIsAnothers(target.display, owner: said.display)
+        throw SwitchError.storedLoginIsAnothers(target.display, owner: owner)
     }
 }

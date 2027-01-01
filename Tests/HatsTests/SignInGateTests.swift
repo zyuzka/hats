@@ -17,7 +17,7 @@ final class SignInGateTests: XCTestCase {
             fetchingTokenIdentity: OfflineProfile.fetch
         )
 
-        return LoginFlow(store: store, world: world)
+        return LoginFlow(store: store, world: world, processFile: nil)
     }
 
     func testALiveSignInHoldsTheNextOneBack() {

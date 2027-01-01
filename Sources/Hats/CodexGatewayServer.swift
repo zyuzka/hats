@@ -12,7 +12,7 @@ enum CodexGatewayRecovery: Equatable {
 protocol CodexGatewayBroker: AnyObject {
     func unauthorized(_ refused: CodexGatewayLogin, then: @escaping (CodexGatewayRecovery) -> Void)
     func usageLimit(_ refused: CodexGatewayLogin, tried: Set<String>, then: @escaping (CodexGatewayLogin?) -> Void)
-    func refusedAgain(_ login: CodexGatewayLogin)
+    func refusedAgain(_ login: CodexGatewayLogin, then: @escaping (CodexGatewayRecovery) -> Void)
 }
 
 final class CodexGatewayServer: @unchecked Sendable {

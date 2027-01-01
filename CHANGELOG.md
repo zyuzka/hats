@@ -10,6 +10,21 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
+  the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
+  restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
+  mark at the next check, at most five minutes later. Before, the hat stayed marked until you signed in again in Hats.
+  When the server refuses without saying why, Hats tries the login again later, with a longer pause after each refusal.
+- **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
+  log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
+- **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
+  `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
+  the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
+  release», reaches the cleared session word for word, and it starts with that. A question you had not answered is asked
+  again. Only your own message clears: when the model, a `/loop` or another session starts the command, the session is only
+  saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
+- **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
+  which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
 - **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
   before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
   and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the

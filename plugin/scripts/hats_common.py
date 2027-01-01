@@ -32,7 +32,7 @@ no note is removed. The Codex plugin holds its own copy (get_keep_days of hats_c
 the value (ContextThresholds.swift); tests/fixtures/keep-notes-days.json holds one table for all three.
 sweep: removes from a folder the regular files whose name fully matches one of the given patterns
 and whose time of change is older than the age paired with that pattern, at most limit files when a
-limit is given; a file that vanishes or cannot be removed is passed over.
+limit is given; a file that vanishes or cannot be removed is passed over. names is a listing the caller has made.
 record_hook_failure: record_failure into <root>/<folder name>, only when that folder already exists
 and is not a link; without a root it writes nothing.
 """
@@ -253,10 +253,11 @@ def sweep(
     folder,
     ages,
     limit=None,
+    names=None,
 ):
     now = time.time()
     removed = 0
-    for name in os.listdir(folder):
+    for name in os.listdir(folder) if names is None else names:
         if limit is not None and removed >= limit:
             return
         path = os.path.join(folder, name)

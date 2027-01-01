@@ -95,6 +95,29 @@ final class CodexServiceClientTests: XCTestCase {
         XCTAssertEqual(try session.compact(thread, within: 3), .idle)
     }
 
+    func testACompactionEndsOnAnyOtherStatusOfItsOwnThreadOnly() throws {
+        try service.start()
+        let status = Locked("systemError")
+        service.onCall = { [thread] call in
+            guard call.method == "thread/compact/start" else { return (.result([:]), []) }
+            return (.result([:]), [
+                FakeCodexService.status("another-thread", "systemError"),
+                FakeCodexService.status(thread, "active"),
+                FakeCodexService.status(thread, status.value),
+            ])
+        }
+        let session = CodexServiceSession(client: try connect())
+        defer { session.close() }
+        for (sent, expected) in [
+            ("systemError", CodexCompaction.stopped("systemError")),
+            ("notLoaded", .stopped("notLoaded")),
+            ("idle", .idle),
+        ] {
+            status.value = sent
+            XCTAssertEqual(try session.compact(thread, within: 3), expected)
+        }
+    }
+
     func testCompactionWithoutIdleInTimeIsFalse() throws {
         try service.start()
         service.onCall = { [thread] call in

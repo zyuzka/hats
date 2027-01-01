@@ -55,6 +55,7 @@ enum CodexIdleWait: Equatable {
 
 enum CodexCompaction: Equatable {
     case idle
+    case stopped(String)
     case timedOut
     case lost(CodexServiceError)
 }

@@ -19,7 +19,7 @@ struct HatRowView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 6)
-                .fill(hovering && row.isSwitchable && !row.isWearing ? Color.accentColor : Color.clear)
+                .fill(lit ? Color.accentColor : Color.clear)
         )
         .padding(.horizontal, 6)
         .onHover { hovering = $0 }
@@ -27,7 +27,7 @@ struct HatRowView: View {
         .onTapGesture(perform: tapped)
     }
 
-    private var lit: Bool { hovering && row.isSwitchable && !row.isWearing }
+    private var lit: Bool { hovering && row.click == .wear }
 
     private var main: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -100,7 +100,11 @@ struct HatRowView: View {
     }
 
     private func tapped() {
-        if row.isWearing || isChanging { return }
-        if row.isSwitchable { onWear() } else { showsBlocker.toggle() }
+        guard !isChanging else { return }
+        switch row.click {
+        case .nothing: return
+        case .wear: onWear()
+        case .showBlocker: showsBlocker.toggle()
+        }
     }
 }

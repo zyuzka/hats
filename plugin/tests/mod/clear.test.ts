@@ -112,10 +112,15 @@ const getOwnPrompts = (scene: any) =>
     .filter((prompt: any) => prompt.origin?.name === 'hats' && prompt.origin?.asUser === true)
     .map((prompt: any) => prompt.text)
 
+const NOT_BACK_REASONS = [
+  'the plugin files are not in place',
+  'HANDOFF_OFF=1 keeps the note from coming back after /clear',
+]
+
 const getStageOrder = (scene: any) => scene.world.getStageWrites().map((write: any) => write.stage)
 
 const getKept = (reason: string) =>
-  `anchored at 56%, not cleared: ${reason}. Type /clear when ready: the plugin gives the note back.`
+  `anchored at 56%, not cleared: ${reason}.${NOT_BACK_REASONS.includes(reason) ? '' : ' Type /clear when ready: the plugin gives the note back.'}`
 
 const useClear = (scene: any, fields: Record<string, unknown> = {}) =>
   scene.world.setFile(THRESHOLDS, JSON.stringify({ warn_percent: 45, save_percent: 55, after_save: 'clear', ...fields }))

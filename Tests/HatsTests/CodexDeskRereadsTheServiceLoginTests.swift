@@ -25,7 +25,7 @@ final class CodexDeskRereadsTheServiceLoginTests: XCTestCase {
         keychain.contents[Slot.codexParked(work.id)] = CodexFixture.login(CodexFixture.work, refresh: "w-1")
         keychain.contents[Slot.codexParked(personal.id)] = CodexFixture.login(CodexFixture.personal, refresh: "p-1")
 
-        _ = try makeDesk().wearNow(personal, among: [work, personal], hush: nil)
+        _ = try makeDesk().wearNow(personal, among: [work, personal], needsALiveLogin: false, hush: nil)
 
         XCTAssertEqual(rereads, [personal.id])
     }
@@ -34,7 +34,7 @@ final class CodexDeskRereadsTheServiceLoginTests: XCTestCase {
         try CodexFixture.login(CodexFixture.work, refresh: "w-1").write(to: home.auth)
         keychain.contents[Slot.codexParked(work.id)] = CodexFixture.login(CodexFixture.work, refresh: "w-1")
 
-        let worn = try makeDesk().wearNow(work, among: [work, personal], hush: nil)
+        let worn = try makeDesk().wearNow(work, among: [work, personal], needsALiveLogin: false, hush: nil)
 
         XCTAssertEqual(worn, .alreadyWorn(work.id))
         XCTAssertEqual(rereads, [])

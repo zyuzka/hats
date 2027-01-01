@@ -153,6 +153,7 @@ struct CodexUsageBook: Equatable {
         if logins.hasANewToken(login, for: id) {
             refusedLogins.remove(id)
             refusals.removeValue(forKey: id)
+            if troubles[id] == .loginRefused { troubles.removeValue(forKey: id) }
         }
         logins.note(login, for: id)
     }

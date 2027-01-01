@@ -95,7 +95,13 @@ extension CodexGatewayDesk {
         )
         for hat in reachable {
             do {
-                let worn = try desk.wearNow(hat, among: hats.all, over: expected, hush: hush)
+                let worn = try desk.wearNow(
+                    hat,
+                    among: hats.all,
+                    over: expected,
+                    needsALiveLogin: true,
+                    hush: hush
+                )
                 Journal.log("codexGateway.autoWorn", [
                     "from": String(refused.hatID.prefix(8)),
                     "to": String(hat.id.prefix(8)),

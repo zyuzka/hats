@@ -110,6 +110,8 @@ enum CodexContinueSteps {
             switch try link.compact(thread, within: compactWait) {
             case .idle:
                 return nil
+            case .stopped(let status):
+                return (.failed("compactFailed", detail: "the thread went to \(status) instead of idle"), true)
             case .timedOut:
                 return (.failed("compactTimeout", detail: "no idle within \(Int(compactWait)) s"), true)
             case .lost(let error):

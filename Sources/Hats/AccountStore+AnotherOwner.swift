@@ -89,7 +89,7 @@ extension AccountStore {
         findAnswer(about: CredentialPayload(raw: live)).map { !Account.sameAddress($0.email, hat.email) } ?? false
     }
 
-    private func findAnotherHat(of live: Data, than hat: Account) -> Account? {
+    func findAnotherHat(of live: Data, than hat: Account) -> Account? {
         let payload = CredentialPayload(raw: live)
         if let said = findAnswer(about: payload) {
             guard !Account.sameAddress(said.email, hat.email) else { return nil }

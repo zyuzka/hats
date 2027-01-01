@@ -44,6 +44,9 @@ export const createTurn = (id, startedAt) => ({
   ownWrites: new Map(),
   save: null,
   note: null,
+  checkpoint: null,
+  notice: null,
+  isRefused: false,
   steps: [],
 })
 
@@ -98,6 +101,16 @@ export async function recordSnapshot($, write) {
   return target
 }
 
+export async function findStatesNow($, turn) {
+  const states = new Map()
+  for (const key of turn.snapshots.keys()) {
+    const before = await findTextState($, key)
+    if (before !== null) states.set(key, before)
+  }
+
+  return states
+}
+
 export async function recordOwnWrite($, write) {
   const sha = await findTextState($, write.target)
   if (sha === null || sha === 'absent') return
@@ -130,6 +143,10 @@ async function findMarker($, path) {
     return null
   }
 }
+
+const CHECKPOINT = /^[0-9a-f]{16}$/
+
+const getCheckpoint = marker => (CHECKPOINT.test(marker?.checkpoint ?? '') ? marker.checkpoint : null)
 
 async function findNote($, path) {
   const stat = await $.fs.stat(path, { resolve: true }).catch(() => null)
@@ -192,6 +209,7 @@ export async function findVerdict($, check) {
   })
   if (verdict === null && own === undefined) turn.ownWrites.set(key, sha)
   if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker), sha }
+  if (verdict === null) turn.checkpoint = getCheckpoint(marker)
 
   return verdict
 }

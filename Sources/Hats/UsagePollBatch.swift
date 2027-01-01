@@ -40,6 +40,26 @@ struct UsagePollBatch {
     var refreshTokens: [String: String] = [:]
     var loginSizes: [String: MeasuredLogin] = [:]
 
+    var troublesOfTheWornLogin: [String: UsageTrouble] {
+        logins.filter(\.value.isWorn).keys.reduce(into: [:]) { troubles, id in
+            guard case .anothers(let owner, let hat)? = ownerships[id] else { return }
+            troubles[id] = .wornLoginIsAnothers(owner, isAHat: hat != nil)
+        }
+    }
+
+    func getBatchWithoutTheAnswersAboutAnother() -> UsagePollBatch {
+        var batch = self
+        for id in troublesOfTheWornLogin.keys {
+            batch.readings.removeValue(forKey: id)
+            batch.answered.removeValue(forKey: id)
+            batch.troubles.removeValue(forKey: id)
+            batch.refused.remove(id)
+            batch.liveCredential = nil
+        }
+
+        return batch
+    }
+
     func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
         readings.keys.reduce(into: answered) { times, id in
             times[id] = times[id] ?? AnswerTime(askedAt: landed, readAt: landed)

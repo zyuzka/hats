@@ -644,6 +644,8 @@ handoff_markers.py  save markers, handed files, whether the handoff is on (regis
 handoff_fresh.py    whether the own note may go back after /clear; the record of the session /clear ended
 handoff_runlog.py   runs.log: lock, rotation, one line per run
 handoff_events.py   the fields of hats-handoff-events v1 in runs.log
+handoff_chains.py   the lines of the mod's own clears in runs.log, from <Hats folder>/stop-snapshots/*.chain: `start` moves
+                    them, and so does stop-snapshot.py at the end of a turn
 handoff_marks.py    names, shapes and reads of the taken/ mark files and their readers
 handoff_facts.py    who else reads a note and the lines about it
 handoff_requests.py the user's last messages from the session journal, for the block above the note
@@ -672,6 +674,8 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 import handoff_state
 from handoff_allow import cmd_allow
+from handoff_chains import run_chains
+from handoff_clock import time_budget
 from handoff_consts import NOW_HEADING
 from handoff_files import usable
 from handoff_fresh import run_ended
@@ -733,6 +737,7 @@ def main(argv):
             if handoff_state.check_errors:
                 seen["check_error"] = ",".join(sorted(set(handoff_state.check_errors)))
             write_trace(seen, began)
+            run_chains(began + time_budget())
     if args.command == "list":
         try:
             return cmd_list(args.cwd)
