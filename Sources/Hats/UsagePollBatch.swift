@@ -40,6 +40,13 @@ struct UsagePollBatch {
     var refreshTokens: [String: String] = [:]
     var loginSizes: [String: MeasuredLogin] = [:]
 
+    var troublesOfTheWornLogin: [String: UsageTrouble] {
+        logins.filter(\.value.isWorn).keys.reduce(into: [:]) { troubles, id in
+            guard case .anothers(let owner, _)? = ownerships[id] else { return }
+            troubles[id] = .wornLoginIsAnothers(owner)
+        }
+    }
+
     func getAnswerTimes(orAllAt landed: Date) -> [String: AnswerTime] {
         readings.keys.reduce(into: answered) { times, id in
             times[id] = times[id] ?? AnswerTime(askedAt: landed, readAt: landed)

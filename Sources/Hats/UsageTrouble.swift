@@ -8,6 +8,7 @@ enum UsageTrouble: Equatable {
     case tokenExpired
     case parkedNeedsLogin
     case anothersLogin(String)
+    case wornLoginIsAnothers(String)
     case renewalFailed(String)
     case renewalSkipped(String)
     case fetchFailed(String)
@@ -19,7 +20,8 @@ enum UsageTrouble: Equatable {
         switch self {
         case .codex(let trouble, _):
             return trouble.keepsAnEarlierReading
-        case .fetchFailed, .renewalFailed, .renewalSkipped, .credentialUnanswered, .sessionsUnread:
+        case .fetchFailed, .renewalFailed, .renewalSkipped, .credentialUnanswered, .sessionsUnread,
+             .wornLoginIsAnothers:
             return true
         case .nothingStored, .credentialUnreadable, .noTokenStored, .tokenExpired,
              .parkedNeedsLogin, .anothersLogin, .liveSlotUnknown:
@@ -32,13 +34,19 @@ enum UsageTrouble: Equatable {
         case .parkedNeedsLogin, .anothersLogin, .noTokenStored, .nothingStored:
             return true
         case .credentialUnreadable, .credentialUnanswered, .tokenExpired, .renewalFailed, .fetchFailed,
-             .liveSlotUnknown, .sessionsUnread, .renewalSkipped, .codex:
+             .liveSlotUnknown, .sessionsUnread, .renewalSkipped, .wornLoginIsAnothers, .codex:
             return false
         }
     }
 
+    var isAboutTheWornLogin: Bool {
+        guard case .wornLoginIsAnothers = self else { return false }
+
+        return true
+    }
+
     var isAboutAnothersLogin: Bool {
-        guard case .anothersLogin = self else { return false }
+        guard case .anothersLogin = self else { return isAboutTheWornLogin }
 
         return true
     }
@@ -52,6 +60,7 @@ enum UsageTrouble: Equatable {
         case .tokenExpired: return "no usable token"
         case .parkedNeedsLogin: return "parked login cannot be renewed"
         case .anothersLogin(let owner): return "the stored login is \(owner)'s"
+        case .wornLoginIsAnothers(let owner): return "the login in use is \(owner)'s"
         case .renewalFailed(let reason), .renewalSkipped(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
         case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
@@ -61,6 +70,7 @@ enum UsageTrouble: Equatable {
     }
 
     func staleLine(timeZone: TimeZone, now: Date) -> String? {
+        if isAboutTheWornLogin { return onTheRow }
         guard case .codex(let codex, let seenAt) = self, let seenAt, codex.keepsAnEarlierReading else { return nil }
         return codex.staleLine(seenAt: seenAt, timeZone: timeZone, now: now)
     }
@@ -88,6 +98,9 @@ enum UsageTrouble: Equatable {
         case .anothersLogin(let owner):
             return "limits unknown — the login stored for this hat is really \(owner)'s, so this "
                 + "hat needs signing in again"
+        case .wornLoginIsAnothers(let owner):
+            return "the login in use is really \(owner)'s, and its limits are spent; "
+                + "click this hat to put its own login back"
         case .renewalFailed(let reason), .renewalSkipped(let reason):
             return "limits unknown — the parked login could not be renewed: \(reason)"
         case .fetchFailed(let reason):

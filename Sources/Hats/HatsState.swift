@@ -51,14 +51,16 @@ struct HatRowState: Identifiable, Equatable {
         identityTrouble = hat.identityDisagreement.map { HatsCopy.identityDisagreement($0) }
         expiry = HatsCopy.expiry(for: hat, now: now)
         self.usage = usage
-        self.usageTrouble = usageTrouble
+        let isOfTheWornLogin = usageTrouble?.isAboutTheWornLogin == true
+        self.usageTrouble = isOfTheWornLogin && !isWearing ? nil : usageTrouble
         self.hasNoLimits = hasNoLimits
         self.largeLogin = isWearing ? nil : largeLogin
         self.anotherOwner = isWearing ? anotherOwner : nil
         self.roomSeenAt = roomSeenAt
         self.askedAt = askedAt
         self.roseWhileParked = roseWhileParked
-        let hasNoWeek = usageTrouble?.isAboutAnothersLogin == true || usage?.isWithoutLimits == true
+        let hasNoWeek = (usageTrouble?.isAboutAnothersLogin == true && !isOfTheWornLogin)
+            || usage?.isWithoutLimits == true
         let week = hasNoWeek ? nil : remembered
         weekSighting = week
         self.week = week.map {

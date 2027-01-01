@@ -320,6 +320,7 @@ final class AutoSwitchWatch {
         troublesOfTheHats = troublesOfTheHats.kept(for: ids.subtracting(fresh))
             .merging(batch.troubles.filter { $0.value != .credentialUnanswered }) { _, new in new }
         troubles = troublesOfTheHats.merging(batch.troubles) { _, new in new }
+            .merging(batch.troublesOfTheWornLogin) { _, new in new }
         for change in UsageObservation.changes(from: troublesBefore, to: troubles, polled: ids) {
             Journal.log(change.journalEvent, change.details)
         }

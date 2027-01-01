@@ -290,7 +290,7 @@ final class LoginOfAnotherHatTests: XCTestCase {
 
         XCTAssertEqual(rereads, 1)
         XCTAssertEqual(percent(rig, "a"), 80)
-        XCTAssertNil(rig.watch.troubles["a"])
+        XCTAssertEqual(rig.watch.troubles["a"], .wornLoginIsAnothers("b@example.com"), "the person is told")
         XCTAssertNil(rig.accounts[0].authRefusedAt)
         XCTAssertEqual(verdicts(rig, of: "a"), ["another hat's"])
         XCTAssertEqual(rig.asks(for: "b"), 2, "once for the live slot, once for the parked one: no second poll")
