@@ -44,6 +44,11 @@ const PAUSED =
   'context 56% (anchor threshold 55%): not anchoring within 10 minutes of the last automatic clear. Say "anchor" to save.'
 const AFTER_STEPS = 'before anchor:\n1. [general] say hi\nafter anchor:\n1. [general] push the branch\n'
 const NO_AFTER_STEPS = 'before anchor:\n1. [general] say hi\nafter anchor: none\n'
+const UNAPPROVED_STEPS =
+  'before anchor:\n1. [general] say hi\nafter anchor: none\n' +
+  'not approved: /w/.claude/anchor-steps.json: these steps were not approved yet\n' +
+  'not approved, after, item 1: "push the branch"\n' +
+  `not approved, approval: ${'0'.repeat(64)}\n`
 const ANCHOR_AND_CLEAR = [
   'hats:anchor',
   'clear',
@@ -435,6 +440,18 @@ describe('own steps', () => {
     const scene = createScene($, { on })
     const steps = [
       () => scene.runSteps(NO_AFTER_STEPS),
+      ...getClearSteps(scene).slice(1),
+    ]
+
+    await clearWith(scene, steps)
+
+    expect(scene.world.runs).toEqual(ANCHOR_AND_CLEAR)
+  })
+
+  test('project steps the user has not approved do not stop the clear', async ($, on) => {
+    const scene = createScene($, { on })
+    const steps = [
+      () => scene.runSteps(UNAPPROVED_STEPS),
       ...getClearSteps(scene).slice(1),
     ]
 

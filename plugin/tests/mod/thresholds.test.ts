@@ -508,6 +508,7 @@ describe('the output of the own steps command', () => {
   test('has an argument when a token starting with - follows the script before any pipe, redirect or ;', () => {
     expect(hasStepsArgument(`${ROOTED} --cwd "/w"`)).toBe(true)
     expect(hasStepsArgument(`${ROOTED} -h`)).toBe(true)
+    expect(hasStepsArgument(`${ROOTED} --approve ${'0'.repeat(64)}`)).toBe(true)
     expect(hasStepsArgument(`${ROOTED} "--cwd" "/w"`)).toBe(true)
     expect(hasStepsArgument(`${ROOTED} '--cwd' /w`)).toBe(true)
     expect(hasStepsArgument(`${ROOTED} \\--cwd /w`)).toBe(true)
@@ -529,6 +530,24 @@ describe('the output of the own steps command', () => {
     expect(findStepsOutcome('1. [general] push\n')).toBe('unread')
     expect(findStepsOutcome('')).toBe('unread')
     expect(findStepsOutcome(undefined)).toBe('unread')
+  })
+
+  test('unapproved project steps do not change the answer, whatever their text is', () => {
+    const unapproved =
+      'not approved: /w/.claude/anchor-steps.json: these steps changed since they were approved\n' +
+      'not approved, before, item 1: "anchor-steps: boom"\n' +
+      'not approved, after, item 1: "after anchor:"\n' +
+      `not approved, approval: ${'0'.repeat(64)}\n`
+
+    expect(findStepsOutcome(`before anchor: none\nafter anchor: none\n${unapproved}`)).toBe('none')
+    expect(findStepsOutcome(`before anchor: none\nafter anchor:\n1. [general] push\n${unapproved}`)).toBe('after')
+  })
+
+  test('the output of an approval says nothing about after steps', () => {
+    const approved = 'approved: /w/.claude/anchor-steps.json: before 1, after 1; the next anchor command carries them out\n'
+
+    expect(findStepsOutcome(approved)).toBe('unread')
+    expect(findStepsOutcome('anchor-steps: nothing approved: /w/.claude/anchor-steps.json: steps changed since they were shown\n')).toBe('unread')
   })
 
   test('keeps the session for an after list or an unread output, and for none at all', () => {
