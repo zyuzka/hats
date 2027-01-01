@@ -20,8 +20,8 @@ both lists the general steps come first. JSON and not TOML: the system Python 3.
 The project file's steps, and its "note", count only while the user has approved exactly them (user,
 2027-01-01): a pull can change that file. <Hats folder>/anchor-steps-approved.json, a JSON object, maps
 the matching entry of "projects", a leading ~ expanded, to the fingerprint of the approved steps: sha256
-of the line FINGERPRINT_FORMAT and the canonical JSON of "before", "after" and "note" as read, so spaces
-and the order of keys change nothing. With no fingerprint, another one, or a file that cannot be read,
+of the line FINGERPRINT_FORMAT and the canonical JSON of that entry, "before", "after" and "note" as read,
+so spaces and the order of keys change nothing, and the same steps of another project have another one. With no fingerprint, another one, or a file that cannot be read,
 is a link, is over 64 KB or has another shape, no project step is listed. The output then ends with
 "not approved" lines: the file with the reason, each of its steps and its note as a JSON string, never a
 numbered step, and "not approved, approval: <fingerprint>", left out when the approvals cannot be read.
@@ -30,8 +30,8 @@ A project file with no step and no note asks nothing. The general file is the us
 --approve writes the given fingerprint for this project when the file's steps still have it, and prints
 one line "approved: ...". In any other case it writes nothing, prints one line "anchor-steps: nothing
 approved: <reason>" and exits 1; a file of approvals it cannot read stays as it is. The write goes
-through a temporary file, under a lock on the Hats folder itself, so two approvals at once are both
-kept. Without --approve nothing is written. The script cannot know that the user said yes: the skill
+through a temporary file. A lock on the Hats folder itself is held from the reading of the steps to the
+write, so two approvals at once are both kept and a late one does not put old steps over new ones. Without --approve nothing is written. The script cannot know that the user said yes: the skill
 asks, and its allowed-tools leave --approve out.
 
 A step is a string, trimmed, without a control, format or line-break character, up to 500 characters,
@@ -360,9 +360,9 @@ def get_lines(
     return lines + notes
 
 
-def get_fingerprint(found):
+def get_fingerprint(found, entry):
     meaning = json.dumps(
-        {key: found[key] for key in PROJECT_KEYS},
+        {"project": entry, **{key: found[key] for key in PROJECT_KEYS}},
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -402,7 +402,7 @@ def find_unapproved_reason(
         return f"these steps cannot be checked: {reason}", False
     if approved is None:
         return "these steps were not approved yet", True
-    if approved != get_fingerprint(found):
+    if approved != get_fingerprint(found, entry):
         return "these steps changed since they were approved", True
 
     return None, False
@@ -410,6 +410,7 @@ def find_unapproved_reason(
 
 def get_unapproved_lines(
     path,
+    entry,
     found,
     reason,
     can_approve,
@@ -422,7 +423,7 @@ def get_unapproved_lines(
     if found[NOTE]:
         lines.append(f"not approved, {NOTE}: {json.dumps(found[NOTE])}")
     if can_approve:
-        lines.append(f"not approved, approval: {get_fingerprint(found)}")
+        lines.append(f"not approved, approval: {get_fingerprint(found, entry)}")
 
     return lines
 
@@ -474,6 +475,7 @@ def print_steps(root, cwd):
         if reason:
             unapproved = get_unapproved_lines(
                 project,
+                entry,
                 found,
                 reason,
                 can_approve,
@@ -526,8 +528,8 @@ def set_approved(
     entry,
     fingerprint,
 ):
+    """Called under the lock of the folder."""
     path = os.path.join(root, APPROVED_NAME)
-    lock = get_folder_lock(root)
     try:
         approved = {**get_approved(path), entry: fingerprint}
         if len(json.dumps(approved)) + 1 > APPROVED_LIMIT:
@@ -539,8 +541,6 @@ def set_approved(
         )
     except OSError as error:
         raise Refused(f"{path} cannot be written: {error.strerror or error}") from None
-    finally:
-        os.close(lock)
 
 
 def approve_steps(
@@ -566,7 +566,7 @@ def approve_steps(
     )
     if skipped:
         raise Refused(skipped[0])
-    if found is None or get_fingerprint(found) != fingerprint:
+    if found is None or get_fingerprint(found, entry) != fingerprint:
         raise Refused(f"{project}: steps changed since they were shown")
     set_approved(
         root,
@@ -589,7 +589,10 @@ def run(given, fingerprint):
     cwd = handoff.find_work_folder(given, None if given else handoff.claude_process())
     if fingerprint is None:
         return print_steps(root, cwd)
+    lock = None
     try:
+        lock = get_folder_lock(root)
+
         return approve_steps(
             root,
             cwd,
@@ -598,6 +601,9 @@ def run(given, fingerprint):
     except Refused as reason:
         print(get_clean(f"anchor-steps: nothing approved: {reason}"))
         return 1
+    finally:
+        if lock is not None:
+            os.close(lock)
 
 
 def get_given_fingerprint(text):

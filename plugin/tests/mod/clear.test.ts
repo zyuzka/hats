@@ -452,7 +452,11 @@ describe('own steps', () => {
     const scene = createScene($, { on })
     const steps = [
       () => scene.runSteps(UNAPPROVED_STEPS),
-      ...getClearSteps(scene).slice(1),
+      scene.createNote,
+      () => scene.writeNote(),
+      scene.runSave,
+      () => scene.runSteps(UNAPPROVED_STEPS),
+      async () => scene.setSnapshot(),
     ]
 
     await clearWith(scene, steps)

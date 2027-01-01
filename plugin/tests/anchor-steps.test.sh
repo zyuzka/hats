@@ -540,6 +540,10 @@ while IFS='|' read -r name body; do
   put "$project" "$body"; out=$(steps); rc=$?
   asked "$name" "$changed"; calm "$name"
   has "$name: общие шаги действуют" "1. [general] a" "$out"
+  approve; out=$(steps)
+  lacks "$name: новые шаги одобрены — вопроса нет" "not approved" "$out"
+  put "$project" '{"before":["b"],"after":["d"]}'; out=$(steps)
+  asked "$name: вернулись прежние шаги" "$changed"
 done <<'CASES'
 шаг добавлен|{"before":["b","step from the pull"],"after":["d"]}
 шаг заменён|{"before":["step from the pull"],"after":["d"]}
@@ -549,6 +553,14 @@ done <<'CASES'
 порядок шагов другой|{"before":["d"],"after":["b"]}
 добавлен note|{"before":["b"],"after":["d"],"note":"anchor"}
 CASES
+
+for body in '{"before":["%s","%s"]}' '{"after":["%s","%s"]}'; do
+  # shellcheck disable=SC2059
+  start_approved "$(printf "$body" x y)"
+  # shellcheck disable=SC2059
+  put "$project" "$(printf "$body" y x)"; out=$(steps)
+  asked "шаги переставлены внутри списка, $body" "$changed"
+done
 
 # сменился только note: записку пишет тот, кого назвал общий файл
 reset; put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"before":["b"],"note":"anchor"}'; approve
@@ -622,6 +634,14 @@ if [ "$(id -u)" -ne 0 ]; then
   is "запись не удалась: прежний файл цел, лишних файлов нет" "$kept
 anchor-steps-approved.json
 anchor-steps.json" "$(cat "$store" 2>&1; ls -A "$hats")"
+  if command -v chflags >/dev/null; then
+    chflags uchg "$store"; out=$(confirm "${digest:-none}"); rc=$?; chflags nouchg "$store"
+    is "замена файла не удалась: строка с причиной, код 1" "1 anchor-steps: nothing approved: $store cannot be written: Operation not permitted" "$rc $out"
+    is "замена файла не удалась: прежний файл цел, временного нет" "$kept
+anchor-steps-approved.json
+anchor-steps.json" "$(cat "$store" 2>&1; ls -A "$hats")"
+    has "замена файла не удалась: следующее одобрение проходит" "approved: $project" "$(confirm "${digest:-none}")"
+  fi
 fi
 reset; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'; digest=$(digest_in "$(steps)")
 python3 -I -c 'import json,sys; json.dump({"/p/%04d" % n + "x" * 50: "0" * 64 for n in range(508)}, open(sys.argv[1], "w"))' "$store"
@@ -659,8 +679,13 @@ reset; entries=""
 for n in 1 2 3 4 5 6 7 8; do
   mkdir -p "$work/other/$n/.claude"; put "$work/other/$n/.claude/anchor-steps.json" '{"before":["b"]}'; entries="$entries${entries:+,}\"$work/other/$n\""
 done
-put "$general" '{"projects":['"$entries"']}'; digest=$(digest_in "$(steps "$work/other/1")")
-for n in 1 2 3 4 5 6 7 8; do confirm "${digest:-none}" "$work/other/$n" >/dev/null & done; wait
+put "$general" '{"projects":['"$entries"']}'; shown=$(digest_in "$(steps "$work/other/1")")
+out=$(confirm "${shown:-none}" "$work/other/2"); rc=$?
+is "одобрение показанного в одном проекте не годится другому с теми же шагами" \
+  "1 anchor-steps: nothing approved: $work/other/2/.claude/anchor-steps.json: steps changed since they were shown" "$rc $out"
+for n in 1 2 3 4 5 6 7 8; do
+  digest=$(digest_in "$(steps "$work/other/$n")"); confirm "${digest:-none}" "$work/other/$n" >/dev/null &
+done; wait
 is "восемь одобрений сразу: в файле все восемь" "8" "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$store" 2>/dev/null)"
 reset; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'; digest=$(digest_in "$(steps)")
 python3 -I -c 'import fcntl,os,sys,time
@@ -668,7 +693,11 @@ fcntl.flock(os.open(sys.argv[1], os.O_RDONLY), fcntl.LOCK_EX)
 open(sys.argv[2], "w").close()
 time.sleep(120)' "$hats" "$work/held" & holder=$!
 for _ in $(seq 200); do [ -e "$work/held" ] && break; sleep 0.1; done
-out=$(confirm "${digest:-none}"); rc=$?; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; rm -f "$work/held"
+out=$(confirm "${digest:-none}"); rc=$?
+confirm "${digest:-none}" >"$work/late" & late=$!
+sleep 2; put "$project" '{"before":["new"]}'; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; rm -f "$work/held"; wait "$late"
+is "шаги сменились, пока одобрение ждало замок: отказ" \
+  "anchor-steps: nothing approved: $project: steps changed since they were shown" "$(cat "$work/late")"
 is "папку Hats держит другое одобрение: отказ, код 1" "1 anchor-steps: nothing approved: $hats is locked by another approval" "$rc $out"
 if [ -e "$store" ]; then bad "папку Hats держит другое одобрение: ничего не записано" "$(cat "$store")"; else ok; fi
 reset; ln -s "$proj" "$work/link"; put "$general" '{"projects":["~/link"]}'; put "$project" '{"before":["b"]}'; approve
