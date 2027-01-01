@@ -306,6 +306,35 @@ final class CodexContinueRunTests: XCTestCase {
         XCTAssertEqual(links.count, 2, "below the warning threshold arms it again")
     }
 
+    func testACompactionThatStopsForAnotherReasonIsWrittenToTheJournalAgain() throws {
+        try serviceIsUp()
+        let statuses = Locked([
+            "systemError",
+            "notLoaded",
+            "notLoaded",
+        ])
+        let run = makeRun { _ in
+            let link = FakeServiceLink()
+            statuses.mutate { link.compaction = .success(.stopped($0.removeFirst())) }
+            return link
+        }
+        run.configure(on)
+        for _ in 1...3 {
+            try window(30)
+            run.lookNow()
+            now += 30
+            try window(73)
+            run.lookNow()
+            now += 30
+        }
+
+        XCTAssertEqual(statuses.value, [], "every end of turn was acted on")
+        XCTAssertEqual(lines.map { $0.1["detail"] }, [
+            "the thread went to systemError instead of idle",
+            "the thread went to notLoaded instead of idle",
+        ])
+    }
+
     func testASecondSessionWhoseTurnEndedAgainWhileTheFirstWasCompactedIsReadAgain() throws {
         let other = "01a1f45d-1f8b-70d2-9802-e99966ada0d3"
         try Data("note".utf8).write(to: notes.appendingPathComponent("\(other).md"))
