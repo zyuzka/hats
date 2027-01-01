@@ -6,8 +6,10 @@ extension LoginFlow {
         hat: String,
         identityBefore: LiveIdentity,
         credentialBefore: LiveSlotNow,
+        leaving earlierHat: String?,
         using configuration: CLIConfiguration
     ) {
+        let generation = generations.take()
         let run = LoginWatchRun(
             reader: reader,
             world: world,
@@ -17,7 +19,7 @@ extension LoginFlow {
                 standDown: { [weak self] in self?.generations.standDown($0) },
                 stopPolling: { [weak self] in self?.generations.stopPolling($0) }
             ),
-            generation: generations.take(),
+            generation: generation,
             watch: LoginWatch(expecting: expecting, identityBefore: identityBefore),
             deadline: Date().addingTimeInterval(15 * 60),
             expecting: expecting,
@@ -43,7 +45,40 @@ extension LoginFlow {
             return lastTrouble()
         }
         run.closeTheLoginWindow = { [weak self] in self?.cancelTheSignIn() }
+        let earlier = findEarlierLogin(
+            in: earlierHat,
+            signingInTo: hat,
+            using: configuration,
+            during: generation
+        )
+        run.renewalSeen = { earlier?.see($0) }
         run.signInSettled = { [weak self] in self?.signInSettled() }
         run.start()
+    }
+
+    private func findEarlierLogin(
+        in earlierHat: String?,
+        signingInTo target: String,
+        using configuration: CLIConfiguration,
+        during generation: Int
+    ) -> EarlierHatLogin? {
+        guard let worn = store.claudeHats.first(where: { $0.id == earlierHat }), worn.id != target else { return nil }
+
+        return EarlierHatLogin(of: worn, journaling: journaling) { [weak self] login, identity, done in
+            guard let self else { return done(.failure(SignInNoLongerWanted())) }
+            store.keepRenewedLogin(
+                RenewalToKeep(
+                    login: login,
+                    hat: worn.id,
+                    target: target,
+                    identity: identity,
+                    configuration: configuration
+                ),
+                requiring: { [weak self] in
+                    guard self?.generations.isOnDuty(generation) == true else { throw SignInNoLongerWanted() }
+                },
+                then: done
+            )
+        }
     }
 }

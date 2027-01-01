@@ -41,6 +41,7 @@ final class LoginWatchRun {
     var lastTrouble: () -> String? = { nil }
     var closeTheLoginWindow: () -> Void = { Journal.log("login.closeIgnored") }
     var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
+    var renewalSeen: (LoginWatchReading) -> Void = { _ in Journal.log("login.renewalIgnored") }
     var signInSettled: () -> Void = { Journal.log("login.settledIgnored") }
 
     init(
@@ -92,6 +93,7 @@ final class LoginWatchRun {
     private func apply(_ reading: LoginWatchReading) {
         let credentialMoved = LiveSlotNow.hasChanged(from: credentialBefore, to: reading.slot)
         let completed = watch.hasCompleted(identityNow: reading.identity, credentialMoved: credentialMoved)
+        if credentialMoved || credentialBefore == .unreadable, !completed { renewalSeen(reading) }
 
         guard !observedTheLogin, completed || windowClosedAt != nil else {
             return goOn(after: reading, completed: completed)
