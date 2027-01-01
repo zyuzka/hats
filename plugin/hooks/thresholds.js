@@ -306,13 +306,14 @@ const NOT_BACK_REASONS = [
   KEPT.noPlugin,
 ]
 
-const getKeptEnd = reason => `${reason}.${NOT_BACK_REASONS.includes(reason) ? '' : ' Type /clear when ready: the plugin gives the note back.'}`
+const getKeptEnd = (reason, isBack) =>
+  `${reason}.${!isBack || NOT_BACK_REASONS.includes(reason) ? '' : ' Type /clear when ready: the plugin gives the note back.'}`
 
-export const getKeptLine = (percent, reason) => `anchored at ${percent}%, not cleared: ${getKeptEnd(reason)}`
+export const getKeptLine = (percent, reason, isBack = true) => `anchored at ${percent}%, not cleared: ${getKeptEnd(reason, isBack)}`
 
 export const RESTART_CLEARING_LINE = 'saved — clearing the context; the session goes on from its note.'
 
-export const getRestartKeptLine = reason => `saved, not cleared: ${getKeptEnd(reason)}`
+export const getRestartKeptLine = (reason, isBack = true) => `saved, not cleared: ${getKeptEnd(reason, isBack)}`
 
 export const getRestartFailedLine = (reason, isRetry = false) =>
   `not cleared, because the session was not saved: ${reason}. ` +

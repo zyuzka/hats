@@ -101,6 +101,16 @@ export async function recordSnapshot($, write) {
   return target
 }
 
+export async function findStatesNow($, turn) {
+  const states = new Map()
+  for (const key of turn.snapshots.keys()) {
+    const before = await findTextState($, key)
+    if (before !== null) states.set(key, before)
+  }
+
+  return states
+}
+
 export async function recordOwnWrite($, write) {
   const sha = await findTextState($, write.target)
   if (sha === null || sha === 'absent') return

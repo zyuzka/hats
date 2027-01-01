@@ -34,6 +34,7 @@ import {
 } from './files.js'
 import {
   findAskedNote,
+  findStatesNow,
   findVerdict,
 } from './anchor-check.js'
 import {
@@ -340,7 +341,9 @@ export async function askToRestart($, state, ask) {
   await endClearBeforeRun($, getInputReason(ask.kind))
   const askedAt = await $.clock.now()
   const asked = await findAskedNote($)
+  const states = await findStatesNow($, turn)
   if (!isCurrent(state) || state.turn !== turn) return
+  const tasksSince = state.request === null ? ask.taskMark : 0
   const request = state.request ?? createRequest(state, { reading: null, isWindow: false, limits: [] })
   state.request = {
     ...request,
@@ -354,8 +357,10 @@ export async function askToRestart($, state, ask) {
   }
   state.isRestarting = true
   turn.save = null
+  turn.snapshots = states
+  turn.ownWrites.clear()
   turn.notice = RESTART_STARTED_TEXT
-  watchInputs(getLaterKind(ask))
+  watchInputs(getLaterKind(ask), tasksSince)
   await queueChanged($, state)
 }
 

@@ -56,13 +56,16 @@ const NOTICE_BLOCK = /<task-notification>[\s\S]*?<\/task-notification>/g
 let chain = null
 let foreign = null
 let tasks = new Map()
+let taskCount = 0
 let lastToolEndAt = 0
 let lastMainToolEndAt = 0
 let isMainTurnOpen = false
 
-export const watchInputs = (later = null) => {
+export const getTaskMark = () => taskCount
+
+export const watchInputs = (later = null, since = taskCount) => {
   foreign = later
-  tasks = new Map()
+  tasks = new Map([...tasks].filter(([, task]) => task.n > since))
 }
 
 const findTag = (text, tag) => {
@@ -86,7 +89,8 @@ const noteTasks = text => {
     const id = findShaped(block, 'task-id', TASK_ID_SHAPE)
     const status = findShaped(block, 'status', TASK_STATUS_SHAPE)
     if (id === null || status === null) continue
-    tasks.set(id, { id, status, output: findShaped(block, 'output-file', TASK_OUTPUT_SHAPE) })
+    taskCount += 1
+    tasks.set(id, { id, status, output: findShaped(block, 'output-file', TASK_OUTPUT_SHAPE), n: taskCount })
   }
 }
 
@@ -158,13 +162,18 @@ const finish = current => {
 
 const isRestart = current => current.trigger === TRIGGERS.restart
 
+async function isNoteComingBack($) {
+  return !(await isHandoffOff($).catch(() => false)) && (await isPluginInPlace($))
+}
+
 async function keep($, current, reason) {
   if (current.stage === 'done') return
   finish(current)
   current.state.isRestarting = false
   setStage(current.state, { stage: 'kept', reason, marker: current.state.marker })
   await queueStage($, current.state)
-  tellUser($, isRestart(current) ? getRestartKeptLine(reason) : getKeptLine(current.request.percent, reason))
+  const isBack = await isNoteComingBack($)
+  tellUser($, isRestart(current) ? getRestartKeptLine(reason, isBack) : getKeptLine(current.request.percent, reason, isBack))
   await noteChainEnd($, current, findKeptOutcome(reason))
 }
 

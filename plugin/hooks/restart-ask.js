@@ -2,7 +2,10 @@ import {
   UNEXPECTED_INPUT,
   getInputKind,
 } from './thresholds.js'
-import { TASK_NOTICE } from './clear-chain.js'
+import {
+  TASK_NOTICE,
+  getTaskMark,
+} from './clear-chain.js'
 
 export const RESTART_COMMAND = 'hats:restart'
 
@@ -17,9 +20,10 @@ const SERVICE_KINDS = [
   'unclassified',
 ]
 const COMMAND_ROW = /<command-name>\/?([^<]+)<\/command-name>/
-const NO_ROWS = { count: 0, kind: UNEXPECTED_INPUT, text: '' }
+const NO_ROWS = { count: 0, prompt: null }
 
 let last = null
+let waiting = []
 let typed = null
 let isCommandNext = false
 let rows = NO_ROWS
@@ -38,13 +42,29 @@ export const notePrompt = e => {
   const kind = getInputKind(e.origin)
   if (kind === null || kind === TASK_NOTICE) return () => {}
   const before = last
-  const prompt = { message: e.text, kind, isWord: isFromUser(e.origin) && e.command === undefined }
+  const prompt = {
+    message: e.text,
+    kind,
+    isWord: isFromUser(e.origin) && e.command === undefined,
+    taskMark: getTaskMark(),
+  }
   last = prompt
+  if (e.command === undefined) waiting.push(prompt)
   if (isRestartTyped(e) && isFromUser(e.origin)) typed = prompt
 
   return () => {
     if (last === prompt) last = before
+    waiting = waiting.filter(other => other !== prompt)
   }
+}
+
+const takeWaiting = (kind, text) => {
+  const index = waiting.findIndex(prompt => prompt.kind === kind && text.includes(prompt.message.trim()))
+  if (index === -1) return null
+  const prompt = waiting[index]
+  waiting = waiting.slice(index + 1)
+
+  return prompt
 }
 
 export const noteRow = e => {
@@ -54,16 +74,16 @@ export const noteRow = e => {
     isCommandNext = isFromUser(e.origin) && COMMAND_ROW.exec(text)?.[1] === RESTART_COMMAND
     return
   }
-  if (!SERVICE_KINDS.includes(kind)) rows = { count: rows.count + 1, kind, text }
+  if (!SERVICE_KINDS.includes(kind)) rows = { count: rows.count + 1, prompt: takeWaiting(kind, text) }
 }
 
 export const findCommand = () => (isCommandNext ? typed : null)
 
 export const takeWord = () => {
-  const { count, kind, text } = rows
+  const { count, prompt } = rows
   rows = NO_ROWS
 
-  return count === 1 && USER_KINDS.includes(kind) && last?.isWord && text.includes(last.message.trim()) ? last : null
+  return count === 1 && prompt !== null && prompt === last && prompt.isWord ? prompt : null
 }
 
 export const getLaterKind = ask => (last === ask ? null : last.kind)

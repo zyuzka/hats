@@ -340,6 +340,17 @@ describe('a restart that does not clear', () => {
     expect(scene.world.files.has(MARKER)).toBe(true)
     expect(scene.world.logs[0]).not.toContain('gives the note back')
   })
+
+  test('HANDOFF_OFF=1 and the user wrote while it saved: no promise of the note either', async ($, on) => {
+    const scene = createScene($, { on, env: { HANDOFF_OFF: '1' } })
+    await begin(scene)
+    const turnId = await startTyped(scene)
+
+    await finish(scene, turnId, [...getSteps(scene), () => scene.send('и ещё одно', { turnId })])
+
+    expect(scene.world.logs).toEqual([getRestartKeptLine(getInputReason('composer'), false)])
+    expect(scene.world.logs[0]).not.toContain('gives the note back')
+  })
 })
 
 describe('a restart nobody but the session asked for', () => {
@@ -516,6 +527,21 @@ describe('the threshold already asked to anchor', () => {
     expect(scene.world.logs.at(-1)).toBe(getRestartFailedLine(REASONS.notRewritten, true))
   })
 
+  test('the same note written again after the word does not count', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene, { after_save: 'clear' })
+    await scene.askToAnchor()
+    const say = async () => {
+      await sayInTurn(scene, scene.world.lastTurnId)
+      await scene.callTool(57, SKILL)
+    }
+
+    await scene.runAnchorTurn({ steps: [...getSteps(scene), say, ...getSteps(scene)] })
+
+    expect(scene.world.runs).toEqual(['hats:anchor'])
+    expect(scene.world.logs.at(-1)).toBe(getRestartFailedLine(REASONS.notRewritten, true))
+  })
+
   test('the command taken back from the queue never comes: the threshold clears as usual', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene, { after_save: 'clear' })
@@ -553,6 +579,30 @@ describe('which message is the word', () => {
     const turnId = await scene.startTurn(30, undefined, WORD)
     await sayInTurn(scene, turnId, 'нет, подожди')
     await scene.callTool(30, SKILL)
+
+    await refuse(scene, turnId)
+  })
+
+  test('a second message that the first one quotes, not yet with the model: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const turnId = await scene.startTurn(30)
+    await sayInTurn(scene, turnId, `${WORD}, потом готовь выпуск`)
+    await scene.send('выпуск', { turnId })
+    await scene.callTool(30, SKILL)
+
+    await refuse(scene, turnId)
+  })
+
+  test('both messages wait and only the first one reached the model: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const turnId = await scene.startTurn(30)
+    const first = `${WORD}, потом готовь выпуск`
+    await scene.send(first, { turnId })
+    await scene.send('выпуск', { turnId })
+    await scene.addRow('delivery', first, COMPOSER)
+    await $.tool.call(SKILL)
 
     await refuse(scene, turnId)
   })
@@ -871,6 +921,39 @@ describe('the command and the clear of the threshold', () => {
 })
 
 describe('the prompt names the work that ended while the session saved', () => {
+  const getNotice = (id: string) =>
+    `<task-notification>\n<task-id>${id}</task-id>\n<output-file>/tmp/${id}.output</output-file>\n<status>completed</status>\n</task-notification>`
+  const getTask = (id: string) => ({ id, status: 'completed', output: `/tmp/${id}.output` })
+
+  test('a task whose notice came after the word and before the skill, and none from before the word', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.notice(getNotice('before'))
+    await scene.send(WORD)
+    const turnId = await scene.startTurn(30, undefined, WORD)
+    await scene.notice(getNotice('between'), turnId)
+    await scene.callTool(30, SKILL)
+
+    await finish(scene, turnId, getSteps(scene))
+
+    expect(getSent(scene)).toEqual([getRestartContinueText(WORD, [getTask('between')])])
+  })
+
+  test('a task that ended in the anchor turn before the word', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene)
+    await scene.askToAnchor()
+    const say = async () => {
+      await scene.notice(getNotice('early'), scene.world.lastTurnId!)
+      await sayInTurn(scene, scene.world.lastTurnId)
+      await scene.callTool(57, SKILL)
+    }
+
+    await scene.runAnchorTurn({ steps: [say, ...getSteps(scene)] })
+
+    expect(getSent(scene)).toEqual([getRestartContinueText(WORD, [getTask('early')])])
+  })
+
   test('a task whose notice came after the command', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
