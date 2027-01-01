@@ -13,6 +13,7 @@ extension AccountStore {
             among: seen.logins
         )
         guard login.isStoredKept else { return false }
+        try requireOwnLogin(seen.createCopy(putting: login.kept), ownedBy: nil)
         try requireRoom(for: login.kept, of: target, in: seen.liveSlot)
         let stateFileURL = try stateFile.require()
         try requireNothingHasMoved(from: seen)
