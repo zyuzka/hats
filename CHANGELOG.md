@@ -10,6 +10,12 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
+  after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
+  your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,
+  the session that goes on is asked to keep to them, and to check that a push, a merge, a message or a deletion is not done
+  yet before it does one; after a `/clear` you type it gets the note alone. Codex gets both requests after each compaction.
+  A note that your own steps write is not changed. These are requests to the model, not a lock.
 - **«Перезапуск» works also when the model did something else first.** After a message such as «перезапуск, and I approve»
   the model could write the approval down before it called the command, and then the plugin only saved the session. Now it
   clears when the model passes the words of the command exactly as you wrote them in your last message.

@@ -18,6 +18,8 @@ import {
 import {
   CONTINUE_MESSAGE_CUT,
   CONTINUE_TASKS_HEAD,
+  DONE_TEXT,
+  LIMITS_TEXT,
   getContinueText,
   getRestartContinueText,
 } from '../../hooks/continue-text.js'
@@ -1254,6 +1256,13 @@ describe('the prompt after a restart', () => {
   test('does not name a percent, and keeps the text of the threshold as it was', () => {
     expect(getRestartContinueText(WORD)).not.toMatch(/\d%|null|undefined/)
     expect(getContinueText(56)).toStartWith('Hats: this session reached 56% of its context window')
+  })
+
+  test('asks to keep to the limits of the note and to check what is done, as after the threshold', () => {
+    for (const text of [getRestartContinueText(WORD), getContinueText(56)]) {
+      expect(text).toContain(LIMITS_TEXT)
+      expect(text).toContain(DONE_TEXT)
+    }
   })
 
   test('tells what comes first: the message, then an open question, then the work', () => {
