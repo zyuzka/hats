@@ -9,7 +9,8 @@ unset CLAUDE_CONFIG_DIR CLAUDE_PID HANDOFF_TEST HANDOFF_PROCESS HANDOFF_TEST_PRO
 plugin_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="${STEPS_UNDER_TEST:-$plugin_root/scripts/anchor-steps.py}"
 pass=0; fail=0; failures=""
-work=$(mktemp -d "${TMPDIR:-/tmp}/anchor-steps-test.XXXXXX"); work=$(cd "$work" && pwd -P)
+work=$(mktemp -d "${TMPDIR:-/tmp}/anchor-steps-test.XXXXXX") && [ -n "$work" ] && work=$(cd "$work" && pwd -P) ||
+  { echo "anchor-steps: no temporary folder" >&2; exit 1; }
 trap 'chmod -R u+rwx "$work" 2>/dev/null; rm -rf "$work"' EXIT INT TERM
 
 hats="$work/Library/Application Support/Hats"
