@@ -38,6 +38,18 @@ what it shipped is folded into the single entry below, and public numbering star
   saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
 - **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
   which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
+- **A change of hat that was cut off halfway is shown and can be put right.** When Hats stopped between the two writes of a
+  change, work went on under one account while the window showed the other. Now the row of the hat that is on says whose
+  login is in use, and a click on it puts its own login back. Until then auto-switch does nothing.
+- **Hats does not put on a stored login that belongs to another hat.**
+- **The Codex gateway refuses an API key.** It used to replace the key by the login of the hat and spent its plan.
+- **Hats does not sign Codex in again after you signed out.** A limit or auto-switch at that moment could write the login
+  back. A hat that you put on by hand still signs Codex in.
+- **A refusal of an earlier Codex login does not mark the new one.** The gateway sends the request again with the login that
+  replaced the refused one, and the hat does not ask you to sign in.
+- **Hats stops waiting when Codex cannot compact a thread.** The log names the reason (`compactFailed`).
+- **A browser sign-in is not forgotten after a restart of Hats.** Hats does not start a second one beside it and lets you
+  cancel it. It stops such a sign-in by itself 15 minutes after it began.
 - **After `claude --resume` and `/clear` you see where the note of that session is.** When the note was saved before the
   session was opened again, the plugin said only that this Claude process has no anchor. Now the line also names the topic,
   the save time and the path, so you can ask Claude to read it. The plugin does not give such a note to the model by itself.
