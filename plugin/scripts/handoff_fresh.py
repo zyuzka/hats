@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 import handoff_state
 from handoff_clock import get_now, time_budget
 from handoff_consts import (
-    CALL_TIMEOUT_S,
     ENDED_AGE,
     ENDED_BEFORE_LIMIT,
     ENDED_BUDGET_S,
@@ -31,11 +30,10 @@ from handoff_consts import (
 )
 from handoff_files import get_small_json, remove_quietly, usable
 from handoff_markers import get_ended_file, get_shown_age, load_markers, marker_file, saved_time, session_id
-from handoff_paths import state_dir
-from handoff_proc import claude_process, get_pid_state, get_verdict
+from handoff_paths import allowed_note, state_dir
+from handoff_proc import claude_process
 from handoff_requests import (
     get_command,
-    get_content_text,
     get_journal_entry,
     get_lines_from_end,
     get_open_journal,
@@ -48,18 +46,6 @@ from handoff_text import clip, get_shown, get_topic
 from hats_common import get_state_root, write_text_whole
 
 SAVE_CALL = re.compile(r"/handoff\.py\"?\s+save\s")
-ENDED_NAME = re.compile(r"\d+-[0-9A-Za-z-]+\.ended")
-NO_TIME = datetime.min.replace(tzinfo=timezone.utc)
-REFUSED_SAVER_RUNNING = "the Claude process that saved it is still running"
-REFUSED_SAVER_UNCHECKED = "could not check whether the Claude process that saved it is still running"
-REFUSED_SUPERSEDED = "its session saved a newer anchor after it"
-REFUSED_NEWEST_UNCHECKED = "could not check whether its session saved a newer anchor after it"
-REFUSED_AFTER_END = "its save time is later than the time when /clear ended its session"
-REFUSED_UNRECORDED = "could not record which session gets it"
-REFUSED_PATH = "its path is not one that a note may have"
-NO_PATH_REFUSALS = ("saved-after-end", "note-not-allowed")
-MARKER_LINE = "marker: "
-NOT_SAVED = ("marker not written", "could not read the note")
 
 
 def get_refusal(
@@ -89,9 +75,10 @@ def find_refusal(
 ):
     now = get_now()
     saved = saved_time(marker)
-    refusal = get_time_refusal(saved, now)
-    if refusal:
-        return refusal
+    if saved is None or saved - now > FUTURE_SPARE:
+        return "note-undated"
+    if now - saved > get_shown_age():
+        return "note-expired"
     saver = marker.get("session")
     if saver is None:
         seen["ended"] = "no-session"
@@ -121,142 +108,6 @@ def find_refusal(
     return "cleared-again" if saver in before else "other-session"
 
 
-def get_time_refusal(saved, now):
-    if saved is None or saved - now > FUTURE_SPARE:
-        return "note-undated"
-
-    return "note-expired" if now - saved > get_shown_age() else None
-
-
-def find_continued(
-    data,
-    proc,
-    session,
-    seen,
-):
-    """The save that another Claude process made for the session this /clear ended (claude --resume), and the outcome
-    that keeps its note back; None twice when there is none. Unlike get_refusal, a check that fails gives nothing."""
-    try:
-        return find_continued_save(
-            data,
-            proc,
-            session,
-            seen,
-        )
-    except Exception as error:
-        seen.update(fresh="error", fresh_error=type(error).__name__)
-        return None, None
-
-
-def find_continued_save(
-    data,
-    proc,
-    session,
-    seen,
-):
-    """Only the record of SessionEnd names the session: neither the folder nor the age of a note does. A process with a
-    marker of its own, readable or not, goes by that one."""
-    own_path = os.path.join(state_dir(), marker_file(*proc))
-    if session is None or os.path.lexists(own_path):
-        return None, None
-    now = get_now()
-    last, before, reason = find_record(get_ended_file(own_path))
-    if last is None or abs(now - last[1]) > ENDED_AGE or last[0] == session:
-        seen["ended"] = reason or ("new-session" if last[0] == session else "old-record")
-        return None, None
-    markers = load_markers()
-    for end in [last, *before]:
-        marker = find_newest_save(markers, end[0])
-        if marker is None:
-            continue
-        saved = saved_time(marker)
-        refusal = get_time_refusal(saved, now)
-        if refusal is None and end[1] < saved:
-            seen["ended"] = "old-record"
-            if end is not last:
-                return None, None
-            seen["continued"] = True
-            return marker, "saved-after-end"
-        seen.update(ended="same" if end is last else "other", continued=True)
-        if end is not last:
-            return marker, refusal or "cleared-again"
-        return marker, refusal or get_saver_refusal(marker) or get_newest_refusal(data, marker)
-    seen["ended"] = "no-save"
-
-    return None, None
-
-
-def find_newest_save(markers, session):
-    found = [marker for marker in markers if marker.get("session") == session]
-
-    return max(found, key=lambda marker: saved_time(marker) or NO_TIME, default=None)
-
-
-def get_saver_refusal(marker):
-    """A note is given once, so while the process that saved it runs, the note stays for the /clear of that process."""
-    state = get_pid_state(marker["pid"], time.monotonic() + CALL_TIMEOUT_S)
-
-    return {
-        "alive": "saver-running",
-        "dead": None,
-    }.get(get_verdict(state, marker), "saver-unchecked")
-
-
-def get_newest_refusal(data, marker):
-    """Whether the journal of the session names this marker as the one its last save wrote.
-
-    The markers alone do not say it: the marker of a newer save is overwritten by the next save of its process, removed
-    with its note's other markers, or damaged. The journal keeps every save, also those of a release without this check."""
-    try:
-        newest = read_journal(data, marker["session"], find_newest_marker)
-    except OSError:
-        newest = None
-    if newest is None:
-        return "newest-unchecked"
-
-    return None if newest == marker["_path"] else "superseded"
-
-
-def find_newest_marker(lines):
-    """The marker that the last save in these lines, newest first, wrote; None when there is no save, or when it is not
-    known what a save did that stands after the last known one."""
-    results = {}
-    for line in lines:
-        is_result = b"tool_result" in line and (b"marker" in line or b"could not read the note" in line)
-        is_call = b"tool_use" in line and b"handoff.py" in line
-        if not is_result and not is_call:
-            continue
-        try:
-            entry = json.loads(line)
-        except (ValueError, RecursionError):
-            return None
-        if not isinstance(entry, dict):
-            continue
-        for part in get_parts(entry, "tool_result"):
-            results[str(part.get("tool_use_id"))] = get_save_result(entry, part)
-        for part in reversed(get_parts(entry, "tool_use")):
-            given = part.get("input")
-            if not isinstance(given, dict) or not SAVE_CALL.search(get_command(given)):
-                continue
-            path = results.get(str(part.get("id")))
-            if path != "":
-                return path
-
-    return None
-
-
-def get_save_result(entry, part):
-    """The marker that the output of a save names, "" when it says that none was written, None when it says neither."""
-    result = entry.get("toolUseResult")
-    stdout = result.get("stdout") if isinstance(result, dict) else None
-    text = "\n".join([stdout if isinstance(stdout, str) else "", get_content_text(part.get("content"))])
-    paths = [line[len(MARKER_LINE):] for line in text.split("\n") if line.startswith(MARKER_LINE)]
-    if paths:
-        return paths[-1]
-
-    return "" if any(words in text for words in NOT_SAVED) else None
-
-
 def is_branch(
     data,
     marker,
@@ -268,33 +119,24 @@ def is_branch(
     /branch copies the conversation into the journal of a new session, so the call of the save and its output stand
     there; any other session of the process has no such call with an output later than saved_at, or its own save would
     be the marker. The output alone is not enough: a session can read it from a file."""
-    return read_journal(data, ended, lambda lines: has_save(
-        lines,
-        marker,
-        saved,
-    )) is True
-
-
-def read_journal(
-    data,
-    session,
-    read,
-):
-    """What `read` makes of the lines of the session's journal, newest first; None without a journal or out of time."""
     given = data.get("transcript_path")
     if not usable(given) or not os.path.isabs(given):
-        return None
-    fd, size = get_open_journal(os.path.join(os.path.dirname(given), session + ".jsonl"))
+        return False
+    fd, size = get_open_journal(os.path.join(os.path.dirname(given), ended + ".jsonl"))
     if fd is None:
-        return None
+        return False
     try:
-        return read(get_lines_from_end(
-            fd,
-            size,
-            get_until(),
-        ))
+        return has_save(
+            get_lines_from_end(
+                fd,
+                size,
+                get_until(),
+            ),
+            marker,
+            saved,
+        )
     except TimeoutError:
-        return None
+        return False
     finally:
         os.close(fd)
 
@@ -403,27 +245,46 @@ def find_ended(
 
     A record older than the save, or than ENDED_AGE, is of an earlier /clear: SessionEnd of this one did not run
     or was cut short."""
-    last, before, reason = find_record(get_ended_file(marker["_path"]))
-    if last is None:
-        return None, reason, ()
-    session, at = last
+    state, data = get_small_json(get_ended_file(marker["_path"]), ENDED_LIMIT)
+    if state == "absent":
+        return None, "no-record", ()
+    found = get_end(data) if state == "ok" else None
+    if found is None:
+        return None, "bad-record", ()
+    session, at = found
     if at < saved or abs(now - at) > ENDED_AGE:
         return None, "old-record", ()
-
-    return session, None, {end[0] for end in before if end[1] >= saved}
-
-
-def find_record(path):
-    """The last end and the ends before it, newest first, or None and why there is none."""
-    state, data = get_small_json(path, ENDED_LIMIT)
-    if state == "absent":
-        return None, [], "no-record"
-    last = get_end(data) if state == "ok" else None
-    if last is None:
-        return None, [], "bad-record"
     before = [get_end(item) for item in get_before(data)]
 
-    return last, [end for end in before if end is not None], None
+    return session, None, {end[0] for end in before if end is not None and end[1] >= saved}
+
+
+def find_ended_save(proc):
+    """The newest save on disk of the session this /clear ended, made in another Claude process (claude --resume), or None.
+
+    Only the person is told of it, and nothing is handed over. A process with a marker of its own, readable or not, goes
+    by that one. The record is of this /clear alone, so it is removed once read."""
+    own_path = os.path.join(state_dir(), marker_file(*proc))
+    if os.path.lexists(own_path):
+        return None
+    path = get_ended_file(own_path)
+    state, data = get_small_json(path, ENDED_LIMIT)
+    end = get_end(data) if state == "ok" else None
+    if state != "absent":
+        remove_quietly(path)
+    if end is None or abs(get_now() - end[1]) > ENDED_AGE:
+        return None
+    saves = find_saves(end[0])
+    if not saves:
+        return None
+    marker = max(saves, key=saved_time)
+    note = allowed_note(marker["note"], marker["cwd"])
+
+    return None if note is None else dict(marker, note=note)
+
+
+def find_saves(session):
+    return [marker for marker in load_markers() if marker.get("session") == session and saved_time(marker) is not None]
 
 
 def get_end(item):
@@ -472,17 +333,9 @@ def get_refused_line(marker, refusal):
         "note-undated": REFUSED_UNDATED,
         "other-session": REFUSED_OTHER_SESSION,
         "cleared-again": REFUSED_CLEARED_AGAIN,
-        "saver-running": REFUSED_SAVER_RUNNING,
-        "saver-unchecked": REFUSED_SAVER_UNCHECKED,
-        "superseded": REFUSED_SUPERSEDED,
-        "newest-unchecked": REFUSED_NEWEST_UNCHECKED,
-        "saved-after-end": REFUSED_AFTER_END,
-        "hand-over-unrecorded": REFUSED_UNRECORDED,
-        "note-not-allowed": REFUSED_PATH,
     }[refusal]
-    path = "" if refusal in NO_PATH_REFUSALS else f": {get_shown(marker['note'])}"
 
-    return f"{USER_LINE_START} anchor \"{get_topic(marker)}\" not given — {reason}{path}"
+    return f"{USER_LINE_START} anchor \"{get_topic(marker)}\" not given — {reason}: {get_shown(marker['note'])}"
 
 
 def run_ended():
@@ -516,8 +369,7 @@ def record_ended(seen):
         return
     marker_path = os.path.join(state_dir(), marker_file(*proc))
     path, now = get_ended_file(marker_path), get_now()
-    has_marker = os.path.isfile(marker_path)
-    if not has_marker and not os.path.lexists(path) and find_newest_save(load_markers(), session_id(data)) is None:
+    if not os.path.isfile(marker_path) and not os.path.lexists(path) and not find_saves(session_id(data)):
         return
     write_text_whole(
         state_dir(),
@@ -529,23 +381,6 @@ def record_ended(seen):
         }),
     )
     seen.update(outcome="recorded", pid=proc[0])
-    if not has_marker:
-        remove_old_records()
-
-
-def remove_old_records():
-    """Records without a marker beside them: `save` removes a record only together with its marker."""
-    folder, now = state_dir(), time.time()
-    for name in os.listdir(folder):
-        path = os.path.join(folder, name)
-        if not ENDED_NAME.fullmatch(name) or os.path.lexists(path[:-len(".ended")] + ".json"):
-            continue
-        try:
-            is_old = now - os.lstat(path).st_mtime > ENDED_AGE.total_seconds()
-        except OSError:
-            continue
-        if is_old:
-            remove_quietly(path)
 
 
 def find_input():

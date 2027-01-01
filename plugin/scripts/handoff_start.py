@@ -19,13 +19,12 @@ from handoff_consts import (
 )
 from handoff_clean import clean_notes
 from handoff_facts import find_marked_list, get_clear_output, get_reader_states
-from handoff_files import read_note, remove_quietly, same_path, usable
+from handoff_files import read_note, same_path, usable
 from handoff_events import set_event_of_start, set_given
-from handoff_fresh import find_continued, get_refusal, get_refused_line, set_branch
+from handoff_fresh import find_ended_save, get_refusal, get_refused_line, set_branch
 from handoff_markers import (
     checked_markers,
     get_shown_age,
-    handed_file,
     handed_session,
     load_markers,
     record_handed,
@@ -35,7 +34,7 @@ from handoff_markers import (
 from handoff_marks import find_group_reals, get_others
 from handoff_output import say, say_within
 from handoff_proc import claude_process, liveness
-from handoff_render import get_list_blocks, get_receiver, get_saved_at, get_unlisted_line, render_own
+from handoff_render import get_list_blocks, get_receiver, get_unlisted_line, render_own
 from handoff_taken import (
     find_plan,
     find_plan_temps,
@@ -47,12 +46,9 @@ from handoff_taken import (
     set_replaced_all,
     set_unlisted,
 )
-from handoff_text import clip, get_model_topic, get_shown, get_topic
+from handoff_text import clip, get_shown, get_topic
 from handoff_walk import find_journal_facts
 from hats_common import unattended
-
-SAME_PROCESS = "by this same Claude process"
-OTHER_PROCESS = "in another Claude process"
 
 
 def cmd_start(seen):
@@ -87,21 +83,11 @@ def cmd_start(seen):
             return 0
         seen["pid"] = proc[0]
         own = [m for m in markers if m["pid"] == proc[0] and m["started"] == proc[1]]
-        continued, held = (None, None) if own else find_continued(
-            data,
-            proc,
-            session,
-            seen,
-        )
-        if continued is not None:
-            own = [dict(m, _continued=True) for m in markers if m["_path"] == continued["_path"]]
         if own:
             set_event_of_start(own[0], seen)
         given = handed_session(own[0]) if own and session else None
-        refusal = None
-        if own and given is None:
-            refusal = held if continued is not None else get_refusal(data, own[0], session, seen)
-        if continued is None and given is not None and given == session:
+        refusal = get_refusal(data, own[0], session, seen) if own and given is None else None
+        if given is not None and given == session:
             set_branch(data, own[0], session)
         if handoff_state.tell:
             set_unlisted(
@@ -115,22 +101,18 @@ def cmd_start(seen):
                 seen,
             )
         if not own:
-            gone = find_gone_marker(proc, continued)
+            gone = find_gone_marker(proc)
             if gone is not None:
                 set_event_of_start(gone, seen)
                 seen["outcome"] = "note-gone"
                 say(f"{USER_LINE_START} anchor \"{get_topic(gone)}\" not given — its note is gone: {get_shown(gone['note'])}", None)
                 return 0
-            if continued is not None:
-                set_event_of_start(continued, seen)
-                seen["outcome"] = "note-not-allowed"
-                say(get_refused_line(continued, "note-not-allowed"), None)
-                return 0
             seen["outcome"] = "no-own-marker"
-            say(f"{USER_LINE_START} no anchor saved in this Claude process", None)
+            say(get_no_anchor_line(find_ended_save(proc), seen), None)
             return 0
         if given is not None and given != session:
-            say_handed_elsewhere(own[0], given, seen)
+            seen.update(outcome="handed-elsewhere", handed_to=clip(given))
+            say(f"{USER_LINE_START} anchor \"{get_topic(own[0])}\" was already given to {get_receiver(given)}", None)
             return 0
         if refusal:
             seen["outcome"] = refusal
@@ -154,16 +136,8 @@ def cmd_start(seen):
         own[0]["_edited"] = is_edited(own[0], sha)
         if own[0]["_edited"]:
             seen["edited"] = True
-        is_claimed = continued is not None and given is None
-        if is_claimed and not claim_note(
-            own[0],
-            proc,
-            session,
-            seen,
-        ):
-            return 0
         if not handoff_state.tell:
-            say(*get_clear_output(own[0], get_body(own[0], text), None))
+            say(*get_clear_output(own[0], render_own(own[0], text), None))
         elif not set_given_note(
             own[0],
             text,
@@ -173,10 +147,8 @@ def cmd_start(seen):
             seen,
         ):
             seen["outcome"] = "not-printed"
-            if is_claimed:
-                remove_quietly(handed_file(own[0]))
             return 0
-        if session and given is None and not is_claimed:
+        if session and given is None:
             record_handed(own[0], session)
         receiver = "none" if not session else ("new" if given is None else "same")
         seen.update(outcome="gave-note", receiver=receiver)
@@ -192,41 +164,18 @@ def cmd_start(seen):
     return 0
 
 
-def say_handed_elsewhere(marker, given, seen):
-    seen.update(outcome="handed-elsewhere", handed_to=clip(given))
-    say(f"{USER_LINE_START} anchor \"{get_topic(marker)}\" was already given to {get_receiver(given)}", None)
+def get_no_anchor_line(saved, seen):
+    line = f"{USER_LINE_START} no anchor saved in this Claude process"
+    if saved is None:
+        return line
+    seen["named"] = True
+    given = handed_session(saved)
+    receiver = f" and already given to {get_receiver(given)}" if given else ""
 
-
-def claim_note(
-    marker,
-    proc,
-    session,
-    seen,
-):
-    """Records the hand-over of a note of another process before it is printed, and says whether this session has it.
-
-    Several processes can go on with the session that saved and clear it at once, so the record is read again and
-    written under the lock; a note that cannot be recorded could be given twice and is not given."""
-    lock, _ = get_taken_lock(True, handoff_state.deadline - LOCK_SPARE_S)
-    given = None
-    if lock is not None:
-        try:
-            if handed_session(marker) is None:
-                record_handed(marker, session)
-            given = handed_session(marker)
-        finally:
-            os.close(lock)
-    if given == session:
-        return True
-    if handoff_state.tell:
-        set_unlisted(proc, [], seen)
-    if given is not None:
-        say_handed_elsewhere(marker, given, seen)
-        return False
-    seen["outcome"] = "hand-over-unrecorded"
-    say(get_refused_line(marker, "hand-over-unrecorded"), None)
-
-    return False
+    return (
+        f"{line}; the cleared session has anchor \"{get_topic(saved)}\", saved in another one at "
+        f"{get_shown(saved['saved_at'])}{receiver} — to go on from it, ask Claude to read {get_shown(saved['note'])}"
+    )
 
 
 def cmd_list(cwd):
@@ -284,22 +233,7 @@ def is_edited(marker, sha):
     return isinstance(saved, str) and saved != sha
 
 
-def get_body(marker, text):
-    """The text of render_own; for a note saved in another process its first line says so, in no more characters."""
-    body = render_own(marker, text)
-    if not marker.get("_continued"):
-        return body
-    saved, topic = get_saved_at(marker), get_model_topic(marker)
-    first, line_break, rest = body.partition("\n")
-    end = first.index(topic) + len(topic)
-    fixed = first[end:].replace(f"{saved} {SAME_PROCESS}", f"{saved} {OTHER_PROCESS}", 1)
-
-    return first[:end] + fixed + line_break + rest
-
-
-def find_gone_marker(proc, continued):
-    if continued is not None:
-        return continued if is_path_gone(continued["note"]) else None
+def find_gone_marker(proc):
     for marker in load_markers():
         if marker["pid"] == proc[0] and marker["started"] == proc[1] and is_path_gone(marker["note"]):
             return marker
@@ -392,7 +326,7 @@ def set_given_note(
     handoff_state.deadline = deadline - CHECK_SPARE_S
     try:
         checked_ok = find_checked_snapshot(given, seen)
-        given["body"] = get_body(marker, text)
+        given["body"] = render_own(marker, text)
     finally:
         handoff_state.deadline = deadline
     if not checked_ok:
