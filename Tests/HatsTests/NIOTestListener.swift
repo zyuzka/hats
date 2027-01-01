@@ -163,7 +163,7 @@ final class NIOTestListener: @unchecked Sendable {
                 )
                 context.writeAndFlush(wrapOutboundOut(.head(head)), promise: nil)
                 let channel = context.channel
-                DispatchQueue.global().async { [self] in
+                DispatchQueue.global().async {
                     for chunk in chunks {
                         var buffer = channel.allocator.buffer(capacity: chunk.utf8.count)
                         buffer.writeString(chunk)

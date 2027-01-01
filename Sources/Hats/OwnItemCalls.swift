@@ -39,7 +39,7 @@ extension Keychain {
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
             kSecAttrAccount: account,
-            kSecUseAuthenticationUI: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext: createSilentContext(),
         ]
 
         return withoutInteraction { SecItemUpdate(query as CFDictionary, [kSecValueData: data] as CFDictionary) }
