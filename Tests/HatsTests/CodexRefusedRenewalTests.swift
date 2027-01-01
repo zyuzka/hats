@@ -9,7 +9,9 @@ final class CodexRefusedRenewalTests: XCTestCase {
     private let server = FakeCodexServer()
     private let door = CodexQuietDoor()
     private let quiet = CodexGatewayQuiet()
+    private let queue = DispatchQueue(label: "test.codex.refused")
     private let closings = Locked(0)
+    private let told = Locked<[CodexRenewed]>([])
     private let reused = Data(#"{"error":"refresh_token_reused"}"#.utf8)
     private var clock = Date()
     private var duringPause: () -> Void = {}
@@ -40,7 +42,7 @@ final class CodexRefusedRenewalTests: XCTestCase {
         super.tearDown()
     }
 
-    private func launch() {
+    private func launch(behindTheGate isGated: Bool = false) {
         store = AccountStore(
             osAccount: "refused",
             keychain: keychain.world(),
@@ -54,12 +56,19 @@ final class CodexRefusedRenewalTests: XCTestCase {
             next()
         }
         world.waitForCodex = 1
-        world.quietDoor = door
+        if isGated {
+            world.quietDoor = door
+            world.run = { [queue] in queue.async(execute: $0) }
+            door.serve(quiet)
+        }
         state = CodexGatewayState()
         desk = CodexDesk(world: world)
         broker = CodexGatewayDesk(desk: desk, state: state)
         broker.onLogin = { [unowned self] in store.noteCodexLogin($0, login: $1, signedIn: false) }
-        broker.onNeedsSignIn = { [unowned self] in store.noteCodexRenewals([.needsSignIn($0, $1)], at: clock) }
+        broker.onNeedsSignIn = { [unowned self] id, refused in
+            guard !isGated else { return told.mutate { $0.append(.needsSignIn(id, refused)) } }
+            store.noteCodexRenewals([.needsSignIn(id, refused)], at: clock)
+        }
     }
 
     private func login(_ person: CodexFixture.Person, refresh: String, endsIn seconds: TimeInterval = 3600) -> Data {
@@ -117,14 +126,20 @@ final class CodexRefusedRenewalTests: XCTestCase {
     }
 
     func testARefusedTokenIsSentOnceADayAndShutsTheGateOnce() throws {
-        door.serve(quiet)
+        launch(behindTheGate: true)
         server.answers = [(400, reused)]
         try poll()
-        waitUntil("the refusal marks the hat") { hat(work)?.blocker() == .loginRefused && !quiet.isClosed }
+        waitUntil("the refusal is told") { told.value.count == 1 && !quiet.isClosed }
+        store.noteCodexRenewals(told.value, at: clock)
         let refusedAt = hat(work)?.authRefusedAt
 
-        for _ in 0 ..< 288 { try poll() }
+        for _ in 0 ..< 288 {
+            try poll()
+            queue.sync {}
+            store.noteCodexRenewals(told.value.suffix(1), at: clock)
+        }
 
+        XCTAssertEqual(told.value.count, 289, "a poll that found the refused login did not say so")
         XCTAssertEqual(server.sentRefreshTokens, ["work-1"])
         XCTAssertEqual(closings.value, 1, "the gate was shut for a token that is known to be refused")
         XCTAssertEqual(hat(work)?.blocker(), .loginRefused)
@@ -283,14 +298,16 @@ final class CodexRefusedRenewalTests: XCTestCase {
     }
 
     func testTwo401sInTheLineSendOneRequestAndShutTheGateOnce() throws {
-        door.serve(quiet)
+        launch(behindTheGate: true)
         try noticeTheFile()
+        queue.sync {}
         server.answers = [(400, reused)]
         let refused = try XCTUnwrap(state.login)
         let flight = try XCTUnwrap(quiet.findAdmittedFlight())
         let answers = Locked<[CodexGatewayRecovery]>([])
         for _ in 0 ..< 2 { broker.unauthorized(refused) { answer in answers.mutate { $0.append(answer) } } }
 
+        queue.sync {}
         flight.land()
 
         waitUntil("both are answered") { answers.value.count == 2 && !quiet.isClosed }
