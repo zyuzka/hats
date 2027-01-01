@@ -89,7 +89,8 @@ EXTERNAL_TEXT_RULE = (
 LIMITS_RULE = (
     "Keep near the top, after the words \"User's limits:\", each limit the user set for the work and has not lifted, such "
     "as \"do not push to develop\", in the user's own words as a quote, also those a resume note handed back to you in "
-    "this session holds; drop a limit the user lifted, and with none write no such line."
+    "this session holds; drop a limit the user lifted, and with none write no such line. When a limit holds a secret, "
+    "write [secret] in place of the value and keep the rest."
 )
 SECRET_RULE = (
     "Never copy a credential, token, key or password into the note, also when a file or tool output shows one; "

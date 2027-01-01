@@ -12,9 +12,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 - **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
   after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
-  your own words under `User's limits:`, and to drop the ones you lifted. The session that goes on is asked to keep to
-  them, and to check that a push, a merge, a message or a deletion is not done yet before it does one. The same holds for
-  Codex. These are requests to the model, not a lock.
+  your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,
+  the session that goes on is asked to keep to them, and to check that a push, a merge, a message or a deletion is not done
+  yet before it does one; after a `/clear` you type it gets the note alone. Codex gets both requests after each compaction.
+  A note that your own steps write is not changed. These are requests to the model, not a lock.
 - **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
   the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
   restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
