@@ -1,13 +1,19 @@
 import {
   CANCELLED_LINE,
+  CHAIN_OUTCOMES,
   REASONS,
+  RESTART_REFUSED_LINE,
+  RESTART_REFUSED_TEXT,
+  RESTART_STARTED_TEXT,
   STOPPED_SAVED_LINE,
   STOPPED_UNCHECKED_LINE,
   WINDOW_OFF_REASON,
   createPrevious,
   findRefusalOutcome,
+  getInputReason,
   getPauseLine,
   getRequestLine,
+  getRestartStoppedLine,
   getSavedLine,
   getStoppedFailedLine,
   getTurnFailure,
@@ -28,6 +34,7 @@ import {
 } from './files.js'
 import {
   findAskedNote,
+  findStatesNow,
   findVerdict,
 } from './anchor-check.js'
 import {
@@ -61,6 +68,7 @@ import {
 } from './stages.js'
 import {
   TASK_NOTICE,
+  endClearBeforeRun,
   startClear,
   watchInputs,
 } from './clear-chain.js'
@@ -82,6 +90,8 @@ import {
   getLimitSavedLine,
   isLimitAskDue,
 } from './limit-rules.js'
+import { getLaterKind } from './restart-ask.js'
+import { noteRestartEnd } from './chain-log.js'
 
 let getCurrent = () => null
 let requestCount = 0
@@ -167,12 +177,16 @@ const setAbortedSaved = (state, job) => {
   forgetCounted(state, { isWindow: request.isWindow, kinds: [...request.limits, ...counted].map(item => item.kind) })
 }
 
+const getStoppedEnd = (verdict, turn) =>
+  verdict === null ? { outcome: CHAIN_OUTCOMES.stopped, checkpoint: turn.checkpoint } : { outcome: CHAIN_OUTCOMES.notSaved }
+
 async function finishAborted($, job) {
   const { state, request, verdict, counted, now } = job
   state.request = null
   if (verdict === null) setAbortedSaved(state, job)
   if (verdict !== null) setAskFailed(request.limits)
   if (request.isWindow) setStage(state, { stage: 'interrupted' })
+  if (request.restart !== null) await noteRestartEnd($, state, getStoppedEnd(verdict, job.turn))
   await queueStage($, state)
   const limits = [
     ...request.limits,
@@ -180,7 +194,7 @@ async function finishAborted($, job) {
   ]
   if (verdict === null) await noteLimitSaves($, { items: limits, now })
   if (verdict === null && limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
-  tellUser($, getStoppedLine(verdict))
+  tellUser($, request.restart === null ? getStoppedLine(verdict) : getRestartStoppedLine(verdict === null))
 }
 
 const setRequestSaved = (state, marker) => {
@@ -217,6 +231,7 @@ export async function finishRequest($, job) {
   countWindow(state, { request, turn, reading, now })
   forgetCounted(state, { isWindow: request.isWindow, kinds: [...request.limits, ...counted].map(item => item.kind) })
   if (request.isWindow) setRequestSaved(state, turn.save.path)
+  if (request.restart !== null) setStage(state, { stage: 'saved', marker: turn.save.path })
   await queueStage($, state)
   const limits = [
     ...request.limits,
@@ -224,6 +239,10 @@ export async function finishRequest($, job) {
   ]
   await noteLimitSaves($, { items: limits, now })
   if (limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
+  if (request.restart !== null) {
+    await startClear($, { state, request, turn })
+    return
+  }
   if (!request.isWindow || (isWindowOff(state) && limits.length > 0)) return
   if (request.after === 'clear' && !isWindowOff(state)) {
     await startClear($, { state, request, turn })
@@ -277,6 +296,7 @@ const createRequest = (state, job) => {
     isSubmitted: false,
     isNoticeTurn: false,
     hasHookFailed: false,
+    restart: null,
     previous: isWindow ? createPrevious(state) : null,
   }
 }
@@ -314,6 +334,44 @@ async function askToAnchor($, job) {
   $.command.run({ command: 'hats:anchor' })
     .then(() => onRunDone($, { state, request }), error => onRunRefused($, { state, request, error }))
     .catch(() => {})
+}
+
+export async function askToRestart($, state, ask) {
+  const { turn } = state
+  await endClearBeforeRun($, getInputReason(ask.kind))
+  const askedAt = await $.clock.now()
+  const asked = await findAskedNote($)
+  const states = await findStatesNow($, turn)
+  if (!isCurrent(state) || state.turn !== turn) return
+  const tasksSince = state.request === null ? ask.taskMark : 0
+  const request = state.request ?? createRequest(state, { reading: null, isWindow: false, limits: [] })
+  state.request = {
+    ...request,
+    askedAt,
+    asked,
+    list: request.list ?? null,
+    turnId: turn.id,
+    isSubmitted: true,
+    isNoticeTurn: false,
+    restart: { message: ask.message },
+  }
+  state.isRestarting = true
+  turn.save = null
+  turn.snapshots = states
+  turn.ownWrites.clear()
+  turn.notice = RESTART_STARTED_TEXT
+  watchInputs(getLaterKind(ask), tasksSince)
+  await queueChanged($, state)
+}
+
+const isClearedAnyway = ({ request, turn }) =>
+  request !== null && request.turnId === turn.id && (request.restart !== null || request.after === 'clear')
+
+export function refuseRestart($, state) {
+  if (state.turn.isRefused || isClearedAnyway(state)) return
+  state.turn.isRefused = true
+  state.turn.notice = RESTART_REFUSED_TEXT
+  tellUser($, RESTART_REFUSED_LINE)
 }
 
 async function acceptManualSave($, job) {

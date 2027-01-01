@@ -81,6 +81,8 @@ export const setLoaded = (state, job) => {
   state.arm.save = saved.isSaveOwed || hasFallenSince
   state.arm.failures = hasFallenSince ? 0 : saved.failures
   state.isSaveCounted = saved.isSaveCounted && !hasFallenSince
+  state.clearTrigger = saved.clearTrigger
+  state.clearCheckpoint = saved.clearCheckpoint
   state.note = hasFallenSince ? null : saved.note
   noteLoaded(state, { at: saved.clearedAt, now })
   if (!isRoundSound(state.drain, now)) state.drain = null

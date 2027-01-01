@@ -67,6 +67,25 @@ rm -rf "$work/.claude"; run "/hats:anchor" >/dev/null
 if [ ! -e "$work/.claude/state/anchor-nudge.tsv" ]; then ok
 else bad "команда /hats:anchor — строки журнала нет" "$(cat "$work/.claude/state/anchor-nudge.tsv")"; fi
 
+restarts() {  # restarts <yes|no> <label> <prompt>: есть ли в напоминании строка о скилле restart
+  local out; out=$(run "$3"); local found=no
+  case "$out" in *"The restart skill (hats:restart)"*) found=yes ;; esac
+  if [ "$found" = "$1" ]; then ok; else bad "restart: $2" "получили: ${out:0:200}"; fi
+}
+{ line "x"; printf "$call" "hats:restart"; printf "$call" "hats:anchor"; } >"$tr"
+restarts yes "скилл уже вызывался, окно не очистилось" "перезапуск"
+reminded "restart: строка об anchor остаётся" "анкор"
+silent "подсказка — сама команда /hats:restart" "/hats:restart"
+silent "команда /hats:restart с заданием" "/hats:restart потом готовь выпуск"
+restarts yes "/hats:restarted — не эта команда" "/hats:restarted"
+restarts yes "/restart без приставки — чужая команда" "/restart"
+printf "$typed" "hats:restart" "hats:restart" >"$tr"
+restarts yes "набранная команда /hats:restart" "restart"
+{ line "x"; printf "$call" "hats:anchor"; } >"$tr"
+restarts no "вызывался только anchor" "перезапуск"
+{ line "x"; printf "$call" "restart"; } >"$tr"
+silent "скилл restart без приставки — чужой" "restart"
+
 { line "сохранись"; printf "$call" "save-state"; } >"$tr"
 silent "вызывался только save-state" "сохранись"
 printf "$typed" "save-state" "save-state" >"$tr"

@@ -1,8 +1,11 @@
 import {
+  CHAIN_OUTCOMES,
   FAILED_TURN,
   REASONS,
+  RESTART_RELOADED_LINE,
   RELOADED_LINE,
   getFailedLine,
+  getRestartFailedLine,
   getWarningText,
 } from './thresholds.js'
 import {
@@ -25,12 +28,16 @@ import {
 } from './drain.js'
 import { setAskFailed } from './limits.js'
 import { setLoaded } from './restart.js'
+import { noteRestartEnd } from './chain-log.js'
 
 export async function endChain($, job) {
   const { state, reason } = job
   if (state.request === null && !isWaiting(state)) return
   const isLimitOnly = state.request !== null && !state.request.isWindow && !isWaiting(state)
+  const isRestart = state.request !== null && state.request.restart !== null
   state.request = null
+  if (isRestart) await noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.sessionChanged })
+  if (isRestart && isLimitOnly) await queueStage($, state)
   if (isLimitOnly) return
   if (state.drain !== null) state.drain.isWaiting = false
   setStage(state, { stage: 'interrupted', reason })
@@ -60,7 +67,11 @@ const isRetryDue = (state, reason) =>
   RETRY_REASONS.includes(reason) &&
   state.arm.failures < SAVE_RETRIES
 
-export const getRequestFailedLine = (state, reason) => (isRetryDue(state, reason) ? getRetryLine(reason) : getFailedLine(reason))
+export const getRequestFailedLine = (state, reason) => {
+  if ((state.request?.restart ?? null) !== null) return getRestartFailedLine(reason, isRetryDue(state, reason))
+
+  return isRetryDue(state, reason) ? getRetryLine(reason) : getFailedLine(reason)
+}
 
 export const setRequestFailed = (state, reason) => {
   const isWindow = isWindowRequest(state)
@@ -80,7 +91,9 @@ export const setRequestFailed = (state, reason) => {
 export async function failRequest($, job) {
   const { state, reason } = job
   const line = getRequestFailedLine(state, reason)
+  const isRestart = state.request.restart !== null
   setRequestFailed(state, reason)
+  if (isRestart) await noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.notSaved })
   await queueStage($, state)
   tellUser($, line)
 }
@@ -115,6 +128,12 @@ export async function restoreStage($, state) {
   setLoaded(state, { saved, now })
   const isCut = saved.stage === 'requested' || saved.stage === 'waiting'
   if (isCut) setStage(state, { stage: 'interrupted', reason: REASONS.reloaded })
+  if (saved.isRestartAsked) {
+    await noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.reloaded })
+    await queueStage($, state)
+    tellUser($, RESTART_RELOADED_LINE)
+    return
+  }
   await queueChanged($, state)
   if (isCut) tellUser($, getReloadedLine(saved))
 }

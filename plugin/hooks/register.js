@@ -1,7 +1,9 @@
 import {
+  CHAIN_OUTCOMES,
   DEFAULTS,
   KEPT,
   REASONS,
+  RESTART_REFUSED_LINE,
   createArm,
   createWindowCheck,
   isWarnDue,
@@ -33,12 +35,14 @@ import {
   setRequestFailed,
 } from './stages.js'
 import {
+  askToRestart,
   bindTurn,
   finishRequest,
   isCurrent,
   judgeTurnEnd,
   noteAnchorArrival,
   noteNoticeArrival,
+  refuseRestart,
   setCurrentGetter,
   takeReading,
 } from './requests.js'
@@ -85,6 +89,18 @@ import {
   isUserInput,
 } from './restart.js'
 
+import { noteRestartEnd } from './chain-log.js'
+import {
+  RESTART_COMMAND,
+  findCommand,
+  isFromUser,
+  isRestartTyped,
+  notePrompt,
+  noteRow,
+  noteTurnOver,
+  takeWord,
+} from './restart-ask.js'
+
 const WRITE_TOOLS = [
   'Write',
   'Edit',
@@ -120,6 +136,9 @@ const createSession = id => ({
   released: [],
   saveReached: false,
   note: null,
+  clearTrigger: null,
+  clearCheckpoint: null,
+  isRestarting: false,
   isSaveCounted: false,
   isRestartOn: false,
   seen: { thresholds: null, percent: null },
@@ -170,7 +189,9 @@ const findDelivered = async ($, job) => {
   const news = out.deny === undefined ? await findLimitNews($, state) : null
   const { warning, release } = findNews(state, { news, reading, isRestart: state.isRestartOn })
   const list = getDrainList(state)
+  const notice = state.turn?.notice ?? null
   const texts = [
+    notice,
     release,
     warning?.text ?? null,
     state.pending,
@@ -181,6 +202,7 @@ const findDelivered = async ($, job) => {
   if (release !== null) forgetReleased(state)
   state.pending = null
   if (list !== null) state.request.list = null
+  if (notice !== null) state.turn.notice = null
   if (warning !== null) await markWarned($, { state, warning })
 
   return {
@@ -196,6 +218,7 @@ const submitOwnAnchor = async ($, job) => {
   const { state, e, next } = job
   const request = state.request
   if (request === null) return { drop: 'hats: no anchor request is open' }
+  if (request.restart !== null) return { drop: 'hats: the restart command saves this session' }
   if (request.turnId === null) request.isRaised = true
   const out = await next(e)
   if (out.drop === undefined && request.turnId === null) request.isSubmitted = true
@@ -240,6 +263,7 @@ const passOnFailedTurn = (
   endClearBeforeRun($, KEPT.hookFailed).catch(() => {})
   if (state === null || state.request === null || state.request.turnId !== e.turnId) return passOnFailed($, e, next)
   const line = getRequestFailedLine(state, REASONS.hookFailed)
+  if (state.request.restart !== null) noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.notSaved }).catch(() => {})
   setRequestFailed(state, REASONS.hookFailed)
   queueStage($, state)
   tellUser($, line)
@@ -256,6 +280,7 @@ const onSessionStart = async (
   cwd = e.cwd
   if (!isActive) return next(e)
   forgetClear()
+  noteTurnOver()
   forgetCell()
   session = createSession(await $.session.id())
   await restoreStage($, session)
@@ -280,12 +305,11 @@ const onSessionEnd = async (
   return next(e)
 }
 
-const onPromptSubmit = async (
+const submitPrompt = async (
   $,
   e,
   next,
 ) => {
-  if (!isActive) return next(e)
   noteInput(e.origin, e.text)
   noteNoticeArrival(e)
   const state = await findState($)
@@ -321,6 +345,30 @@ const onPromptSubmit = async (
   return out
 }
 
+const onPromptSubmit = async (
+  $,
+  e,
+  next,
+) => {
+  if (!isActive) return next(e)
+  const forgetPrompt = notePrompt(e)
+  const out = await submitPrompt($, e, next)
+  if (out.drop !== undefined) forgetPrompt()
+  else if (isRestartTyped(e) && !isFromUser(e.origin)) tellUser($, RESTART_REFUSED_LINE)
+
+  return out
+}
+
+const onRow = (
+  $,
+  e,
+  next,
+) => {
+  if (isActive && e.agentId === undefined) noteRow(e)
+
+  return next(e)
+}
+
 const onTurnStart = async (
   $,
   e,
@@ -330,10 +378,12 @@ const onTurnStart = async (
   noteMainTurnOpen()
   const state = await findState($)
   const startedAt = await $.clock.now()
-  bindTurn(state.request, e.turnId)
+  const command = findCommand()
+  bindTurn(command === null ? state.request : null, e.turnId)
   noteMainTurnStart(startedAt)
   state.turn = createTurn(e.turnId, startedAt)
   markTurnStart(state)
+  if (command !== null) await askToRestart($, state, command)
   await takeReading($, state)
   await notePace($, state)
 
@@ -357,6 +407,7 @@ const onToolCall = async (
   next,
 ) => {
   if (!isActive) return next(e)
+  const word = e.agentId === undefined ? takeWord() : null
   const denial = await findCallDenial($, e)
   if (denial !== null) return { deny: denial }
   if (e.agentId !== undefined) return passAgentCall($, e, next)
@@ -371,6 +422,10 @@ const onToolCall = async (
   if (target !== null && isDone(out)) await recordOwnWrite($, { turn, target })
   if (turn !== null && e.tool === 'Bash') recordStepsOutput(turn, { command: e.command, out })
   if (turn !== null && e.tool === 'Bash' && isDone(out)) await recordHandoffOutput($, { turn, command: e.command, out })
+  if (turn !== null && turn === state.turn && e.tool === 'Skill' && e.skill === RESTART_COMMAND && isDone(out)) {
+    if (word === null || next.origin?.plugin !== 'engine') refuseRestart($, state)
+    else await askToRestart($, state, word)
+  }
 
   return findDelivered($, { state, out })
 }
@@ -393,6 +448,7 @@ const onTurnComplete = async (
 ) => {
   if (!isActive || e.agentId !== undefined) return next(e)
   noteMainTurnEnd()
+  noteTurnOver()
   const state = await findState($)
   const turn = state.turn?.id === e.turnId ? state.turn : null
   state.turn = null
@@ -427,4 +483,5 @@ export const register = on => {
   on('turn.complete', onTurnComplete).catch(passOnFailedTurn)
   on('command.run', onCommandRun).catch(passOnFailedRun)
   on('session.measure', onMeasure).catch(passOn)
+  on('session.append', { door: ['prompt', 'command', 'delivery'] }, onRow).catch(passOn)
 }

@@ -4058,6 +4058,205 @@ reset; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
 same "events: a save with a session id names it in both lines" "save:session start:session start:from_session" "$(events keys)"
 reset; event_save ev-1; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
 same "events: two saves in one second are two, the hand-over is of the last" "2 1 1 2" "$(events pairs)"
+
+# --- the line of a clear chain: the mod leaves a file, stop-snapshot.py and `start` move it into runs.log
+chain_dir="$work/Library/Application Support/Hats/stop-snapshots"
+chain_file() {  # chain_file <name> [key=json...] — a good file of the mod with the given keys replaced
+  mkdir -p "$chain_dir"
+  python3 -I - "$chain_dir/$1.chain" "$work/.claude" "${@:2}" <<'EOF'
+import json
+import sys
+
+record = {"at": "2026-12-31T13:43:10Z", "trigger": "restart", "from_session": "ev-1", "session": "ev-2",
+          "checkpoint_id": "7f544ff88785328e", "outcome": "continued", "config": sys.argv[2]}
+for pair in sys.argv[3:]:
+    key, value = pair.split("=", 1)
+    record[key] = json.loads(value)
+open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(record) + "\n")
+EOF
+}
+chain_age() { python3 -I -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1],(t,t))' "$chain_dir/$1.chain" "$2"; }
+chains() {  # chains [env...] — the end of a turn: the Stop hook of the plugin, with the folders of this test
+  printf '{"hook_event_name":"Stop","session_id":"stop-1","background_tasks":[],"session_crons":[]}' |
+    env HOME="$work" HANDOFF_TEST=1 "$@" python3 -I "$(dirname "$HOOK_SOURCE")/stop-snapshot.py" 2>&1
+}
+chain_lines() { grep -c '"command": "clear-chain"' "$trace" 2>/dev/null || [ -e "$trace" ] || echo 0; }
+chain_left() { find "$chain_dir" -name '*.chain' 2>/dev/null | wc -l | tr -d ' '; }
+chain_last() { tail -1 "$trace" | python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read()); d.pop("ms"); print(json.dumps(d))'; }
+
+reset; chain_file a; empty "chains: silent" "$(chains)"
+same "chains: the fields of the contract and nothing else" \
+  '{"at": "2026-12-31T13:43:10Z", "v": 1, "command": "clear-chain", "trigger": "restart", "outcome": "continued", "from_session": "ev-1", "session": "ev-2", "checkpoint_id": "7f544ff88785328e"}' "$(chain_last)"
+same "chains: the file is gone" 0 "$(chain_left)"
+chains >/dev/null; same "chains: one line for one chain" 1 "$(chain_lines)"
+reset; chain_file a 'trigger="threshold"' session=null checkpoint_id=null 'outcome="kept-input"'; chains >/dev/null
+same "chains: kept by the threshold, no new session, no id of the save" \
+  '{"at": "2026-12-31T13:43:10Z", "v": 1, "command": "clear-chain", "trigger": "threshold", "outcome": "kept-input", "from_session": "ev-1", "session": null}' "$(chain_last)"
+reset; chain_file a; chains HANDOFF_OFF=1 >/dev/null; same "chains: HANDOFF_OFF=1 leaves the line too" 1 "$(chain_lines)"
+reset; chain_file a; chain_file b; sid=ev-2; CMP=0 start startup >/dev/null
+same "start: takes what the last session left, after its own line" "2 0 clear-chain" "$(chain_lines) $(chain_left) $(log_field command | tr -d '"')"
+for broken in 'trigger="model"' 'trigger=null' 'outcome="/work/app"' 'outcome=["continued"]' 'from_session="a/b"' 'from_session=null' 'session=7' \
+  'checkpoint_id="x"' 'checkpoint_id=5' 'at="now"' 'at=null'; do
+  reset; chain_file a "$broken"; chains >/dev/null
+  same "chains: «${broken}», young — no line, the file waits" "0 1" "$(chain_lines) $(chain_left)"
+  chain_age a 120; chains >/dev/null
+  same "chains: «${broken}», old — no line, the file is removed" "0 0" "$(chain_lines) $(chain_left)"
+done
+reset; mkdir -p "$chain_dir"; printf '{"at": "20' >"$chain_dir/a.chain"; chains >/dev/null
+same "chains: a file the mod is still writing waits" "0 1" "$(chain_lines) $(chain_left)"
+reset; chain_file a 'config="/elsewhere/.claude"'; chains >/dev/null
+same "chains: a chain of another settings folder waits for its own hook" "0 1" "$(chain_lines) $(chain_left)"
+chain_age a 700000; chains >/dev/null
+same "chains: and is removed after 7 days" "0 0" "$(chain_lines) $(chain_left)"
+reset; chain_file a; mkdir -p "$work/elsewhere"; mv "$chain_dir" "$work/elsewhere/real"; ln -s "$work/elsewhere/real" "$chain_dir"; chains >/dev/null
+same "chains: a folder that is a link is not read" 0 "$(chain_lines)"; rm -rf "$work/elsewhere"
+reset; chain_file a; mv "$chain_dir/a.chain" "$work/a.real"; ln -s "$work/a.real" "$chain_dir/a.chain"; chains >/dev/null
+same "chains: a link is not read" 0 "$(chain_lines)"; rm -f "$work/a.real"
+reset; chain_file a; printf '{"session":"x"}' >"$chain_dir/x.json"; chains >/dev/null
+if [ -e "$chain_dir/x.json" ]; then ok; else bad "chains: files of other kinds stay" "x.json is gone"; fi
+reset; for n in 1 2 3 4; do chain_file "c$n"; done
+for n in 1 2 3; do chains >/dev/null & done; wait
+same "chains: three hooks at once write each chain once" "4 0" "$(chain_lines) $(chain_left)"
+reset; for n in $(seq 10 49); do chain_file "r$n"; done
+python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+import handoff_chains
+
+handoff_chains.CHAIN_BUDGET_S = 60
+start = time.monotonic() + 0.3
+children = []
+for _ in range(4):
+    child = os.fork()
+    if child == 0:
+        while time.monotonic() < start:
+            pass
+        handoff_chains.run_chains(time.monotonic() + 60)
+        os._exit(0)
+    children.append(child)
+for child in children:
+    os.waitpid(child, 0)
+EOF
+same "chains: four runs started at one moment write each of 40 chains once, and leave no file" "40 0" "$(chain_lines) $(ls -A "$chain_dir" | wc -l | tr -d ' ')"
+known=$(python3 -I - "$plugin_root" <<'EOF'
+import re
+import sys
+
+root = sys.argv[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, root + "/scripts")
+from handoff_consts import CHAIN_OUTCOMES, CHAIN_TRIGGERS
+
+text = open(root + "/hooks/thresholds.js", encoding="utf-8").read()
+def values(name):
+    return sorted(re.findall(r": '([^']+)'", re.search(r"export const %s = \{(.*?)\n\}" % name, text, re.S).group(1)))
+contract = open(root + "/../docs/handoff-events.md", encoding="utf-8").read()
+print(values("CHAIN_OUTCOMES") == sorted(CHAIN_OUTCOMES), values("TRIGGERS") == sorted(CHAIN_TRIGGERS),
+      [word for word in CHAIN_OUTCOMES if "`%s`" % word not in contract])
+EOF
+)
+same "chains: the mod, the hook and docs/handoff-events.md know the same words" "True True []" "$known"
+same "hooks.json: no hook of its own for the chains" 0 "$(grep -c 'handoff.py.* chains' "$plugin_root/hooks/hooks.json")"
+reset; for n in $(seq 10 60); do chain_file "a$n" 'config="/elsewhere/.claude"'; done; chain_file z; chains >/dev/null
+same "chains: 51 files of another settings folder do not hide the own one" "1 51" "$(chain_lines) $(chain_left)"
+reset; for n in $(seq 10 62); do chain_file "a$n"; done
+chain_left_by=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+import handoff_chains
+
+handoff_chains.CHAIN_BUDGET_S = 60
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+left = []
+for _ in range(2):
+    handoff_chains.run_chains(time.monotonic() + 60)
+    left.append(sum(name.endswith(".chain") for name in os.listdir(folder)))
+print(*left)
+EOF
+)
+reset; chain_file a; printf '{}' >"$chain_dir/old.json"
+chain_passes=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import importlib.util
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+spec = importlib.util.spec_from_file_location("stop_snapshot", os.path.join(sys.argv[1], "stop-snapshot.py"))
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+os.utime(os.path.join(folder, "old.json"), (1, 1))
+passes, scandir, listdir = [], os.scandir, os.listdir
+os.scandir = lambda path: passes.append("scandir") or scandir(path)
+os.listdir = lambda path: passes.append("listdir") or listdir(path)
+hook.tidy_folder(folder, time.monotonic())
+late = sorted(listdir(folder))
+hook.tidy_folder(folder, time.monotonic() + 3)
+print(",".join(late), ",".join(listdir(folder)) or "empty", ",".join(passes))
+EOF
+)
+same "the end of a turn: one pass of the folder for the chains and the sweep, and none past the time" "a.chain,old.json empty scandir,scandir" "$chain_passes"
+same "chains: at most 50 own files a run, the rest goes with the next one" "3 0" "$chain_left_by"
+reset; chain_file a 'outcome="kept-not-saved"' session=null checkpoint_id=null; chains >/dev/null
+same "chains: not saved, without an id of a save" '"kept-not-saved" null' "$(log_field outcome) $(log_field checkpoint_id)"
+reset; for n in 1 2 3 4; do chain_file "b$n"; done
+python3 -I -c 'import fcntl,os,sys,time
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600); fcntl.flock(fd, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(8)' "$markers/runs.lock" "$work/chain-held" & chain_holder=$!
+for _ in $(seq 1 100); do [ -e "$work/chain-held" ] && break; sleep 0.05; done
+chain_ms=$(python3 -I -c 'import subprocess,sys,time
+t = time.monotonic(); subprocess.run(sys.argv[1:], input=b"{\"hook_event_name\":\"Stop\",\"session_id\":\"stop-1\",\"background_tasks\":[],\"session_crons\":[]}"); print(int((time.monotonic() - t) * 1000))' \
+  env HOME="$work" HANDOFF_TEST=1 python3 -I "$(dirname "$HOOK_SOURCE")/stop-snapshot.py")
+kill "$chain_holder" 2>/dev/null; wait "$chain_holder" 2>/dev/null; rm -f "$work/chain-held"
+if [ "$chain_ms" -lt 2000 ] && [ "$(chain_left)" -ge 2 ]; then ok; else bad "chains: a busy runs.lock costs at most 1 s, the rest waits" "$chain_ms ms, left $(chain_left)"; fi
+reset; for n in 1 2; do chain_file "d$n"; done
+chain_rest=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+from handoff_chains import run_chains
+
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+left = []
+for rest in (0.4, 2):
+    run_chains(time.monotonic() + rest)
+    left.append(sum(name.endswith(".chain") for name in os.listdir(folder)))
+print(*left)
+EOF
+)
+same "chains: no file goes when the rest of the hook's time is shorter than the wait for the lock" "2 0" "$chain_rest"
+chains >/dev/null
+if [ -e "$chain_dir/stop-1.json" ]; then ok; else bad "chains: the snapshot of the turn is written too" "$(ls "$chain_dir")"; fi
+
+# --- the skill restart: what it must say, since the mod and the model meet only there
+skill_says() {  # skill_says <label> <fixed text>
+  if grep -qF -- "$2" "$plugin_root/skills/restart/SKILL.md"; then ok; else bad "skills/restart: $1" "no «$2»"; fi
+}
+skill_says "the name" "name: restart"
+skill_says "a word of another task is not the command" "restart something else"
+skill_says "never on the model's own decision" "Never call it on your own decision"
+skill_says "the save is the one of anchor" "call the skill \`hats:anchor\`"
+skill_says "the open question goes into the note" "Waiting for the user's answer:"
+skill_says "without the mod the user is told to type /clear" "Tell the user to type \`/clear\`"
+skill_says "the sign that the mod is at work" "Hats restart command:"
+if grep -q "handoff.py" "$plugin_root/skills/restart/SKILL.md"; then bad "skills/restart: the steps are not copied" "handoff.py is named"; else ok; fi
+same "the mod says it with the same words" 2 "$(grep -c "['\"]Hats restart command: " "$plugin_root/hooks/thresholds.js")"
 reset; mine; sid=ev-2; CMP=0 start clear >/dev/null
 has "events: a marker of an earlier version still gets an id" "outcome=gave-note" "$(events last)"
 reset; event_save ev-1; rm "$note"; sid=ev-2; CMP=0 start clear >/dev/null

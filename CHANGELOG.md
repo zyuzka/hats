@@ -10,6 +10,14 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
+  `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
+  the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
+  release», reaches the cleared session word for word, and it starts with that. A question you had not answered is asked
+  again. Only your own message clears: when the model, a `/loop` or another session starts the command, the session is only
+  saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
+- **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
+  which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
 - **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
   before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
   and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the

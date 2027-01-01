@@ -31,16 +31,21 @@ export const HOLD_CLEAR = {
   name: 'hold-clear',
   tier: 'prepend' as const,
   register(on: any) {
-    const held: (() => void)[] = []
-    on('command.run', (_: any, e: any, next: any) => {
+    const held: (() => Promise<unknown>)[] = []
+    on('command.run', async (_: any, e: any, next: any) => {
       const isRelease = e.command === e.args
       if (isRelease) {
-        for (const release of held.splice(0)) release()
+        held.splice(0).reduce((line, release) => line.then(release), Promise.resolve() as Promise<unknown>).catch(() => {})
         return { text: '' }
       }
       if (e.command !== 'clear' || next.origin?.plugin !== 'hats') return next(e)
 
-      return new Promise(resolve => held.push(() => resolve(next(e))))
+      return new Promise(resolve => held.push(() => {
+        const out = next(e)
+        resolve(out)
+
+        return out
+      }))
     })
   },
 }
@@ -222,6 +227,7 @@ const createWorld = (options: SceneOptions) => {
     pendingRuns: [] as ((value: unknown) => void)[],
     prompts: [] as any[],
     nextToolAnswer: null as any,
+    onTool: null as null | (() => Promise<unknown>),
     box: { text: '', cursor: 0 } as unknown,
     boxes: [] as unknown[],
     boxReads: 0,
@@ -240,6 +246,7 @@ const createWorld = (options: SceneOptions) => {
     endSession: async (_reason: string) => {},
     savedAt: null as string | null,
     isMarkerShaless: false,
+    checkpoint: '0123456789abcdef' as string | null,
     setFile: (path: string, text: string, extra: Partial<Entry> = {}) => {
       files.set(resolve(path), { text, mtimeMs: clock.now(), kind: 'file', ...extra })
     },
@@ -327,6 +334,7 @@ const answerBash = async (world: World, command: string) => {
     note: paths.note,
     topic: 'task',
     saved_at: world.savedAt ?? getStamp(world.clock.now()),
+    ...(world.checkpoint === null ? {} : { checkpoint: world.checkpoint }),
   }
   const note = world.files.get(world.resolve(paths.note))
   const sha = note === undefined || world.isMarkerShaless ? {} : { sha256: await getSha256(note.text) }
@@ -420,10 +428,20 @@ const answerEngine = (world: World, options: SceneOptions) => {
 
     return drop === null ? { text: e.text, context: e.context, origin: e.origin } : { drop }
   })
-  on('tool.call', (_: any, e: any) => answerTool(world, e))
+  on('tool.call', async (_: any, e: any) => {
+    const { onTool } = world
+    world.onTool = null
+    if (onTool !== null) await onTool()
+
+    return answerTool(world, e)
+  })
 }
 
 let turnCount = 0
+let rowCount = 0
+
+const getCommandRow = ({ name, args }: { name: string; args: string }) =>
+  `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>\n<command-args>${args}</command-args>`
 
 const completeTurn = ($: any, turnId: string, ending: Ending) => {
   const reason = ending.reason ?? 'answer'
@@ -444,16 +462,22 @@ export const createScene = ($: any, options: SceneOptions) => {
   world.endSession = reason => $.session.end({ reason, sessionId: world.sessionId, resume: { id: world.sessionId } })
   answerFiles(world, options.on)
   answerEngine(world, options)
+  const waiting: { text: string; origin: unknown }[] = []
+  const addRow = (door: string, text: string, origin: unknown) => {
+    rowCount += 1
+
+    return $.session.append({ door, origin, uuid: `row-${rowCount}`, message: { type: 'user', role: 'user', content: [{ type: 'text', text }] } })
+  }
   const scene = {
     world,
     start: (isInteractive = true) => $.session.start({ cwd: '/w', surface: isInteractive ? 'terminal' : null, isInteractive }),
     end: (reason: string) => $.session.end({ reason, sessionId: world.sessionId, resume: { id: world.sessionId } }),
-    startTurn: async (percent: number | undefined, agentId?: string) => {
+    startTurn: async (percent: number | undefined, agentId?: string, text = 'go') => {
       turnCount += 1
       const turnId = `turn-${turnCount}`
       world.lastTurnId = agentId === undefined ? turnId : world.lastTurnId
       world.percent = percent
-      await $.turn.start({ text: 'go', turnId, ...(agentId === undefined ? {} : { agentId }) })
+      await $.turn.start({ text, turnId, ...(agentId === undefined ? {} : { agentId }) })
       await world.clock.advance(500)
 
       return turnId
@@ -468,19 +492,27 @@ export const createScene = ($: any, options: SceneOptions) => {
       world.percent = percent
       const out = await $.tool.call(input)
       await world.clock.advance(200)
+      if (input.agentId === undefined) await scene.deliver()
 
       return out
     },
-    prompt: (text: string, command?: { name: string; args: string }) =>
-      $.prompt.submit({ text, wait: false, origin: { kind: 'composer' }, ...(command === undefined ? {} : { command }) }),
-    pluginPrompt: (name: string) => $.prompt.submit({ text: 'x', wait: false, origin: { kind: 'plugin', name } }),
-    ownAnchor: () =>
-      $.prompt.submit({
-        text: '/hats:anchor',
-        wait: false,
-        origin: { kind: 'plugin', name: 'hats' },
-        command: { name: 'hats:anchor', args: '' },
-      }),
+    send: async (text: string, fields: Record<string, any> = {}) => {
+      const origin = fields.origin ?? { kind: 'composer' }
+      const out = await $.prompt.submit({ text, wait: false, ...fields, origin })
+      if (out.drop !== undefined) return out
+      if (fields.turnId !== undefined) waiting.push({ text, origin })
+      else if (fields.command === undefined) await addRow('prompt', text, origin)
+      else await addRow('command', getCommandRow(fields.command), origin)
+
+      return out
+    },
+    deliver: async () => {
+      for (const { text, origin } of waiting.splice(0)) await addRow('delivery', `<system-reminder>\n${text}\n</system-reminder>`, origin)
+    },
+    addRow: (door: string, text: string, origin: unknown) => addRow(door, text, origin),
+    prompt: (text: string, command?: { name: string; args: string }) => scene.send(text, command === undefined ? {} : { command }),
+    pluginPrompt: (name: string) => scene.send('x', { origin: { kind: 'plugin', name } }),
+    ownAnchor: () => scene.send('/hats:anchor', { origin: { kind: 'plugin', name: 'hats' }, command: { name: 'hats:anchor', args: '' } }),
     askToAnchor: async () => {
       await scene.start()
       const turnId = await scene.startTurn(10)
@@ -520,7 +552,7 @@ export const createScene = ($: any, options: SceneOptions) => {
       return scene.callTool(58, { tool: 'Bash', command: `${world.paths.stepsCommand}${tail}` })
     },
     notice: (text: string, turnId?: string) =>
-      $.prompt.submit({ text, wait: false, origin: { kind: 'task-notification' }, ...(turnId === undefined ? {} : { turnId }) }),
+      scene.send(text, { origin: { kind: 'task-notification' }, ...(turnId === undefined ? {} : { turnId }) }),
     releaseClear: async () => {
       await $.command.run({ command: RELEASE_CLEAR, args: RELEASE_CLEAR, origin: { kind: 'composer' } })
       await world.clock.settle()

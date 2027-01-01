@@ -30,6 +30,9 @@ os.replace.
 Not written: a subagent (agent_id on the input), a session without a person
 (CLAUDE_CODE_SESSION_ATTENDED=0, else CLAUDE_CODE_ENTRYPOINT starting with sdk), bad input, a session
 id that is not [A-Za-z0-9-]{1,80}, a missing root or none at all, a stop-snapshots that is a link or not a folder.
+After the snapshot the same run moves the ends of the mod's own clears, <root>/stop-snapshots/*.chain, into
+runs.log: run_chains of handoff_chains.py, at most 1 s and never past the 3.5 s of the run. The snapshot goes first,
+since the mod waits for it. The folder is listed once for the chains and for the sweep.
 After writing, sweep of hats_common.py removes from the folder at most 50 regular files older than 7
 days, own snapshots and temporary files left by a killed run alike.
 
@@ -52,6 +55,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from hats_common import get_state_root, record_hook_failure, sweep, unattended, write_whole
 
 FOLDER = "stop-snapshots"
+CHAIN_END = ".chain"
 SESSION = re.compile(r"[A-Za-z0-9-]{1,80}")
 OWN_FILE = re.compile(r"[A-Za-z0-9-]{1,80}\.json")
 LEFT_TEMPORARY = re.compile(r"\.tmp-[A-Za-z0-9_-]{1,64}\.json")
@@ -148,7 +152,7 @@ def pause_for_test():
     time.sleep(float(os.environ["STOP_SNAPSHOT_TEST_PAUSE"]))
 
 
-def record_snapshot(data, started_ms):
+def record_snapshot(data, started_ms, until):
     session = data.get("session_id")
     if data.get("agent_id") is not None or unattended():
         return
@@ -169,11 +173,36 @@ def record_snapshot(data, started_ms):
         ),
         before_replace=pause_for_test,
     )
+    tidy_folder(folder, until)
+
+
+def find_names(folder, chains, until):
+    """The names of the folder but those of the mod's chains, which go to `chains`: one pass for the sweep and for them."""
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if time.monotonic() >= until:
+                return
+            if entry.name.endswith(CHAIN_END):
+                chains.append(entry.name)
+            else:
+                yield entry.name
+
+
+def tidy_folder(folder, until):
+    chains = []
+    names = find_names(folder, chains, until)
     sweep(
         folder,
         SWEPT_AGES,
         SWEEP_LIMIT,
+        names,
     )
+    for _ in names:
+        pass
+    if chains:
+        from handoff_chains import run_chains
+
+        run_chains(until, chains)
 
 
 def stop_now(signum, frame):
@@ -182,6 +211,7 @@ def stop_now(signum, frame):
 
 def main(argv):
     started_ms = int(time.time() * 1000)
+    until = time.monotonic() + RUN_LIMIT_S
     if len(argv) > 1:
         return 0
     signal.signal(signal.SIGTERM, stop_now)
@@ -202,7 +232,7 @@ def main(argv):
     if not isinstance(data, dict):
         return 0
     try:
-        record_snapshot(data, started_ms)
+        record_snapshot(data, started_ms, until)
     except Exception as error:
         record_hook_failure(
             FOLDER,
