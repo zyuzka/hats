@@ -79,13 +79,13 @@ the plugin's check has none.
   `cleared-other-input` something else was sent first, `cleared-draft` a draft was in the prompt, `cleared-other-session`
   another session was opened, `cleared-hook-failed` a hook of the plugin failed after `/clear`, `cleared-not-sent` Claude Code did not take
   the plugin's message, `cleared-not-continued` any other failure after the clear.
-- Not cleared: `kept-not-saved` the command did not save the session, or did not run, `kept-input` something was sent while the session saved, `kept-draft` a draft was in the prompt,
+- Not cleared: `kept-not-saved` the command did not save the session, `kept-input` something was sent while the session saved, `kept-draft` a draft was in the prompt,
   `kept-unexpected-input` Claude Code answered in a form the plugin does not know, `kept-work-not-in-note` the note does not
   name a background task, `kept-work-unchecked` the background work could not be checked, `kept-wake-ups` a wake-up is
   scheduled, `kept-after-steps` the user's own steps ran after the save, `kept-steps-unread` those steps could not be read,
   `kept-note-changed`, `kept-note-unreadable`, `kept-note-given` another session has the note, `kept-note-expired`,
   `kept-handoff-off` the session runs with `HANDOFF_OFF=1`, `kept-no-plugin-files`, `kept-thresholds-off`,
-  `kept-session-changed` another session was opened before the clear, `kept-same-session` `/clear` ran and the session stayed
+  `kept-session-changed` another session was opened, or the user cleared this one, before the plugin did, `kept-same-session` `/clear` ran and the session stayed
   the same, `kept-stopped` the user pressed Esc, `kept-removed-from-queue`, `kept-clear-refused` Claude Code refused `/clear`,
   `kept-hook-failed`, `kept-plugin-reloaded`.
 

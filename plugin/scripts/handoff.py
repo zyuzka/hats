@@ -675,6 +675,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import handoff_state
 from handoff_allow import cmd_allow
 from handoff_chains import run_chains
+from handoff_clock import time_budget
 from handoff_consts import NOW_HEADING
 from handoff_files import usable
 from handoff_fresh import run_ended
@@ -736,7 +737,7 @@ def main(argv):
             if handoff_state.check_errors:
                 seen["check_error"] = ",".join(sorted(set(handoff_state.check_errors)))
             write_trace(seen, began)
-            run_chains()
+            run_chains(began + time_budget())
     if args.command == "list":
         try:
             return cmd_list(args.cwd)

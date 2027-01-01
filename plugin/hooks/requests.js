@@ -5,7 +5,6 @@ import {
   RESTART_REFUSED_LINE,
   RESTART_REFUSED_TEXT,
   RESTART_STARTED_TEXT,
-  RESTART_WAITING_LINE,
   STOPPED_SAVED_LINE,
   STOPPED_UNCHECKED_LINE,
   WINDOW_OFF_REASON,
@@ -14,7 +13,6 @@ import {
   getInputReason,
   getPauseLine,
   getRequestLine,
-  getRestartLostLine,
   getRestartStoppedLine,
   getSavedLine,
   getStoppedFailedLine,
@@ -70,8 +68,6 @@ import {
 import {
   TASK_NOTICE,
   endClearBeforeRun,
-  forgetInputs,
-  getForeignReason,
   startClear,
   watchInputs,
 } from './clear-chain.js'
@@ -93,11 +89,7 @@ import {
   getLimitSavedLine,
   isLimitAskDue,
 } from './limit-rules.js'
-import {
-  createMark,
-  getLaterKind,
-  isMarkLost,
-} from './restart-ask.js'
+import { getLaterKind } from './restart-ask.js'
 import { noteRestartEnd } from './chain-log.js'
 
 let getCurrent = () => null
@@ -118,23 +110,12 @@ export const noteAnchorArrival = e => {
   if (e.turnId === undefined) arrival.isAnchor = true
 }
 
-const bindRequest = (request, job) => {
-  if (request === null || !request.isSubmitted || request.turnId !== null) return false
-  request.turnId = job.turnId
-  request.isNoticeTurn = job.isNoticeTurn
-
-  return true
-}
-
-export const bindTurn = (state, turnId) => {
+export const bindTurn = (request, turnId) => {
   const isNoticeTurn = arrival.isNotice && !arrival.isAnchor
   arrival = { isNotice: false, isAnchor: false }
-  const { mark, request } = state
-  if (mark?.hasArrived && !isNoticeTurn) return true
-  const isAnchorTurn = bindRequest(request, { turnId, isNoticeTurn })
-  if (mark !== null && !isNoticeTurn && !isAnchorTurn) mark.turnId = turnId
-
-  return false
+  if (request === null || !request.isSubmitted || request.turnId !== null) return
+  request.turnId = turnId
+  request.isNoticeTurn = isNoticeTurn
 }
 
 async function isChainAlive($, job) {
@@ -257,11 +238,6 @@ export async function finishRequest($, job) {
   ]
   await noteLimitSaves($, { items: limits, now })
   if (limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
-  if (state.mark !== null && (request.restart !== null || request.isWindow)) {
-    state.isRestarting = false
-    tellUser($, RESTART_WAITING_LINE)
-    return
-  }
   if (request.restart !== null) {
     await startClear($, { state, request, turn })
     return
@@ -359,17 +335,12 @@ async function askToAnchor($, job) {
     .catch(() => {})
 }
 
-const setRestart = (state, message) => {
-  state.request.restart = { message }
-  state.isRestarting = true
-  state.turn.notice = RESTART_STARTED_TEXT
-}
-
-async function createRestart($, state) {
+export async function askToRestart($, state, ask) {
   const { turn } = state
+  await endClearBeforeRun($, getInputReason(ask.kind))
   const askedAt = await $.clock.now()
   const asked = await findAskedNote($)
-  if (!isCurrent(state) || state.turn !== turn) return false
+  if (!isCurrent(state) || state.turn !== turn) return
   const request = state.request ?? createRequest(state, { reading: null, isWindow: false, limits: [] })
   state.request = {
     ...request,
@@ -377,73 +348,25 @@ async function createRestart($, state) {
     asked,
     list: request.list ?? null,
     turnId: turn.id,
-    isRaised: true,
     isSubmitted: true,
     isNoticeTurn: false,
-    hasHookFailed: false,
+    restart: { message: ask.message },
   }
-
-  return true
-}
-
-export async function startMarked($, state) {
-  const { mark } = state
-  state.mark = null
-  if (state.request?.turnId !== state.turn.id && !(await createRestart($, state))) return
-  setRestart(state, mark.message)
-  await queueChanged($, state)
-}
-
-export async function startWord($, state, word) {
-  const { request, turn } = state
-  if (request?.turnId === turn.id) {
-    if (word.hasSetForeign) forgetInputs(getLaterKind())
-  } else {
-    await endClearBeforeRun($, getInputReason(word.kind))
-    if (!(await createRestart($, state))) return
-    watchInputs(getLaterKind())
-  }
-  setRestart(state, word.message)
+  state.isRestarting = true
+  turn.save = null
+  turn.notice = RESTART_STARTED_TEXT
+  watchInputs(getLaterKind(ask))
   await queueChanged($, state)
 }
 
 const isClearedAnyway = ({ request, turn }) =>
   request !== null && request.turnId === turn.id && (request.restart !== null || request.after === 'clear')
 
-export function refuseWord($, state) {
+export function refuseRestart($, state) {
   if (state.turn.isRefused || isClearedAnyway(state)) return
   state.turn.isRefused = true
   state.turn.notice = RESTART_REFUSED_TEXT
   tellUser($, RESTART_REFUSED_LINE)
-}
-
-export async function markRestart($, state, message) {
-  await endClearBeforeRun($, getInputReason('composer'))
-  state.mark = createMark(state, message)
-  watchInputs()
-  await queueChanged($, state)
-}
-
-export async function setMarkBack($, state, mark) {
-  state.mark = mark
-  await queueChanged($, state)
-}
-
-async function giveUpMark($, state, end) {
-  state.mark = null
-  await noteRestartEnd($, state, { outcome: end.outcome })
-  await queueChanged($, state)
-  tellUser($, getRestartLostLine(end.reason))
-}
-
-export async function settleMark($, state, e) {
-  const { mark } = state
-  if (mark === null) return
-  const isLost = isMarkLost(mark, e.turnId)
-  const input = getForeignReason()
-  if (e.reason === 'aborted') await giveUpMark($, state, { reason: REASONS.stopped, outcome: CHAIN_OUTCOMES.stopped })
-  else if (isLost && input !== null) await giveUpMark($, state, { reason: input, outcome: CHAIN_OUTCOMES.input })
-  else if (isLost) await giveUpMark($, state, { reason: REASONS.notRun, outcome: CHAIN_OUTCOMES.notSaved })
 }
 
 async function acceptManualSave($, job) {

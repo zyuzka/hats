@@ -956,8 +956,8 @@ when it is sure which message was the command: the model calls the skill before 
 one it got since its last tool call. Otherwise — also when a `/loop`, another session, another plugin or a notice of a
 background task starts the command — one line says `the plugin is not sure that your own message asked for this restart, so
 the session will only be saved. Type /hats:restart to clear it too.` The typed command does not depend on this. You can type it
-while the session works: it waits for its turn. When you take it back from the queue, press Esc, or the plugin
-reloads, it is given up, and one line says why. The session is not cleared either when one of the conditions of the automatic clear above is not met. Then the window stays
+while the session works: it runs in a turn of its own after that, and when you take it back from the queue, nothing happens.
+When you press Esc in its turn, or the plugin reloads then, the session stays, and one line says so. The session is not cleared either when one of the conditions of the automatic clear above is not met. Then the window stays
 as it is, and one line gives the reason: `saved, not cleared: <why>. Type /clear when ready: the plugin gives the note
 back.` The reasons are the same: you or anything else sent input while it saved, a draft is in the prompt, your own steps
 ran after the save or could not be read, a running background task is not in the note (the line names its id), a wake-up is
@@ -965,8 +965,9 @@ scheduled, or the note changed. The offer to type `/clear` is left out when the
 note would not come back: with `HANDOFF_OFF=1`, or when it was given to another session, is past its term or cannot be read. When the save itself did not
 pass the check, the line is `not cleared, because the session was not saved: <why>.`, and it says whether the plugin anchors again by itself.
 
-When the session was already asked to anchor at its threshold, it is still cleared once: the word joins that anchor, and a
-`/hats:restart` that waits behind it does the clear. Where the
+When the session was already asked to anchor at its threshold, it is still cleared once. The word joins that anchor, and the
+note is written and saved after it. A `/hats:restart` typed during that anchor runs when its turn comes: it stops a `/clear` that the
+plugin has not run yet, and its own turn clears the session. When that `/clear` ran first, the command restarts the new session. Where the
 part of the plugin that runs inside Claude Code does not work, the command only saves, and the model tells you to type
 `/clear`. In a permission mode that asks, Claude Code can ask before the model calls the skill for the word; the typed
 `/hats:restart` needs no such call. The command is for Claude Code; the Codex plugin has neither «анкор» nor this one.

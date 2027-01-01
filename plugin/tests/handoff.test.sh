@@ -4138,9 +4138,27 @@ same "chains: the mod, the hook and docs/handoff-events.md know the same words" 
 same "hooks.json: no hook of its own for the chains" 0 "$(grep -c 'handoff.py.* chains' "$plugin_root/hooks/hooks.json")"
 reset; for n in $(seq 10 60); do chain_file "a$n" 'config="/elsewhere/.claude"'; done; chain_file z; chains >/dev/null
 same "chains: 51 files of another settings folder do not hide the own one" "1 51" "$(chain_lines) $(chain_left)"
-reset; for n in $(seq 10 62); do chain_file "a$n"; done; chains >/dev/null
-same "chains: at most 50 own files a run" "50 3" "$(chain_lines) $(chain_left)"
-chains >/dev/null; same "chains: the rest goes with the next run" "53 0" "$(chain_lines) $(chain_left)"
+reset; for n in $(seq 10 62); do chain_file "a$n"; done
+chain_left_by=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+import handoff_chains
+
+handoff_chains.CHAIN_BUDGET_S = 60
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+left = []
+for _ in range(2):
+    handoff_chains.run_chains(time.monotonic() + 60)
+    left.append(sum(name.endswith(".chain") for name in os.listdir(folder)))
+print(*left)
+EOF
+)
+same "chains: at most 50 own files a run, the rest goes with the next one" "3 0" "$chain_left_by"
 reset; chain_file a 'outcome="kept-not-saved"' session=null checkpoint_id=null; chains >/dev/null
 same "chains: not saved, without an id of a save" '"kept-not-saved" null' "$(log_field outcome) $(log_field checkpoint_id)"
 reset; for n in 1 2 3 4; do chain_file "b$n"; done
@@ -4152,6 +4170,27 @@ t = time.monotonic(); subprocess.run(sys.argv[1:], input=b"{\"hook_event_name\":
   env HOME="$work" HANDOFF_TEST=1 python3 -I "$(dirname "$HOOK_SOURCE")/stop-snapshot.py")
 kill "$chain_holder" 2>/dev/null; wait "$chain_holder" 2>/dev/null; rm -f "$work/chain-held"
 if [ "$chain_ms" -lt 2000 ] && [ "$(chain_left)" -ge 2 ]; then ok; else bad "chains: a busy runs.lock costs at most 1 s, the rest waits" "$chain_ms ms, left $(chain_left)"; fi
+reset; for n in 1 2; do chain_file "d$n"; done
+chain_rest=$(python3 -I - "$(dirname "$HOOK_SOURCE")" "$work" <<'EOF'
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+os.environ["HOME"] = sys.argv[2]
+from handoff_chains import run_chains
+
+folder = os.path.join(sys.argv[2], "Library", "Application Support", "Hats", "stop-snapshots")
+left = []
+for rest in (0.4, 2):
+    run_chains(time.monotonic() + rest)
+    left.append(sum(name.endswith(".chain") for name in os.listdir(folder)))
+print(*left)
+EOF
+)
+same "chains: no file goes when the rest of the hook's time is shorter than the wait for the lock" "2 0" "$chain_rest"
+chains >/dev/null
 if [ -e "$chain_dir/stop-1.json" ]; then ok; else bad "chains: the snapshot of the turn is written too" "$(ls "$chain_dir")"; fi
 
 # --- the skill restart: what it must say, since the mod and the model meet only there

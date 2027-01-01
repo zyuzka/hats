@@ -1,8 +1,8 @@
-import { getInputKind } from './thresholds.js'
 import {
-  TASK_NOTICE,
-  noteInput,
-} from './clear-chain.js'
+  UNEXPECTED_INPUT,
+  getInputKind,
+} from './thresholds.js'
+import { TASK_NOTICE } from './clear-chain.js'
 
 export const RESTART_COMMAND = 'hats:restart'
 
@@ -10,103 +10,60 @@ const USER_KINDS = [
   'composer',
   'bridge',
 ]
+const SERVICE_KINDS = [
+  null,
+  TASK_NOTICE,
+  'engine',
+  'unclassified',
+]
 const COMMAND_ROW = /<command-name>\/?([^<]+)<\/command-name>/
-const NOTHING = { count: 0, last: null, queued: 0, isIdle: true }
+const NO_ROWS = { count: 0, kind: UNEXPECTED_INPUT, text: '' }
 
-let seen = NOTHING
+let last = null
+let typed = null
+let isCommandNext = false
+let rows = NO_ROWS
 
-const isCounted = kind => kind !== null && kind !== TASK_NOTICE
-
-export const isFromUser = origin => USER_KINDS.includes(origin?.kind)
+export const isFromUser = origin => USER_KINDS.includes(getInputKind(origin))
 
 export const isRestartTyped = e => e.command?.name === RESTART_COMMAND
 
-export const forgetAsks = () => {
-  seen = NOTHING
+export const noteTurnOver = () => {
+  typed = null
+  isCommandNext = false
+  rows = NO_ROWS
 }
 
-export const noteAsk = e => {
-  const hasSetForeign = noteInput(e.origin, e.text)
+export const notePrompt = e => {
   const kind = getInputKind(e.origin)
-  if (!isCounted(kind)) return () => {}
-  const before = seen
-  const isFirst = e.turnId === undefined && before.isIdle
-  const { count, queued } = isFirst ? NOTHING : before
-  const last = { message: e.text, kind, isWord: isFromUser(e.origin) && e.command === undefined, hasSetForeign }
-  const after = { count: count + 1, last, queued: isFirst ? 0 : queued + 1, isIdle: false }
-  seen = after
+  if (kind === null || kind === TASK_NOTICE) return () => {}
+  const before = last
+  const prompt = { message: e.text, kind, isWord: isFromUser(e.origin) && e.command === undefined }
+  last = prompt
+  if (isRestartTyped(e) && isFromUser(e.origin)) typed = prompt
 
   return () => {
-    const isLast = seen === after
-    seen = isLast ? before : { ...seen, count: Math.max(0, seen.count - 1), queued: Math.max(0, seen.queued - 1) }
+    if (last === prompt) last = before
   }
 }
 
-const forgetArrived = () => {
-  const { last, queued } = seen
-  seen = { ...seen, count: queued, last: queued === 0 ? null : last }
+export const noteRow = e => {
+  const kind = getInputKind(e.origin)
+  const text = e.message.content.map(block => block.text ?? '').join('\n')
+  if (e.door === 'command') {
+    isCommandNext = isFromUser(e.origin) && COMMAND_ROW.exec(text)?.[1] === RESTART_COMMAND
+    return
+  }
+  if (!SERVICE_KINDS.includes(kind)) rows = { count: rows.count + 1, kind, text }
 }
+
+export const findCommand = () => (isCommandNext ? typed : null)
 
 export const takeWord = () => {
-  const { count, last, queued } = seen
-  forgetArrived()
+  const { count, kind, text } = rows
+  rows = NO_ROWS
 
-  return count === 1 && queued === 0 && last.isWord ? last : null
+  return count === 1 && USER_KINDS.includes(kind) && last?.isWord && text.includes(last.message.trim()) ? last : null
 }
 
-export const getLaterKind = () => seen.last?.kind ?? null
-
-export const noteTurnOpen = () => {
-  seen = { ...seen, isIdle: false }
-}
-
-export const noteTurnOver = () => {
-  forgetArrived()
-  seen = { ...seen, isIdle: true }
-}
-
-export const createMark = (state, message) => {
-  const { request, mark } = state
-  const isAnchorAhead = request !== null && request.isSubmitted && request.turnId === null
-
-  return {
-    message,
-    hasArrived: seen.queued === 0 && !isAnchorAhead,
-    ahead: Math.max(0, seen.queued - 1),
-    repeats: mark === null ? 0 : mark.repeats + 1,
-    turnId: null,
-    hasPassed: false,
-  }
-}
-
-const getCommand = e => {
-  const text = e.message.content.map(block => block.text ?? '').join('\n')
-
-  return COMMAND_ROW.exec(text)?.[1] ?? null
-}
-
-export const noteRow = (state, e) => {
-  const command = e.door === 'command' ? getCommand(e) : null
-  if (!isCounted(getInputKind(e.origin)) || (e.door === 'command' && command === null)) return false
-  seen = { ...seen, queued: Math.max(0, seen.queued - 1) }
-  const mark = state?.mark ?? null
-  if (mark === null || mark.hasArrived) return false
-  const isRestart = command === RESTART_COMMAND
-  if (isRestart && mark.repeats === 0) {
-    mark.hasArrived = true
-    return true
-  }
-  const left = isRestart ? 'repeats' : 'ahead'
-  if (mark[left] === 0) return false
-  mark[left] -= 1
-  mark.hasPassed = true
-
-  return false
-}
-
-export const isMarkLost = (mark, turnId) => {
-  const { hasPassed } = mark
-  mark.hasPassed = false
-
-  return mark.turnId === turnId && !hasPassed
-}
+export const getLaterKind = ask => (last === ask ? null : last.kind)

@@ -31,38 +31,45 @@ from hats_common import get_state_root
 CHAIN_NAME = re.compile(r"[0-9A-Za-z_-]{1,160}\.chain")
 
 
-def run_chains():
-    """Prints nothing and never raises. A file that was not read yet stays for the next run."""
+def run_chains(until, names=None):
+    """Prints nothing and never raises. `until` is the end of the hook's own time; `names` is a listing of the folder that
+    the caller has already made."""
     try:
-        write_chains(time.monotonic() + CHAIN_BUDGET_S - TRACE_LOCK_S)
+        write_chains(min(until, time.monotonic() + CHAIN_BUDGET_S), names)
     except Exception:
         pass
 
 
-def write_chains(until):
-    """One line for each file, and the file goes first, so two hooks at once never write one end twice: when runs.log cannot
-    be written after that, the line is lost.
-
-    The last file is begun early enough for the wait for the lock of runs.log. Only own files count for the limit."""
+def write_chains(until, names):
+    """One line for each file, and only own files count for the limit."""
     root = get_state_root()
     folder = None if root is None else os.path.join(root, OWN_STAGES_FOLDER)
     if folder is None or not os.path.isdir(folder) or os.path.islink(folder):
         return
     written = 0
-    for name in sorted(os.listdir(folder)):
-        if written == CHAIN_LIMIT or time.monotonic() >= until:
+    for name in find_names(folder) if names is None else names:
+        if written == CHAIN_LIMIT or time.monotonic() + TRACE_LOCK_S >= until:
             return
-        if CHAIN_NAME.fullmatch(name) and write_chain(os.path.join(folder, name)):
+        if CHAIN_NAME.fullmatch(name) and write_chain(os.path.join(folder, name), until):
             written += 1
 
 
-def write_chain(path):
-    """Whether a line was written."""
+def find_names(folder):
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            yield entry.name
+
+
+def write_chain(path, until):
+    """Whether a line was written. The file goes first, so two hooks at once never write one end twice; it goes only when
+    the wait for the lock of runs.log still fits, and when the log cannot be written after that, the line is lost."""
     began = time.monotonic()
     state, data = get_small_json(path, STAGE_LIMIT)
     seen = find_chain(data) if state == "ok" else None
     is_own = seen is not None and is_own_config(data)
     if not is_own and is_younger(path, CHAIN_WRITE_S if seen is None else CHAIN_AGE_S):
+        return False
+    if time.monotonic() + TRACE_LOCK_S >= until:
         return False
     try:
         os.unlink(path)

@@ -61,8 +61,6 @@ export const REASONS = {
   reloaded: 'plugin reloaded',
   sessionChanged: 'session changed',
   notStarted: 'the anchor command did not start a turn',
-  notRun: 'the command did not run',
-  stopped: 'the turn was stopped',
 }
 export const TRIGGERS = {
   restart: 'restart',
@@ -320,12 +318,10 @@ export const getRestartFailedLine = (reason, isRetry = false) =>
   `not cleared, because the session was not saved: ${reason}. ` +
   (isRetry ? 'It is anchored again at the end of the next turn; type /hats:restart to clear it too.' : 'Type /hats:restart to try again.')
 
-export const getRestartLostLine = reason => `the restart was given up: ${reason}. The session is not cleared; type /hats:restart to try again.`
+export const RESTART_RELOADED_LINE = `the restart was given up: ${REASONS.reloaded}. The session is not cleared; type /hats:restart to try again.`
 
 export const getRestartStoppedLine = isSaved =>
   `the restart was stopped: ${isSaved ? 'the note was saved' : 'the note was not saved'}, and the session is not cleared. Type /hats:restart to try again.`
-
-export const RESTART_WAITING_LINE = 'saved; the session is cleared after your /hats:restart.'
 
 export const RESTART_REFUSED_LINE =
   'the plugin is not sure that your own message asked for this restart, so the session will only be saved. Type /hats:restart to clear it too.'
@@ -695,7 +691,7 @@ export const createStageRecord = (state, now) => ({
   cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
   clear_trigger: state.clearTrigger ?? null,
   clear_checkpoint: state.clearCheckpoint ?? null,
-  restart_asked: state.isRestarting === true || (state.mark ?? null) !== null,
+  restart_asked: state.isRestarting === true,
 })
 
 const VOLATILE_FIELDS = [

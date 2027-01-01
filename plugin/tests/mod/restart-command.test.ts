@@ -13,6 +13,7 @@ import {
   STAGES,
   THRESHOLDS,
   createScene,
+  getOwnFile,
 } from './world.ts'
 import {
   CONTINUE_MESSAGE_CUT,
@@ -27,8 +28,8 @@ import {
   RESTART_CLEARING_LINE,
   RESTART_REFUSED_LINE,
   RESTART_REFUSED_TEXT,
+  RESTART_RELOADED_LINE,
   RESTART_STARTED_TEXT,
-  RESTART_WAITING_LINE,
   STOPPED,
   findKeptOutcome,
   getClearRefusal,
@@ -37,7 +38,6 @@ import {
   getMissingReason,
   getRestartFailedLine,
   getRestartKeptLine,
-  getRestartLostLine,
   getRestartStoppedLine,
   getWakeReason,
 } from '../../hooks/thresholds.js'
@@ -90,38 +90,24 @@ const getChains = (scene: any) =>
       return chain
     })
 
+const getOwn = (scene: any) => scene.world.getStage(getOwnFile(SESSION))
+
 const getSent = (scene: any) =>
   scene.world.prompts.filter((prompt: any) => prompt.origin?.asUser === true).map((prompt: any) => prompt.text)
 
-const submit = ($: any, text: string, fields: Record<string, unknown> = {}) =>
-  $.prompt.submit({ text, wait: false, origin: COMPOSER, ...fields })
-
-let rowCount = 0
-
-const row = ($: any, door: string, text: string, origin: unknown = COMPOSER) => {
-  rowCount += 1
-
-  return $.session.append({ door, origin, uuid: `row-${rowCount}`, message: { type: 'user', role: 'user', content: [{ type: 'text', text }] } })
+const sayInTurn = async (scene: any, turnId: string | null, text = WORD, origin: unknown = COMPOSER) => {
+  await scene.send(text, { turnId, origin })
+  await scene.deliver()
 }
 
-const rowOfCommand = ($: any, name = 'hats:restart') =>
-  row($, 'command', `<command-message>${name}</command-message>\n<command-name>/${name}</command-name>`)
-
-const queueTyped = ($: any, turnId: string | null, text = TYPED) => submit($, text, { command: getCommand(text), turnId })
-
-const sayInTurn = async ($: any, turnId: string | null, text = WORD) => {
-  await submit($, text, { turnId })
-  await row($, 'delivery', text)
-}
-
-const startTyped = async ($: any, scene: any, text = TYPED, fields: Record<string, unknown> = {}) => {
-  await submit($, text, { command: getCommand(text), ...fields })
+const startTyped = async (scene: any, text = TYPED, fields: Record<string, unknown> = {}) => {
+  await scene.send(text, { command: getCommand(text), ...fields })
 
   return scene.startTurn(30, undefined, text)
 }
 
-const startWord = async ($: any, scene: any, text = WORD, origin: unknown = COMPOSER) => {
-  await submit($, text, { origin })
+const startWord = async (scene: any, text = WORD, origin: unknown = COMPOSER) => {
+  await scene.send(text, { origin })
   const turnId = await scene.startTurn(30, undefined, text)
   const out = await scene.callTool(30, SKILL)
 
@@ -171,7 +157,7 @@ describe('the restart command of the user', () => {
       const scene = createScene($, { on })
       await begin(scene, { warn_percent: 80, save_percent: 90, after_save: after })
 
-      await finish(scene, await startTyped($, scene), getSteps(scene))
+      await finish(scene, await startTyped(scene), getSteps(scene))
 
       expectGoesOn(scene, TYPED)
       expect(scene.world.getStage()).toMatchObject({ stage: 'cleared', marker: MARKER, save_round: 0, percent: null, clear_trigger: 'restart' })
@@ -184,7 +170,7 @@ describe('the restart command of the user', () => {
     const scene = createScene($, { on })
     await begin(scene)
 
-    const { turnId } = await startWord($, scene)
+    const { turnId } = await startWord(scene)
     await finish(scene, turnId, getSteps(scene))
 
     expectGoesOn(scene, WORD)
@@ -194,7 +180,7 @@ describe('the restart command of the user', () => {
     const scene = createScene($, { on })
     await begin(scene)
 
-    const { turnId } = await startWord($, scene, WORD, { kind: 'bridge' })
+    const { turnId } = await startWord(scene, WORD, { kind: 'bridge' })
     await finish(scene, turnId, getSteps(scene))
 
     expectGoesOn(scene, WORD)
@@ -206,7 +192,7 @@ describe('the restart command of the user', () => {
       await begin(scene)
       const isTyped = text.startsWith('/')
 
-      const turnId = isTyped ? await startTyped($, scene, text) : (await startWord($, scene, text)).turnId
+      const turnId = isTyped ? await startTyped(scene, text) : (await startWord(scene, text)).turnId
       await finish(scene, turnId, getSteps(scene))
 
       expectGoesOn(scene, text)
@@ -214,22 +200,12 @@ describe('the restart command of the user', () => {
     })
   }
 
-  test('the turn names the command in another form: still bound', async ($, on) => {
-    const scene = createScene($, { on })
-    await begin(scene)
-    await submit($, TYPED, { command: getCommand(TYPED) })
-
-    await finish(scene, await scene.startTurn(30, undefined, '# Restart'), getSteps(scene))
-
-    expectGoesOn(scene, TYPED)
-  })
-
   test('the thresholds are off in this session: the command still clears', async ($, on) => {
     const scene = createScene($, { on })
     scene.world.modelWindow = 200000
     await begin(scene)
 
-    await finish(scene, await startTyped($, scene), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
 
     expect(scene.world.runs).toEqual(CLEAR_ONLY)
     expect(scene.world.getStage()).toMatchObject({ stage: 'cleared', marker: MARKER })
@@ -241,7 +217,7 @@ describe('the restart command of the user', () => {
     await begin(scene)
     await scene.endTurn(await scene.startTurn(10), { percent: 10 })
 
-    await finish(scene, await startTyped($, scene), getSteps(scene), { percent: 58 })
+    await finish(scene, await startTyped(scene), getSteps(scene), { percent: 58 })
 
     expectGoesOn(scene, TYPED)
   })
@@ -249,7 +225,7 @@ describe('the restart command of the user', () => {
   test('the model hears once, with the first tool output, that the plugin clears', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await startTyped($, scene)
+    await startTyped(scene)
 
     const first = await scene.runSteps()
     const second = await scene.runSteps()
@@ -261,7 +237,7 @@ describe('the restart command of the user', () => {
   test('a word inside another request, the skill not called: nothing starts', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, 'сделай перезапуск сервера')
+    await scene.send('сделай перезапуск сервера')
 
     await finish(scene, await scene.startTurn(30, undefined, 'сделай перезапуск сервера'), getSteps(scene))
 
@@ -274,7 +250,7 @@ describe('the restart command of the user', () => {
     test(`the call ${JSON.stringify(call)} is not the command`, async ($, on) => {
       const scene = createScene($, { on })
       await begin(scene)
-      await submit($, WORD)
+      await scene.send(WORD)
       const turnId = await scene.startTurn(30, undefined, WORD)
       await scene.callTool(30, call)
 
@@ -288,7 +264,7 @@ describe('the restart command of the user', () => {
   test('the Skill call was refused: nothing starts', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
     scene.world.nextToolAnswer = { deny: 'no' }
     await scene.callTool(30, SKILL)
@@ -304,7 +280,7 @@ describe('a restart that does not clear', () => {
     const scene = createScene($, { on })
     await begin(scene)
 
-    await finish(scene, await startTyped($, scene), [() => scene.runSteps()])
+    await finish(scene, await startTyped(scene), [() => scene.runSteps()])
 
     expect(scene.world.runs).toEqual([])
     expect(scene.world.logs).toEqual([getRestartFailedLine(REASONS.noMarker)])
@@ -315,7 +291,7 @@ describe('a restart that does not clear', () => {
     const scene = createScene($, { on })
     await begin(scene)
 
-    await finish(scene, await startTyped($, scene), getSteps(scene), { reason: 'aborted' })
+    await finish(scene, await startTyped(scene), getSteps(scene), { reason: 'aborted' })
 
     expect(scene.world.runs).toEqual([])
     expect(scene.world.logs).toEqual([getRestartStoppedLine(true)])
@@ -326,22 +302,19 @@ describe('a restart that does not clear', () => {
     test(`the user wrote while it saved, the command ${isTyped ? 'typed' : 'as a word'}`, async ($, on) => {
       const scene = createScene($, { on })
       await begin(scene)
-      const turnId = isTyped ? await startTyped($, scene) : (await startWord($, scene)).turnId
+      const turnId = isTyped ? await startTyped(scene) : (await startWord(scene)).turnId
 
-      await finish(scene, turnId, [...getSteps(scene), () => submit($, 'и ещё одно', { turnId })])
+      await finish(scene, turnId, [...getSteps(scene), () => scene.send('и ещё одно', { turnId })])
 
       expectKept(scene, getInputReason('composer'), 'kept-input')
     })
   }
 
-  test('a message that already waits behind the command counts as input', async ($, on) => {
+  test('a message between the command and its turn counts as input', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const first = await scene.startTurn(30)
-    await queueTyped($, first)
-    await submit($, 'и ещё одно', { turnId: first })
-    await scene.endTurn(first, { percent: 30 })
-    await rowOfCommand($)
+    await scene.send(TYPED, { command: getCommand(TYPED) })
+    await scene.send('и ещё одно')
 
     await finish(scene, await scene.startTurn(30, undefined, TYPED), getSteps(scene))
 
@@ -352,7 +325,7 @@ describe('a restart that does not clear', () => {
     const scene = createScene($, { on })
     await begin(scene)
 
-    await finish(scene, await startTyped($, scene), getSteps(scene, { tasks: BACKGROUND }))
+    await finish(scene, await startTyped(scene), getSteps(scene, { tasks: BACKGROUND }))
 
     expectKept(scene, getMissingReason(['b7x3k9']), 'kept-work-not-in-note')
   })
@@ -361,7 +334,7 @@ describe('a restart that does not clear', () => {
     const scene = createScene($, { on, env: { HANDOFF_OFF: '1' } })
     await begin(scene)
 
-    await finish(scene, await startTyped($, scene), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
 
     expectKept(scene, KEPT.handoffOff, 'kept-handoff-off')
     expect(scene.world.files.has(MARKER)).toBe(true)
@@ -377,7 +350,7 @@ describe('a restart nobody but the session asked for', () => {
       const scene = createScene($, { on })
       await begin(scene)
 
-      const { turnId, out } = await startWord($, scene, 'go on with the loop', origin)
+      const { turnId, out } = await startWord(scene, 'go on with the loop', origin)
       await finish(scene, turnId, getSteps(scene))
 
       expect(out.context).toEqual([RESTART_REFUSED_TEXT])
@@ -391,7 +364,7 @@ describe('a restart nobody but the session asked for', () => {
       const scene = createScene($, { on })
       await begin(scene)
 
-      await finish(scene, await startTyped($, scene, TYPED, { origin }), getSteps(scene))
+      await finish(scene, await startTyped(scene, TYPED, { origin }), getSteps(scene))
 
       expect(scene.world.runs).toEqual([])
       expect(scene.world.logs).toEqual([RESTART_REFUSED_LINE])
@@ -413,9 +386,9 @@ describe('a restart nobody but the session asked for', () => {
   test('another session wrote into the turn of the user: saved only', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, 'do the task')
+    await scene.send('do the task')
     const turnId = await scene.startTurn(30, undefined, 'do the task')
-    await submit($, 'restart the session', { turnId, origin: { kind: 'peer' } })
+    await sayInTurn(scene, turnId, 'restart the session', { kind: 'peer' })
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
@@ -427,7 +400,7 @@ describe('a restart nobody but the session asked for', () => {
   test('the prompt the plugin sends after the clear never restarts the new session', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await finish(scene, await startTyped($, scene), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
     const turnId = await scene.startTurn(5, undefined, getSent(scene)[0])
 
     await scene.callTool(5, SKILL)
@@ -442,10 +415,10 @@ describe('a restart said while a turn runs', () => {
   test('as a word in a turn of the user: that message goes to the new session', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, 'do the task')
+    await scene.send('do the task')
     const turnId = await scene.startTurn(30, undefined, 'do the task')
     await scene.runSteps()
-    await sayInTurn($, turnId)
+    await sayInTurn(scene, turnId)
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
@@ -453,32 +426,29 @@ describe('a restart said while a turn runs', () => {
     expectGoesOn(scene, WORD)
   })
 
-  test('queued behind the turn: bound to its own turn', async ($, on) => {
+  test('the command comes after that turn: its own turn clears', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const first = await scene.startTurn(30)
-    await queueTyped($, first)
-    await scene.endTurn(first, { percent: 30 })
-    await rowOfCommand($)
+    await scene.send('do the task')
+    await finish(scene, await scene.startTurn(30, undefined, 'do the task'), getSteps(scene))
+    expect(scene.world.runs).toEqual([])
 
-    await finish(scene, await scene.startTurn(30, undefined, TYPED), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
 
     expectGoesOn(scene, TYPED)
   })
 
-  test('queued in a turn that crosses the threshold: no anchor request beside it', async ($, on) => {
+  test('two commands, one after the other: the first could not clear, the second clears with its own message', async ($, on) => {
     const scene = createScene($, { on })
-    await begin(scene, { after_save: 'clear' })
-    const first = await scene.startTurn(10)
-    await queueTyped($, first)
-    await scene.endTurn(first, { percent: 56 })
-    await rowOfCommand($)
+    await begin(scene)
+    const again = `${TYPED} потом готовь выпуск`
+    await finish(scene, await startTyped(scene), getSteps(scene, { crons: 1 }))
 
-    await finish(scene, await scene.startTurn(56, undefined, TYPED), getSteps(scene), { percent: 58 })
+    await finish(scene, await startTyped(scene, again), getSteps(scene))
 
     expect(scene.world.runs).toEqual(CLEAR_ONLY)
-    expect(getSent(scene)).toEqual([getRestartContinueText(TYPED)])
-    expect(getChains(scene).length).toBe(1)
+    expect(getSent(scene)).toEqual([getRestartContinueText(again)])
+    expect(getChains(scene).map((chain: any) => chain.outcome)).toEqual(['kept-wake-ups', 'continued'])
   })
 })
 
@@ -488,7 +458,7 @@ describe('the threshold already asked to anchor', () => {
     useFile(scene, { after_save: 'clear' })
     await scene.askToAnchor()
 
-    const turnId = await startTyped($, scene)
+    const turnId = await startTyped(scene)
     const dropped = await scene.ownAnchor()
     await finish(scene, turnId, getSteps(scene), { percent: 58 })
 
@@ -503,7 +473,7 @@ describe('the threshold already asked to anchor', () => {
     useFile(scene)
     await scene.askToAnchor()
     const say = async () => {
-      await sayInTurn($, scene.world.lastTurnId)
+      await sayInTurn(scene, scene.world.lastTurnId)
       await scene.callTool(57, SKILL)
     }
 
@@ -514,20 +484,47 @@ describe('the threshold already asked to anchor', () => {
     expect(getChains(scene).map((chain: any) => chain.trigger)).toEqual(['restart'])
   })
 
-  test('the command waits behind the anchor turn: that turn only saves, the command clears', async ($, on) => {
+  test('a save before the word in the anchor turn does not count, also in the same second', async ($, on) => {
     const scene = createScene($, { on })
     useFile(scene, { after_save: 'clear' })
     await scene.askToAnchor()
-    const queue = () => queueTyped($, scene.world.lastTurnId)
+    const say = async () => {
+      await scene.send(WORD, { turnId: scene.world.lastTurnId })
+      await scene.deliver()
+      await $.tool.call(SKILL)
+    }
 
-    await scene.runAnchorTurn({ steps: [...getSteps(scene), queue] })
+    await scene.runAnchorTurn({ steps: [...getSteps(scene), say, () => scene.runSteps(), async () => scene.setSnapshot()] })
+
     expect(scene.world.runs).toEqual(['hats:anchor'])
-    expect(scene.world.logs.at(-1)).toBe(RESTART_WAITING_LINE)
-    await rowOfCommand($)
-    await finish(scene, await scene.startTurn(58, undefined, TYPED), getSteps(scene), { percent: 58 })
+    expect(scene.world.logs.at(-1)).toBe(getRestartFailedLine(REASONS.noMarker, true))
+    expect(getChains(scene)).toEqual([expect.objectContaining({ trigger: 'restart', outcome: 'kept-not-saved' })])
+  })
+
+  test('a note written before the word and only saved again after it does not count', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene, { after_save: 'clear' })
+    await scene.askToAnchor()
+    const say = async () => {
+      await sayInTurn(scene, scene.world.lastTurnId)
+      await scene.callTool(57, SKILL)
+    }
+
+    await scene.runAnchorTurn({ steps: [...getSteps(scene), say, scene.runSave, () => scene.runSteps(), async () => scene.setSnapshot()] })
+
+    expect(scene.world.runs).toEqual(['hats:anchor'])
+    expect(scene.world.logs.at(-1)).toBe(getRestartFailedLine(REASONS.notRewritten, true))
+  })
+
+  test('the command taken back from the queue never comes: the threshold clears as usual', async ($, on) => {
+    const scene = createScene($, { on })
+    useFile(scene, { after_save: 'clear' })
+    await scene.askToAnchor()
+
+    await scene.runAnchorTurn({ steps: getSteps(scene) })
 
     expect(scene.world.runs).toEqual(['hats:anchor', 'clear'])
-    expect(getChains(scene).map((chain: any) => [chain.trigger, chain.outcome])).toEqual([['restart', 'continued']])
+    expect(getChains(scene).map((chain: any) => [chain.trigger, chain.outcome])).toEqual([['threshold', 'continued']])
   })
 })
 
@@ -541,7 +538,7 @@ describe('which message is the word', () => {
   test('the skill called after another tool in the turn of the user: refused', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
     await scene.callTool(30, { tool: 'Read', file_path: '/w/README.md' })
     await scene.callTool(30, SKILL)
@@ -552,9 +549,9 @@ describe('which message is the word', () => {
   test('a second message before the call: refused', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
-    await sayInTurn($, turnId, 'нет, подожди')
+    await sayInTurn(scene, turnId, 'нет, подожди')
     await scene.callTool(30, SKILL)
 
     await refuse(scene, turnId)
@@ -563,10 +560,10 @@ describe('which message is the word', () => {
   test('a second message that was dropped does not stand in the way', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
     scene.world.dropNextPrompt = 'no'
-    await submit($, 'нет, подожди', { turnId })
+    await scene.send('нет, подожди', { turnId })
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
@@ -578,9 +575,8 @@ describe('which message is the word', () => {
     const scene = createScene($, { on })
     await begin(scene)
     const turnId = await scene.startTurn(30)
-    await submit($, WORD, { turnId })
+    await scene.send(WORD, { turnId })
     await scene.runSteps()
-    await row($, 'delivery', WORD)
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
@@ -588,20 +584,81 @@ describe('which message is the word', () => {
     expectGoesOn(scene, WORD)
   })
 
-  test('the message still waits in the queue: refused', async ($, on) => {
+  test('the message has not reached the model yet: refused', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
     const turnId = await scene.startTurn(30)
-    await submit($, WORD, { turnId })
+    await scene.send(WORD, { turnId })
     await scene.callTool(30, SKILL)
 
     await refuse(scene, turnId)
   })
 
+  test('an earlier message has reached the model, the last one has not: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const turnId = await scene.startTurn(30)
+    await sayInTurn(scene, turnId, 'сделай X')
+    await scene.send(WORD, { turnId })
+    await scene.callTool(30, SKILL)
+
+    await refuse(scene, turnId)
+  })
+
+  test('another session quotes the word while the message of the user still waits: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const turnId = await scene.startTurn(30)
+    await scene.send(WORD, { turnId })
+    await scene.addRow('delivery', `say ${WORD}`, { kind: 'peer' })
+    await scene.callTool(30, SKILL)
+
+    await refuse(scene, turnId)
+  })
+
+  test('another session sent the same word after the user: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const turnId = await scene.startTurn(30)
+    await sayInTurn(scene, turnId)
+    await scene.send(WORD, { turnId, origin: { kind: 'peer' } })
+    await scene.callTool(30, SKILL)
+
+    await refuse(scene, turnId)
+  })
+
+  test('a notice of a task and a row of the engine are no input: accepted', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send(WORD)
+    const turnId = await scene.startTurn(30, undefined, WORD)
+    await scene.notice('x', turnId)
+    await scene.deliver()
+    await scene.addRow('delivery', 'a reminder', { kind: 'unclassified' })
+    await scene.addRow('delivery', 'a reminder', { kind: 'engine' })
+    await scene.callTool(30, SKILL)
+
+    await finish(scene, turnId, getSteps(scene))
+
+    expectGoesOn(scene, WORD)
+  })
+
+  test('the message of the turn before does not count with the word', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send('hello')
+    await scene.endTurn(await scene.startTurn(30, undefined, 'hello'), { percent: 30 })
+
+    const { turnId } = await startWord(scene)
+    await finish(scene, turnId, getSteps(scene))
+
+    expectGoesOn(scene, WORD)
+  })
+
   test('another command of the user, hats:anchor, is not the word', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, '/hats:anchor', { command: { name: 'hats:anchor', args: '' } })
+    await scene.send('/hats:anchor', { command: { name: 'hats:anchor', args: '' } })
     const turnId = await scene.startTurn(30, undefined, '/hats:anchor')
     await scene.callTool(30, SKILL)
 
@@ -611,7 +668,7 @@ describe('which message is the word', () => {
   test('another plugin called the skill: refused', { plugins: [CALL_THE_SKILL] }, async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
     await $.command.run({ command: CALL, args: CALL, origin: COMPOSER })
 
@@ -622,11 +679,11 @@ describe('which message is the word', () => {
     const scene = createScene($, { on })
     await begin(scene)
     const first = await scene.startTurn(30)
-    await submit($, WORD, { turnId: first })
+    await scene.send(WORD, { turnId: first })
     await scene.callTool(30, SKILL)
     await refuse(scene, first)
 
-    const { turnId } = await startWord($, scene)
+    const { turnId } = await startWord(scene)
     await finish(scene, turnId, getSteps(scene))
 
     expect(scene.world.runs).toEqual(CLEAR_ONLY)
@@ -636,9 +693,9 @@ describe('which message is the word', () => {
   test('a message typed while the skill was being called counts as input', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, WORD)
+    await scene.send(WORD)
     const turnId = await scene.startTurn(30, undefined, WORD)
-    scene.world.onTool = () => submit($, 'стой', { turnId })
+    scene.world.onTool = () => scene.send('стой', { turnId })
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
@@ -647,212 +704,119 @@ describe('which message is the word', () => {
   })
 })
 
-describe('a command that waits in the queue', () => {
-  const queueAndTakeBack = async ($: any, scene: any) => {
-    await begin(scene)
-    const first = await scene.startTurn(30)
-    await queueTyped($, first)
-    await scene.endTurn(first, { percent: 30 })
+describe('a command and the turn it belongs to', () => {
+  const expectNothing = (scene: any) => {
+    expect(scene.world.runs).toEqual([])
+    expect(getChains(scene)).toEqual([])
   }
-  const LOST = [expect.objectContaining({ trigger: 'restart', session: null, checkpoint_id: null, outcome: 'kept-not-saved' })]
 
-  test('taken back, then a turn without a text that saves: not cleared, one line', async ($, on) => {
-    const scene = createScene($, { on })
-    await queueAndTakeBack($, scene)
-
-    await finish(scene, await scene.startTurn(30, undefined, ''), getSteps(scene))
-
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([getRestartLostLine(REASONS.notRun)])
-    expect(getChains(scene)).toEqual(LOST)
-  })
-
-  test('taken back, then a turn of a notice that saves: not cleared, and the mark goes with the next turn', async ($, on) => {
-    const scene = createScene($, { on })
-    await queueAndTakeBack($, scene)
-    await scene.notice('x')
-
-    await finish(scene, await scene.startTurn(30, undefined, 'x'), getSteps(scene))
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([])
-    await finish(scene, await scene.startTurn(30, undefined, ''), getSteps(scene))
-
-    expect(scene.world.runs).toEqual([])
-    expect(getChains(scene)).toEqual(LOST)
-  })
-
-  test('taken back, then a message of the user: given up because of that input', async ($, on) => {
-    const scene = createScene($, { on })
-    await queueAndTakeBack($, scene)
-    await submit($, 'do the task')
-
-    await finish(scene, await scene.startTurn(30, undefined, 'do the task'), getSteps(scene))
-
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([getRestartLostLine(getInputReason('composer'))])
-    expect(getChains(scene)).toEqual([expect.objectContaining({ outcome: 'kept-input' })])
-  })
-
-  test('behind an earlier message of the user: waits for its own turn', async ($, on) => {
-    const scene = createScene($, { on })
-    await begin(scene)
-    const first = await scene.startTurn(30)
-    await submit($, 'do the task', { turnId: first })
-    await queueTyped($, first)
-    await scene.endTurn(first, { percent: 30 })
-    await row($, 'prompt', 'do the task')
-    await scene.endTurn(await scene.startTurn(30, undefined, 'do the task'), { percent: 30 })
-    const turnId = await scene.startTurn(30, undefined, TYPED)
-    await rowOfCommand($)
-
-    await finish(scene, turnId, getSteps(scene))
-
-    expectGoesOn(scene, TYPED)
-  })
-
-  test('another command of the user does not take its place', async ($, on) => {
-    const scene = createScene($, { on })
-    await queueAndTakeBack($, scene)
-    await rowOfCommand($, 'hats:anchor')
-
-    await finish(scene, await scene.startTurn(30, undefined, '/hats:anchor'), getSteps(scene))
-
-    expect(scene.world.runs).toEqual([])
-    expect(getChains(scene)).toEqual(LOST)
-  })
-
-  test('Esc in the turn before it takes the mark away', async ($, on) => {
-    const scene = createScene($, { on })
-    await begin(scene)
-    const first = await scene.startTurn(30)
-    await queueTyped($, first)
-    await scene.endTurn(first, { percent: 30, reason: 'aborted' })
-    await rowOfCommand($)
-
-    await finish(scene, await scene.startTurn(30, undefined, TYPED), getSteps(scene))
-
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([getRestartLostLine(REASONS.stopped)])
-    expect(getChains(scene)).toEqual([expect.objectContaining({ outcome: 'kept-stopped' })])
-  })
-
-  test('the command was dropped: no mark, and the next save clears nothing', async ($, on) => {
+  test('the command was dropped: the next save clears nothing', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
     scene.world.dropNextPrompt = 'no'
-    await submit($, TYPED, { command: getCommand(TYPED) })
+    await scene.send(TYPED, { command: getCommand(TYPED) })
+
+    await finish(scene, await scene.startTurn(30), getSteps(scene))
+
+    expectNothing(scene)
+    expect(scene.world.logs).toEqual([])
+  })
+
+  test('the turn of the command did not start: forgotten at the end of another turn', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const first = await scene.startTurn(30)
+    await scene.send(TYPED, { command: getCommand(TYPED) })
+    await scene.endTurn(first, { percent: 30 })
+
+    await finish(scene, await scene.startTurn(30), getSteps(scene))
+
+    expectNothing(scene)
+  })
+
+  test('the turn of the command did not start: forgotten when the session starts', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send(TYPED, { command: getCommand(TYPED) })
+    await scene.start()
+
+    await finish(scene, await scene.startTurn(30), getSteps(scene))
+
+    expectNothing(scene)
+  })
+
+  test('the turn after the one of the command is an ordinary one', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await finish(scene, await startTyped(scene), [() => scene.runSteps()])
 
     await finish(scene, await scene.startTurn(30), getSteps(scene))
 
     expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([])
-    expect(getChains(scene)).toEqual([])
   })
 
-  test('typed at the very start of a turn of a notice: that turn saves only, its own turn clears', async ($, on) => {
+  test('the command of a loop right before the one of the user: its turn clears nothing, the turn of the user clears', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await scene.notice('x')
-    await submit($, TYPED, { command: getCommand(TYPED) })
-    const first = await scene.startTurn(30, undefined, 'x')
-    await row($, 'delivery', 'a row of another sender', { kind: 'peer' })
-    await finish(scene, first, getSteps(scene))
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([])
+    await finish(scene, await startTyped(scene, TYPED, { origin: LOOP }), getSteps(scene))
+    expectNothing(scene)
 
-    await finish(scene, await scene.startTurn(30, undefined, TYPED), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
 
-    expectGoesOn(scene, TYPED)
+    expect(scene.world.runs).toEqual(CLEAR_ONLY)
+    expect(getChains(scene).map((chain: any) => chain.outcome)).toEqual(['continued'])
   })
 
-  test('typed when the anchor of the threshold already stands first: that turn saves, the command clears', async ($, on) => {
-    const scene = createScene($, { on })
-    useFile(scene, { after_save: 'clear' })
-    await scene.askToAnchor()
-    await scene.ownAnchor()
-    await submit($, TYPED, { command: getCommand(TYPED) })
-    await finish(scene, await scene.startTurn(56, undefined, '/hats:anchor'), getSteps(scene), { percent: 58 })
-    expect(scene.world.runs).toEqual(['hats:anchor'])
-    expect(scene.world.logs.at(-1)).toBe(RESTART_WAITING_LINE)
-    await rowOfCommand($)
-
-    await finish(scene, await scene.startTurn(58, undefined, TYPED), getSteps(scene), { percent: 58 })
-
-    expect(scene.world.runs).toEqual(['hats:anchor', 'clear'])
-    expect(getChains(scene).map((chain: any) => [chain.trigger, chain.outcome])).toEqual([['restart', 'continued']])
-  })
-
-  test('queued twice: the turn of the first saves, the turn of the second clears with its message', async ($, on) => {
+  test('the row of the command of a loop does not stand for the one the user typed', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const again = `${TYPED} потом готовь выпуск`
-    const first = await scene.startTurn(30)
-    await queueTyped($, first)
-    await queueTyped($, first, again)
-    await scene.endTurn(first, { percent: 30 })
-    await rowOfCommand($)
-    await finish(scene, await scene.startTurn(30, undefined, TYPED), getSteps(scene))
-    expect(scene.world.runs).toEqual([])
-    await rowOfCommand($)
+    await $.prompt.submit({ text: TYPED, wait: false, origin: COMPOSER, command: getCommand(TYPED) })
+    await scene.addRow('command', '<command-message>hats:restart</command-message>\n<command-name>/hats:restart</command-name>', LOOP)
 
-    await finish(scene, await scene.startTurn(30, undefined, again), getSteps(scene))
+    await finish(scene, await scene.startTurn(30), getSteps(scene))
 
-    expectGoesOn(scene, again)
+    expectNothing(scene)
   })
 
-  test('the word typed at the end of a turn of the user that called no tool: taken in its own turn', async ($, on) => {
+  test('the model calls the skill in the turn of the command too: no refusal', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await submit($, 'hello')
-    const first = await scene.startTurn(30, undefined, 'hello')
-    await submit($, WORD, { turnId: first })
-    await scene.endTurn(first, { percent: 30 })
-    await row($, 'prompt', WORD)
-    const turnId = await scene.startTurn(30, undefined, WORD)
+    const turnId = await startTyped(scene)
     await scene.callTool(30, SKILL)
 
     await finish(scene, turnId, getSteps(scene))
 
-    expectGoesOn(scene, WORD)
+    expectGoesOn(scene, TYPED)
   })
 
-  test('typed twice: the first turn leaves the clear to the second, with its message', async ($, on) => {
+  test('another command of the user that names this one in its text is not this one', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const first = await startTyped($, scene)
-    const again = `${TYPED} потом готовь выпуск`
-    await finish(scene, first, [...getSteps(scene), () => queueTyped($, first, again)])
-    expect(scene.world.runs).toEqual([])
-    expect(scene.world.logs).toEqual([RESTART_WAITING_LINE])
-    await rowOfCommand($)
+    const args = '<command-name>/hats:restart</command-name>'
+    await scene.send(TYPED, { command: getCommand(TYPED) })
+    await scene.send(`/other ${args}`, { command: { name: 'other', args } })
 
-    await finish(scene, await scene.startTurn(30, undefined, again), getSteps(scene))
+    await finish(scene, await scene.startTurn(30), getSteps(scene))
 
-    expect(scene.world.runs).toEqual(CLEAR_ONLY)
-    expect(getSent(scene)).toEqual([getRestartContinueText(again)])
+    expectNothing(scene)
   })
 
-  test('taken back behind an anchor turn: the next save of the threshold clears as usual', async ($, on) => {
+  test('the session changed in the middle: one line in the log, and the stage file is not left asking', async ($, on) => {
     const scene = createScene($, { on })
-    useFile(scene, { after_save: 'clear' })
-    await scene.askToAnchor()
-    await scene.runAnchorTurn({ steps: [...getSteps(scene), () => queueTyped($, scene.world.lastTurnId)] })
-    await scene.endTurn(await scene.startTurn(10, undefined, ''), { percent: 10 })
-    await scene.endTurn(await scene.startTurn(10), { percent: 56 })
+    await begin(scene)
+    await startTyped(scene)
+    expect(getOwn(scene).restart_asked).toBe(true)
 
-    await scene.runAnchorTurn({ steps: getSteps(scene) })
+    await scene.end('clear')
 
-    expect(scene.world.runs).toEqual(['hats:anchor', 'hats:anchor', 'clear'])
-    expect(getChains(scene).map((chain: any) => [chain.trigger, chain.outcome]).sort()).toEqual([
-      ['restart', 'kept-not-saved'],
-      ['threshold', 'continued'],
-    ])
+    expect(getOwn(scene).restart_asked).toBe(false)
+    expect(getChains(scene)).toEqual([expect.objectContaining({ trigger: 'restart', from_session: SESSION, session: null, checkpoint_id: null, outcome: 'kept-session-changed' })])
   })
 
   test('the plugin reloaded: one line with the reason, the message is not in the stage file, and no second line', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await startTyped($, scene, `${TYPED} секрет`)
+    await startTyped(scene, `${TYPED} секрет`)
     const written = scene.world.writes.map((write: any) => write.text).join('')
     expect(written).toContain('"restart_asked": true')
     expect(written).not.toContain('секрет')
@@ -860,7 +824,7 @@ describe('a command that waits in the queue', () => {
     await scene.start()
     await scene.start()
 
-    expect(scene.world.logs).toEqual([getRestartLostLine(REASONS.reloaded)])
+    expect(scene.world.logs).toEqual([RESTART_RELOADED_LINE])
     expect(getChains(scene)).toEqual([expect.objectContaining({ trigger: 'restart', checkpoint_id: null, outcome: 'kept-plugin-reloaded' })])
   })
 })
@@ -872,7 +836,7 @@ describe('the command and the clear of the threshold', () => {
     await scene.askToAnchor()
     await scene.runAnchorTurn({ steps: getSteps(scene) })
 
-    await finish(scene, await startTyped($, scene), getSteps(scene), { percent: 58 })
+    await finish(scene, await startTyped(scene), getSteps(scene), { percent: 58 })
     await scene.releaseClear()
     await scene.world.clock.advance(2000)
 
@@ -882,24 +846,6 @@ describe('the command and the clear of the threshold', () => {
       ['restart', 'continued'],
       ['threshold', 'kept-input'],
     ])
-  })
-
-  test('the word inside the anchor turn keeps an earlier input of another session', async ($, on) => {
-    const scene = createScene($, { on })
-    useFile(scene, { after_save: 'clear' })
-    await scene.askToAnchor()
-    const say = async () => {
-      await submit($, 'from elsewhere', { turnId: scene.world.lastTurnId, origin: { kind: 'peer' } })
-      await row($, 'delivery', 'from elsewhere', { kind: 'peer' })
-      await scene.runSteps()
-      await sayInTurn($, scene.world.lastTurnId)
-      await scene.callTool(57, SKILL)
-    }
-
-    await scene.runAnchorTurn({ steps: [say, ...getSteps(scene)] })
-
-    expect(scene.world.runs).toEqual(['hats:anchor'])
-    expect(scene.world.logs.at(-1)).toBe(getRestartKeptLine(getInputReason('peer')))
   })
 
   test('the model calls the skill in an anchor turn that clears anyway: no refusal', async ($, on) => {
@@ -918,7 +864,7 @@ describe('the command and the clear of the threshold', () => {
     useFile(scene)
     await scene.askToAnchor()
 
-    await finish(scene, await startTyped($, scene), [() => scene.runSteps()], { percent: 58 })
+    await finish(scene, await startTyped(scene), [() => scene.runSteps()], { percent: 58 })
 
     expect(scene.world.logs.at(-1)).toBe(getRestartFailedLine(REASONS.noMarker, true))
   })
@@ -928,7 +874,7 @@ describe('the prompt names the work that ended while the session saved', () => {
   test('a task whose notice came after the command', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const turnId = await startTyped($, scene)
+    const turnId = await startTyped(scene)
     const notice = '<task-notification>\n<task-id>b7x3k9</task-id>\n<output-file>/tmp/b7.output</output-file>\n<status>completed</status>\n</task-notification>'
 
     await finish(scene, turnId, [() => scene.notice(notice, turnId), ...getSteps(scene)])
@@ -941,7 +887,7 @@ describe('the prompt names the work that ended while the session saved', () => {
 describe('the end of a turn by the command in the log, after /clear', () => {
   const restart = async ($: any, scene: any) => {
     await begin(scene)
-    await finish(scene, await startTyped($, scene), getSteps(scene))
+    await finish(scene, await startTyped(scene), getSteps(scene))
     await scene.world.clock.advance(7000)
   }
   const setLater = (scene: any, set: () => void) => {
@@ -979,7 +925,7 @@ describe('the end of a turn by the command in the log, after /clear', () => {
   test('cleared-not-continued, when the own hook never saw /clear', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    const turnId = await startTyped($, scene)
+    const turnId = await startTyped(scene)
     scene.world.onBoxRead = async count => {
       if (count === 1) await scene.start(false)
     }
@@ -1056,7 +1002,7 @@ describe('the line of a clear chain', () => {
     useFile(scene, { after_save: 'clear' })
     await scene.askToAnchor()
     await scene.runAnchorTurn({ steps: getSteps(scene) })
-    await submit($, 'hello')
+    await scene.send('hello')
     await scene.world.clock.advance(1000)
 
     expect(getChains(scene)).toEqual([expect.objectContaining({ session: NEXT_SESSION, outcome: 'cleared-other-input' })])
@@ -1074,7 +1020,7 @@ describe('the line of a clear chain', () => {
   test('holds no path, topic or text', async ($, on) => {
     const scene = createScene($, { on })
     await begin(scene)
-    await finish(scene, await startTyped($, scene, `${TYPED} секрет`), getSteps(scene))
+    await finish(scene, await startTyped(scene, `${TYPED} секрет`), getSteps(scene))
 
     const text = JSON.stringify(getChains(scene))
 
@@ -1094,7 +1040,7 @@ describe('the line of a clear chain', () => {
       }
       if (isRestart) {
         await scene.start()
-        await finish(scene, await startTyped($, scene), getSteps(scene))
+        await finish(scene, await startTyped(scene), getSteps(scene))
       } else {
         await scene.askToAnchor()
         await scene.runAnchorTurn({ steps: getSteps(scene) })

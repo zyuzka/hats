@@ -2,10 +2,10 @@ import {
   CHAIN_OUTCOMES,
   FAILED_TURN,
   REASONS,
+  RESTART_RELOADED_LINE,
   RELOADED_LINE,
   getFailedLine,
   getRestartFailedLine,
-  getRestartLostLine,
   getWarningText,
 } from './thresholds.js'
 import {
@@ -34,7 +34,10 @@ export async function endChain($, job) {
   const { state, reason } = job
   if (state.request === null && !isWaiting(state)) return
   const isLimitOnly = state.request !== null && !state.request.isWindow && !isWaiting(state)
+  const isRestart = state.request !== null && state.request.restart !== null
   state.request = null
+  if (isRestart) await noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.sessionChanged })
+  if (isRestart && isLimitOnly) await queueStage($, state)
   if (isLimitOnly) return
   if (state.drain !== null) state.drain.isWaiting = false
   setStage(state, { stage: 'interrupted', reason })
@@ -128,7 +131,7 @@ export async function restoreStage($, state) {
   if (saved.isRestartAsked) {
     await noteRestartEnd($, state, { outcome: CHAIN_OUTCOMES.reloaded })
     await queueStage($, state)
-    tellUser($, getRestartLostLine(REASONS.reloaded))
+    tellUser($, RESTART_RELOADED_LINE)
     return
   }
   await queueChanged($, state)

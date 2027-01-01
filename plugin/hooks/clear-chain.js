@@ -65,12 +65,6 @@ export const watchInputs = (later = null) => {
   tasks = new Map()
 }
 
-export const forgetInputs = later => {
-  foreign = later
-}
-
-export const getForeignReason = () => (foreign === null ? null : getInputReason(foreign))
-
 const findTag = (text, tag) => {
   const found = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)
 
@@ -99,15 +93,12 @@ const noteTasks = text => {
 export const noteInput = (origin, text) => {
   if (origin?.kind === TASK_NOTICE) {
     noteTasks(text)
-    return false
+    return
   }
   const kind = getInputKind(origin)
-  if (kind === null) return false
-  const isFirst = foreign === null
-  if (isFirst) foreign = kind
+  if (kind === null) return
+  if (foreign === null) foreign = kind
   if (chain !== null && chain.isCleared && chain.foreignAfter === null) chain.foreignAfter = kind
-
-  return isFirst
 }
 
 export const noteToolEnd = at => {
