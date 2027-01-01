@@ -431,6 +431,8 @@ const getTaskFields = task => ({
   description: getTaskText(task.description),
 })
 
+const TEAMMATE = 'teammate'
+
 const isSnapshotShape = (data, id) =>
   data !== null &&
   typeof data === 'object' &&
@@ -454,7 +456,7 @@ export const findSnapshot = (text, id) => {
     kind: 'snapshot',
     at: data.at_ms,
     ok: data.ok,
-    ids: data.tasks.map(task => task.id),
+    ids: data.tasks.filter(task => task.type !== TEAMMATE).map(task => task.id),
     crons: data.crons,
     tasks: data.tasks.map(getTaskFields),
   }

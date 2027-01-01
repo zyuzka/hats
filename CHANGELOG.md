@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **An idle teammate no longer stops the clear.** Claude Code calls a teammate of an agent team running for as long as it is
+  there, also when its work is long done, and after a `/clear` the session may not know it. So «перезапуск» and the automatic clear
+  said `background work not in the note` each time and kept the window. Now a teammate does not count as such work. It
+  outlives the clear, and its message still comes to the session.
 - **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
   the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
   restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
