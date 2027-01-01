@@ -18,6 +18,9 @@ what it shipped is folded into the single entry below, and public numbering star
   saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
 - **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
   which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
+- **After `claude --resume` and `/clear` you see where the note of that session is.** When the note was saved before the
+  session was opened again, the plugin said only that this Claude process has no anchor. Now the line also names the topic,
+  the save time and the path, so you can ask Claude to read it. The plugin does not give such a note to the model by itself.
 - **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
   before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
   and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the

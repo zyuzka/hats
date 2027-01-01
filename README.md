@@ -558,7 +558,10 @@ same way, then clears the session and goes on with the work: see "The restart co
 When a session starts, and after `/clear`, Claude Code shows one line from the plugin under its logo:
 `SessionStart:startup says: Hats handoff: …` (`SessionStart:clear says: …` after `/clear`). After
 `/clear` it names the anchor the session continues and its note, or says that the anchor already went
-to another session or that this Claude process has none; in a new session it lists the notes that
+to another session or that this Claude process has none. When you opened a session again with `claude --resume`
+and cleared it without a new save, its anchor belongs to another Claude process, and the plugin does not give it
+back by itself: the line names the topic, the save time and the path, so you can ask Claude to read it, and says
+when another session already got it. In a new session the line lists the notes that
 closed sessions left in this folder, or says there are none or that some could not be checked in
 time. A new Codex session in the folder shows the same list when the Codex plugin is installed too
 (see "The Codex note before compaction"). The line is for you only and does not reach the model (checked
