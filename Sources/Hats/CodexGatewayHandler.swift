@@ -120,6 +120,9 @@ final class CodexGatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             answer(context, .upgradeRequired, CodexHeldAnswer.refusal("this gateway speaks HTTP only"), close: true)
         case .sessionsAtRisk:
             answer(context, .ok, Data(server.sessionsAtRiskText.utf8), type: SessionsAtRisk.contentType)
+        case .forward(let path, _, _) where CodexGatewayKey.isCarried(by: head.headers):
+            server.journaling("codexGateway.keyRefused", ["path": path])
+            answer(context, .badRequest, CodexHeldAnswer.refusal(CodexGatewayKey.refusal))
         case .forward(let path, let query, _):
             let thread = head.headers.first(name: Self.threadHeader)
             if let thread, !thread.isEmpty { server.state.noteThread(thread) }
