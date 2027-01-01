@@ -64,8 +64,8 @@ final class SignInRenewalTests: OffMainCase {
         XCTAssertTrue(window.isOpen, line: line)
     }
 
-    private func finishSigningInToB() throws {
-        keychain.contents[own] = OwnerSamples.login("live-b", "q", "o1")
+    private func finishSigningInToB(with login: Data = OwnerSamples.login("live-b", "q", "o1")) throws {
+        keychain.contents[own] = login
         try setName(b, "q", "o1")
         runTheMainLoop(until: { store.activeID == b.id })
         XCTAssertEqual(token(of: b), "live-b")
@@ -74,9 +74,12 @@ final class SignInRenewalTests: OffMainCase {
     func testASignInWithNoRenewalStoresNothingMoreInTheEarlierHat() throws {
         try beginSigningIn(to: b)
         waitForReadings()
-        try finishSigningInToB()
+        XCTAssertEqual(profilesAsked.value, [], "the login has not changed")
+        try finishSigningInToB(with: OwnerSamples.login("live-b"))
+        waitForReadings()
 
         XCTAssertEqual(writesOfA, [])
+        XCTAssertNil(refusals.first)
         XCTAssertEqual(token(of: a), "live-a")
     }
 
@@ -189,10 +192,19 @@ final class SignInRenewalTests: OffMainCase {
         )
         try beginSigningIn(to: b)
         XCTAssertNil(ClaudeOwner.of(store.claudeHats.first { $0.id == a.id }?.identity))
-        owners.value = ["of-b": says(b), "of-a": says(a)]
-        keychain.contents[own] = OwnerSamples.login("of-b", "q", "o1")
-        waitForReadings()
-        XCTAssertEqual(writesOfA, [])
+        let stranger = TokenIdentity(
+            email: "stranger@b.com",
+            accountUUID: "z",
+            organizationUUID: nil,
+            organizationName: nil
+        )
+        owners.value = ["of-b": says(b), "of-a": says(a), "of-a-stranger": .identity(stranger)]
+        for token in ["of-b", "of-a-stranger"] {
+            keychain.contents[own] = OwnerSamples.login(token)
+            waitForReadings()
+            XCTAssertEqual(writesOfA, [], token)
+            XCTAssertNil(refusals.first, token)
+        }
 
         keychain.contents[own] = OwnerSamples.login("of-a", "p", "o1")
         runTheMainLoop(until: { token(of: a) == "of-a" })
@@ -253,6 +265,8 @@ final class SignInRenewalTests: OffMainCase {
         assertTheSignInGoesOn()
         anthropic.open()
         runTheMainLoop(until: { token(of: a) == "renewed-a" })
+        waitForReadings()
+        XCTAssertEqual(profilesAsked.value, ["renewed-a"], "the readings of the meantime asked nothing more")
     }
 
     func testALoginThatMovesDuringTheQuestionIsNotStored() throws {

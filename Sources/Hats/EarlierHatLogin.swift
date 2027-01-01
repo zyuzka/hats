@@ -27,11 +27,6 @@ final class EarlierHatLogin {
     func see(_ reading: LoginWatchReading) {
         guard !isKeeping, case .holding(let login) = reading.slot, login != settled,
               LiveLoginState.of(login).isHolding else { return }
-        let owner = CredentialPayload(raw: login).owner
-        guard ClaudeOwner.compare(owner, .of(hat.identity)) != .another else {
-            settled = login
-            return
-        }
         isKeeping = true
         keep(login, reading.identity) { [self] result in
             isKeeping = false

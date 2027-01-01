@@ -93,7 +93,7 @@ final class LoginWatchRun {
     private func apply(_ reading: LoginWatchReading) {
         let credentialMoved = LiveSlotNow.hasChanged(from: credentialBefore, to: reading.slot)
         let completed = watch.hasCompleted(identityNow: reading.identity, credentialMoved: credentialMoved)
-        if credentialMoved, !completed, !observedTheLogin { renewalSeen(reading) }
+        if credentialMoved, !completed { renewalSeen(reading) }
 
         guard !observedTheLogin, completed || windowClosedAt != nil else {
             return goOn(after: reading, completed: completed)
