@@ -50,6 +50,7 @@ final class SignInRun {
     var onMain: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
 
     var isRunning: Bool { process.isRunning }
+    var processID: Int32 { process.processIdentifier }
 
     func start(_ command: SignInCommand) throws {
         askedPath = command.executable

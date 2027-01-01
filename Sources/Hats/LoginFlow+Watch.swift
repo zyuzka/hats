@@ -21,7 +21,7 @@ extension LoginFlow {
             ),
             generation: generation,
             watch: LoginWatch(expecting: expecting, identityBefore: identityBefore),
-            deadline: Date().addingTimeInterval(15 * 60),
+            deadline: Date().addingTimeInterval(SignInProcess.longestWait),
             expecting: expecting,
             hat: hat,
             using: configuration,

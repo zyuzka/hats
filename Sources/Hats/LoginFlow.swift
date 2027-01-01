@@ -35,7 +35,7 @@ final class LoginFlow {
         window: SignInWindowFace = SignInWindow()
     ) {
         self.window = window
-        let inFlight = SignInInFlight()
+        let inFlight = SignInInFlight(after: .findSaved())
         self.store = store
         self.inFlight = inFlight
         let world = injected ?? .of(store: store, signIn: inFlight)
@@ -59,6 +59,10 @@ final class LoginFlow {
 
     func canStartALogin() -> Bool { !isStarting && !world.loginInFlight() }
 
+    var question: SignInInFlightQuestion {
+        !isStarting && inFlight.isOfAnEarlierLaunch ? .ofAnEarlierLaunch : .of(isPreparing: isStarting)
+    }
+
     func showTheSignInWindow() {
         guard let model else { return }
         window.show(model)
@@ -70,7 +74,10 @@ final class LoginFlow {
             Journal.log("signIn.abandonAsked")
             return
         }
-        guard isReplacing || inFlight.run?.isInFlight == true else { return resume() }
+        guard isReplacing || inFlight.run?.isInFlight == true else {
+            inFlight.stopTheEarlier()
+            return resume()
+        }
         afterTheSignInStops = resume
         Journal.log("signIn.abandonAsked")
         cancelTheSignIn()
