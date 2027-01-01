@@ -958,8 +958,8 @@ prompt says so. Pictures and other attachments do not go along. Background tasks
 the message, as in the automatic clear.
 
 Only your own message clears the session: typed here or sent through Remote Control. For the word, the plugin clears only
-when it is sure which message was the command: the model calls the skill before any other tool, and your message is the only
-one it got since its last tool call. Otherwise — also when a `/loop`, another session, another plugin or a notice of a
+when it is sure which message was the command: your message is the last one the model got, no other came with it, and the
+model either calls the skill before any other tool or passes the words of the command exactly as you wrote them. Otherwise — also when a `/loop`, another session, another plugin or a notice of a
 background task starts the command — one line says `the plugin is not sure that your own message asked for this restart, so
 the session will only be saved. Type /hats:restart to clear it too.` The typed command does not depend on this. You can type it
 while the session works: it runs in a turn of its own after that, and when you take it back from the queue, nothing happens.

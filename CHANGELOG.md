@@ -10,6 +10,9 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **«Перезапуск» works also when the model did something else first.** After a message such as «перезапуск, and I approve»
+  the model could write the approval down before it called the command, and then the plugin only saved the session. Now it
+  clears when the model passes the words of the command exactly as you wrote them in your last message.
 - **An idle teammate no longer stops the clear.** Claude Code calls a teammate of an agent team running for as long as it is
   there, also when its work is long done, and after a `/clear` the session may not know it. So «перезапуск» and the automatic clear
   said `background work not in the note` each time and kept the window. Now a teammate does not count as such work. It
