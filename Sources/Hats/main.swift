@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             popover.model.snapshot.showTheBanners(of: settings, keeping: nil)
         }
         attachTheShownLogin()
+        login.inFlight.endTheEarlierInTime()
         store.findRememberedLogin = { [weak self] in self?.settings.wornLogin }
         store.findSaidOwner = { [weak self] login in
             self?.usage.memory.owners.getIdentity(of: SeenLogin(token: login.accessToken, isWorn: true))
