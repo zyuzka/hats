@@ -127,6 +127,7 @@ final class LoginWatchRun {
         }
 
         let expired = WatchExpiry.hasExpired(now: Date(), deadline: deadline, windowClosedAt: windowClosedAt)
+
         guard !(observedTheLogin && windowClosedAt != nil), !expired else {
             finish()
             return
