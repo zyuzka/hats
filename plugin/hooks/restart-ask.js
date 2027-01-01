@@ -27,6 +27,7 @@ let waiting = []
 let typed = null
 let isCommandNext = false
 let rows = NO_ROWS
+let heard = null
 
 export const isFromUser = origin => USER_KINDS.includes(getInputKind(origin))
 
@@ -36,6 +37,7 @@ export const noteTurnOver = () => {
   typed = null
   isCommandNext = false
   rows = NO_ROWS
+  heard = null
 }
 
 export const notePrompt = e => {
@@ -79,11 +81,23 @@ export const noteRow = e => {
 
 export const findCommand = () => (isCommandNext ? typed : null)
 
-export const takeWord = () => {
+const WORDS_LIMIT = 60
+
+const getFolded = text => text.normalize('NFC').toLowerCase()
+
+const isQuotedIn = (message, words) => {
+  const quoted = typeof words === 'string' ? words.trim() : ''
+
+  return quoted !== '' && quoted.length <= WORDS_LIMIT && getFolded(message).includes(getFolded(quoted))
+}
+
+export const takeWord = e => {
   const { count, prompt } = rows
   rows = NO_ROWS
+  if (count > 0) heard = count === 1 && prompt?.isWord ? prompt : null
+  if (heard === null || heard !== last) return null
 
-  return count === 1 && prompt !== null && prompt === last && prompt.isWord ? prompt : null
+  return count === 1 || isQuotedIn(heard.message, e.args) ? heard : null
 }
 
 export const getLaterKind = ask => (last === ask ? null : last.kind)

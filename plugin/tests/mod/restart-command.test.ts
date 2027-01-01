@@ -332,6 +332,26 @@ describe('a restart that does not clear', () => {
     expectKept(scene, getMissingReason(['b7x3k9']), 'kept-work-not-in-note')
   })
 
+  const TEAMMATE = { id: 't9jf7very', type: 'teammate', status: 'running', description: 'Winston reviews' }
+
+  test('a teammate beside a task the note does not name: only the task is named', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+
+    await finish(scene, await startTyped(scene), getSteps(scene, { tasks: [TEAMMATE, ...BACKGROUND] }))
+
+    expectKept(scene, getMissingReason(['b7x3k9']), 'kept-work-not-in-note')
+  })
+
+  test('a teammate alone does not stop the clear', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+
+    await finish(scene, await startTyped(scene), getSteps(scene, { tasks: [TEAMMATE] }))
+
+    expectGoesOn(scene, TYPED)
+  })
+
   test('HANDOFF_OFF=1: the note is saved and the window stays', async ($, on) => {
     const scene = createScene($, { on, env: { HANDOFF_OFF: '1' } })
     await begin(scene)
@@ -562,6 +582,80 @@ describe('which message is the word', () => {
     expect(scene.world.runs).toEqual([])
     expect(scene.world.logs).toEqual([RESTART_REFUSED_LINE])
   }
+
+  const QUOTING = { ...SKILL, args: 'Перезапуск' }
+  const callAfterAnotherTool = async (scene: any, call: unknown, text = `${WORD} и утверждаю`) => {
+    await begin(scene)
+    await scene.send(text)
+    const turnId = await scene.startTurn(30, undefined, text)
+    await scene.callTool(30, { tool: 'Read', file_path: '/w/README.md' })
+    await scene.callTool(30, call)
+
+    return turnId
+  }
+
+  test('the skill called after another tool with the words of the command: accepted', async ($, on) => {
+    const scene = createScene($, { on })
+    const turnId = await callAfterAnotherTool(scene, QUOTING)
+
+    await finish(scene, turnId, getSteps(scene))
+
+    expectGoesOn(scene, `${WORD} и утверждаю`)
+  })
+
+  for (const args of ['пользователь утвердил', '', '  ', 'x'.repeat(61), undefined, 5]) {
+    test(`after another tool with args ${JSON.stringify(args)?.slice(0, 30)}: refused`, async ($, on) => {
+      const scene = createScene($, { on })
+
+      await refuse(scene, await callAfterAnotherTool(scene, { ...SKILL, args }, `${WORD} ${'x'.repeat(61)}`))
+    })
+  }
+
+  test('the words of a message that is not the last one: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send(WORD)
+    const turnId = await scene.startTurn(30, undefined, WORD)
+    await scene.callTool(30, { tool: 'Read', file_path: '/w/README.md' })
+    await scene.send('нет, подожди', { turnId })
+    await scene.callTool(30, QUOTING)
+
+    await refuse(scene, turnId)
+  })
+
+  test('the words of the command in a message of a loop: refused', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send(WORD, { origin: LOOP })
+    const turnId = await scene.startTurn(30, undefined, WORD)
+    await scene.callTool(30, { tool: 'Read', file_path: '/w/README.md' })
+    await scene.callTool(30, QUOTING)
+
+    await refuse(scene, turnId)
+  })
+
+  test('the words of the turn before do not count', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    await scene.send(WORD)
+    const first = await scene.startTurn(30, undefined, WORD)
+    await scene.callTool(30, { tool: 'Read', file_path: '/w/README.md' })
+    await scene.endTurn(first, { percent: 30 })
+    const turnId = await scene.startTurn(30)
+    await scene.callTool(30, QUOTING)
+
+    await refuse(scene, turnId)
+  })
+
+  test('refused once, then called again with the words: cleared', async ($, on) => {
+    const scene = createScene($, { on })
+    const turnId = await callAfterAnotherTool(scene, SKILL)
+    await scene.callTool(30, QUOTING)
+
+    await finish(scene, turnId, getSteps(scene))
+
+    expect(scene.world.runs).toEqual(CLEAR_ONLY)
+  })
 
   test('the skill called after another tool in the turn of the user: refused', async ($, on) => {
     const scene = createScene($, { on })

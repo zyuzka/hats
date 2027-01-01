@@ -905,7 +905,8 @@ the prompt holds no draft; your own steps had nothing to run after the anchor (r
 the steps command, also when the model ran it with a pipe or more after it: the line `after anchor: none`
 or `no own steps` in what the output shows counts, and the session stays without either line, with the
 error line `anchor-steps:`, or with an argument such as `--cwd` after the script); the note is still what
-the session wrote; every background task still running is named in the note by its id; and nothing is
+the session wrote; every background task still running is named in the note by its id (a teammate of an agent team needs no name there:
+Claude Code calls it running also when it only waits, and it outlives `/clear`); and nothing is
 scheduled to wake the session. When `/clear` starts to run, three of these are checked once more: no
 input arrived, the prompt holds no draft, and the session is still the same one. When a turn ran
 between the checks and `/clear` — the model answering a notice — every check runs again, and the
@@ -961,15 +962,15 @@ prompt says so. Pictures and other attachments do not go along. Background tasks
 the message, as in the automatic clear.
 
 Only your own message clears the session: typed here or sent through Remote Control. For the word, the plugin clears only
-when it is sure which message was the command: the model calls the skill before any other tool, and your message is the only
-one it got since its last tool call. Otherwise — also when a `/loop`, another session, another plugin or a notice of a
+when it is sure which message was the command: your message is the last one the model got, no other came with it, and the
+model either calls the skill before any other tool or passes the words of the command exactly as you wrote them. Otherwise — also when a `/loop`, another session, another plugin or a notice of a
 background task starts the command — one line says `the plugin is not sure that your own message asked for this restart, so
 the session will only be saved. Type /hats:restart to clear it too.` The typed command does not depend on this. You can type it
 while the session works: it runs in a turn of its own after that, and when you take it back from the queue, nothing happens.
 When you press Esc in its turn, or the plugin reloads then, the session stays, and one line says so. The session is not cleared either when one of the conditions of the automatic clear above is not met. Then the window stays
 as it is, and one line gives the reason: `saved, not cleared: <why>. Type /clear when ready: the plugin gives the note
 back.` The reasons are the same: you or anything else sent input while it saved, a draft is in the prompt, your own steps
-ran after the save or could not be read, a running background task is not in the note (the line names its id), a wake-up is
+ran after the save or could not be read, a running background task other than a teammate is not in the note (the line names its id), a wake-up is
 scheduled, or the note changed. The offer to type `/clear` is left out when the
 note would not come back: with `HANDOFF_OFF=1`, or when it was given to another session, is past its term or cannot be read. When the save itself did not
 pass the check, the line is `not cleared, because the session was not saved: <why>.`, and it says whether the plugin anchors again by itself.

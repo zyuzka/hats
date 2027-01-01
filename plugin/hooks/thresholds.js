@@ -333,7 +333,8 @@ export const RESTART_STARTED_TEXT =
 
 export const RESTART_REFUSED_TEXT =
   "Hats restart command: the plugin is not sure that the user's own message asked for it, so the session is not cleared after this turn. " +
-  'Only save, and do not say that the session will be cleared.'
+  "If the user's last message did ask for it, call hats:restart once more, with args holding only the words of the command, " +
+  'copied from that message exactly. Otherwise only save, and do not say that the session will be cleared.'
 
 export const getNotBackLine = path => `cleared, but the note did not come back to this session; it is at ${path}.`
 
@@ -431,6 +432,8 @@ const getTaskFields = task => ({
   description: getTaskText(task.description),
 })
 
+const TEAMMATE = 'teammate'
+
 const isSnapshotShape = (data, id) =>
   data !== null &&
   typeof data === 'object' &&
@@ -454,7 +457,7 @@ export const findSnapshot = (text, id) => {
     kind: 'snapshot',
     at: data.at_ms,
     ok: data.ok,
-    ids: data.tasks.map(task => task.id),
+    ids: data.tasks.filter(task => task.type !== TEAMMATE).map(task => task.id),
     crons: data.crons,
     tasks: data.tasks.map(getTaskFields),
   }
