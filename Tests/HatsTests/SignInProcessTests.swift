@@ -3,18 +3,13 @@ import XCTest
 
 final class SignInProcessTests: OffMainCase {
     private var children: [Process] = []
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        SignInProcess.forget()
-    }
+    private var processFile: URL { home.appendingPathComponent(SignInProcess.name) }
 
     override func tearDown() {
         for child in children where child.isRunning {
             child.terminate()
             child.waitUntilExit()
         }
-        SignInProcess.forget()
         super.tearDown()
     }
 
@@ -28,7 +23,9 @@ final class SignInProcessTests: OffMainCase {
         return (child, try XCTUnwrap(SignInProcess.find(child.processIdentifier)))
     }
 
-    private func launch() -> LoginFlow { LoginFlow(store: store, window: FakeSignInWindow()) }
+    private func launch() -> LoginFlow {
+        LoginFlow(store: store, window: FakeSignInWindow(), processFile: processFile)
+    }
 
     private func getStart(of seen: SignInProcess) -> Date { Date(timeIntervalSince1970: TimeInterval(seen.seconds)) }
 
@@ -67,31 +64,52 @@ final class SignInProcessTests: OffMainCase {
 
     func testAMissingOrDamagedFileBlocksNothing() throws {
         let (_, seen) = try startAChild()
-        XCTAssertNil(SignInProcess.findSaved())
+        XCTAssertNil(SignInProcess.findSaved(in: processFile))
         XCTAssertTrue(launch().canStartALogin())
-        seen.save()
-        XCTAssertEqual(SignInProcess.findSaved(), seen)
+        seen.save(to: processFile)
+        XCTAssertEqual(SignInProcess.findSaved(in: processFile), seen)
         XCTAssertFalse(launch().canStartALogin())
 
         for damaged in ["", "{", "[]", #"{"pid":\#(seen.pid)}"#, #"{"pid":-1,"seconds":1,"microseconds":1}"#] {
-            try Data(damaged.utf8).write(to: SignInProcess.url)
+            try Data(damaged.utf8).write(to: processFile)
 
             XCTAssertTrue(launch().canStartALogin(), damaged)
         }
     }
 
     func testTheFileIsPrivateAndHoldsNoLogin() throws {
-        try startAChild().seen.save()
+        try startAChild().seen.save(to: processFile)
 
-        let facts = try FileManager.default.attributesOfItem(atPath: SignInProcess.url.path)
+        let facts = try FileManager.default.attributesOfItem(atPath: processFile.path)
         XCTAssertEqual(facts[.posixPermissions] as? Int, 0o600)
-        let kept = try JSONSerialization.jsonObject(with: Data(contentsOf: SignInProcess.url)) as? [String: Any]
+        let kept = try JSONSerialization.jsonObject(with: Data(contentsOf: processFile)) as? [String: Any]
         XCTAssertEqual(kept?.keys.sorted(), ["microseconds", "pid", "seconds"])
+    }
+
+    func testAFlowWithoutAFileLeavesTheSavedSignInOfThePersonAlone() throws {
+        let (child, seen) = try startAChild()
+        let real = SignInProcess.url
+        XCTAssertFalse(FileManager.default.fileExists(atPath: real.path), "no other test writes the real file")
+        seen.save(to: real)
+        defer { SignInProcess.forget(in: real) }
+        try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
+        desk.attach(to: flow)
+
+        XCTAssertTrue(flow.canStartALogin())
+        flow.abandonTheSignIn {}
+        try flow.begin(b.id, expecting: b.email)
+        flow.generations.standDown(flow.generations.dutyHolder)
+        flow.cancelTheSignIn()
+        runTheMainLoop(until: { !flow.inFlight.isInFlight })
+
+        XCTAssertEqual(SignInProcess.findSaved(in: real), seen)
+        XCTAssertTrue(child.isRunning)
     }
 
     func testTheEndOfTheEarlierSignInFreesTheNextOne() throws {
         let (child, seen) = try startAChild()
-        seen.save()
+        seen.save(to: processFile)
         let flow = launch()
         XCTAssertEqual(flow.duty(), .orphanSignIn)
 
@@ -100,12 +118,12 @@ final class SignInProcessTests: OffMainCase {
 
         XCTAssertEqual(flow.duty(), LoginWatchDuty.none)
         XCTAssertTrue(flow.canStartALogin())
-        XCTAssertNil(SignInProcess.findSaved(), "the next launch has nothing to look at")
+        XCTAssertNil(SignInProcess.findSaved(in: processFile), "the next launch has nothing to look at")
     }
 
     func testThePersonCanCancelTheEarlierSignIn() throws {
         let (child, seen) = try startAChild()
-        seen.save()
+        seen.save(to: processFile)
         let flow = launch()
         XCTAssertEqual(flow.question.title, SignInInFlightQuestion.ofAnEarlierLaunch.title)
         XCTAssertEqual((0...2).map(flow.question.getChoice), [.abandonIt, .leaveItAlone, .leaveItAlone])
@@ -115,7 +133,7 @@ final class SignInProcessTests: OffMainCase {
 
         XCTAssertTrue(hasResumed)
         XCTAssertTrue(flow.canStartALogin())
-        XCTAssertNil(SignInProcess.findSaved())
+        XCTAssertNil(SignInProcess.findSaved(in: processFile))
         child.waitUntilExit()
         XCTAssertEqual(child.terminationReason, .uncaughtSignal)
         XCTAssertEqual(child.terminationStatus, SIGTERM)
@@ -128,17 +146,17 @@ final class SignInProcessTests: OffMainCase {
         try flow.begin(b.id, expecting: b.email)
         let attempt = try XCTUnwrap(flow.inFlight.attempt)
 
-        XCTAssertEqual(SignInProcess.findSaved()?.pid, attempt.run.processID)
+        XCTAssertEqual(SignInProcess.findSaved(in: processFile)?.pid, attempt.run.processID)
         XCTAssertEqual(flow.question.title, SignInInFlightQuestion.of(isPreparing: false).title)
 
         flow.generations.standDown(flow.generations.dutyHolder)
         flow.cancelTheSignIn()
         runTheMainLoop(until: { !flow.inFlight.isInFlight })
-        XCTAssertNil(SignInProcess.findSaved())
+        XCTAssertNil(SignInProcess.findSaved(in: processFile))
     }
 
     func testASignInThatIsBeingPreparedIsAskedAboutFirst() throws {
-        try startAChild().seen.save()
+        try startAChild().seen.save(to: processFile)
         let flow = launch()
         flow.isStarting = true
 

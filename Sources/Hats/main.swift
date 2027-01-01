@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let releases = ReleasesWindow()
     let settingsWindow = SettingsWindow()
     let usage = AutoSwitchWatch(wakes: NSWorkspace.shared.notificationCenter)
-    lazy var login = LoginFlow(store: store)
+    lazy var login = LoginFlow(store: store, processFile: SignInProcess.url)
     lazy var shownLogin = ShownLoginDesk(store: store)
     lazy var codex = CodexHats(world: .real(keychain: store.keychain))
 

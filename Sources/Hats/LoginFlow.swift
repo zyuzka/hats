@@ -32,10 +32,11 @@ final class LoginFlow {
     init(
         store: AccountStore,
         world injected: LoginWatchWorld? = nil,
-        window: SignInWindowFace = SignInWindow()
+        window: SignInWindowFace = SignInWindow(),
+        processFile: URL?
     ) {
         self.window = window
-        let inFlight = SignInInFlight(after: .findSaved())
+        let inFlight = SignInInFlight(processFile: processFile)
         self.store = store
         self.inFlight = inFlight
         let world = injected ?? .of(store: store, signIn: inFlight)

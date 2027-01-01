@@ -3,11 +3,12 @@ import XCTest
 
 final class SignInOfAnEarlierLaunchTests: OffMainCase {
     private var earlier: LoginFlow!
+    private var processFile: URL { home.appendingPathComponent(SignInProcess.name) }
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
-        earlier = LoginFlow(store: store, window: window)
+        earlier = LoginFlow(store: store, window: window, processFile: processFile)
         desk.attach(to: earlier)
     }
 
@@ -40,7 +41,7 @@ final class SignInOfAnEarlierLaunchTests: OffMainCase {
         XCTAssertTrue(earlier.duty().isOnDuty, "the launch that started it knows")
         XCTAssertFalse(earlier.canStartALogin())
 
-        let afterTheRestart = LoginFlow(store: createStore(), window: FakeSignInWindow())
+        let afterTheRestart = LoginFlow(store: createStore(), window: FakeSignInWindow(), processFile: processFile)
 
         XCTAssertTrue(attempt.run.isRunning, "claude auth login of the earlier launch still waits for the browser")
         XCTAssertTrue(

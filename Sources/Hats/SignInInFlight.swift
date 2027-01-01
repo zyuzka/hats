@@ -11,9 +11,13 @@ final class SignInInFlight {
     private let lock = NSLock()
     private var held: SignInAttempt?
     private var isOver = true
+    private let processFile: URL?
     private var earlier: SignInProcess?
 
-    init(after earlier: SignInProcess?) { self.earlier = earlier }
+    init(processFile: URL?) {
+        self.processFile = processFile
+        earlier = processFile.flatMap(SignInProcess.findSaved)
+    }
 
     var attempt: SignInAttempt? {
         lock.lock()
@@ -48,7 +52,12 @@ final class SignInInFlight {
 
     private func forgetTheEarlier() {
         earlier = nil
-        SignInProcess.forget()
+        forgetTheSaved()
+    }
+
+    private func forgetTheSaved() {
+        guard let processFile else { return }
+        SignInProcess.forget(in: processFile)
     }
 
     func stopTheEarlier() {
@@ -65,7 +74,8 @@ final class SignInInFlight {
         held = attempt
         isOver = false
         forgetTheEarlier()
-        SignInProcess.find(attempt.run.processID)?.save()
+        guard let processFile else { return }
+        SignInProcess.find(attempt.run.processID)?.save(to: processFile)
     }
 
     func finish() {
@@ -73,6 +83,6 @@ final class SignInInFlight {
         defer { lock.unlock() }
         guard !isOver else { return }
         isOver = true
-        SignInProcess.forget()
+        forgetTheSaved()
     }
 }

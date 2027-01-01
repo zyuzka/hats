@@ -226,7 +226,7 @@ final class OwnerQuestionTests: OffMainCase {
 
     private func createFlow() throws -> LoginFlow {
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
-        let flow = LoginFlow(store: store, window: window)
+        let flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { _, _ in }
         desk.attach(to: flow)
 

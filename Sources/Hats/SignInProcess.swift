@@ -26,13 +26,13 @@ struct SignInProcess: Codable, Equatable {
         return SignInProcess(pid: pid, seconds: info.pbi_start_tvsec, microseconds: info.pbi_start_tvusec)
     }
 
-    static func findSaved(in url: URL = url) -> SignInProcess? {
+    static func findSaved(in url: URL) -> SignInProcess? {
         guard let data = try? PrivateFile(url: url).read() else { return nil }
 
         return try? JSONDecoder().decode(SignInProcess.self, from: data)
     }
 
-    static func forget(in url: URL = url) { unlink(url.path) }
+    static func forget(in url: URL) { unlink(url.path) }
 
     var isRunning: Bool { Self.find(pid) == self }
 
@@ -40,7 +40,7 @@ struct SignInProcess: Codable, Equatable {
         abs(now.timeIntervalSince1970 - TimeInterval(seconds)) < Self.longestWait && isRunning
     }
 
-    func save(to url: URL = url) {
+    func save(to url: URL) {
         do {
             try PrivateFile(url: url).replace(with: JSONEncoder().encode(self), onlyOver: nil)
         } catch {

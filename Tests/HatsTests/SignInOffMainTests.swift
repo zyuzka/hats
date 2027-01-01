@@ -7,7 +7,7 @@ final class SignInOffMainTests: OffMainCase {
     override func setUpWithError() throws {
         try super.setUpWithError()
         try files.add("local", ClaudeCopyFiles.working("2.1.354", login: "exec cat"))
-        flow = LoginFlow(store: store, window: window)
+        flow = LoginFlow(store: store, window: window, processFile: nil)
         flow.journaling = { _, _ in }
         flow.sayItDidNotStart = { XCTFail("said without need: \($0)") }
         desk.attach(to: flow)
