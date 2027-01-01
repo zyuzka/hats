@@ -407,7 +407,7 @@ const onToolCall = async (
   next,
 ) => {
   if (!isActive) return next(e)
-  const word = e.agentId === undefined ? takeWord() : null
+  const word = e.agentId === undefined ? takeWord(e) : null
   const denial = await findCallDenial($, e)
   if (denial !== null) return { deny: denial }
   if (e.agentId !== undefined) return passAgentCall($, e, next)
