@@ -81,6 +81,52 @@ final class CodexGatewayRecoveryTests: XCTestCase {
         XCTAssertEqual(try recover(), .needsSignIn)
         XCTAssertEqual(needsSignIn, [work.id])
     }
+
+    func testASecondRefusalOfTheLoginInTheFileMarksTheHat() throws {
+        broker.refusedAgain(try XCTUnwrap(state.login))
+
+        XCTAssertEqual(needsSignIn, [work.id])
+    }
+
+    func testASecondRefusalOfALoginThatTheFileNoLongerHoldsMarksNothing() throws {
+        let refused = try XCTUnwrap(state.login)
+        try CodexFixture.login(CodexFixture.work, refresh: "work-fresh").write(to: home.auth)
+        XCTAssertEqual(state.login, refused, "the copy of the gateway is still the earlier login")
+
+        broker.refusedAgain(refused)
+
+        XCTAssertEqual(needsSignIn, [], "the person has just signed in")
+    }
+
+    func testASecondRefusalIsJudgedByTheCellWhenAnotherHatIsInTheFile() throws {
+        let refused = try XCTUnwrap(state.login)
+        try CodexFixture.login(CodexFixture.personal, refresh: "p-1").write(to: home.auth)
+        keychain.contents[Slot.codexParked(work.id)] = CodexFixture.login(CodexFixture.work, refresh: "work-fresh")
+        broker.refusedAgain(refused)
+        XCTAssertEqual(needsSignIn, [])
+
+        keychain.contents[Slot.codexParked(work.id)] = CodexFixture.login(CodexFixture.work, refresh: "work-1")
+        broker.refusedAgain(refused)
+        XCTAssertEqual(needsSignIn, [work.id])
+    }
+
+    func testASecondRefusalMarksNothingWhenNoLoginCanBeRead() throws {
+        let refused = try XCTUnwrap(state.login)
+        try FileManager.default.removeItem(at: home.auth)
+
+        broker.refusedAgain(refused)
+
+        XCTAssertEqual(needsSignIn, [])
+    }
+
+    func testASecondRefusalDoesNotMarkAHatWhoseNewLoginWaitsForTheFile() throws {
+        let refused = try XCTUnwrap(state.login)
+        broker.desk.heldFromRelogin[work.id] = CodexFixture.login(CodexFixture.work, refresh: "work-fresh")
+
+        broker.refusedAgain(refused)
+
+        XCTAssertEqual(needsSignIn, [], "the file still holds the earlier login, the new one is on its way")
+    }
 }
 
 final class CodexGatewayRenewedTests: CodexGatewayTestCase {

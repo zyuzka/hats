@@ -67,7 +67,13 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     }
 
     func refusedAgain(_ login: CodexGatewayLogin) {
-        world.onMain { self.onNeedsSignIn?(login.hatID, "the upstream refused the renewed login") }
+        world.run { [self] in
+            guard let hat = hats.all.first(where: { $0.id == login.hatID }),
+                  desk.findAccessToken(of: hat) == login.accessToken else {
+                return Journal.log("codexGateway.refusalOfAnEarlierLogin", ["hat": String(login.hatID.prefix(8))])
+            }
+            world.onMain { self.onNeedsSignIn?(hat.id, "the upstream refused the renewed login") }
+        }
     }
 
     func renewTheWorn(_ hat: CodexTicket) {
