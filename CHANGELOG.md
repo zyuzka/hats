@@ -10,6 +10,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **«Анкор» runs the steps of a project only after you approve them.** The file `.claude/anchor-steps.json` of a project
+  can change with a `git pull`, and «анкор» ran the new steps without showing them. Now it saves the session, shows the
+  steps that are new or changed, does not run them, and asks at the end of its answer. After your yes they run from the
+  next «анкор». After this update each project that has such a file asks once. Your general steps file is not asked about.
 - **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
   after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
   your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,

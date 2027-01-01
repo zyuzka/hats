@@ -2070,6 +2070,7 @@ print("name=%s same=%s new=%s wrapped=%s handoff=%s files=%s spaced=%s" % (
 own = [re.fullmatch(r"Bash\((.+)\)", r) for r in bash if "/scripts/anchor-steps.py" in r]
 own_line = own[0].group(1) if len(own) == 1 and own[0] else ""
 own_words = shlex.split(own_line)
+print("approve: once=%s" % ([c for c in spans if " --approve" in c] == [own_line + " --approve <approval>"]))
 print("steps: same=%s wrapped=%s file=%s spaced=%s" % (
     bool(own_line) and [c for c in spans if "anchor-steps.py" in c and "anchor-steps.py\" --approve <" not in c] == [own_line],
     own_words == ["sh", "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh", "${CLAUDE_PLUGIN_ROOT}/scripts/anchor-steps.py"],
@@ -2084,6 +2085,7 @@ has "SKILL.md anchor: save и оба new (с --memory и без) в теле и 
   "name=anchor same=True new=True wrapped=True handoff=True files=True spaced=True" "$out"
 has "SKILL.md anchor: шаг 0 — ровно команда второго правила Bash через py.sh, anchor-steps.py есть, путь с пробелом цел" \
   "steps: same=True wrapped=True file=True spaced=True" "$out"
+has "SKILL.md anchor: команда одобрения в теле одна и равна команде шага 0 с --approve" "approve: once=True" "$out"
 lacks "SKILL.md anchor: allowed-tools не пропускает одобрение шагов проекта — его решает пользователь" "--approve" \
   "$(sed -n '2,/^---$/p' "$plugin_root/skills/anchor/SKILL.md")"
 reset; hook_root=$(notes_of "$proj"); hook_root=${hook_root%/*}
