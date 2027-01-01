@@ -31,16 +31,21 @@ export const HOLD_CLEAR = {
   name: 'hold-clear',
   tier: 'prepend' as const,
   register(on: any) {
-    const held: (() => void)[] = []
-    on('command.run', (_: any, e: any, next: any) => {
+    const held: (() => Promise<unknown>)[] = []
+    on('command.run', async (_: any, e: any, next: any) => {
       const isRelease = e.command === e.args
       if (isRelease) {
-        for (const release of held.splice(0)) release()
+        held.splice(0).reduce((line, release) => line.then(release), Promise.resolve() as Promise<unknown>).catch(() => {})
         return { text: '' }
       }
       if (e.command !== 'clear' || next.origin?.plugin !== 'hats') return next(e)
 
-      return new Promise(resolve => held.push(() => resolve(next(e))))
+      return new Promise(resolve => held.push(() => {
+        const out = next(e)
+        resolve(out)
+
+        return out
+      }))
     })
   },
 }
@@ -222,6 +227,7 @@ const createWorld = (options: SceneOptions) => {
     pendingRuns: [] as ((value: unknown) => void)[],
     prompts: [] as any[],
     nextToolAnswer: null as any,
+    onTool: null as null | (() => Promise<unknown>),
     box: { text: '', cursor: 0 } as unknown,
     boxes: [] as unknown[],
     boxReads: 0,
@@ -422,7 +428,13 @@ const answerEngine = (world: World, options: SceneOptions) => {
 
     return drop === null ? { text: e.text, context: e.context, origin: e.origin } : { drop }
   })
-  on('tool.call', (_: any, e: any) => answerTool(world, e))
+  on('tool.call', async (_: any, e: any) => {
+    const { onTool } = world
+    world.onTool = null
+    if (onTool !== null) await onTool()
+
+    return answerTool(world, e)
+  })
 }
 
 let turnCount = 0

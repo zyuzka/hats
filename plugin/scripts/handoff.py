@@ -14,7 +14,6 @@ of closed sessions when a new session starts in the same folder.
   handoff.py allow                      PreToolUse hook (matcher Write|Edit|Read): allows a call on a note
                                         of the notes folder, silent on anything else
   handoff.py ended                      SessionEnd hook (matcher clear): records which session /clear ended
-  handoff.py chains                     Stop hook: moves the ends of the mod's own clears into runs.log; `start` does it too
 
 The marker is keyed to the Claude process (pid + start time read in UTC), not to the folder:
 two sessions run in one folder at once (measured 2026-11-09), and /clear keeps the process (a
@@ -645,7 +644,8 @@ handoff_markers.py  save markers, handed files, whether the handoff is on (regis
 handoff_fresh.py    whether the own note may go back after /clear; the record of the session /clear ended
 handoff_runlog.py   runs.log: lock, rotation, one line per run
 handoff_events.py   the fields of hats-handoff-events v1 in runs.log
-handoff_chains.py   the lines of the mod's own clears in runs.log, from <Hats folder>/stop-snapshots/*.chain
+handoff_chains.py   the lines of the mod's own clears in runs.log, from <Hats folder>/stop-snapshots/*.chain: `start` moves
+                    them, and so does stop-snapshot.py at the end of a turn
 handoff_marks.py    names, shapes and reads of the taken/ mark files and their readers
 handoff_facts.py    who else reads a note and the lines about it
 handoff_requests.py the user's last messages from the session journal, for the block above the note
@@ -704,7 +704,6 @@ def main(argv):
     commands.add_parser("took")
     commands.add_parser("allow")
     commands.add_parser("ended")
-    commands.add_parser("chains")
     listing = commands.add_parser("list")
     listing.add_argument("--cwd", required=True)
     listing.add_argument("--withhold", action="store_true")
@@ -750,8 +749,6 @@ def main(argv):
         return cmd_allow()
     if args.command == "ended":
         return run_ended()
-    if args.command == "chains":
-        return run_chains()
     if args.command == "save":
         return cmd_save(args)
     if args.command == "where":

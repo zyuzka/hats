@@ -137,6 +137,7 @@ OWN_LIMIT = OUTPUT_LIMIT - MARK_LIST_LIMIT - len(f"[handoff] . {TOOK_ASK}\n")
 EVENTS_VERSION = 1
 CHAIN_COMMAND = "clear-chain"
 CHAIN_LIMIT = 50
+CHAIN_BUDGET_S = 1.0
 CHAIN_WRITE_S = 60
 CHAIN_AGE_S = 7 * 24 * 3600
 CHAIN_TRIGGERS = (
@@ -174,6 +175,7 @@ CHAIN_OUTCOMES = (
     "kept-removed-from-queue",
     "kept-clear-refused",
     "kept-plugin-reloaded",
+    "kept-not-saved",
 )
 CUT_LINE = "[… cut, the rest is in the file]"
 QUOTE = "> "

@@ -418,6 +418,8 @@ describe('the stage file', () => {
       last_percent: 57,
       cleared_at: null,
       clear_trigger: null,
+      clear_checkpoint: null,
+      restart_asked: false,
     }
     expect(json(createStageRecord(state, ASKED_AT))).toBe(json(record))
     expect(createStageRecord({ ...state, saveReached: true }, ASKED_AT).save_reached).toBe(true)

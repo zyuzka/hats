@@ -60,25 +60,26 @@ prepared, not what the model got:
 
 A clear chain is the plugin clearing the session by itself after a save and sending it on: by the command `/hats:restart`, or
 at the anchor threshold with **After anchoring** set to clear and go on. Each chain has one line, also when the plugin left
-the session uncleared. When the save did not pass the plugin's check, no chain starts, and there is no such line.
+the session uncleared. A command `/hats:restart` whose turn did not save has one too; a save at the threshold that did not pass
+the plugin's check has none.
 
 | Field | Value |
 |---|---|
 | `v` | 1 |
 | `command` | `clear-chain` |
-| `at` | when the chain ended, UTC, whole seconds |
+| `at`, `ms` | when the chain ended, UTC, whole seconds; how long the hook took to move this line into the log, not how long the chain ran |
 | `trigger` | `restart` for the command, `threshold` for the anchor threshold |
 | `from_session` | the session that saved |
 | `session` | the new session; `null` when there is none |
-| `checkpoint_id` | the one of the save; absent when it could not be read |
+| `checkpoint_id` | the one of the save; absent when it could not be read, and with `kept-not-saved` |
 | `outcome` | one of the words below |
 
 - The plugin's message went to the new session: `continued`.
 - Cleared, but the plugin did not send the session on: `cleared-note-not-back` the note did not come back in time,
   `cleared-other-input` something else was sent first, `cleared-draft` a draft was in the prompt, `cleared-other-session`
-  another session was opened, `cleared-hook-failed` a hook of the plugin failed, `cleared-not-sent` Claude Code did not take
+  another session was opened, `cleared-hook-failed` a hook of the plugin failed after `/clear`, `cleared-not-sent` Claude Code did not take
   the plugin's message, `cleared-not-continued` any other failure after the clear.
-- Not cleared: `kept-input` something was sent while the session saved, `kept-draft` a draft was in the prompt,
+- Not cleared: `kept-not-saved` the command did not save the session, or did not run, `kept-input` something was sent while the session saved, `kept-draft` a draft was in the prompt,
   `kept-unexpected-input` Claude Code answered in a form the plugin does not know, `kept-work-not-in-note` the note does not
   name a background task, `kept-work-unchecked` the background work could not be checked, `kept-wake-ups` a wake-up is
   scheduled, `kept-after-steps` the user's own steps ran after the save, `kept-steps-unread` those steps could not be read,
@@ -90,7 +91,7 @@ the session uncleared. When the save did not pass the plugin's check, no chain s
 
 The line comes late: the part of the plugin that clears leaves a small file, and the hook at the end of the next turn, or at
 the next start or `/clear`, moves it into the log. So the lines are not in the order of `at`. When Claude Code exits before the
-chain ends, there is no line.
+chain ends, or there is no Hats folder (`~/Library/Application Support/Hats`, or `HATS_STATE_HOME`), there is no line.
 
 ## Rules for a reader
 

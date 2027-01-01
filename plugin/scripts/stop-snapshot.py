@@ -30,6 +30,8 @@ os.replace.
 Not written: a subagent (agent_id on the input), a session without a person
 (CLAUDE_CODE_SESSION_ATTENDED=0, else CLAUDE_CODE_ENTRYPOINT starting with sdk), bad input, a session
 id that is not [A-Za-z0-9-]{1,80}, a missing root or none at all, a stop-snapshots that is a link or not a folder.
+After the snapshot the same run moves the ends of the mod's own clears, <root>/stop-snapshots/*.chain, into
+runs.log: run_chains of handoff_chains.py, at most 1 s. The snapshot goes first, since the mod waits for it.
 After writing, sweep of hats_common.py removes from the folder at most 50 regular files older than 7
 days, own snapshots and temporary files left by a killed run alike.
 
@@ -52,6 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from hats_common import get_state_root, record_hook_failure, sweep, unattended, write_whole
 
 FOLDER = "stop-snapshots"
+CHAIN_END = ".chain"
 SESSION = re.compile(r"[A-Za-z0-9-]{1,80}")
 OWN_FILE = re.compile(r"[A-Za-z0-9-]{1,80}\.json")
 LEFT_TEMPORARY = re.compile(r"\.tmp-[A-Za-z0-9_-]{1,64}\.json")
@@ -176,6 +179,20 @@ def record_snapshot(data, started_ms):
     )
 
 
+def move_chains():
+    """The module is loaded only when the mod left a file, so a turn without one costs a listing of the folder."""
+    root = get_state_root()
+    try:
+        names = os.listdir(os.path.join(root, FOLDER)) if root else []
+    except OSError:
+        return
+    if not any(name.endswith(CHAIN_END) for name in names):
+        return
+    from handoff_chains import run_chains
+
+    run_chains()
+
+
 def stop_now(signum, frame):
     raise SystemExit(0)
 
@@ -210,6 +227,7 @@ def main(argv):
             data,
             error,
         )
+    move_chains()
     return 0
 
 

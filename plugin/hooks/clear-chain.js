@@ -27,7 +27,7 @@ import {
 } from './continue-text.js'
 import {
   noteChainEnd,
-  noteLostChain,
+  noteEnd,
 } from './chain-log.js'
 import {
   forgetLastClear,
@@ -65,9 +65,11 @@ export const watchInputs = (later = null) => {
   tasks = new Map()
 }
 
-export const forgetInputs = () => {
-  foreign = null
+export const forgetInputs = later => {
+  foreign = later
 }
+
+export const getForeignReason = () => (foreign === null ? null : getInputReason(foreign))
 
 const findTag = (text, tag) => {
   const found = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text)
@@ -97,12 +99,15 @@ const noteTasks = text => {
 export const noteInput = (origin, text) => {
   if (origin?.kind === TASK_NOTICE) {
     noteTasks(text)
-    return
+    return false
   }
   const kind = getInputKind(origin)
-  if (kind === null) return
-  if (foreign === null) foreign = kind
+  if (kind === null) return false
+  const isFirst = foreign === null
+  if (isFirst) foreign = kind
   if (chain !== null && chain.isCleared && chain.foreignAfter === null) chain.foreignAfter = kind
+
+  return isFirst
 }
 
 export const noteToolEnd = at => {
@@ -165,6 +170,7 @@ const isRestart = current => current.trigger === TRIGGERS.restart
 async function keep($, current, reason) {
   if (current.stage === 'done') return
   finish(current)
+  current.state.isRestarting = false
   setStage(current.state, { stage: 'kept', reason, marker: current.state.marker })
   await queueStage($, current.state)
   tellUser($, isRestart(current) ? getRestartKeptLine(reason) : getKeptLine(current.request.percent, reason))
@@ -200,11 +206,11 @@ const getHanded = current => ({
   session: current.newId,
 })
 
-async function tellCleared($, current) {
+async function tellCleared($, current, outcome) {
   const isBack = current.newId !== null && (await waitForHanded($, getHanded(current)))
   finish(current)
   tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(getKeyPath(current.turn.note.key)))
-  await noteChainEnd($, current, isBack ? CHAIN_OUTCOMES.notContinued : CHAIN_OUTCOMES.noteNotBack)
+  await noteChainEnd($, current, isBack || outcome === CHAIN_OUTCOMES.failedAfter ? outcome : CHAIN_OUTCOMES.noteNotBack)
 }
 
 function noteOwnClear($, current, at) {
@@ -215,13 +221,13 @@ async function tellAfterFailure($, current) {
   const id = await $.session.id().catch(() => null)
   current.newId = typeof id === 'string' && id !== current.request.sessionId ? id : null
   if (current.newId !== null) await noteOwnClear($, current, current.ranAt ?? (await $.clock.now()))
-  await tellCleared($, current)
+  await tellCleared($, current, CHAIN_OUTCOMES.failedAfter)
 }
 
 async function endFailedGoOn($, current) {
   if (current.stage !== 'clearing') return
   finish(current)
-  await tellCleared($, current)
+  await tellCleared($, current, CHAIN_OUTCOMES.failedAfter)
 }
 
 async function onClearDone($, current) {
@@ -240,7 +246,7 @@ async function onClearDone($, current) {
   current.stage = 'clearing'
   current.newId = id
   await noteOwnClear($, current, await $.clock.now())
-  await tellCleared($, current)
+  await tellCleared($, current, CHAIN_OUTCOMES.notContinued)
 }
 
 export async function startClear($, job) {
@@ -269,6 +275,8 @@ export async function startClear($, job) {
   }
   current.stage = 'queued'
   state.clearTrigger = current.trigger
+  state.clearCheckpoint = turn.checkpoint
+  state.isRestarting = false
   setStage(state, { stage: 'cleared', marker: state.marker })
   await queueStage($, state)
   if (current.stage !== 'queued') return
@@ -290,7 +298,9 @@ export async function endClearOnSessionEnd($, reason) {
 
 export async function refuseLostClear($, state) {
   if (state.stage !== 'cleared') return {}
-  await noteLostChain($, state, REASONS.reloaded)
+  if (state.clearTrigger !== null) {
+    await noteEnd($, { trigger: state.clearTrigger, from: state.id, checkpoint: state.clearCheckpoint, outcome: CHAIN_OUTCOMES.reloaded })
+  }
   setStage(state, { stage: 'kept', reason: REASONS.reloaded })
   await queueStage($, state)
   if (state.clearTrigger === TRIGGERS.restart) tellUser($, getRestartKeptLine(REASONS.reloaded))

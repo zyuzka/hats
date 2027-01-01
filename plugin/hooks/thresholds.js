@@ -61,6 +61,8 @@ export const REASONS = {
   reloaded: 'plugin reloaded',
   sessionChanged: 'session changed',
   notStarted: 'the anchor command did not start a turn',
+  notRun: 'the command did not run',
+  stopped: 'the turn was stopped',
 }
 export const TRIGGERS = {
   restart: 'restart',
@@ -97,6 +99,7 @@ export const CHAIN_OUTCOMES = {
   removed: 'kept-removed-from-queue',
   refused: 'kept-clear-refused',
   reloaded: 'kept-plugin-reloaded',
+  notSaved: 'kept-not-saved',
 }
 export const FAILED_TURN = {
   refusal: 'the anchor turn was refused',
@@ -297,27 +300,42 @@ export const RELOADED_LINE = 'anchoring was not checked: the plugin reloaded. Sa
 
 export const getClearingLine = percent => `anchored at ${percent}% — clearing the context; the session goes on from its note.`
 
-export const getKeptLine = (percent, reason) =>
-  `anchored at ${percent}%, not cleared: ${reason}. Type /clear when ready: the plugin gives the note back.`
+const NOT_BACK_REASONS = [
+  KEPT.handoffOff,
+  KEPT.noteGiven,
+  KEPT.noteExpired,
+  KEPT.noteUnread,
+  KEPT.noPlugin,
+]
+
+const getKeptEnd = reason => `${reason}.${NOT_BACK_REASONS.includes(reason) ? '' : ' Type /clear when ready: the plugin gives the note back.'}`
+
+export const getKeptLine = (percent, reason) => `anchored at ${percent}%, not cleared: ${getKeptEnd(reason)}`
 
 export const RESTART_CLEARING_LINE = 'saved — clearing the context; the session goes on from its note.'
 
-export const getRestartKeptLine = reason =>
-  `saved, not cleared: ${reason}.${reason === KEPT.handoffOff ? '' : ' Type /clear when ready: the plugin gives the note back.'}`
+export const getRestartKeptLine = reason => `saved, not cleared: ${getKeptEnd(reason)}`
 
-export const getRestartFailedLine = reason => `not cleared, because the session was not saved: ${reason}. Type /hats:restart to try again.`
+export const getRestartFailedLine = (reason, isRetry = false) =>
+  `not cleared, because the session was not saved: ${reason}. ` +
+  (isRetry ? 'It is anchored again at the end of the next turn; type /hats:restart to clear it too.' : 'Type /hats:restart to try again.')
+
+export const getRestartLostLine = reason => `the restart was given up: ${reason}. The session is not cleared; type /hats:restart to try again.`
+
+export const getRestartStoppedLine = isSaved =>
+  `the restart was stopped: ${isSaved ? 'the note was saved' : 'the note was not saved'}, and the session is not cleared. Type /hats:restart to try again.`
 
 export const RESTART_WAITING_LINE = 'saved; the session is cleared after your /hats:restart.'
 
 export const RESTART_REFUSED_LINE =
-  'this restart was not asked for in your own message, so the session is only saved, not cleared. Type /hats:restart to clear it too.'
+  'the plugin is not sure that your own message asked for this restart, so the session will only be saved. Type /hats:restart to clear it too.'
 
 export const RESTART_STARTED_TEXT =
   'Hats restart command: the user asked for it. Once this turn ends with the note saved, the plugin clears the session and ' +
   'it goes on from the note by itself, or the plugin says in one line why not. Do not tell the user to type /clear.'
 
 export const RESTART_REFUSED_TEXT =
-  "Hats restart command: this turn was not started by the user's own message, so the session is not cleared after it. " +
+  "Hats restart command: the plugin is not sure that the user's own message asked for it, so the session is not cleared after this turn. " +
   'Only save, and do not say that the session will be cleared.'
 
 export const getNotBackLine = path => `cleared, but the note did not come back to this session; it is at ${path}.`
@@ -360,7 +378,6 @@ const getFixedOutcomes = () => [
   ...Object.entries(KEPT).map(([name, reason]) => [reason, CHAIN_OUTCOMES[name]]),
   [STOPPED, CHAIN_OUTCOMES.stopped],
   [REMOVED, CHAIN_OUTCOMES.removed],
-  [REASONS.reloaded, CHAIN_OUTCOMES.reloaded],
 ]
 
 const HEAD_OUTCOMES = [
@@ -677,6 +694,8 @@ export const createStageRecord = (state, now) => ({
   last_percent: state.seen?.percent ?? null,
   cleared_at: (state.clearedAt ?? null) === null ? null : getStamp(state.clearedAt),
   clear_trigger: state.clearTrigger ?? null,
+  clear_checkpoint: state.clearCheckpoint ?? null,
+  restart_asked: state.isRestarting === true || (state.mark ?? null) !== null,
 })
 
 const VOLATILE_FIELDS = [
@@ -740,6 +759,8 @@ export const findKept = data => {
     note: findSavedNote(data.saved_note),
     clearedAt: clearedAt === null ? null : clearedAt * 1000,
     clearTrigger: Object.values(TRIGGERS).includes(data.clear_trigger) ? data.clear_trigger : null,
+    clearCheckpoint: findText(data.clear_checkpoint),
+    isRestartAsked: data.restart_asked === true,
     lastPercent: findWhole(data.last_percent ?? data.percent, PERCENT_RANGE),
   }
 }

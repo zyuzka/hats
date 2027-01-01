@@ -2009,7 +2009,7 @@ words = shlex.split(hook["command"].replace("${CLAUDE_PLUGIN_ROOT}", root))
 script = [w for w in words if w.endswith("anchor-nudge.py")][0]
 print("script=%s exists=%s timeout=%s" % (script, os.path.isfile(script), hook.get("timeout")))' "$1" "$plugin_root" 2>&1
 }
-has "hooks.json: все двенадцать хуков идут через py.sh --quiet (allow — через allow.sh), их скрипты и py.sh есть" "wrapped=12 py.sh=True" "$(hooked wrapper)"
+has "hooks.json: все одиннадцать хуков идут через py.sh --quiet (allow — через allow.sh), их скрипты и py.sh есть" "wrapped=11 py.sh=True" "$(hooked wrapper)"
 read_hook=$(python3 -I -c 'import json,os,shlex,sys
 root = sys.argv[1]
 groups = json.load(open(os.path.join(root, "hooks", "hooks.json"), encoding="utf-8"))["hooks"]["PostToolUse"]
@@ -4059,7 +4059,7 @@ same "events: a save with a session id names it in both lines" "save:session sta
 reset; event_save ev-1; event_save ev-1; sid=ev-2; CMP=0 start clear >/dev/null
 same "events: two saves in one second are two, the hand-over is of the last" "2 1 1 2" "$(events pairs)"
 
-# --- the line of a clear chain: the mod leaves a file, `chains` and `start` move it into runs.log
+# --- the line of a clear chain: the mod leaves a file, stop-snapshot.py and `start` move it into runs.log
 chain_dir="$work/Library/Application Support/Hats/stop-snapshots"
 chain_file() {  # chain_file <name> [key=json...] — a good file of the mod with the given keys replaced
   mkdir -p "$chain_dir"
@@ -4076,7 +4076,10 @@ open(sys.argv[1], "w", encoding="utf-8").write(json.dumps(record) + "\n")
 EOF
 }
 chain_age() { python3 -I -c 'import os,sys,time; t=time.time()-int(sys.argv[2]); os.utime(sys.argv[1],(t,t))' "$chain_dir/$1.chain" "$2"; }
-chains() { printf '{"hook_event_name":"Stop"}' | env HOME="$work" HANDOFF_TEST=1 "$@" python3 -I "$HOOK" chains 2>&1; }
+chains() {  # chains [env...] — the end of a turn: the Stop hook of the plugin, with the folders of this test
+  printf '{"hook_event_name":"Stop","session_id":"stop-1","background_tasks":[],"session_crons":[]}' |
+    env HOME="$work" HANDOFF_TEST=1 "$@" python3 -I "$(dirname "$HOOK_SOURCE")/stop-snapshot.py" 2>&1
+}
 chain_lines() { grep -c '"command": "clear-chain"' "$trace" 2>/dev/null || [ -e "$trace" ] || echo 0; }
 chain_left() { find "$chain_dir" -name '*.chain' 2>/dev/null | wc -l | tr -d ' '; }
 chain_last() { tail -1 "$trace" | python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read()); d.pop("ms"); print(json.dumps(d))'; }
@@ -4132,10 +4135,24 @@ print(values("CHAIN_OUTCOMES") == sorted(CHAIN_OUTCOMES), values("TRIGGERS") == 
 EOF
 )
 same "chains: the mod, the hook and docs/handoff-events.md know the same words" "True True []" "$known"
-same "hooks.json: chains runs on Stop in the background" "['Stop'] True" "$(python3 -I -c 'import json,sys
-hooks = json.load(open(sys.argv[1] + "/hooks/hooks.json", encoding="utf-8"))["hooks"]
-found = [(event, hook) for event, groups in hooks.items() for group in groups for hook in group["hooks"] if hook["command"].endswith(" chains")]
-print([event for event, _ in found], all(hook.get("async") is True for _, hook in found))' "$plugin_root")"
+same "hooks.json: no hook of its own for the chains" 0 "$(grep -c 'handoff.py.* chains' "$plugin_root/hooks/hooks.json")"
+reset; for n in $(seq 10 60); do chain_file "a$n" 'config="/elsewhere/.claude"'; done; chain_file z; chains >/dev/null
+same "chains: 51 files of another settings folder do not hide the own one" "1 51" "$(chain_lines) $(chain_left)"
+reset; for n in $(seq 10 62); do chain_file "a$n"; done; chains >/dev/null
+same "chains: at most 50 own files a run" "50 3" "$(chain_lines) $(chain_left)"
+chains >/dev/null; same "chains: the rest goes with the next run" "53 0" "$(chain_lines) $(chain_left)"
+reset; chain_file a 'outcome="kept-not-saved"' session=null checkpoint_id=null; chains >/dev/null
+same "chains: not saved, without an id of a save" '"kept-not-saved" null' "$(log_field outcome) $(log_field checkpoint_id)"
+reset; for n in 1 2 3 4; do chain_file "b$n"; done
+python3 -I -c 'import fcntl,os,sys,time
+fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600); fcntl.flock(fd, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(8)' "$markers/runs.lock" "$work/chain-held" & chain_holder=$!
+for _ in $(seq 1 100); do [ -e "$work/chain-held" ] && break; sleep 0.05; done
+chain_ms=$(python3 -I -c 'import subprocess,sys,time
+t = time.monotonic(); subprocess.run(sys.argv[1:], input=b"{\"hook_event_name\":\"Stop\",\"session_id\":\"stop-1\",\"background_tasks\":[],\"session_crons\":[]}"); print(int((time.monotonic() - t) * 1000))' \
+  env HOME="$work" HANDOFF_TEST=1 python3 -I "$(dirname "$HOOK_SOURCE")/stop-snapshot.py")
+kill "$chain_holder" 2>/dev/null; wait "$chain_holder" 2>/dev/null; rm -f "$work/chain-held"
+if [ "$chain_ms" -lt 2000 ] && [ "$(chain_left)" -ge 2 ]; then ok; else bad "chains: a busy runs.lock costs at most 1 s, the rest waits" "$chain_ms ms, left $(chain_left)"; fi
+if [ -e "$chain_dir/stop-1.json" ]; then ok; else bad "chains: the snapshot of the turn is written too" "$(ls "$chain_dir")"; fi
 
 # --- the skill restart: what it must say, since the mod and the model meet only there
 skill_says() {  # skill_says <label> <fixed text>

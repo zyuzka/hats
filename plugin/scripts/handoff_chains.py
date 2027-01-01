@@ -9,6 +9,7 @@ import time
 
 from handoff_consts import (
     CHAIN_AGE_S,
+    CHAIN_BUDGET_S,
     CHAIN_COMMAND,
     CHAIN_LIMIT,
     CHAIN_OUTCOMES,
@@ -19,6 +20,7 @@ from handoff_consts import (
     SESSION_ID,
     STAGE_LIMIT,
     STAMP,
+    TRACE_LOCK_S,
 )
 from handoff_events import CHECKPOINT_ID
 from handoff_files import get_small_json, same_path
@@ -30,39 +32,46 @@ CHAIN_NAME = re.compile(r"[0-9A-Za-z_-]{1,160}\.chain")
 
 
 def run_chains():
-    """Prints nothing and exits 0; a failure leaves the files for the next run."""
+    """Prints nothing and never raises. A file that was not read yet stays for the next run."""
     try:
-        write_chains()
+        write_chains(time.monotonic() + CHAIN_BUDGET_S - TRACE_LOCK_S)
     except Exception:
         pass
 
-    return 0
 
+def write_chains(until):
+    """One line for each file, and the file goes first, so two hooks at once never write one end twice: when runs.log cannot
+    be written after that, the line is lost.
 
-def write_chains():
-    """One line for each file, and the file goes first: two hooks at once never write one end twice."""
+    The last file is begun early enough for the wait for the lock of runs.log. Only own files count for the limit."""
     root = get_state_root()
     folder = None if root is None else os.path.join(root, OWN_STAGES_FOLDER)
     if folder is None or not os.path.isdir(folder) or os.path.islink(folder):
         return
-    names = sorted(name for name in os.listdir(folder) if CHAIN_NAME.fullmatch(name))
-    for name in names[:CHAIN_LIMIT]:
-        write_chain(os.path.join(folder, name))
+    written = 0
+    for name in sorted(os.listdir(folder)):
+        if written == CHAIN_LIMIT or time.monotonic() >= until:
+            return
+        if CHAIN_NAME.fullmatch(name) and write_chain(os.path.join(folder, name)):
+            written += 1
 
 
 def write_chain(path):
+    """Whether a line was written."""
     began = time.monotonic()
     state, data = get_small_json(path, STAGE_LIMIT)
     seen = find_chain(data) if state == "ok" else None
     is_own = seen is not None and is_own_config(data)
     if not is_own and is_younger(path, CHAIN_WRITE_S if seen is None else CHAIN_AGE_S):
-        return
+        return False
     try:
         os.unlink(path)
     except OSError:
-        return
+        return False
     if is_own:
         write_trace(seen, began)
+
+    return is_own
 
 
 def is_own_config(data):

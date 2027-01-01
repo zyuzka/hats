@@ -45,6 +45,8 @@ export const createTurn = (id, startedAt) => ({
   save: null,
   note: null,
   checkpoint: null,
+  notice: null,
+  isRefused: false,
   steps: [],
 })
 
@@ -135,10 +137,6 @@ async function findMarker($, path) {
 const CHECKPOINT = /^[0-9a-f]{16}$/
 
 const getCheckpoint = marker => (CHECKPOINT.test(marker?.checkpoint ?? '') ? marker.checkpoint : null)
-
-export async function findCheckpoint($, path) {
-  return getCheckpoint(await findMarker($, path))
-}
 
 async function findNote($, path) {
   const stat = await $.fs.stat(path, { resolve: true }).catch(() => null)
