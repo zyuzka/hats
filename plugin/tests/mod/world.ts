@@ -240,6 +240,7 @@ const createWorld = (options: SceneOptions) => {
     endSession: async (_reason: string) => {},
     savedAt: null as string | null,
     isMarkerShaless: false,
+    checkpoint: '0123456789abcdef' as string | null,
     setFile: (path: string, text: string, extra: Partial<Entry> = {}) => {
       files.set(resolve(path), { text, mtimeMs: clock.now(), kind: 'file', ...extra })
     },
@@ -327,6 +328,7 @@ const answerBash = async (world: World, command: string) => {
     note: paths.note,
     topic: 'task',
     saved_at: world.savedAt ?? getStamp(world.clock.now()),
+    ...(world.checkpoint === null ? {} : { checkpoint: world.checkpoint }),
   }
   const note = world.files.get(world.resolve(paths.note))
   const sha = note === undefined || world.isMarkerShaless ? {} : { sha256: await getSha256(note.text) }
@@ -448,12 +450,12 @@ export const createScene = ($: any, options: SceneOptions) => {
     world,
     start: (isInteractive = true) => $.session.start({ cwd: '/w', surface: isInteractive ? 'terminal' : null, isInteractive }),
     end: (reason: string) => $.session.end({ reason, sessionId: world.sessionId, resume: { id: world.sessionId } }),
-    startTurn: async (percent: number | undefined, agentId?: string) => {
+    startTurn: async (percent: number | undefined, agentId?: string, text = 'go') => {
       turnCount += 1
       const turnId = `turn-${turnCount}`
       world.lastTurnId = agentId === undefined ? turnId : world.lastTurnId
       world.percent = percent
-      await $.turn.start({ text: 'go', turnId, ...(agentId === undefined ? {} : { agentId }) })
+      await $.turn.start({ text, turnId, ...(agentId === undefined ? {} : { agentId }) })
       await world.clock.advance(500)
 
       return turnId

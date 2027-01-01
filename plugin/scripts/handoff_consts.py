@@ -135,6 +135,46 @@ STAMP = "%Y-%m-%dT%H:%M:%SZ"
 TOOK_ASK = "Another session may be continuing this task: continue it only if the user confirms."
 OWN_LIMIT = OUTPUT_LIMIT - MARK_LIST_LIMIT - len(f"[handoff] . {TOOK_ASK}\n")
 EVENTS_VERSION = 1
+CHAIN_COMMAND = "clear-chain"
+CHAIN_LIMIT = 50
+CHAIN_WRITE_S = 60
+CHAIN_AGE_S = 7 * 24 * 3600
+CHAIN_TRIGGERS = (
+    "restart",
+    "threshold",
+)
+CHAIN_OUTCOMES = (
+    "continued",
+    "cleared-not-continued",
+    "cleared-not-sent",
+    "cleared-note-not-back",
+    "cleared-other-input",
+    "cleared-other-session",
+    "cleared-draft",
+    "cleared-hook-failed",
+    "kept-hook-failed",
+    "kept-draft",
+    "kept-unexpected-input",
+    "kept-after-steps",
+    "kept-steps-unread",
+    "kept-work-unchecked",
+    "kept-note-unreadable",
+    "kept-note-changed",
+    "kept-note-given",
+    "kept-note-expired",
+    "kept-no-plugin-files",
+    "kept-handoff-off",
+    "kept-session-changed",
+    "kept-same-session",
+    "kept-thresholds-off",
+    "kept-input",
+    "kept-wake-ups",
+    "kept-work-not-in-note",
+    "kept-stopped",
+    "kept-removed-from-queue",
+    "kept-clear-refused",
+    "kept-plugin-reloaded",
+)
 CUT_LINE = "[… cut, the rest is in the file]"
 QUOTE = "> "
 TAIL_LINE_LIMIT = 300

@@ -33,6 +33,11 @@ then; with the reminder there, the session would call the skill again through th
 in the default permission mode asks the user first (measured 2026-11-14, Claude Code 2.1.325: three
 automatic anchors with the reminder silent called no Skill and asked nothing about it).
 
+The restart skill (hats:restart) gets a line of its own once it ran and the session went on, for the same
+reason: without a fresh call the mod does not see the command, so the session would be saved and not cleared. Only
+the full name counts, since another plugin or project can have a skill called restart. A typed /hats:restart gets
+no reminder.
+
 Every reminder leaves one row in <config>/state/anchor-nudge.tsv, where <config> is $CLAUDE_CONFIG_DIR
 when it is an absolute path after ~ is expanded, or else ~/.claude: UTC time, session id, "reminded". Never the prompt text. Past 256 000 bytes the log
 moves to anchor-nudge.tsv.1 before the next row. A failed write does not stop the reminder.
@@ -56,20 +61,34 @@ REMINDER = (
     "text, not the copy loaded earlier: that copy may be outdated and miss a step. A request to save "
     "in other words is not this command. Otherwise ignore this note."
 )
-COMMAND = re.compile(r"\s*/(?:hats:)?anchor(?:\s.*)?", re.S)
+RESTARTED = re.compile(
+    rb'"name":"Skill","input":\{"skill":"hats:restart"'
+    rb'|"(?:content|text)":"<command-message>hats:restart</command-message>'
+    rb'\\n<command-name>/hats:restart</command-name>'
+)
+RESTART_REMINDER = (
+    "The restart skill (hats:restart) already ran in this session, and the session was not cleared. If this message is "
+    "the restart command, in any language (for example «перезапуск», \"restart\"), alone or with what to do next, call "
+    "the restart skill again with the Skill tool: without that call the session is not cleared. Otherwise ignore this note."
+)
+COMMAND = re.compile(r"\s*/(?:(?:hats:)?anchor|hats:restart)(?:\s.*)?", re.S)
+REMINDERS = (
+    (SAVED, REMINDER),
+    (RESTARTED, RESTART_REMINDER),
+)
 LOG = "anchor-nudge.tsv"
 LOG_LIMIT = 256_000
 
 
-def saved_before(transcript):
+def find_reminders(transcript):
     try:
         with open(transcript, "rb") as f:
             if os.fstat(f.fileno()).st_size == 0:
-                return False
+                return []
             with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as view:
-                return SAVED.search(view) is not None
+                return [text for pattern, text in REMINDERS if pattern.search(view) is not None]
     except (OSError, ValueError):
-        return False
+        return []
 
 
 def get_config_root():
@@ -106,10 +125,11 @@ def main():
     if isinstance(prompt, str) and COMMAND.fullmatch(prompt):
         return 0
     transcript = data.get("transcript_path")
-    if not isinstance(transcript, str) or not transcript or not saved_before(transcript):
+    reminders = find_reminders(transcript) if isinstance(transcript, str) and transcript else []
+    if not reminders:
         return 0
     log_row(data.get("session_id", ""))
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": REMINDER}}))
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "\n".join(reminders)}}))
     return 0
 
 

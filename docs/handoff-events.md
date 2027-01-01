@@ -1,7 +1,7 @@
 # hats-handoff-events, version 1
 
-What the Hats plugin for Claude Code writes about one resume note: that it was saved, and what happened to it after
-`/clear`. It is for a tool that measures hand-overs, such as TMK Eval. Hats does not judge its own hand-overs.
+What the Hats plugin for Claude Code writes about one resume note: that it was saved, what happened to it after
+`/clear`, and how each clear that the plugin ran by itself ended. It is for a tool that measures hand-overs, such as TMK Eval. Hats does not judge its own hand-overs.
 
 The lines are in `<config>/state/handoff/runs.log` and in `runs.log.1`, where the older ones go past 256 KB;
 `<config>` is `~/.claude` unless `CLAUDE_CONFIG_DIR` gives another folder. Each line is one JSON object. Lines of this
@@ -55,6 +55,42 @@ prepared, not what the model got:
 | `requests` | how many of the user's last messages went with it, or the reason why none did |
 | `after` | how many messages the user sent after the save, or the reason why that is not known |
 | `after_end` | when it is there, `after` is the least number: the journal was not read back to the save, and this says why |
+
+## The line of a clear chain
+
+A clear chain is the plugin clearing the session by itself after a save and sending it on: by the command `/hats:restart`, or
+at the anchor threshold with **After anchoring** set to clear and go on. Each chain has one line, also when the plugin left
+the session uncleared. When the save did not pass the plugin's check, no chain starts, and there is no such line.
+
+| Field | Value |
+|---|---|
+| `v` | 1 |
+| `command` | `clear-chain` |
+| `at` | when the chain ended, UTC, whole seconds |
+| `trigger` | `restart` for the command, `threshold` for the anchor threshold |
+| `from_session` | the session that saved |
+| `session` | the new session; `null` when there is none |
+| `checkpoint_id` | the one of the save; absent when it could not be read |
+| `outcome` | one of the words below |
+
+- The plugin's message went to the new session: `continued`.
+- Cleared, but the plugin did not send the session on: `cleared-note-not-back` the note did not come back in time,
+  `cleared-other-input` something else was sent first, `cleared-draft` a draft was in the prompt, `cleared-other-session`
+  another session was opened, `cleared-hook-failed` a hook of the plugin failed, `cleared-not-sent` Claude Code did not take
+  the plugin's message, `cleared-not-continued` any other failure after the clear.
+- Not cleared: `kept-input` something was sent while the session saved, `kept-draft` a draft was in the prompt,
+  `kept-unexpected-input` Claude Code answered in a form the plugin does not know, `kept-work-not-in-note` the note does not
+  name a background task, `kept-work-unchecked` the background work could not be checked, `kept-wake-ups` a wake-up is
+  scheduled, `kept-after-steps` the user's own steps ran after the save, `kept-steps-unread` those steps could not be read,
+  `kept-note-changed`, `kept-note-unreadable`, `kept-note-given` another session has the note, `kept-note-expired`,
+  `kept-handoff-off` the session runs with `HANDOFF_OFF=1`, `kept-no-plugin-files`, `kept-thresholds-off`,
+  `kept-session-changed` another session was opened before the clear, `kept-same-session` `/clear` ran and the session stayed
+  the same, `kept-stopped` the user pressed Esc, `kept-removed-from-queue`, `kept-clear-refused` Claude Code refused `/clear`,
+  `kept-hook-failed`, `kept-plugin-reloaded`.
+
+The line comes late: the part of the plugin that clears leaves a small file, and the hook at the end of the next turn, or at
+the next start or `/clear`, moves it into the log. So the lines are not in the order of `at`. When Claude Code exits before the
+chain ends, there is no line.
 
 ## Rules for a reader
 

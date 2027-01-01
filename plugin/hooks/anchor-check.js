@@ -44,6 +44,7 @@ export const createTurn = (id, startedAt) => ({
   ownWrites: new Map(),
   save: null,
   note: null,
+  checkpoint: null,
   steps: [],
 })
 
@@ -131,6 +132,14 @@ async function findMarker($, path) {
   }
 }
 
+const CHECKPOINT = /^[0-9a-f]{16}$/
+
+const getCheckpoint = marker => (CHECKPOINT.test(marker?.checkpoint ?? '') ? marker.checkpoint : null)
+
+export async function findCheckpoint($, path) {
+  return getCheckpoint(await findMarker($, path))
+}
+
 async function findNote($, path) {
   const stat = await $.fs.stat(path, { resolve: true }).catch(() => null)
   if (stat === null || stat.kind !== 'file') return null
@@ -192,6 +201,7 @@ export async function findVerdict($, check) {
   })
   if (verdict === null && own === undefined) turn.ownWrites.set(key, sha)
   if (verdict === null) turn.note = { marker: turn.save.path, key: getHandedKey(marker), sha }
+  if (verdict === null) turn.checkpoint = getCheckpoint(marker)
 
   return verdict
 }

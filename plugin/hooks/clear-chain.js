@@ -1,4 +1,5 @@
 import {
+  CHAIN_OUTCOMES,
   DRAFT_AFTER_LINE,
   HOOK_FAILED_LINE,
   KEPT,
@@ -6,6 +7,9 @@ import {
   OTHER_INPUT_LINE,
   OTHER_SESSION_LINE,
   REASONS,
+  RESTART_CLEARING_LINE,
+  TRIGGERS,
+  findKeptOutcome,
   findStepsReason,
   getClearRefusal,
   getClearingLine,
@@ -15,8 +19,16 @@ import {
   getKeptLine,
   getKeyPath,
   getNotBackLine,
+  getRestartKeptLine,
 } from './thresholds.js'
-import { getContinueText } from './continue-text.js'
+import {
+  getContinueText,
+  getRestartContinueText,
+} from './continue-text.js'
+import {
+  noteChainEnd,
+  noteLostChain,
+} from './chain-log.js'
 import {
   forgetLastClear,
   isWindowOff,
@@ -48,9 +60,13 @@ let lastToolEndAt = 0
 let lastMainToolEndAt = 0
 let isMainTurnOpen = false
 
-export const watchInputs = () => {
-  foreign = null
+export const watchInputs = (later = null) => {
+  foreign = later
   tasks = new Map()
+}
+
+export const forgetInputs = () => {
+  foreign = null
 }
 
 const findTag = (text, tag) => {
@@ -144,12 +160,15 @@ const finish = current => {
   if (chain === current) chain = null
 }
 
+const isRestart = current => current.trigger === TRIGGERS.restart
+
 async function keep($, current, reason) {
   if (current.stage === 'done') return
   finish(current)
   setStage(current.state, { stage: 'kept', reason, marker: current.state.marker })
   await queueStage($, current.state)
-  tellUser($, getKeptLine(current.request.percent, reason))
+  tellUser($, isRestart(current) ? getRestartKeptLine(reason) : getKeptLine(current.request.percent, reason))
+  await noteChainEnd($, current, findKeptOutcome(reason))
 }
 
 const findEarlyReason = current => {
@@ -185,6 +204,7 @@ async function tellCleared($, current) {
   const isBack = current.newId !== null && (await waitForHanded($, getHanded(current)))
   finish(current)
   tellUser($, isBack ? DRAFT_AFTER_LINE : getNotBackLine(getKeyPath(current.turn.note.key)))
+  await noteChainEnd($, current, isBack ? CHAIN_OUTCOMES.notContinued : CHAIN_OUTCOMES.noteNotBack)
 }
 
 function noteOwnClear($, current, at) {
@@ -237,6 +257,8 @@ export async function startClear($, job) {
     tasks: [],
     newId: null,
     isSessionOver: false,
+    trigger: request.restart === null ? TRIGGERS.threshold : TRIGGERS.restart,
+    isNoted: false,
   }
   chain = current
   const reason = await findKeptReason($, current)
@@ -246,10 +268,11 @@ export async function startClear($, job) {
     return
   }
   current.stage = 'queued'
+  state.clearTrigger = current.trigger
   setStage(state, { stage: 'cleared', marker: state.marker })
   await queueStage($, state)
   if (current.stage !== 'queued') return
-  tellUser($, getClearingLine(request.percent))
+  tellUser($, isRestart(current) ? RESTART_CLEARING_LINE : getClearingLine(request.percent))
   $.command.run({ command: 'clear' })
     .then(() => onClearDone($, current), error => keep($, current, getClearRefusal(String(error?.message ?? error))))
     .catch(() => {})
@@ -267,15 +290,17 @@ export async function endClearOnSessionEnd($, reason) {
 
 export async function refuseLostClear($, state) {
   if (state.stage !== 'cleared') return {}
+  await noteLostChain($, state, REASONS.reloaded)
   setStage(state, { stage: 'kept', reason: REASONS.reloaded })
   await queueStage($, state)
-  if (state.percent !== null) tellUser($, getKeptLine(state.percent, REASONS.reloaded))
+  if (state.clearTrigger === TRIGGERS.restart) tellUser($, getRestartKeptLine(REASONS.reloaded))
+  else if (state.percent !== null) tellUser($, getKeptLine(state.percent, REASONS.reloaded))
 
   return {}
 }
 
 async function findRunReason($, current) {
-  if (isWindowOff(current.state)) return KEPT.windowOff
+  if (isWindowOff(current.state) && !isRestart(current)) return KEPT.windowOff
   if (current.turnAfterAt !== null) return findKeptReason($, current)
   const reason = (await findPromptReason($)) ?? (await findSessionReason($, current.request.sessionId))
   if (current.hasHookFailed) return KEPT.hookFailed
@@ -284,10 +309,23 @@ async function findRunReason($, current) {
   return reason
 }
 
-function endContinuation($, current, drop) {
+async function endContinuation($, current, drop) {
   finish(current)
   if (drop !== null) tellUser($, NOT_CONTINUED_LINE)
+  await noteChainEnd($, current, drop === null ? CHAIN_OUTCOMES.continued : CHAIN_OUTCOMES.notSent)
 }
+
+const STOP_OUTCOMES = new Map([
+  [OTHER_INPUT_LINE, CHAIN_OUTCOMES.otherInput],
+  [HOOK_FAILED_LINE, CHAIN_OUTCOMES.failedAfter],
+  [OTHER_SESSION_LINE, CHAIN_OUTCOMES.otherSession],
+  [DRAFT_AFTER_LINE, CHAIN_OUTCOMES.draftAfter],
+])
+
+const getGoOnText = current =>
+  isRestart(current)
+    ? getRestartContinueText(current.request.restart.message, current.tasks)
+    : getContinueText(current.request.percent, current.tasks)
 
 const findNoContinueLine = (current, id) => {
   if (current.foreignAfter !== null) return OTHER_INPUT_LINE
@@ -323,6 +361,7 @@ async function goOn($, current) {
   if (!isBack) {
     finish(current)
     tellUser($, getNotBackLine(getKeyPath(current.turn.note.key)))
+    await noteChainEnd($, current, CHAIN_OUTCOMES.noteNotBack)
     return
   }
   const line = await waitForGoOn($, current)
@@ -330,10 +369,11 @@ async function goOn($, current) {
   if (line !== null) {
     finish(current)
     tellUser($, line)
+    await noteChainEnd($, current, STOP_OUTCOMES.get(line))
     return
   }
   current.stage = 'continuing'
-  $.prompt.submit({ text: getContinueText(current.request.percent, current.tasks), asUser: true })
+  $.prompt.submit({ text: getGoOnText(current), asUser: true })
     .then(out => endContinuation($, current, out?.drop ?? null), () => endContinuation($, current, NOT_SUBMITTED))
     .catch(() => {})
 }

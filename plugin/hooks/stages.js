@@ -3,6 +3,7 @@ import {
   REASONS,
   RELOADED_LINE,
   getFailedLine,
+  getRestartFailedLine,
   getWarningText,
 } from './thresholds.js'
 import {
@@ -60,7 +61,11 @@ const isRetryDue = (state, reason) =>
   RETRY_REASONS.includes(reason) &&
   state.arm.failures < SAVE_RETRIES
 
-export const getRequestFailedLine = (state, reason) => (isRetryDue(state, reason) ? getRetryLine(reason) : getFailedLine(reason))
+export const getRequestFailedLine = (state, reason) => {
+  if ((state.request?.restart ?? null) !== null) return getRestartFailedLine(reason)
+
+  return isRetryDue(state, reason) ? getRetryLine(reason) : getFailedLine(reason)
+}
 
 export const setRequestFailed = (state, reason) => {
   const isWindow = isWindowRequest(state)

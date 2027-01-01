@@ -1,11 +1,16 @@
 import {
   CANCELLED_LINE,
   REASONS,
+  RESTART_REFUSED_LINE,
+  RESTART_REFUSED_TEXT,
+  RESTART_STARTED_TEXT,
+  RESTART_WAITING_LINE,
   STOPPED_SAVED_LINE,
   STOPPED_UNCHECKED_LINE,
   WINDOW_OFF_REASON,
   createPrevious,
   findRefusalOutcome,
+  getInputReason,
   getPauseLine,
   getRequestLine,
   getSavedLine,
@@ -61,6 +66,8 @@ import {
 } from './stages.js'
 import {
   TASK_NOTICE,
+  endClearBeforeRun,
+  forgetInputs,
   startClear,
   watchInputs,
 } from './clear-chain.js'
@@ -82,6 +89,8 @@ import {
   getLimitSavedLine,
   isLimitAskDue,
 } from './limit-rules.js'
+
+import { isRestartWaiting } from './user-asks.js'
 
 let getCurrent = () => null
 let requestCount = 0
@@ -217,6 +226,7 @@ export async function finishRequest($, job) {
   countWindow(state, { request, turn, reading, now })
   forgetCounted(state, { isWindow: request.isWindow, kinds: [...request.limits, ...counted].map(item => item.kind) })
   if (request.isWindow) setRequestSaved(state, turn.save.path)
+  if (request.restart !== null) setStage(state, { stage: 'saved', marker: turn.save.path })
   await queueStage($, state)
   const limits = [
     ...request.limits,
@@ -224,7 +234,15 @@ export async function finishRequest($, job) {
   ]
   await noteLimitSaves($, { items: limits, now })
   if (limits.length > 0) tellUser($, getLimitSavedLine(limits, now))
+  if (request.restart !== null) {
+    await startClear($, { state, request, turn })
+    return
+  }
   if (!request.isWindow || (isWindowOff(state) && limits.length > 0)) return
+  if (isRestartWaiting(request.turnId)) {
+    tellUser($, RESTART_WAITING_LINE)
+    return
+  }
   if (request.after === 'clear' && !isWindowOff(state)) {
     await startClear($, { state, request, turn })
     return
@@ -277,6 +295,7 @@ const createRequest = (state, job) => {
     isSubmitted: false,
     isNoticeTurn: false,
     hasHookFailed: false,
+    restart: null,
     previous: isWindow ? createPrevious(state) : null,
   }
 }
@@ -314,6 +333,46 @@ async function askToAnchor($, job) {
   $.command.run({ command: 'hats:anchor' })
     .then(() => onRunDone($, { state, request }), error => onRunRefused($, { state, request, error }))
     .catch(() => {})
+}
+
+const setRestart = (state, turn) => {
+  state.request.restart = { message: turn.ask }
+  turn.notice = RESTART_STARTED_TEXT
+}
+
+export async function askToRestart($, state) {
+  const { turn } = state
+  if (state.request?.turnId === turn.id) {
+    if (state.request.restart !== null) return
+    setRestart(state, turn)
+    forgetInputs()
+    return
+  }
+  await endClearBeforeRun($, getInputReason('composer'))
+  const askedAt = await $.clock.now()
+  const asked = await findAskedNote($)
+  if (!isCurrent(state) || state.turn !== turn) return
+  const request = state.request ?? createRequest(state, { reading: null, isWindow: false, limits: [] })
+  state.request = {
+    ...request,
+    askedAt,
+    asked,
+    list: request.list ?? null,
+    turnId: turn.id,
+    isRaised: true,
+    isSubmitted: true,
+    isNoticeTurn: false,
+    hasHookFailed: false,
+  }
+  setRestart(state, turn)
+  watchInputs(turn.later)
+}
+
+export function refuseRestart($, state) {
+  if (state.turn.isRefused) return
+  state.turn.isRefused = true
+  state.turn.notice = RESTART_REFUSED_TEXT
+  tellUser($, RESTART_REFUSED_LINE)
 }
 
 async function acceptManualSave($, job) {
