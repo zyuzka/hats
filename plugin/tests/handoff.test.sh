@@ -2070,8 +2070,9 @@ print("name=%s same=%s new=%s wrapped=%s handoff=%s files=%s spaced=%s" % (
 own = [re.fullmatch(r"Bash\((.+)\)", r) for r in bash if "/scripts/anchor-steps.py" in r]
 own_line = own[0].group(1) if len(own) == 1 and own[0] else ""
 own_words = shlex.split(own_line)
+print("approve: once=%s" % ([c for c in spans if " --approve" in c] == [own_line + " --approve <approval>"]))
 print("steps: same=%s wrapped=%s file=%s spaced=%s" % (
-    bool(own_line) and [c for c in spans if "anchor-steps.py" in c] == [own_line],
+    bool(own_line) and [c for c in spans if "anchor-steps.py" in c and "anchor-steps.py\" --approve <" not in c] == [own_line],
     own_words == ["sh", "${CLAUDE_PLUGIN_ROOT}/scripts/py.sh", "${CLAUDE_PLUGIN_ROOT}/scripts/anchor-steps.py"],
     len(own_words) == 3 and os.path.isfile(own_words[2].replace("${CLAUDE_PLUGIN_ROOT}", root)),
     shlex.split(own_line.replace("${CLAUDE_PLUGIN_ROOT}", "/a b")) == ["sh", "/a b/scripts/py.sh", "/a b/scripts/anchor-steps.py"]))
@@ -2084,6 +2085,9 @@ has "SKILL.md anchor: save и оба new (с --memory и без) в теле и 
   "name=anchor same=True new=True wrapped=True handoff=True files=True spaced=True" "$out"
 has "SKILL.md anchor: шаг 0 — ровно команда второго правила Bash через py.sh, anchor-steps.py есть, путь с пробелом цел" \
   "steps: same=True wrapped=True file=True spaced=True" "$out"
+has "SKILL.md anchor: команда одобрения в теле одна и равна команде шага 0 с --approve" "approve: once=True" "$out"
+lacks "SKILL.md anchor: allowed-tools не пропускает одобрение шагов проекта — его решает пользователь" "--approve" \
+  "$(sed -n '2,/^---$/p' "$plugin_root/skills/anchor/SKILL.md")"
 reset; hook_root=$(notes_of "$proj"); hook_root=${hook_root%/*}
 has "SKILL.md anchor: allowed-tools — YAML-список из пяти правил, Write/Edit/Read на корень записок handoff.py" \
   "rules=5 tools=Edit,Read,Write roots=1 root=$hook_root|" "$out"
@@ -3871,6 +3875,10 @@ after_case "the steps of the anchor after the save are not work" - 0 "$before_sa
   "2026-12-01T12:00:08.000Z|call|Bash:git -C /r log --oneline origin/main.. | wc -l" "2026-12-01T12:00:09.000Z|call|Bash:git stash list"
 after_case "the user's own steps after the anchor are not work" - 0 "$before_save" "$anchor_word" "$at_save" \
   "2026-12-01T12:00:06.000Z|steps|after anchor:/- skill:daily-journal" "2026-12-01T12:00:07.000Z|call|Write:/vault/day.md" "2026-12-01T12:00:08.000Z|call|Bash:git commit -m x"
+after_case "unapproved project steps in the output are not steps after the anchor: a call after them is work" went-on 0 "$before_save" "$anchor_word" "$at_save" \
+  "2026-12-01T12:00:06.000Z|steps|before anchor: none/after anchor: none/not approved, after, item 1: \"after anchor:\"" "2026-12-01T12:00:07.000Z|call|Bash:git commit -m x"
+after_case "the approval of project steps is not work" - 0 "$before_save" "$anchor_word" "$at_save" \
+  "2026-12-01T12:00:06.000Z|call|Bash:$own_script/anchor-steps.py\" --approve $(printf '0%.0s' $(seq 64))"
 after_case "a turn after the own steps is work" went-on 0 "$before_save" "$anchor_word" "$at_save" \
   "2026-12-01T12:00:06.000Z|steps|after anchor:/- skill:daily-journal" "2026-12-01T12:05:00.000Z|task|" "2026-12-01T12:05:05.000Z|call|Bash:make"
 

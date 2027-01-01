@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The user's own steps for the anchor skill: the ones it runs before its core and the ones after it.
 
-  anchor-steps.py [--cwd <folder>]
+  anchor-steps.py [--cwd <folder>] [--approve <64 hex>]
 
 Two optional files, each a JSON object with the lists "before" and "after":
   <Hats folder>/anchor-steps.json                        general, beside the notes folder
@@ -16,6 +16,23 @@ The project file counts only when the working folder is the same folder as one o
 device and inode, so a link, ~ or another letter case still match and a path that cannot be read
 does not: steps are each user's own, so a repository brings none by itself (user, 2026-11-12). In
 both lists the general steps come first. JSON and not TOML: the system Python 3.9 reads no TOML.
+
+The project file's steps, and its "note", count only while the user has approved exactly them (user,
+2027-01-01): a pull can change that file. <Hats folder>/anchor-steps-approved.json, a JSON object, maps
+the matching entry of "projects", a leading ~ expanded, to the fingerprint of the approved steps: sha256
+of the line FINGERPRINT_FORMAT and the canonical JSON of that entry, "before", "after" and "note" as read,
+so spaces and the order of keys change nothing, and the same steps of another project have another one. With no fingerprint, another one, or a file that cannot be read,
+is a link, is over 64 KB or has another shape, no project step is listed. The output then ends with
+"not approved" lines: the file with the reason, each of its steps and its note as a JSON string, never a
+numbered step, and "not approved, approval: <fingerprint>", left out when the approvals cannot be read.
+A project file with no step and no note asks nothing. The general file is the user's own and is never asked about.
+
+--approve writes the given fingerprint for this project when the file's steps still have it, and prints
+one line "approved: ...". In any other case it writes nothing, prints one line "anchor-steps: nothing
+approved: <reason>" and exits 1; a file of approvals it cannot read stays as it is. The write goes
+through a temporary file. A lock on the Hats folder itself is held from the reading of the steps to the
+write, so two approvals at once are both kept and a late one does not put old steps over new ones. Without --approve nothing is written. The script cannot know that the user said yes: the skill
+asks, and its allowed-tools leave --approve out.
 
 A step is a string, trimmed, without a control, format or line-break character, up to 500 characters,
 and up to 20 in a list. "skill:<name>" (the prefix in any letter case; the name letters, digits, ".",
@@ -45,10 +62,12 @@ Claude process, else this command's own. The folder of this script goes onto sys
 python3 -I leaves it out, and no bytecode is written into the plugin.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
 import sys
+import time
 import unicodedata
 
 sys.dont_write_bytecode = True
@@ -56,9 +75,15 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 import handoff
 import handoff_files
-from hats_common import get_no_root_line
+from hats_common import get_no_root_line, write_whole
 
 FILE_NAME = "anchor-steps.json"
+APPROVED_NAME = "anchor-steps-approved.json"
+APPROVED_LIMIT = 64 * 1024
+FINGERPRINT_FORMAT = "hats anchor steps 1"
+FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+LOCK_WAIT_S = 5.0
+LOCK_STEP_S = 0.05
 SIZE_LIMIT = 16 * 1024
 STEP_LIMIT = 20
 LENGTH_LIMIT = 500
@@ -100,6 +125,10 @@ BOM = b"\xef\xbb\xbf"
 
 
 class Skipped(Exception):
+    pass
+
+
+class Refused(Exception):
     pass
 
 
@@ -331,19 +360,94 @@ def get_lines(
     return lines + notes
 
 
-def print_steps(given):
-    notes_root = handoff.get_notes_root()
-    if notes_root is None:
-        print(get_clean(get_no_root_line("anchor-steps")))
-        return 1
-    cwd = handoff.find_work_folder(given, None if given else handoff.claude_process())
-    general = os.path.join(os.path.dirname(notes_root), FILE_NAME)
-    project = os.path.join(
+def get_fingerprint(found, entry):
+    meaning = json.dumps(
+        {"project": entry, **{key: found[key] for key in PROJECT_KEYS}},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+    return hashlib.sha256(f"{FINGERPRINT_FORMAT}\n{meaning}".encode("ascii")).hexdigest()
+
+
+def get_approved(path):
+    """The fingerprint of each approved project; Refused names the file and why it cannot be used."""
+    if is_absent(path):
+        return {}
+    text, reason = handoff_files.get_small_text(path, APPROVED_LIMIT)
+    if reason:
+        raise Refused(f"{path} {reason}")
+    try:
+        document = json.loads(text, object_pairs_hook=Pairs)
+    except (ValueError, RecursionError) as error:
+        raise Refused(f"{path} is not JSON: {error}") from None
+    is_whole = isinstance(document, Pairs) and len(dict(document)) == len(document)
+    if not is_whole or not all(isinstance(value, str) and FINGERPRINT.fullmatch(value) for _, value in document):
+        raise Refused(f"{path} does not hold one fingerprint per project")
+
+    return dict(document)
+
+
+def find_unapproved_reason(
+    entry,
+    found,
+    approved_path,
+):
+    """Why the project's steps may not run, or None, and whether an approval can change that."""
+    if not any(found[key] for key in PROJECT_KEYS):
+        return None, False
+    try:
+        approved = get_approved(approved_path).get(entry)
+    except Refused as reason:
+        return f"these steps cannot be checked: {reason}", False
+    if approved is None:
+        return "these steps were not approved yet", True
+    if approved != get_fingerprint(found, entry):
+        return "these steps changed since they were approved", True
+
+    return None, False
+
+
+def get_unapproved_lines(
+    path,
+    entry,
+    found,
+    reason,
+    can_approve,
+):
+    lines = [
+        f"not approved: {path}: {reason}",
+    ]
+    for key in LISTS:
+        lines.extend(f"not approved, {key}, item {n}: {json.dumps(s, ensure_ascii=False)}" for n, s in enumerate(found[key], 1))
+    if found[NOTE]:
+        lines.append(f"not approved, {NOTE}: {json.dumps(found[NOTE])}")
+    if can_approve:
+        lines.append(f"not approved, approval: {get_fingerprint(found, entry)}")
+
+    return lines
+
+
+def find_entry(cwd, shared):
+    """The entry of "projects" that is the working folder, or None."""
+    paths = shared[PROJECTS] if shared else []
+
+    return next((path for path in paths if handoff_files.is_same_file(cwd, path)), None)
+
+
+def get_project_file(cwd):
+    return os.path.join(
         cwd,
         ".claude",
         FILE_NAME,
     )
+
+
+def print_steps(root, cwd):
+    general = os.path.join(root, FILE_NAME)
+    project = get_project_file(cwd)
     notes = []
+    unapproved = []
     shared = find_file(
         general,
         GENERAL_KEYS,
@@ -356,16 +460,32 @@ def print_steps(given):
             shared,
         ),
     ]
-    if shared and any(handoff_files.is_same_file(cwd, path) for path in shared[PROJECTS]):
-        files.append((
-            "project",
+    entry = find_entry(cwd, shared)
+    if entry is not None:
+        found = find_file(
             project,
-            find_file(
+            PROJECT_KEYS,
+            notes,
+        )
+        reason, can_approve = find_unapproved_reason(
+            entry,
+            found,
+            os.path.join(root, APPROVED_NAME),
+        ) if found else (None, False)
+        if reason:
+            unapproved = get_unapproved_lines(
                 project,
-                PROJECT_KEYS,
-                notes,
-            ),
-        ))
+                entry,
+                found,
+                reason,
+                can_approve,
+            )
+        else:
+            files.append((
+                "project",
+                project,
+                found,
+            ))
     elif not is_absent(project):
         notes.append(f"project steps skipped: {cwd} {get_unmarked_reason(general, shared)}")
     steps = {
@@ -379,20 +499,132 @@ def print_steps(given):
     for line in get_lines(
         get_owner(files),
         steps,
-        notes,
+        notes + unapproved,
     ):
         print(get_clean(line))
 
     return 0
 
 
+def get_folder_lock(folder):
+    if handoff_files.fcntl is None:
+        raise Refused("no file locking here")
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+    except OSError as error:
+        raise Refused(f"{folder} cannot be opened: {error.strerror or error}") from None
+    wait_until = time.monotonic() + LOCK_WAIT_S
+    while not handoff_files.try_lock(fd):
+        if time.monotonic() >= wait_until:
+            os.close(fd)
+            raise Refused(f"{folder} is locked by another approval")
+        time.sleep(LOCK_STEP_S)
+
+    return fd
+
+
+def set_approved(
+    root,
+    entry,
+    fingerprint,
+):
+    """Called under the lock of the folder."""
+    path = os.path.join(root, APPROVED_NAME)
+    try:
+        approved = {**get_approved(path), entry: fingerprint}
+        if len(json.dumps(approved)) + 1 > APPROVED_LIMIT:
+            raise Refused(f"{path} cannot be written: {handoff_files.get_too_large(APPROVED_LIMIT)}")
+        write_whole(
+            root,
+            APPROVED_NAME,
+            approved,
+        )
+    except OSError as error:
+        raise Refused(f"{path} cannot be written: {error.strerror or error}") from None
+
+
+def approve_steps(
+    root,
+    cwd,
+    fingerprint,
+):
+    general = os.path.join(root, FILE_NAME)
+    project = get_project_file(cwd)
+    shared = find_file(
+        general,
+        GENERAL_KEYS,
+        [],
+    )
+    entry = find_entry(cwd, shared)
+    if entry is None:
+        raise Refused(f"{cwd} {get_unmarked_reason(general, shared)}")
+    skipped = []
+    found = find_file(
+        project,
+        PROJECT_KEYS,
+        skipped,
+    )
+    if skipped:
+        raise Refused(skipped[0])
+    if found is None or get_fingerprint(found, entry) != fingerprint:
+        raise Refused(f"{project}: steps changed since they were shown")
+    set_approved(
+        root,
+        entry,
+        fingerprint,
+    )
+    counts = ", ".join(f"{key} {len(found[key])}" for key in LISTS)
+    note = f", {NOTE} {json.dumps(found[NOTE])}" if found[NOTE] else ""
+    print(get_clean(f"approved: {project}: {counts}{note}; the next anchor command carries them out"))
+
+    return 0
+
+
+def run(given, fingerprint):
+    notes_root = handoff.get_notes_root()
+    if notes_root is None:
+        print(get_clean(get_no_root_line("anchor-steps")))
+        return 1
+    root = os.path.dirname(notes_root)
+    cwd = handoff.find_work_folder(given, None if given else handoff.claude_process())
+    if fingerprint is None:
+        return print_steps(root, cwd)
+    lock = None
+    try:
+        lock = get_folder_lock(root)
+
+        return approve_steps(
+            root,
+            cwd,
+            fingerprint,
+        )
+    except Refused as reason:
+        print(get_clean(f"anchor-steps: nothing approved: {reason}"))
+        return 1
+    finally:
+        if lock is not None:
+            os.close(lock)
+
+
+def get_given_fingerprint(text):
+    if not FINGERPRINT.fullmatch(text):
+        raise argparse.ArgumentTypeError(f"{text!r} is not 64 characters of 0-9 and a-f")
+
+    return text
+
+
 def main(argv):
-    parser = argparse.ArgumentParser(prog="anchor-steps.py", description="Prints the own steps of the anchor skill.")
+    parser = argparse.ArgumentParser(prog="anchor-steps.py", description="Prints the own steps of the anchor skill, or approves those of a project.")
     parser.add_argument("--cwd")
+    parser.add_argument(
+        "--approve",
+        type=get_given_fingerprint,
+        metavar="<64 hex>",
+    )
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(errors="backslashreplace")
     try:
-        return print_steps(args.cwd)
+        return run(args.cwd, args.approve)
     except Exception as error:
         print(get_clean(f"anchor-steps: {type(error).__name__}: {error}"))
         return 1

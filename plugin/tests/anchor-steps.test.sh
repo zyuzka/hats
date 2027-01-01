@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Матрица для anchor-steps.py: свои шаги anchor из общего файла в папке Hats и из файла проекта,
-# «до» и «после», общие раньше проектных; файл проекта — только для путей из projects общего.
+# «до» и «после», общие раньше проектных; файл проекта — только для путей из projects общего и только
+# с шагами, которые пользователь одобрил (--approve): отпечатки лежат в папке Hats.
 # Файлы лежат во временной папке, общий находится через HOME; рабочая папка — --cwd или подставной /proc.
 #   bash plugin/tests/anchor-steps.test.sh
 #   STEPS_UNDER_TEST=/path/to/candidate.py bash plugin/tests/anchor-steps.test.sh   (рядом с ним — handoff.py, handoff_*.py и hats_common.py)
@@ -17,6 +18,7 @@ hats="$work/Library/Application Support/Hats"
 general="$hats/anchor-steps.json"
 proj="$work/proj"
 project="$proj/.claude/anchor-steps.json"
+store="$hats/anchor-steps-approved.json"
 
 reset() {
   chmod -R u+rwx "$work" 2>/dev/null
@@ -25,6 +27,12 @@ reset() {
 }
 put()   { printf '%s' "$2" >"$1"; }
 steps() { env HOME="$work" python3 -I "$SCRIPT" --cwd "${1:-$proj}" 2>&1; }
+digest_in() { sed -n 's/^not approved, approval: //p' <<<"$1"; }
+confirm()   { env HOME="$work" python3 -I "$SCRIPT" --cwd "${2:-$proj}" --approve "$1" 2>&1; }
+approve() {  # approve [папка] — одобрить шаги проекта, как после «да»; молчит, когда одобрять нечего
+  local digest; digest=$(digest_in "$(steps "${1:-$proj}")")
+  [ -z "$digest" ] || confirm "$digest" "${1:-$proj}" >/dev/null
+}
 ok()    { pass=$((pass+1)); }
 bad()   { fail=$((fail+1)); failures="$failures
   $1: $2"; }
@@ -62,7 +70,7 @@ rm -rf "$work/xs"
 # --- оба файла, проект отмечен: «до» — общие, затем проекта; «после» — так же
 reset
 put "$general" '{"before":["a"],"after":["c"],'"$(marked)"'}'
-put "$project" '{"before":["b"],"after":["d"]}'
+put "$project" '{"before":["b"],"after":["d"]}'; approve
 out=$(steps); rc=$?
 is "оба файла: до — a, b; после — c, d" "before anchor:
 1. [general] a
@@ -73,7 +81,7 @@ after anchor:
 calm "оба файла"
 reset
 put "$general" '{"before":["a1","a2"],"after":["c1","c2"],'"$(marked)"'}'
-put "$project" '{"after":["d1","d2"],"before":["b1","b2"]}'
+put "$project" '{"after":["d1","d2"],"before":["b1","b2"]}'; approve
 is "оба файла: порядок внутри списка сохранён, ключи в любом порядке" "before anchor:
 1. [general] a1
 2. [general] a2
@@ -86,7 +94,7 @@ after anchor:
 4. [project] d2" "$(steps)"
 reset
 put "$general" '{"before":["  a  "],'"$(marked)"'}'
-put "$project" '{"after":["Commit the vault files you wrote, by explicit path."]}'
+put "$project" '{"after":["Commit the vault files you wrote, by explicit path."]}'; approve
 is "пробелы по краям обрезаются, текст указания выдаётся как есть" "before anchor:
 1. [general] a
 after anchor:
@@ -95,7 +103,7 @@ after anchor:
 # --- проект не отмечен
 reset
 put "$general" '{"before":["a"],"projects":["'"$work/other"'"]}'
-put "$project" '{"before":["b"]}'
+put "$project" '{"before":["b"]}'; approve
 out=$(steps); rc=$?
 is "проект не в projects — только общие шаги и строка о пропуске" "before anchor:
 1. [general] a
@@ -124,20 +132,20 @@ after anchor: none" "$(steps)"
 
 # --- отметка через ссылку или ~: сравниваются настоящие пути
 reset; ln -s "$proj" "$work/link"
-put "$general" '{"projects":["'"$work/link"'"]}'; put "$project" '{"before":["b"]}'
+put "$general" '{"projects":["'"$work/link"'"]}'; put "$project" '{"before":["b"]}'; approve
 has "в projects ссылка на проект — отмечен" "1. [project] b" "$(steps)"
-reset; put "$general" '{"projects":["~/proj"]}'; put "$project" '{"before":["b"]}'
+reset; put "$general" '{"projects":["~/proj"]}'; put "$project" '{"before":["b"]}'; approve
 has "в projects путь с ~ — отмечен" "1. [project] b" "$(steps)"
-reset; put "$general" '{"projects":["~"]}'; mkdir -p "$work/.claude"; put "$work/.claude/anchor-steps.json" '{"before":["h"]}'
+reset; put "$general" '{"projects":["~"]}'; mkdir -p "$work/.claude"; put "$work/.claude/anchor-steps.json" '{"before":["h"]}'; approve "$work"
 has "в projects просто ~ — отмечена домашняя папка" "1. [project] h" "$(steps "$work")"
 rm -rf "$work/.claude"
-reset; ln -s "$proj" "$work/link"; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'
+reset; ln -s "$proj" "$work/link"; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'; approve
 has "рабочая папка через ссылку, в projects настоящий путь — отмечен" "1. [project] b" "$(steps "$work/link")"
-reset; put "$general" '{"projects":["'"$proj"'/","'"$proj"'/../proj"]}'; put "$project" '{"before":["b"]}'
+reset; put "$general" '{"projects":["'"$proj"'/","'"$proj"'/../proj"]}'; put "$project" '{"before":["b"]}'; approve
 has "в projects путь с / в конце и с .. — отмечен" "1. [project] b" "$(steps)"
-reset; put "$general" '{"projects":["  '"$proj"'  "]}'; put "$project" '{"before":["b"]}'
+reset; put "$general" '{"projects":["  '"$proj"'  "]}'; put "$project" '{"before":["b"]}'; approve
 has "в projects путь с пробелами по краям — обрезан, отмечен" "1. [project] b" "$(steps)"
-reset; put "$general" '{"projects":["'"$work/PROJ"'"]}'; put "$project" '{"before":["b"]}'
+reset; put "$general" '{"projects":["'"$work/PROJ"'"]}'; put "$project" '{"before":["b"]}'; approve
 out=$(steps)
 if [ -d "$work/PROJ" ]; then
   has "в projects та же папка в другом регистре — отмечена (файловая система без регистра)" "1. [project] b" "$out"
@@ -179,7 +187,7 @@ calm "только «после»"
 # --- петля: прямой самовызов не выдаётся
 reset
 put "$general" '{"before":["skill:anchor","a"],"after":["skill:hats:anchor"],'"$(marked)"'}'
-put "$project" '{"before":["skill:HATS:Anchor"],"after":["d"," skill:anchor "]}'
+put "$project" '{"before":["skill:HATS:Anchor"],"after":["d"," skill:anchor "]}'; approve
 out=$(steps); rc=$?
 is "петля: skill:anchor и skill:hats:anchor в любом списке и регистре не выданы, названы" "before anchor:
 1. [general] a
@@ -230,17 +238,17 @@ is "note anchor — вывод прежний, строки note: нет" "befor
 after anchor: none" "$(steps)"
 reset; put "$general" '{"note":"anchor"}'
 is "note anchor и шагов нет — «no own steps»" "no own steps" "$(steps)"
-reset; put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'
+reset; put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'; approve
 lacks "поля note нет нигде — владелец anchor, строки note: нет" "note:" "$(steps)"
-reset; put "$general" '{"note":"anchor","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"steps","before":["b"]}'
+reset; put "$general" '{"note":"anchor","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"steps","before":["b"]}'; approve
 is "проект steps при общем anchor — steps" "note: written by own steps
 before anchor:
 1. [general] a
 2. [project] b
 after anchor: none" "$(steps)"
-reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"anchor","before":["b"]}'
+reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"anchor","before":["b"]}'; approve
 lacks "проект anchor при общем steps — anchor" "note:" "$(steps)"
-reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'
+reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'; approve
 has "в проекте поля нет — действует steps общего" "note: written by own steps" "$(steps)"
 reset; put "$general" '{"before":["a"],"projects":["'"$work/other"'"]}'; put "$project" '{"note":"steps","before":["b"]}'
 out=$(steps)
@@ -275,13 +283,13 @@ note: no before step to write it
 before anchor: none
 after anchor: none
 dropped before, item 1 of $general: skill:hats:anchor calls anchor itself" "$(steps)"
-reset; put "$general" '{"note":"anchor",'"$(marked)"'}'; put "$project" '{"note":"steps","before":["skill:anchor"]}'
+reset; put "$general" '{"note":"anchor",'"$(marked)"'}'; put "$project" '{"note":"steps","before":["skill:anchor"]}'; approve
 is "steps в проекте, его единственный шаг «до» выброшен — before пуст" "note: written by own steps
 note: no before step to write it
 before anchor: none
 after anchor: none
 dropped before, item 1 of $project: skill:anchor calls anchor itself" "$(steps)"
-reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"steps"}'
+reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"steps"}'; approve
 lacks "steps, шаг «до» есть только в общем — строки «no before step» нет" "no before step" "$(steps)"
 bad_note() {  # bad_note <имя> <файл> <значение note> <причина>
   reset; put "$general" '{"before":["a"],'"$(marked)"'}'
@@ -458,7 +466,7 @@ fi
 
 # --- без --cwd: рабочая папка — папка процесса Claude
 reset; mkdir -p "$work/fakeproc/4242"; ln -s "$proj" "$work/fakeproc/4242/cwd"
-put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'
+put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"after":["d"]}'; approve
 from_proc() {
   (cd "$work" && env HOME="$work" HANDOFF_TEST=1 HANDOFF_PROCESS="4242:Mon Nov  9 10:00:00 2026" \
     HANDOFF_TEST_PROC="$work/fakeproc" python3 -I "$SCRIPT" 2>&1)
@@ -471,6 +479,256 @@ after anchor:
 calm "без --cwd"
 put "$general" '{"before":["a"],"projects":["'"$work"'"]}'
 has "без --cwd: отметка сравнивается с папкой процесса, а не своей" "project steps skipped: $proj is not in projects" "$(from_proc)"
+
+# --- одобрение: шаги проекта идут, только если пользователь одобрил именно их (CF-06)
+marks() { printf '%s\n' "$1" | grep -cE '^ *[0-9]+\. \[project\]' || true; }
+state_of() { (cd "$hats" && find . -type f -exec cksum {} + | sort; cd "$proj" && find . -type f -exec cksum {} + | sort); }
+start_approved() {  # start_approved <файл проекта> — общий файл отмечает проект, эти шаги одобрены
+  reset; put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" "$1"; approve
+}
+asked() {  # asked <имя> <причина> — $out: шаги проекта не выданы, файл и причина названы, отпечаток для одобрения есть
+  is "$1: ни одного шага проекта в списках" "0" "$(marks "$out")"
+  has "$1: файл и причина названы" "not approved: $project: $2" "$out"
+  if [[ "$(digest_in "$out")" =~ ^[0-9a-f]{64}$ ]]; then ok; else bad "$1: отпечаток для одобрения" "${out:0:600}"; fi
+}
+new_steps="these steps were not approved yet"
+changed="these steps changed since they were approved"
+
+reset; put "$general" '{"before":["a"],"after":["c"],'"$(marked)"'}'
+put "$project" '{"before":["b","skill:daily-journal"],"after":["d"],"note":"steps"}'
+before=$(state_of); out=$(steps); rc=$?
+digest=$(digest_in "$out")
+is "первый запуск: шаги проекта показаны как данные последними строками, не в списках; note не действует" "before anchor:
+1. [general] a
+after anchor:
+1. [general] c
+not approved: $project: $new_steps
+not approved, before, item 1: \"b\"
+not approved, before, item 2: \"skill:daily-journal\"
+not approved, after, item 1: \"d\"
+not approved, note: \"steps\"
+not approved, approval: $digest" "$out"
+asked "первый запуск" "$new_steps"
+calm "первый запуск"
+is "чтение шагов ничего не записывает" "$before" "$(state_of)"
+is "пользователь промолчал: следующий «анкор» спрашивает то же" "$out" "$(steps)"
+
+out=$(confirm "$digest"); rc=$?
+is "одобрение: одна строка с файлом" "approved: $project: before 2, after 1, note \"steps\"; the next anchor command carries them out" "$out"
+calm "одобрение"
+lacks "одобрение: в выводе нет строки «after anchor:», по которой решают об очистке окна" "after anchor:" "$out"
+is "одобрение: в файле отпечатков — запись projects и отпечаток" "{\"$proj\": \"$digest\"}" "$(cat "$store" 2>&1)"
+is "одобрение: файл отпечатков закрыт для других" "600" "$(python3 -I -c 'import os,sys; print("%o" % (os.stat(sys.argv[1]).st_mode & 0o777))' "$store" 2>&1)"
+is "одобрение: в папке Hats только общий файл и отпечатки" "anchor-steps-approved.json
+anchor-steps.json" "$(ls -A "$hats")"
+out=$(steps); rc=$?
+is "одобрено, не менялось: шаги проекта в списках, вопроса нет, note действует" "note: written by own steps
+before anchor:
+1. [general] a
+2. [project] b
+3. [project] skill:daily-journal
+after anchor:
+1. [general] c
+2. [project] d" "$out"
+calm "одобрено"
+out=$(confirm "$digest"); rc=$?
+has "повторное одобрение тех же шагов" "approved: $project" "$out"; calm "повторное одобрение"
+
+while IFS='|' read -r name body; do
+  start_approved '{"before":["b"],"after":["d"]}'
+  has "$name, до правки: одобренный шаг в списке" "2. [project] b" "$(steps)"
+  put "$project" "$body"; out=$(steps); rc=$?
+  asked "$name" "$changed"; calm "$name"
+  has "$name: общие шаги действуют" "1. [general] a" "$out"
+  approve; out=$(steps)
+  lacks "$name: новые шаги одобрены — вопроса нет" "not approved" "$out"
+  put "$project" '{"before":["b"],"after":["d"]}'; out=$(steps)
+  asked "$name: вернулись прежние шаги" "$changed"
+done <<'CASES'
+шаг добавлен|{"before":["b","step from the pull"],"after":["d"]}
+шаг заменён|{"before":["step from the pull"],"after":["d"]}
+шаг удалён|{"before":["b"]}
+добавлен вызов скилла|{"before":["b"],"after":["d","skill:from-the-pull"]}
+шаг перенесён в другой список|{"before":["b","d"]}
+порядок шагов другой|{"before":["d"],"after":["b"]}
+добавлен note|{"before":["b"],"after":["d"],"note":"anchor"}
+CASES
+
+for body in '{"before":["%s","%s"]}' '{"after":["%s","%s"]}'; do
+  # shellcheck disable=SC2059
+  start_approved "$(printf "$body" x y)"
+  # shellcheck disable=SC2059
+  put "$project" "$(printf "$body" y x)"; out=$(steps)
+  asked "шаги переставлены внутри списка, $body" "$changed"
+done
+
+# сменился только note: записку пишет тот, кого назвал общий файл
+reset; put "$general" '{"before":["a"],'"$(marked)"'}'; put "$project" '{"before":["b"],"note":"anchor"}'; approve
+put "$project" '{"before":["b"],"note":"steps"}'; out=$(steps)
+asked "сменился только note" "$changed"
+lacks "сменился только note: записку пишет скилл, как при общем файле без note" "note: written by own steps" "$out"
+reset; put "$general" '{"note":"steps","before":["a"],'"$(marked)"'}'; put "$project" '{"note":"anchor"}'
+out=$(steps)
+asked "в файле проекта только note" "$new_steps"
+has "в файле проекта только note: действует steps общего" "note: written by own steps" "$out"
+
+start_approved '{"before":["b"],"after":["d"]}'; expected=$(steps)
+has "сменились пробелы — до правки шаги в списке" "2. [project] b" "$expected"
+printf '{\n  "after": [ "d" ],\n\n  "before": ["  b "]\n}\n' >"$project"
+is "сменились пробелы и порядок ключей — шаги идут, вопроса нет" "$expected" "$(steps)"
+start_approved '{"before":["шаг"]}'; put "$project" '{"before":["\u0448\u0430\u0433"],"after":[]}'
+is "та же строка в записи \\u и пустой after — шаги идут, вопроса нет" "before anchor:
+1. [general] a
+2. [project] шаг
+after anchor: none" "$(steps)"
+
+# файл сменился между показом и ответом
+start_approved '{"before":["b"]}'; kept=$(cat "$store" 2>&1)
+put "$project" '{"before":["shown"]}'; digest=$(digest_in "$(steps)"); put "$project" '{"before":["not shown"]}'
+out=$(confirm "${digest:-none}"); rc=$?
+is "файл сменился до ответа: отказ одной строкой, код 1" "1 anchor-steps: nothing approved: $project: steps changed since they were shown" "$rc $out"
+is "файл сменился до ответа: отпечатки прежние" "$kept" "$(cat "$store" 2>&1)"
+asked_out=$(steps); is "файл сменился до ответа: новые шаги не идут" "0" "$(marks "$asked_out")"
+rm -f "$project"; out=$(confirm "${digest:-none}"); rc=$?
+is "файла проекта уже нет: отказ, код 1" "1 anchor-steps: nothing approved: $project: steps changed since they were shown" "$rc $out"
+put "$project" '{"before": ["b"'; out=$(confirm "${digest:-none}"); rc=$?
+has "файл проекта стал не JSON: отказ с причиной" "1 anchor-steps: nothing approved: skipped $project: not JSON:" "$rc $out"
+is "файл проекта стал не JSON: отпечатки прежние" "$kept" "$(cat "$store" 2>&1)"
+
+# файл отпечатков испорчен: шаги не идут, файл назван, одобрение его не затирает
+broken() {  # broken <имя> <причина> <команда, которая портит $store>
+  start_approved '{"before":["b"]}'; digest=$(python3 -I -c 'import json,sys; print(*json.load(open(sys.argv[1])).values())' "$store" 2>/dev/null)
+  eval "$3"; local was now; was=$(ls -ld "$store"; cat "$store" 2>&1 | cksum)
+  out=$(steps); rc=$?
+  is "отпечатки: $1 — шаги проекта не идут" "0" "$(marks "$out")"
+  has "отпечатки: $1 — файл и причина названы" "not approved: $project: these steps cannot be checked: $store $2" "$out"
+  has "отпечатки: $1 — шаги показаны" 'not approved, before, item 1: "b"' "$out"
+  lacks "отпечатки: $1 — одобрять не предлагается" "not approved, approval:" "$out"
+  has "отпечатки: $1 — общие шаги действуют" "1. [general] a" "$out"
+  calm "отпечатки: $1"
+  out=$(confirm "${digest:-none}"); rc=$?
+  has "отпечатки: $1 — одобрение отказывает, код 1" "1 anchor-steps: nothing approved: $store $2" "$rc $out"
+  now=$(ls -ld "$store"; cat "$store" 2>&1 | cksum)
+  is "отпечатки: $1 — одобрение файл не затёрло" "$was" "$now"
+}
+broken "не JSON" "is not JSON:" 'put "$store" "{"'
+broken "пустой файл" "is not JSON:" 'put "$store" ""'
+broken "не UTF-8" "is not UTF-8" 'printf "{\"\\xff\":1}" >"$store"'
+broken "верх — список" "does not hold one fingerprint per project" 'put "$store" "[]"'
+broken "отпечаток не 64 знака" "does not hold one fingerprint per project" 'put "$store" "{\"$proj\":\"abc\"}"'
+broken "отпечаток — число" "does not hold one fingerprint per project" 'put "$store" "{\"$proj\":1}"'
+broken "папка повторена" "does not hold one fingerprint per project" 'put "$store" "{\"$proj\":\"$digest\",\"$proj\":\"$digest\"}"'
+broken "ссылка на верный файл" "cannot be read:" 'mv "$store" "$hats/real.json"; ln -s "$hats/real.json" "$store"'
+broken "ссылка в никуда" "cannot be read:" 'rm -f "$store"; ln -s "$hats/nope.json" "$store"'
+broken "папка вместо файла" "is not a regular file" 'rm -f "$store"; mkdir "$store"'
+broken "больше 64 КБ" "is larger than 64 KB" 'head -c 65537 /dev/zero | tr "\0" " " >>"$store"'
+if [ "$(id -u)" -ne 0 ]; then broken "нет прав" "cannot be read: Permission denied" 'chmod 000 "$store"'; fi
+start_approved '{"before":["b"]}'; rm -f "$store"; out=$(steps)
+asked "файл отпечатков удалён" "$new_steps"
+
+# запись не удалась: прежний файл цел, причина названа
+if [ "$(id -u)" -ne 0 ]; then
+  start_approved '{"before":["b"]}'; kept=$(cat "$store" 2>&1); put "$project" '{"before":["b2"]}'; digest=$(digest_in "$(steps)")
+  chmod 500 "$hats"; out=$(confirm "${digest:-none}"); rc=$?; chmod 700 "$hats"
+  is "запись не удалась: строка с причиной, код 1" "1 anchor-steps: nothing approved: $store cannot be written: Permission denied" "$rc $out"
+  is "запись не удалась: прежний файл цел, лишних файлов нет" "$kept
+anchor-steps-approved.json
+anchor-steps.json" "$(cat "$store" 2>&1; ls -A "$hats")"
+  if command -v chflags >/dev/null; then
+    chflags uchg "$store"; out=$(confirm "${digest:-none}"); rc=$?; chflags nouchg "$store"
+    is "замена файла не удалась: строка с причиной, код 1" "1 anchor-steps: nothing approved: $store cannot be written: Operation not permitted" "$rc $out"
+    is "замена файла не удалась: прежний файл цел, временного нет" "$kept
+anchor-steps-approved.json
+anchor-steps.json" "$(cat "$store" 2>&1; ls -A "$hats")"
+    has "замена файла не удалась: следующее одобрение проходит" "approved: $project" "$(confirm "${digest:-none}")"
+  fi
+fi
+reset; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'; digest=$(digest_in "$(steps)")
+python3 -I -c 'import json,sys; json.dump({"/p/%04d" % n + "x" * 50: "0" * 64 for n in range(508)}, open(sys.argv[1], "w"))' "$store"
+kept=$(cksum <"$store"); out=$(confirm "${digest:-none}"); rc=$?
+is "с новой записью файл вышел бы за 64 КБ и перестал читаться: отказ, код 1" \
+  "1 anchor-steps: nothing approved: $store cannot be written: is larger than 64 KB" "$rc $out"
+is "отказ по размеру: прежний файл цел" "$kept" "$(cksum <"$store")"
+
+# папки нет в projects: одобрить нельзя
+reset; put "$general" '{"before":["a"],"projects":["'"$work/other"'"]}'; put "$project" '{"before":["b"]}'
+out=$(steps); lacks "папки нет в projects: вопроса нет, как прежде" "not approved" "$out"
+out=$(confirm "$(printf '0%.0s' $(seq 64))"); rc=$?
+is "папки нет в projects: одобрить нельзя, код 1" "1 anchor-steps: nothing approved: $proj is not in projects of $general" "$rc $out"
+if [ -e "$store" ]; then bad "папки нет в projects: файл отпечатков не создан" "$(cat "$store")"; else ok; fi
+rm -f "$general"; out=$(confirm "$(printf '0%.0s' $(seq 64))"); rc=$?
+is "общего файла нет: одобрить нельзя, код 1" "1 anchor-steps: nothing approved: $proj is not marked: there is no $general" "$rc $out"
+
+# файл проекта пуст: вопроса нет
+for body in '{}' '{"before":[],"after":[]}'; do
+  reset; put "$general" '{'"$(marked)"'}'; put "$project" "$body"
+  is "файл проекта пуст, $body: вопроса нет" "no own steps" "$(steps)"
+  put "$store" '{'; is "файл проекта пуст, $body, отпечатки испорчены: вопроса нет" "no own steps" "$(steps)"
+done
+
+# два проекта: каждый одобряется сам, и одобрения сразу из нескольких сессий не теряются
+reset; mkdir -p "$work/other/.claude"; put "$general" '{"projects":["'"$proj"'","'"$work/other"'"]}'
+put "$project" '{"before":["b"]}'; put "$work/other/.claude/anchor-steps.json" '{"before":["b"]}'; approve
+has "два проекта: одобренный идёт" "1. [project] b" "$(steps)"
+out=$(steps "$work/other")
+is "два проекта: второй с теми же шагами не идёт" "0" "$(marks "$out")"
+has "два проекта: второй спрашивает сам" "not approved: $work/other/.claude/anchor-steps.json: $new_steps" "$out"
+approve "$work/other"
+is "два проекта: после второго одобрения идут оба" "1 1" "$(marks "$(steps)") $(marks "$(steps "$work/other")")"
+reset; entries=""
+for n in 1 2 3 4 5 6 7 8; do
+  mkdir -p "$work/other/$n/.claude"; put "$work/other/$n/.claude/anchor-steps.json" '{"before":["b"]}'; entries="$entries${entries:+,}\"$work/other/$n\""
+done
+put "$general" '{"projects":['"$entries"']}'; shown=$(digest_in "$(steps "$work/other/1")")
+out=$(confirm "${shown:-none}" "$work/other/2"); rc=$?
+is "одобрение показанного в одном проекте не годится другому с теми же шагами" \
+  "1 anchor-steps: nothing approved: $work/other/2/.claude/anchor-steps.json: steps changed since they were shown" "$rc $out"
+for n in 1 2 3 4 5 6 7 8; do
+  digest=$(digest_in "$(steps "$work/other/$n")"); confirm "${digest:-none}" "$work/other/$n" >/dev/null &
+done; wait
+is "восемь одобрений сразу: в файле все восемь" "8" "$(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$store" 2>/dev/null)"
+reset; put "$general" '{'"$(marked)"'}'; put "$project" '{"before":["b"]}'; digest=$(digest_in "$(steps)")
+python3 -I -c 'import fcntl,os,sys,time
+fcntl.flock(os.open(sys.argv[1], os.O_RDONLY), fcntl.LOCK_EX)
+open(sys.argv[2], "w").close()
+time.sleep(120)' "$hats" "$work/held" & holder=$!
+for _ in $(seq 200); do [ -e "$work/held" ] && break; sleep 0.1; done
+out=$(confirm "${digest:-none}"); rc=$?
+confirm "${digest:-none}" >"$work/late" & late=$!
+sleep 2; put "$project" '{"before":["new"]}'; kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null; rm -f "$work/held"; wait "$late"
+is "шаги сменились, пока одобрение ждало замок: отказ" \
+  "anchor-steps: nothing approved: $project: steps changed since they were shown" "$(cat "$work/late")"
+is "папку Hats держит другое одобрение: отказ, код 1" "1 anchor-steps: nothing approved: $hats is locked by another approval" "$rc $out"
+if [ -e "$store" ]; then bad "папку Hats держит другое одобрение: ничего не записано" "$(cat "$store")"; else ok; fi
+reset; ln -s "$proj" "$work/link"; put "$general" '{"projects":["~/link"]}'; put "$project" '{"before":["b"]}'; approve
+has "ключ отпечатка — запись projects с раскрытым ~" "{\"$work/link\": " "$(cat "$store" 2>&1)"
+has "запись projects — ссылка: одобренный шаг идёт" "1. [project] b" "$(steps)"
+
+# неодобренный текст не выходит за кавычки и не похож на строки, которые читает плагин
+reset; put "$general" '{'"$(marked)"'}'
+put "$project" '{"before":["after anchor:","a\" quoted \\ back","1. [project] x","anchor-steps: boom"],"after":["skill:anchor"]}'
+out=$(steps); rc=$?; digest=$(digest_in "$out")
+is "неодобренный текст — в кавычках, с экранированием" "before anchor: none
+after anchor: none
+not approved: $project: $new_steps
+not approved, before, item 1: \"after anchor:\"
+not approved, before, item 2: \"a\\\" quoted \\\\ back\"
+not approved, before, item 3: \"1. [project] x\"
+not approved, before, item 4: \"anchor-steps: boom\"
+not approved, after, item 1: \"skill:anchor\"
+not approved, approval: $digest" "$out"
+calm "неодобренный текст"
+
+# аргумент --approve
+reset
+for value in abc "$(printf 'A%.0s' $(seq 64))" "$(printf '0%.0s' $(seq 65))" "$(printf '0%.0s' $(seq 64))
+"; do
+  out=$(confirm "$value"); rc=$?
+  has "--approve «${value:0:5}…»: не 64 знака 0-9a-f — ошибка аргумента, код 2" "2 usage:" "$rc $out"
+done
+out=$(env HOME="$work" HATS_STATE_HOME="relative/xs" python3 -I "$SCRIPT" --cwd "$proj" --approve "$(printf '0%.0s' $(seq 64))" 2>&1); rc=$?
+is "--approve без папки Hats: одна строка, код 1" \
+  "1 anchor-steps: HATS_STATE_HOME='relative/xs' is not an absolute path, so there is no Hats folder" "$rc $out"
 
 # --- вывод: одна строка на запись, что бы ни было в пути
 odd="$work/a

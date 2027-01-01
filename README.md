@@ -1100,7 +1100,7 @@ ignores it.
   the notes live in
   `~/Library/Application Support/Hats/notes/`, one folder per project; deleting that folder deletes
   them. With `HATS_STATE_HOME` set to an absolute path (`~` is not expanded), the notes folder is
-  `$HATS_STATE_HOME/notes/` and the general steps file below sits in `$HATS_STATE_HOME`. A plugin
+  `$HATS_STATE_HOME/notes/` and the general steps file below sits in `$HATS_STATE_HOME`, and so does the file of approved project steps. A plugin
   hook lets the session read a note of that folder, and write one of its own project, without asking. Your own steps
   run with it, from two optional files:
   `~/Library/Application Support/Hats/anchor-steps.json` for every project, and
@@ -1111,6 +1111,16 @@ ignores it.
   ```json
   {"before": ["skill:daily-journal", "Commit the vault files you wrote, by explicit path."], "projects": ["~/projects/hats"]}
   ```
+
+  The steps of a project file run only after you have approved exactly them. On the first anchor, and
+  again whenever `before`, `after` or `note` of that file change — after a `git pull`, for example —
+  anchor saves the session, does not run the project's steps, shows them at the end of its answer and
+  asks. Say yes, and they run from the next anchor command; otherwise it asks again next time. Spaces and
+  the order of keys do not count as a change, and until you approve, the file's `note` does not count
+  either. Hats keeps a fingerprint of what you approved outside the repository, in
+  `~/Library/Application Support/Hats/anchor-steps-approved.json`. When that file cannot be read, no
+  project step runs and the answer names the file; repair or remove it, and anchor asks again. The general
+  file is your own, so it is never asked about.
 
   If a skill of yours writes the resume note itself, say so with `"note": "steps"` in either file
   (the project's value wins when that file counts; the default is `"anchor"`). Keep the step that
@@ -1130,7 +1140,7 @@ ignores it.
   notes.
 
   Steps that change a repository belong in `before`: the save then sees the state they leave. Keep a
-  project file out of git, for example in `.git/info/exclude`: committed, it runs for everyone who
+  project file out of git, for example in `.git/info/exclude`: committed, it is offered for approval to everyone who
   lists that folder. A file over 16 KB, a list over 20 steps, a step over 500 characters or any
   malformed entry skips the whole file, and a skipped general file marks no project; the reason shows
   on the `own steps` line of the anchor summary. The plugin's tests sit beside it, and
