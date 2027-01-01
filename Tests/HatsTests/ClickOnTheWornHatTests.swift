@@ -98,19 +98,24 @@ final class ClickOnTheWornHatTests: OffMainCase {
         }
     }
 
-    func testAWornHatThatNeedsASignInShowsThatInstead() {
-        var ended = a!
-        ended.authRefusedAt = Date()
+    func testAWornHatThatNeedsASignInShowsThatInstead() throws {
+        func createRow(_ hat: Account) -> HatRowState {
+            HatRowState(
+                hat: hat,
+                isWearing: true,
+                usage: nil,
+                usageTrouble: .wornLoginIsAnothers("b@b.com", isAHat: true)
+            )
+        }
+        var hat = try XCTUnwrap(store.claudeHats.first { $0.id == a.id })
+        XCTAssertNil(hat.blocker())
+        XCTAssertEqual(createRow(hat).click, .wear)
 
-        let row = HatRowState(
-            hat: ended,
-            isWearing: true,
-            usage: nil,
-            usageTrouble: .wornLoginIsAnothers("b@b.com", isAHat: true)
-        )
+        hat.authRefusedAt = Date()
 
-        XCTAssertEqual(row.click, .showBlocker)
-        XCTAssertNotNil(row.blocker)
+        XCTAssertEqual(hat.blocker(), .loginRefused)
+        XCTAssertEqual(createRow(hat).click, .showBlocker)
+        XCTAssertNotNil(createRow(hat).blocker)
     }
 
     func testAStoredLoginOfAnotherIsNotPutOnByThatClick() throws {

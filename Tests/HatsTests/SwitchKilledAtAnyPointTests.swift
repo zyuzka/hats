@@ -44,7 +44,8 @@ final class SwitchKilledAtAnyPointTests: OffMainCase {
 
     private struct Relaunch {
         let shown: String?
-        let told: [String]
+        let row: HatRowState?
+        let presented: [String]
         let ownerThePollWasTold: String?
     }
 
@@ -55,8 +56,8 @@ final class SwitchKilledAtAnyPointTests: OffMainCase {
         forgetTheSessions()
         store = createStore()
         desk = createDesk()
-        var told: [String] = []
-        desk.present = { told.append($0.localizedDescription) }
+        var presented: [String] = []
+        desk.present = { presented.append($0.localizedDescription) }
         desk.syncWithTheCurrentConfiguration(reportingErrors: true)
         let watch = createWatch()
         defer { watch.stop() }
@@ -64,18 +65,41 @@ final class SwitchKilledAtAnyPointTests: OffMainCase {
         desk.attach(to: watch)
         poll(watch)
         let shown = desk.shown.identity.email
-        if let hat = store.claudeHats.first(where: { $0.email == shown }) {
-            if let trouble = watch.troubles[hat.id], trouble.isAboutAnothersLogin { told.append(trouble.onTheRow) }
-            if hat.identityDisagreement != nil { told.append("the row says that the names disagree") }
+        let rows = ClaudeDoors.claudeRows(store.accounts, live: shown) { hat, isWearing in
+            HatRowState(
+                hat: hat,
+                isWearing: isWearing,
+                usage: watch.readings[hat.id],
+                usageTrouble: watch.troubles[hat.id]
+            )
         }
-
         let asked = SeenLogin(token: liveToken, isWorn: true)
 
         return Relaunch(
             shown: shown,
-            told: told,
+            row: rows.first(where: \.isWearing),
+            presented: presented,
             ownerThePollWasTold: watch.memory.owners.getIdentity(of: asked)?.email
         )
+    }
+
+    private func getTexts(_ row: HatRowState, _ display: UsageDisplay) -> [String] {
+        RowDetail.lines(of: row, display: display, handover: nil).compactMap {
+            guard case .text(let text, _) = $0 else { return nil }
+
+            return text
+        }
+    }
+
+    private func assertTheRow(_ relaunch: Relaunch, tellsAbout owner: Account, _ name: String) throws {
+        let row = try XCTUnwrap(relaunch.row, "killed \(name): no row is worn")
+        let isItsOwn = relaunch.shown == owner.email
+        let line = UsageTrouble.wornLoginIsAnothers(owner.display, isAHat: true).onTheRow
+        XCTAssertEqual(row.address, relaunch.shown, "killed \(name)")
+        XCTAssertEqual(row.click, isItsOwn ? .nothing : .wear, "killed \(name)")
+        for display in UsageDisplay.allCases {
+            XCTAssertEqual(getTexts(row, display).contains(line), !isItsOwn, "killed \(name): \(display)")
+        }
     }
 
     func testAfterAKillAtAnyPointTheShownHatOwnsTheLiveLoginOrThePersonIsTold() throws {
@@ -92,18 +116,16 @@ final class SwitchKilledAtAnyPointTests: OffMainCase {
             "after the write of the list",
         ])
 
+        var torn: [String] = []
         for moment in moments {
             let relaunch = try launchAgain(from: moment)
 
             let live = try XCTUnwrap(liveToken)
             let owner = try XCTUnwrap(hats.first { getTokens(of: $0).contains(live) })
             XCTAssertEqual(relaunch.ownerThePollWasTold, owner.email, "killed \(moment.name): Hats had the answer")
-            XCTAssertTrue(
-                relaunch.shown == owner.email || !relaunch.told.isEmpty,
-                "killed \(moment.name): the live login is of \(owner.email), the window shows "
-                    + "\(relaunch.shown ?? "nobody"), "
-                    + "and the person was told nothing"
-            )
+            XCTAssertEqual(relaunch.presented, [], "killed \(moment.name)")
+            try assertTheRow(relaunch, tellsAbout: owner, moment.name)
+            if relaunch.shown != owner.email { torn.append(moment.name) }
             for hat in hats {
                 let stored = try XCTUnwrap(token(of: hat), "killed \(moment.name): \(hat.email) has no login")
                 XCTAssertTrue(
@@ -116,5 +138,6 @@ final class SwitchKilledAtAnyPointTests: OffMainCase {
                 "killed \(moment.name): the newest login of A is lost"
             )
         }
+        XCTAssertEqual(torn, ["after the write of the live login"])
     }
 }
