@@ -8,7 +8,7 @@ enum UsageTrouble: Equatable {
     case tokenExpired
     case parkedNeedsLogin
     case anothersLogin(String)
-    case wornLoginIsAnothers(String)
+    case wornLoginIsAnothers(String, isAHat: Bool)
     case renewalFailed(String)
     case renewalSkipped(String)
     case fetchFailed(String)
@@ -60,7 +60,7 @@ enum UsageTrouble: Equatable {
         case .tokenExpired: return "no usable token"
         case .parkedNeedsLogin: return "parked login cannot be renewed"
         case .anothersLogin(let owner): return "the stored login is \(owner)'s"
-        case .wornLoginIsAnothers(let owner): return "the login in use is \(owner)'s"
+        case .wornLoginIsAnothers(let owner, _): return "the login in use is \(owner)'s"
         case .renewalFailed(let reason), .renewalSkipped(let reason): return "renewal \(reason)"
         case .fetchFailed(let reason): return reason
         case .liveSlotUnknown: return "which account file or keychain item the CLI uses cannot be told"
@@ -98,8 +98,9 @@ enum UsageTrouble: Equatable {
         case .anothersLogin(let owner):
             return "limits unknown — the login stored for this hat is really \(owner)'s, so this "
                 + "hat needs signing in again"
-        case .wornLoginIsAnothers(let owner):
-            return "the login in use is really \(owner)'s, and its limits are spent; "
+        case .wornLoginIsAnothers(let owner, let isAHat):
+            return "the login in use is really \(owner)'s, so this work counts against the limits of \(owner); "
+                + (isAHat ? "" : "\(owner) has no hat here, so add it first, then ")
                 + "click this hat to put its own login back"
         case .renewalFailed(let reason), .renewalSkipped(let reason):
             return "limits unknown — the parked login could not be renewed: \(reason)"

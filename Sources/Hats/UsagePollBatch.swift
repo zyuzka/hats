@@ -42,8 +42,8 @@ struct UsagePollBatch {
 
     var troublesOfTheWornLogin: [String: UsageTrouble] {
         logins.filter(\.value.isWorn).keys.reduce(into: [:]) { troubles, id in
-            guard case .anothers(let owner, _)? = ownerships[id] else { return }
-            troubles[id] = .wornLoginIsAnothers(owner)
+            guard case .anothers(let owner, let hat)? = ownerships[id] else { return }
+            troubles[id] = .wornLoginIsAnothers(owner, isAHat: hat != nil)
         }
     }
 

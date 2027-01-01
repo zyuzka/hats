@@ -2,7 +2,7 @@ import XCTest
 @testable import Hats
 
 final class WornLoginOfAnotherHatTests: XCTestCase {
-    private let trouble = UsageTrouble.wornLoginIsAnothers("b@example.com")
+    private let trouble = UsageTrouble.wornLoginIsAnothers("b@example.com", isAHat: true)
 
     private func says(_ id: String) -> ProfileFetch {
         .identity(TokenIdentity(
