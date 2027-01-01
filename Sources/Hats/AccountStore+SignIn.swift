@@ -48,10 +48,24 @@ extension AccountStore {
             return
         }
 
+        try store(
+            live,
+            of: hat,
+            among: compared.stored,
+            using: configuration
+        )
+    }
+
+    func store(
+        _ live: Data,
+        of hat: Account,
+        among logins: StoredLogins,
+        using configuration: CLIConfiguration
+    ) throws {
         let outgoing = try getLoginToKeep(
             of: live,
             for: hat,
-            among: compared.stored
+            among: logins
         )
         try requireNothingHasMoved(from: live, using: configuration)
         try park(outgoing, statedIn: configuration.stateFile())

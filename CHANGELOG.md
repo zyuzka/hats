@@ -10,6 +10,12 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
+- **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
+  before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
+  and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the
+  sign-in and stores a renewed one in its hat, also when you cancel the sign-in. It does so only when the login itself
+  or Anthropic says that it belongs to that hat. A renewal in the last moment before the new login arrives can still be
+  missed.
 - **Hats waits while Claude Code renews its login.** When you changed the hat at the moment Claude Code was renewing the
   login of the earlier hat, the renewed login was lost, and that hat could ask you to sign in again. Now, when Hats sees
   that a renewal is going on, it waits up to 10 seconds for the end, stores the renewed login and then puts the new hat
