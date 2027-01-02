@@ -98,8 +98,8 @@ struct LiveSessionsView: View {
                     rows: rows(live).map { [String($0.id), $0.wearing, $0.running, $0.moves] }
                 )
             }
-            Text("A direct session — started in a shell opened before the app was up — keeps the hat it started "
-                + "on until its next token renewal, and which hat that is, nobody here knows.")
+            Text("A direct session — started in a shell opened before the app was up — can keep the hat it "
+                + "started on until its next token renewal, and which hat that is, nobody here knows.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             Divider().padding(.vertical, 2)
             relaySeen

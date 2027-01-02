@@ -33,13 +33,13 @@ final class GatewaySettleTests: XCTestCase {
 
     func testTheDelayIsStatedFromTheSettleRatherThanFromAConstant() {
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 35),
-                       "at its first request 35 s after a switch, about 45 s in practice")
+                       "at the latest at its first request 35 s after a switch")
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 2),
-                       "at its first request 2 s after a switch, about 12 s in practice",
-                       "three panels and the sessions table read this one sentence; a hard-coded 45 "
+                       "at the latest at its first request 2 s after a switch",
+                       "three panels and the sessions table read this one sentence; a hard-coded 35 "
                            + "would start lying the moment the setting moved")
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 0),
-                       "at its next request after a switch",
+                       "at the latest at its next request after a switch",
                        "zero means no settle at all, and saying '0 s after a switch' would be odd")
     }
 
@@ -83,17 +83,17 @@ final class GatewaySettleTests: XCTestCase {
     func testEachPanelSentenceIsDerivedAndNamesTheSwitchOnce() {
         XCTAssertEqual(
             HatsCopy.gatewayRunDetail(.running, settleSeconds: 2),
-            "serving — a session started through it moves at its first request 2 s after a switch, "
-                + "about 12 s in practice"
+            "serving — a session started through it moves at the latest at its first request 2 s "
+                + "after a switch"
         )
         XCTAssertEqual(HatsCopy.gatewayRunDetail(.notRunning, settleSeconds: 2),
-                       "off — hats change at the next renewal")
+                       "off — a session of an older Claude Code changes hats only at its next token renewal")
         XCTAssertEqual(HatsCopy.gatewayRunDetail(.failed("port 8787 is taken"), settleSeconds: 2),
                        "could not start: port 8787 is taken")
         XCTAssertEqual(
             HatsCopy.whenSessionsChangeHats(settleSeconds: 0),
-            "Sessions started through the gateway change at its next request after a switch; "
-                + "every other session at its next token renewal."
+            "Newer versions of Claude Code change within seconds. A session started through the gateway changes "
+                + "at the latest at its next request after a switch, every other session at its next token renewal."
         )
         for sentence in [HatsCopy.gatewayRunDetail(.running, settleSeconds: 35),
                          HatsCopy.whenSessionsChangeHats(settleSeconds: 35)] {
@@ -129,6 +129,6 @@ final class GatewaySettleTests: XCTestCase {
             horizon: ""
         )
         XCTAssertEqual(quick.first?.moves,
-                       "through the gateway — at its first request 2 s after a switch, about 12 s in practice")
+                       "through the gateway — at the latest at its first request 2 s after a switch")
     }
 }

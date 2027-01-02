@@ -32,6 +32,11 @@ what it shipped is folded into the single entry below, and public numbering star
   the new login by themselves within seconds; the 401 then made them renew a good login, and the renewal could end the login
   another session was using. Now the gateway looks at the login in use first, and only a session that carries another one gets
   the 401.
+- **The menu works from the keyboard and with VoiceOver.** With keyboard navigation turned on in System Settings, Tab reaches
+  the hats and the buttons below them, and Space puts a hat on. VoiceOver reads the percent of a usage bar.
+- **Warnings are easier to read in the light appearance,** and a long address stays on one line.
+- **The texts about a change of hat say what happens now.** Newer versions of Claude Code follow within seconds; the time of the
+  gateway and the token renewal are the latest moment.
 - **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
   log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
 - **A change of hat that was cut off halfway is shown and can be put right.** When Hats stopped between the two writes of a

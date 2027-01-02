@@ -21,7 +21,7 @@ struct GatewaySettleRow: View {
             }
             .controlSize(.small)
             if let warning = state.reason ?? HatsCopy.settleWarning(settleSeconds: typedOrCurrent) {
-                Text(warning).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(warning).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
         }
         .padding(.horizontal, 14)

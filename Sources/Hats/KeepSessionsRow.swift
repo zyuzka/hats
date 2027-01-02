@@ -17,7 +17,7 @@ struct KeepSessionsRow: View {
             ForEach(HatsCopy.getKeepSessionsWarnings(model.snapshot), id: \.self) { warning in
                 Text(warning)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

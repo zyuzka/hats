@@ -29,6 +29,12 @@ struct UsageBar: Equatable {
     let fill: UsageBarFill
     let resets: String?
 
+    var spoken: String {
+        let value = fill == .emptyDashed ? "unknown" : "\(percent)%" + (fill == .faint ? ", not confirmed" : "")
+
+        return "\(label): \(value)" + (resets.map { ", resets \($0)" } ?? "")
+    }
+
     static func session(_ window: UsageWindow, timeZone: TimeZone, now: Date) -> UsageBar {
         let percent = clamped(window.percent)
         let resets = window.resetsAt.flatMap { $0 > now ? UsageReading.clock($0, timeZone: timeZone) : nil }

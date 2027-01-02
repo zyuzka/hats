@@ -2,7 +2,7 @@ import Foundation
 
 enum SessionHorizon {
     static func line(soonestParkedAccessExpiry expiry: Date?, now: Date = Date()) -> String {
-        let mechanism = "at its next token renewal"
+        let mechanism = "at the latest at its next token renewal"
         guard let expiry else { return mechanism }
         let remaining = expiry.timeIntervalSince(now)
         guard remaining > 0 else { return "\(mechanism), due now or overdue" }

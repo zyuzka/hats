@@ -33,7 +33,7 @@ struct GatewayPanel: View {
             )) { Text("Run the gateway").font(.system(size: 13)) }
             .toggleStyle(.switch)
             Text(runDetail).font(.system(size: 11))
-                .foregroundStyle(snapshot.gateway.isServing ? .secondary : Color.orange)
+                .foregroundStyle(snapshot.gateway.isServing ? .secondary : Color.warning)
         }
         .padding(.horizontal, 14)
     }
@@ -61,11 +61,11 @@ struct GatewayPanel: View {
             }
             .controlSize(.small)
             if let reason = portState.reason {
-                Text(reason).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
             if let refusal = snapshot.portRefusal {
                 Text("the port did not change: \(refusal)").font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
             }
             if let retired = snapshot.retiredPort {
                 Text(HatsCopy.retiredListener(
@@ -101,12 +101,12 @@ struct GatewayPanel: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Add the variables to my shell profile").font(.system(size: 13))
             if let trouble = snapshot.gatewayCheckTrouble {
-                Text(HatsCopy.getGatewayCheckTrouble(trouble)).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(HatsCopy.getGatewayCheckTrouble(trouble)).font(.system(size: 11)).foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let report = snapshot.environment {
                 Text(profileDetail(report)).font(.system(size: 11))
-                    .foregroundStyle(isAWarning(report) ? Color.orange : .secondary)
+                    .foregroundStyle(isAWarning(report) ? Color.warning : .secondary)
                 if case .foreign = report.verdict, snapshot.settings.foreignProfileResolution == .undecided,
                    snapshot.gateway.isServing {
                     HStack(spacing: 8) {
