@@ -4,8 +4,8 @@ enum SettingsTab: Hashable {
     case general
     case hats
     case autoSwitch
-    case context
     case gateway
+    case context
 }
 
 final class SettingsTabChoice: ObservableObject {

@@ -25,6 +25,14 @@ final class GatewaysPanelTests: XCTestCase {
         XCTAssertLessThan(claude.lowerBound, codex.lowerBound)
     }
 
+    func testTheBetaTabIsTheLastOne() throws {
+        let window = try source("SettingsWindow.swift")
+        let titles = ["General", "Hats", "Auto-switch", "Gateway", "Context (beta)"]
+        let places = try titles.map { try XCTUnwrap(window.range(of: ".tabItem { Text(\"\($0)\") }"), $0).lowerBound }
+
+        XCTAssertEqual(places, places.sorted())
+    }
+
     func testEveryTabOfTheSettingsWindowScrolls() throws {
         let window = try source("SettingsWindow.swift")
         let tabView = try XCTUnwrap(window.range(of: "TabView(selection: $choice.tab) {"))
