@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "/bin/sh \"${PLUGIN_ROOT}/scripts/py.sh\" \"${PLUGIN_ROOT}/scripts/window.py\"" } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "/bin/sh \"${PLUGIN_ROOT}/scripts/py.sh\" \"${PLUGIN_ROOT}/scripts/window.py\"" } ] }
+    ],
+    "SessionStart": [
+      { "matcher": "^startup$", "hooks": [ { "type": "command", "command": "/bin/sh \"${PLUGIN_ROOT}/scripts/py.sh\" \"${PLUGIN_ROOT}/scripts/anchor_list.py\"" } ] },
+      { "matcher": "^compact$", "hooks": [ { "type": "command", "command": "/bin/sh \"${PLUGIN_ROOT}/scripts/py.sh\" \"${PLUGIN_ROOT}/scripts/note_back.py\"" } ] }
+    ]
+  }
+}

@@ -4,7 +4,7 @@ import NIOHTTP1
 
 extension GatewayHandler {
     func isAControlPath(_ path: String) -> Bool {
-        path == GatewayPaths.control || path == GatewayPaths.sessionsAtRisk
+        path == GatewayPaths.control || path == GatewayPaths.sessionsAtRisk || path.hasPrefix(GatewayPaths.probe)
     }
 
     func answerControl(path: String, head: HTTPRequestHead, context: ChannelHandlerContext) {
@@ -18,6 +18,15 @@ extension GatewayHandler {
                 "this control path answers only the loopback host it listens on"
             )
             respond(context: context, status: .forbidden, body: denied)
+            return
+        }
+        if GatewayCheckGate.shared.isOpen, let nonce = GatewayCheck.findNonce(in: path) {
+            let answer = GatewayCheck.ofThisLaunch.getAnswer(to: nonce, port: server.boundPort ?? server.port)
+            respond(context: context, status: .ok, body: Data(answer.utf8))
+            return
+        }
+        guard !path.hasPrefix(GatewayPaths.probe) else {
+            respond(context: context, status: .notFound, body: GatewayErrorBody.describing("not a probe"))
             return
         }
         guard path == GatewayPaths.control else {

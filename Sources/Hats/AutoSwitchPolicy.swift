@@ -13,6 +13,7 @@ enum UsageLimit: String, Codable, Equatable {
 }
 
 struct AutoSwitchPolicy: Codable, Equatable {
+    static let thresholdRange = 50...100
     var isOn = false
     var sessionThresholdPercent: Int? = 90
     var weeklyThresholdPercent: Int? = 95
@@ -38,6 +39,8 @@ struct AutoSwitchPolicy: Codable, Equatable {
 
     func room(for id: String, readings: [String: UsageReading]) -> HatRoom {
         guard let reading = readings[id] else { return .unknown }
+        guard !reading.isWithoutLimits else { return .withoutLimits }
+
         return crossedLimits(in: reading).isEmpty ? .free : .spent
     }
 
@@ -68,8 +71,10 @@ struct AutoSwitchRecord: Codable, Equatable {
     let resetsAt: Date?
     var cause: AutoSwitchCause?
     var seenInPopover = false
+    var hasTheLoginEnded: Bool?
 
     var journalReason: String {
+        if hasTheLoginEnded == true { return AutoSwitchDeadEnd.loginEndedReason }
         switch cause {
         case .usageCouldNotBeRead: return AutoSwitchCause.usageCouldNotBeRead.rawValue
         case .reachedALimit, .none: return limit?.rawValue ?? "-"
@@ -81,6 +86,7 @@ enum HatRoom: Equatable {
     case free
     case unknown
     case spent
+    case withoutLimits
 }
 
 enum AutoSwitchHold: String, Equatable {
@@ -88,11 +94,19 @@ enum AutoSwitchHold: String, Equatable {
     case noHatOn
     case noReading
     case underTheThresholds
+    case putOnByHand
+    case putOnByHandAndBlind
     case blindAndNear
     case blindAndFar
     case blindTargetSpent
+    case blindAndOthersAreOnVacation
+    case blindAndNowhereToGo
+    case keychainSilent
+    case hatsWaitForTheKeychain
+    case hatsWaitForARenewedLogin
+    case loginOfAnotherOwner
 
-    var isWorthAJournalLine: Bool { self != .off }
+    var isWorthAJournalLine: Bool { self != .off && self != .loginOfAnotherOwner }
 }
 
 enum AutoSwitchDecision: Equatable {
@@ -100,6 +114,14 @@ enum AutoSwitchDecision: Equatable {
     case nowhereToGo(AutoSwitchDeadEnd)
     case fire(to: String, limit: UsageLimit, resetsAt: Date?)
     case fireBlind(to: String, lastSeen: LastLiveWindow)
+    case fireAfterTheEnd(to: String, of: EndedLogin)
+
+    var isASwitch: Bool {
+        switch self {
+        case .fire, .fireBlind, .fireAfterTheEnd: return true
+        case .hold, .nowhereToGo: return false
+        }
+    }
 }
 
 extension AutoSwitchPolicy {
@@ -109,17 +131,29 @@ extension AutoSwitchPolicy {
         eligible: [String],
         readings: [String: UsageReading],
         blocked: [ShutOutHat],
+        onVacation: [HatOnVacation],
         blindness: UsageBlindness = UsageBlindness(),
+        roomSeenAt: [String: Date] = [:],
         at now: Date = Date()
     ) -> AutoSwitchDecision {
         guard isOn, let reading else { return .hold }
-        if let (limit, window) = crossedLimits(in: reading).first {
-            guard let next = nextHat(after: wearing, among: eligible, readings: readings) else {
+        let known = getReadingsForChoosing(
+            readings,
+            roomSeenAt: roomSeenAt,
+            at: now
+        )
+        if let (limit, window) = runningLimits(in: reading, at: now).first {
+            guard let next = nextHat(
+                after: wearing,
+                among: eligible,
+                readings: known
+            ) else {
                 let by = strandedBy(
                     after: wearing,
                     among: eligible,
                     blocked: blocked,
-                    readings: readings,
+                    onVacation: onVacation,
+                    readings: known,
                     at: now
                 )
                 return .nowhereToGo(.atALimit(limit, by))
@@ -129,6 +163,30 @@ extension AutoSwitchPolicy {
         guard blindness.isBlindEnoughToSwitch,
               let near = nearestWindow(in: reading, at: now)
         else { return .hold }
+        if let away = findEveryOtherHatOnVacation(
+            after: wearing,
+            among: eligible,
+            blocked: blocked,
+            onVacation: onVacation
+        ) {
+            return .nowhereToGo(.unreadableAndOthersAreOnVacation(away))
+        }
+        guard !getCandidatesWithLimits(after: wearing, among: eligible, readings: known).isEmpty else {
+            let by = strandedBy(
+                after: wearing,
+                among: eligible,
+                blocked: blocked,
+                onVacation: onVacation,
+                readings: known,
+                at: now
+            )
+            return .nowhereToGo(.unreadableAndStranded(by))
+        }
+        let blindness = getBlindnessWithoutOldAnswers(
+            blindness,
+            roomSeenAt: roomSeenAt,
+            at: now
+        )
         let seen = candidatesReadInThisPoll(
             after: wearing,
             among: eligible,
@@ -140,7 +198,7 @@ extension AutoSwitchPolicy {
             after: wearing,
             among: eligible,
             readings: readings,
-            fresh: blindness.fresh,
+            blindness: blindness,
             at: now
         ) else { return .hold }
 

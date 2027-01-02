@@ -1,15 +1,17 @@
 import Foundation
 
 extension AccountStore {
-    func parkTheLiveLoginBeforeSigningIn(_ target: Account) throws {
-        let configuration = try CLIState.configurationNow(world: system)
-        let askedSlot = CLIState.credentialService(environment: CLIState.configuration(from: system.ownEnvironment()))
-        guard configuration.credentialService == askedSlot else {
-            Journal.log("signIn.liveNotParked", ["reason": "sessions use another configuration"])
-            return
+    func parkTheLiveLoginBeforeSigningIn(_ target: Account, using configuration: CLIConfiguration) throws {
+        try withOperation {
+            try parkInAnOperation(before: target, using: configuration)
+            try requireTheConsentWasNeeded()
         }
+    }
+
+    private func parkInAnOperation(before target: Account, using configuration: CLIConfiguration) throws {
+        let compared = try getComparedLogins(using: configuration)
         let live: Data
-        switch liveSlotNow(inSlot: configuration.credentialService) {
+        switch compared.live {
         case .empty:
             return
         case .unreadable:
@@ -18,8 +20,8 @@ extension AccountStore {
         case .holding(let data):
             live = data
         }
-        let email: String
-        switch liveIdentity() {
+        let stated: String
+        switch compared.name.identity {
         case .loggedOut:
             return
         case .unreadable:
@@ -29,10 +31,16 @@ extension AccountStore {
             ])
             return
         case .account(let owner):
-            email = owner
+            stated = owner
         }
+        let email = try getOwner(
+            of: live,
+            statedAs: stated,
+            before: target,
+            among: compared.stored
+        )
         guard !Account.sameAddress(email, target.email) else { return }
-        guard accounts.contains(where: { Account.sameAddress($0.email, email) }) else {
+        guard let hat = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             Journal.log("signIn.liveNotParked", [
                 "reason": "not a hat",
                 "live": Journal.fingerprint(live),
@@ -40,6 +48,53 @@ extension AccountStore {
             return
         }
 
-        try park(live, belongingTo: email, statedIn: configuration.stateFile())
+        _ = try store(
+            live,
+            of: hat,
+            among: compared.stored,
+            using: configuration
+        )
+        operation?.hatLeft = hat.id
+    }
+
+    func store(
+        _ live: Data,
+        of hat: Account,
+        among logins: StoredLogins,
+        using configuration: CLIConfiguration
+    ) throws -> LoginToKeep {
+        let outgoing = try getLoginToKeep(
+            of: live,
+            for: hat,
+            among: logins
+        )
+        try requireNothingHasMoved(from: live, using: configuration)
+        try park(outgoing, statedIn: configuration.stateFile())
+
+        return outgoing
+    }
+
+    private func getOwner(
+        of live: Data,
+        statedAs stated: String,
+        before target: Account,
+        among logins: StoredLogins
+    ) throws -> String {
+        if Account.sameAddress(stated, target.email) {
+            let holder = getMatchWithNoSlotSkipped(
+                for: live,
+                statedAs: stated,
+                among: logins
+            ).onlyHolder
+
+            return claudeHats.first { $0.id == holder }?.email ?? stated
+        }
+
+        return try getOwner(
+            of: live,
+            statedAs: stated,
+            among: logins,
+            at: "signIn"
+        ).email
     }
 }

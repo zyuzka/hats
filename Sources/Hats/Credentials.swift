@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct OAuthBlock: Decodable {
@@ -17,12 +18,15 @@ struct CredentialPayload {
     let raw: Data
     let oauth: OAuthBlock?
     let mcpKeys: [String]
+    let owner: ClaudeOwner?
 
     init(raw: Data) {
         self.raw = raw
         let object = (try? JSONSerialization.jsonObject(with: raw)) as? [String: Any]
 
-        if let block = object?["claudeAiOauth"],
+        let block = object?["claudeAiOauth"] as? [String: Any]
+        self.owner = block.flatMap(ClaudeOwner.of(login:))
+        if let block,
            let blockData = try? JSONSerialization.data(withJSONObject: block) {
             self.oauth = try? JSONDecoder().decode(OAuthBlock.self, from: blockData)
         } else {
@@ -35,6 +39,20 @@ struct CredentialPayload {
     var accessExpires: Date? { oauth?.expires }
 
     var accessToken: String? { oauth?.accessToken }
+
+    var hasAToken: Bool { [accessToken, oauth?.refreshToken].contains { $0?.isEmpty == false } }
+
+    var renewalMark: String? {
+        guard let token = oauth?.refreshToken, !token.isEmpty else { return nil }
+
+        return Self.getRenewalMark(of: token)
+    }
+
+    var loginMark: String { Self.getRenewalMark(of: "\(accessToken ?? "")\n\(oauth?.refreshToken ?? "")") }
+
+    static func getRenewalMark(of refreshToken: String) -> String {
+        SHA256.hash(data: Data(refreshToken.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
 
     var scopes: [String] { oauth?.scopes ?? [] }
 

@@ -4,38 +4,59 @@ import Sparkle
 final class SparkleUpdates: NSObject, AppUpdater, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
     var whenCanCheckNowChanges: (() -> Void)?
 
-    private let decideTheRestart: () -> GatewayStopDecision
+    private let decideTheRestart: () -> GatewayStopDecision?
+    private let decideAfterALook: UpdateInstallGate.DecideLater
+    private let confirm: (String) -> Bool
+    private let notify: (_ title: String, _ body: String) -> Void
     private var controller: SPUStandardUpdaterController?
     private var canCheckWatch: NSKeyValueObservation?
     private lazy var gate = UpdateInstallGate(
         decideTheRestart: decideTheRestart,
-        confirm: { HatDialogs.hasConfirmedInstallingTheUpdate(cost: $0) },
-        notify: { Notifier.post(title: $0, body: $1) },
+        decideAfterALook: decideAfterALook,
+        confirm: confirm,
+        notify: notify,
         beforeAsking: { [weak self] ask in
             DispatchQueue.main.async {
                 self?.controller?.userDriver.dismissUpdateInstallation()
                 ask()
             }
-        }
+        },
+        waitingChanged: { [weak self] in self?.whenCanCheckNowChanges?() }
     )
 
-    private init(decideTheRestart: @escaping () -> GatewayStopDecision) {
+    init(
+        decideTheRestart: @escaping () -> GatewayStopDecision?,
+        decideAfterALook: @escaping UpdateInstallGate.DecideLater,
+        confirm: @escaping (String) -> Bool,
+        notify: @escaping (_ title: String, _ body: String) -> Void
+    ) {
         self.decideTheRestart = decideTheRestart
+        self.decideAfterALook = decideAfterALook
+        self.confirm = confirm
+        self.notify = notify
     }
 
     static func createIfConfigured(
         info: [String: Any]? = Bundle.main.infoDictionary,
-        decideTheRestart: @escaping () -> GatewayStopDecision
+        decideTheRestart: @escaping () -> GatewayStopDecision?,
+        decideAfterALook: @escaping UpdateInstallGate.DecideLater
     ) -> SparkleUpdates? {
         guard AppUpdates.isTheBundleConfigured(info) else {
             Journal.log("update.notConfigured")
             return nil
         }
 
-        return SparkleUpdates(decideTheRestart: decideTheRestart)
+        return SparkleUpdates(
+            decideTheRestart: decideTheRestart,
+            decideAfterALook: decideAfterALook,
+            confirm: { HatDialogs.hasConfirmedInstallingTheUpdate(cost: $0) },
+            notify: { Notifier.post(title: $0, body: $1) }
+        )
     }
 
     var canCheckNow: Bool { controller?.updater.canCheckForUpdates ?? false }
+
+    var hasAnUpdateWaiting: Bool { gate.hasAnInstallWaiting }
 
     var checksAutomatically: Bool {
         get { controller?.updater.automaticallyChecksForUpdates ?? false }

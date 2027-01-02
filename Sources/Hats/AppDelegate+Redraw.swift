@@ -6,21 +6,12 @@ extension AppDelegate {
         snapshot.header = liveIdentity.display
         let somebodyLooks = popover.isShown || sessions.isVisible
         let chromeNames = somebodyLooks ? ChromeProfiles.names() : [:]
-        snapshot.rows = store.accounts.map { hat in
-            HatRowState(
-                hat: hat,
-                isWearing: liveIdentity.email.map { Account.sameAddress(hat.email, $0) } ?? false,
-                usage: usage.readings[hat.id],
-                usageTrouble: usage.troubles[hat.id],
-                roseWhileParked: usage.roseWhileParked[hat.id],
-                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
-                chromeNames: chromeNames
-            )
-        }
-        let taken: [Session]?? = lookAtTheProcessTable ?? (somebodyLooks
-            ? .some(SessionDiscovery.everySessionSeenRecently())
-            : nil)
-        if let taken {
+        snapshot.rows = createClaudeRows(chromeNames: chromeNames)
+        snapshot.keychain = usage.getKeychainStanding(of: snapshot.rows.map(\.id))
+        snapshot.codexRows = codexRows(chromeNames: chromeNames)
+        snapshot.codexKeychain = codex.usage.getKeychainStanding(of: snapshot.codexRows.map(\.id))
+        if somebodyLooks { seenSessions.lookAgainWhenOld { [weak self] in self?.redraw() } }
+        if somebodyLooks, let taken = seenSessions.latest {
             snapshot.everySession = taken
             snapshot.sessions = taken.map { SessionsState.counted($0.filter(\.isInteractive)) } ?? .unknown
         } else {
@@ -29,63 +20,96 @@ extension AppDelegate {
         }
         snapshot.horizon = SessionHorizon.line(soonestParkedAccessExpiry: store.soonestParkedAccessExpiry)
         snapshot.gateway = GatewayProcess.status
+        snapshot.hasFullDiskAccess = FullDiskAccess.isGranted()
         snapshot.gatewaySessions = somebodyLooks ? GatewayProcess.sessionRows : popover.model.snapshot.gatewaySessions
         snapshot.environment = gatewayEnvironment
+        dropTheOutdatedCodexPairs()
         snapshot.settings = settings
-        snapshot.banner = settings.autoSwitchRecord.flatMap { $0.seenInPopover ? nil : $0 }
-        snapshot.bannerFromTitle = settings.autoSwitchRecord.map { snapshot.title(of: $0.from) } ?? ""
+        snapshot.codexSwitchScope = codexSwitchScope
+        snapshot.settingsNotSaved = settingsNotSaved
+        snapshot.showTheBanners(
+            of: settings,
+            keeping: popover.isShown && !popover.isClosing ? popover.model.snapshot : nil
+        )
+        snapshot.codexAutoSwitchWarning = codexSwitch.lastWarning
         snapshot.version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
-        snapshot.canCheckForUpdates = updater?.canCheckNow
-        snapshot.checksForUpdatesAutomatically = updater?.checksAutomatically
+        snapshot.setUpdates(from: updater)
         snapshot.changing = changing
+        snapshot.changingOnCodex = changingOnCodex
         snapshot.startAtLogin = LoginItem.currentFace
         snapshot.retiredPort = GatewayProcess.retiredPort
+        snapshot.gatewayCheckTrouble = GatewayProcess.checkFileTrouble
         snapshot.portRefusal = GatewayProcess.lastPortRefusal
         snapshot.reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        snapshot.sessionHandoff = handoff.row
+        snapshot.showTheCodexPluginRow(of: codexPlugin)
+        snapshot.contextRows = SessionWindow.getMenuRows(sessionWindows.windows, now: Date())
+        syncTheCodexGatewayIfItsInputsMoved()
+        snapshot.codexGateway = codexGatewayFace
+        snapshot.autoCompactWindow = autoCompactWindow
+        syncTheCodexWindow()
+        snapshot.codexWindowOverrides = codexCompact.overrides
+        contextChannel.setThresholds(settings.contextThresholds, limits: settings.limitThresholds, at: Date())
+        snapshot.thresholdsNotWritten = contextChannel.notWritten
         popover.model.snapshot = snapshot
+        writeTheHatUsage()
 
         if let blink {
-            blink.show(markState(snapshot), blinking: settings.blinksTheCursorInTheMenuBar)
+            blink.show(snapshot.markState, blinking: settings.blinksTheCursorInTheMenuBar)
         } else {
-            statusItem.button?.image = Mark.image(state: markState(snapshot))
+            statusItem.button?.image = Mark.image(state: snapshot.markState)
         }
         statusItem.button?.title = snapshot.menuBarTitle
         statusItem.button?.setAccessibilityLabel(snapshot.menuBarAccessibilityLabel)
         let sighting = BannerSighting.of(popoverShown: popover.isShown,
                                          popoverClosing: popover.isClosing,
-                                         hasBanner: snapshot.banner != nil)
-        if sighting == .seen { markBannerSeen() }
+                                         hasBanner: changing == nil
+                                             && snapshot.banner(on: settings.popoverTab) != nil)
+        if sighting == .seen { markBannerSeen(on: settings.popoverTab) }
     }
 
-    private func markState(_ snapshot: HatsSnapshot) -> MarkState {
-        MarkState.decide(
-            anyHatBlocked: snapshot.rows.contains { $0.blocker != nil },
-            gatewayEnabled: settings.isGatewayEnabled,
-            gatewayServing: snapshot.gateway.isServing,
-            wearing: snapshot.wearing != nil,
-            percent: snapshot.wearing?.usage?.session?.percent,
-            autoSwitchWarnsAboutTheWornHat: snapshot.showsAWarningAboutTheWornHat
-        )
+    func createClaudeRows(chromeNames: [String: String] = [:]) -> [HatRowState] {
+        ClaudeDoors.claudeRows(store.accounts, live: liveIdentity.email) { hat, isWearing in
+            HatRowState(
+                hat: isWearing ? hat.withTheEndOfTheLiveLogin(settings.wornLogin) : hat,
+                isWearing: isWearing,
+                usage: usage.readings[hat.id],
+                usageTrouble: usage.troubles[hat.id],
+                hasNoLimits: usage.withoutLimits.ids.contains(hat.id),
+                largeLogin: usage.largeLogins.findSize(of: hat.id),
+                anotherOwner: findLoginOfAnotherOwner(for: hat),
+                roomSeenAt: usage.getRoomSeenAt(hat.id),
+                roseWhileParked: usage.roseWhileParked[hat.id],
+                week: weekly.memory.findSighting(of: hat.id, readings: usage.readings, fresh: usage.freshInTheLastPoll),
+                chromeNames: chromeNames
+            )
+        }
     }
 
-    private func markBannerSeen() {
-        guard var record = settings.autoSwitchRecord, !record.seenInPopover else { return }
+    func showTheContextRows() {
+        popover.model.snapshot.contextRows = SessionWindow.getMenuRows(sessionWindows.windows, now: Date())
+        checkTheAutoCompactWindowOfNewModels()
+    }
+
+    private func markBannerSeen(on tool: Tool) {
+        let key: WritableKeyPath<AppSettings, AutoSwitchRecord?> =
+            tool == .codex ? \.codexAutoSwitchRecord : \.autoSwitchRecord
+        guard var record = settings[keyPath: key], !record.seenInPopover else { return }
         record.seenInPopover = true
-        settings.autoSwitchRecord = record
+        settings[keyPath: key] = record
         saveSettings()
     }
 
     func saveSettings() {
-        do {
-            try settings.save()
-        } catch {
-            Journal.log("settings.notSaved", ["reason": error.localizedDescription])
-        }
+        settingsNotSaved = settings.findTroubleSaving()
+        if let settingsNotSaved { Journal.log("settings.notSaved", ["reason": settingsNotSaved]) }
     }
 
     func rememberTheWeek() {
         let liveIDs = WeeklyRecord.findLiveIDs(store.accounts.map(\.id), indexIsUnusable: store.indexUnusable != nil)
-        switch weekly.noteAPoll(usage.readings, fresh: usage.freshInTheLastPoll, liveIDs: liveIDs) {
+        weekly.forget(usage.parkedHatsWithAnothersLogin)
+        let fresh = usage.freshInTheLastPoll.subtracting(usage.hatsWithAnothersLogin)
+        switch weekly.noteAPoll(usage.readings, fresh: fresh, liveIDs: liveIDs) {
         case .failed(let reason):
             guard lastWeeklyFailure.shouldWrite(reason) else { return }
             Journal.log("weekly.notSaved", ["reason": reason])
@@ -107,29 +131,23 @@ extension AppDelegate {
     }
 
     func redrawAndDecide() {
-        withOneLookAtTheProcessTable {
-            redraw()
-            releaseTheRetiredListenerIfNothingNeedsIt()
-            decideAutoSwitch(from: .aPollLanded)
-        }
-    }
-
-    var settleWanted: TimeInterval { TimeInterval(settings.gatewaySettleSeconds) }
-
-    var wantsTheProcessTable: Bool {
-        GatewayProcess.hasARetiredListener || popover.isShown || sessions.isVisible
+        CodexServiceStaleLogin.shared.recheckIfNeeded()
+        loginEnd.noteAPoll()
+        redraw()
+        releaseTheRetiredListenerIfNothingNeedsIt()
+        GatewayProcess.syncTheCheckFile()
+        decideAutoSwitch(from: .aPollLanded)
+        checkTheAutoCompactWindowOfNewModels()
     }
 
     func releaseTheRetiredListenerIfNothingNeedsIt() {
-        guard GatewayProcess.hasARetiredListener else { return }
-        let live: [Session]? = lookAtTheProcessTable ?? SessionDiscovery.everySessionSeenRecently()
-        let verdict = GatewayRetirement.verdict(
-            hasRetired: true,
-            retiredPort: GatewayProcess.retiredPort,
-            sessions: live
-        )
-        guard verdict == .releaseIt else { return }
-        GatewayProcess.closeTheRetiredListener()
-        redraw()
+        RetiredListenerRelease(
+            find: { GatewayProcess.retiredListener },
+            look: { [seenSessions] in seenSessions.look(then: $0) },
+            close: { [weak self] in
+                GatewayProcess.closeTheRetiredListener()
+                self?.redraw()
+            }
+        ).start()
     }
 }

@@ -3,37 +3,83 @@ import Foundation
 final class AccountStore {
     private(set) var accounts: [Account] = []
     private(set) var activeID: String?
+    private(set) var codexActiveID: String?
 
     let keychain: KeychainWorld
 
     let system: SystemWorld
 
+    let renewals: HeldRenewals
+
     init(
         osAccount: String = NSUserName(),
         keychain: KeychainWorld? = nil,
-        system: SystemWorld = .real
+        system: SystemWorld = .real,
+        index: URL? = nil,
+        renewals: HeldRenewals? = nil,
+        fetchingTokenIdentity: @escaping (String) -> ProfileFetch
     ) {
         self.keychain = keychain ?? .real(osAccount: osAccount)
         self.system = system
-        file = AccountsFile(keychain: self.keychain)
+        if renewals == nil { Journal.log("renew.storeNotShared") }
+        self.renewals = renewals ?? HeldRenewals()
+        self.fetchingTokenIdentity = fetchingTokenIdentity
+        file = AccountsFile(keychain: self.keychain, location: index)
         load()
     }
 
-    private let file: AccountsFile
+    static func createLive() -> AccountStore {
+        let store = AccountStore(renewals: .shared, fetchingTokenIdentity: { ProfileFetcher.fetch(token: $0) })
+        store.ownsTheStoredLogins = !StateDirectory.isOverridden
 
-    private typealias Snapshot = (accounts: [Account], activeID: String?)
+        return store
+    }
 
-    private var snapshot: Snapshot { (accounts, activeID) }
+    let file: AccountsFile
+
+    var mayHoldCodexOrphans = true
+
+    var ownsTheStoredLogins = true
+
+    private struct Snapshot {
+        let accounts: [Account]
+        let activeID: String?
+        let codexActiveID: String?
+    }
+
+    private var snapshot: Snapshot { Snapshot(accounts: accounts, activeID: activeID, codexActiveID: codexActiveID) }
+
+    private func restore(_ snapshot: Snapshot) {
+        (accounts, activeID, codexActiveID) = (snapshot.accounts, snapshot.activeID, snapshot.codexActiveID)
+    }
 
     private(set) var hasUnsavedChanges = false
 
+    var lastLiveRead: LiveRead?
+
+    var operation: LoginOperation?
+
     private var unclaimedMismatch = NoteOnChange()
+
+    var anotherOwners = LoginsOfAnotherOwner()
+
+    let turns = ClaudeTurns()
 
     let identityQueue = DispatchQueue(label: "hats.identity-from-token")
 
-    var fetchingTokenIdentity: (String) -> ProfileFetch = { ProfileFetcher.fetch(token: $0) }
+    var fetchingTokenIdentity: (String) -> ProfileFetch
 
-    private func recordCompletedChange(_ what: String) throws {
+    var renewalWaitLimit: TimeInterval = 10
+
+    var writingIdentity: (CLIIdentity, URL) throws -> Void = { try CLIState.writeIdentity($0, to: $1) }
+
+    var journaling: (String, [String: String]) -> Void = { Journal.log($0, $1) }
+
+    var findRememberedLogin: () -> WornLogin? = { nil }
+
+    var findSaidOwner: (CredentialPayload) -> TokenIdentity? = { _ in nil }
+
+    func recordCompletedChange(_ what: String) throws {
         do {
             try save()
         } catch {
@@ -46,7 +92,7 @@ final class AccountStore {
         do {
             try save()
         } catch {
-            (accounts, activeID) = snapshot
+            restore(snapshot)
             throw error
         }
     }
@@ -55,67 +101,43 @@ final class AccountStore {
         if let reason = indexUnusable { throw reason }
     }
 
-    func capture(into id: String) throws {
-        try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
-        guard accounts.contains(where: { $0.id == id }) else {
-            throw SwitchError.unknownAccount(id)
-        }
-        guard let live = try keychain.read(configuration.credentialService) else {
-            throw SwitchError.nothingToCapture
-        }
-        guard let liveEmail = liveEmail() else {
-            throw SwitchError.identityUnknown
-        }
-        try capture(into: id, observing: liveEmail, credential: live, using: configuration)
-    }
-
     func capture(
         into id: String,
         observing liveEmail: String,
         credential live: Data,
-        using configuration: CLIConfiguration
+        among logins: StoredLogins,
+        using configuration: CLIConfiguration,
+        activating: Bool
     ) throws {
-        guard let account = accounts.first(where: { $0.id == id }) else {
+        guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
         guard Account.sameAddress(liveEmail, account.email) else {
             throw SwitchError.identityMismatch(expected: account.email, actual: liveEmail)
         }
+        try requireNotStoredUnderAnotherHat(
+            live,
+            statedAs: account.email,
+            among: logins
+        )
+        try storeLive(
+            live,
+            into: account,
+            observing: liveEmail,
+            among: logins,
+            using: configuration,
+            activating: activating
+        )
+    }
 
-        let stateFile = configuration.stateFile()
-        _ = try stateFile.require()
-        let read = stateFile.url.flatMap { CLIState.readIdentity(at: $0) }
-        let reading = IdentityReading.of(cliSays: liveEmail, stateFile: read)
-        let identity = reading.identity
-        Journal.log("capture", [
-            "account": account.email,
-            "payload": Journal.fingerprint(live),
-            "stampSays": liveEmail,
-            "identity": identity?.email ?? "none",
-            "identityIgnored": String(read != nil && identity == nil),
-            "stateFile": stateFile.journalName,
-        ])
-        _ = try writeVerified(live, to: Slot.parked(id), label: account.display)
-        noteStored(
-            id,
-            payload: CredentialPayload(raw: live),
-            identity: identity,
-            disagreement: reading.disagreement
-        )
-        noteTheLiveLoginWasClaimed(id)
+    func setActive(_ id: String, recording what: String) throws {
         activeID = id
-        try recordCompletedChange("storing \(account.display)'s login")
-        askWhoseTokenIsInTheSlot(
-            expecting: account.email,
-            credential: live,
-            at: "capture"
-        )
+        try recordCompletedChange(what)
     }
 
     func noteActivated(_ id: String, target: Account) throws {
         activeID = id
-        if let index = accounts.firstIndex(of: target) {
+        if let index = accounts.firstIndex(where: { $0.id == id }) {
             accounts[index].lastActivatedAt = Date()
         }
         try recordCompletedChange("the switch to \(target.display)")
@@ -142,8 +164,9 @@ final class AccountStore {
         hasUnsavedChanges = true
     }
 
-    func noteRenewed(_ renewals: [String: RenewedLogin]) {
-        var touched = false
+    @discardableResult
+    func setRenewed(_ renewals: [String: RenewedLogin]) -> Set<String> {
+        var taken: Set<String> = []
         for (id, login) in renewals {
             guard let index = accounts.firstIndex(where: { $0.id == id }) else { continue }
             guard accounts[index].allowsARenewalFor(login.account) else {
@@ -155,24 +178,42 @@ final class AccountStore {
                 continue
             }
             accounts[index] = accounts[index].afterARenewal(login)
-            touched = true
+            taken.insert(id)
         }
-        guard touched else { return }
+        guard !taken.isEmpty else { return [] }
         hasUnsavedChanges = true
         do {
             try recordCompletedChange("a renewed login")
         } catch {
             Journal.log("renew.notRecorded", ["reason": error.localizedDescription])
         }
+
+        return taken
+    }
+
+    func noteExchanged(_ marks: [String: [String]]) {
+        for (id, exchanged) in marks {
+            guard let index = accounts.firstIndex(where: { $0.id == id }) else { continue }
+            accounts[index] = accounts[index].afterExchanging(exchanged)
+        }
+        do {
+            try recordCompletedChange("the logins Hats exchanged")
+        } catch {
+            journaling("renew.exchangeNotRecorded", ["reason": error.localizedDescription])
+        }
     }
 
     func noteAuthObservation(refused: Set<String>, accepted: Set<String>, at now: Date = Date()) {
-        let changes = AuthObservation.changes(in: accounts, refused: refused, accepted: accepted, at: now)
+        takeTheRenewalNews()
+        let changes = AuthObservation.changes(in: claudeHats, refused: refused, accepted: accepted, at: now)
         guard !changes.isEmpty else { return }
         for change in changes {
             guard let index = accounts.firstIndex(where: { $0.id == change.id }) else { continue }
             accounts[index].authRefusedAt = change.refusedAt
-            Journal.log(change.journalEvent, ["account": change.display])
+            Journal.log(change.journalEvent, [
+                "account": change.display,
+                "hat": JournalPrivacy.getShortNumber(change.id),
+            ])
         }
         hasUnsavedChanges = true
         do {
@@ -184,13 +225,15 @@ final class AccountStore {
 
     @discardableResult
     func reconcileWithLiveLogin(
-        observing identity: LiveIdentity,
-        claiming claim: CredentialClaim
+        claiming claim: CredentialClaim,
+        using configuration: CLIConfiguration,
+        activating: Bool
     ) throws -> ReconcileOutcome {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
+        let compared = try getComparedLogins(using: configuration)
+        let logins = compared.stored
         let email: String
-        switch identity {
+        switch compared.name.identity {
         case .unreadable:
             return .identityUnreadable
         case .loggedOut:
@@ -200,14 +243,15 @@ final class AccountStore {
         }
 
         let live: Data
-        switch LiveSlotReading(liveSlotNow(inSlot: configuration.credentialService)) {
+        lastLiveRead = LiveRead(compared.live, inSlot: configuration.credentialService)
+        switch LiveSlotReading(compared.live) {
         case .unsettled(let outcome):
             return outcome
         case .credential(let data):
             live = data
         }
 
-        guard let match = accounts.first(
+        guard let match = claudeHats.first(
             where: { Account.sameAddress($0.email, email) }) else {
             guard claim.allowsDiscovery(of: email, credential: live) else {
                 Journal.log("reconcile.credentialNotClaimed", [
@@ -217,22 +261,40 @@ final class AccountStore {
                 ])
                 return .credentialUnclaimed
             }
+            guard !isRefusedAsAnotherHats(live, statedAs: email, among: logins) else { return .credentialUnclaimed }
+            try requireNothingHasMoved(from: live, using: configuration)
             let account = try add(email: email, browser: nil)
-            try capture(into: account.id, observing: email, credential: live, using: configuration)
+            try storeLive(
+                live,
+                into: account,
+                observing: email,
+                among: logins,
+                using: configuration,
+                activating: activating
+            )
             return .reconciled(account: email, changed: true)
         }
 
         if match.hasStoredCredentials && match.identity != nil {
-            let stored = try keychain.read(Slot.parked(match.id))
+            let stored = try getStoredLogin(of: match, among: logins)
             if stored != live, claim.allows(account: match.email, credential: live) {
-                try capture(into: match.id, observing: email, credential: live, using: configuration)
+                try capture(
+                    into: match.id,
+                    observing: email,
+                    credential: live,
+                    among: logins,
+                    using: configuration,
+                    activating: activating
+                )
                 return .reconciled(account: email, changed: true)
             }
+            noteTheOwner(of: live, beside: stored, of: match)
             if stored != live {
                 let observation = "\(match.email) \(Journal.fingerprint(live)) \(Journal.fingerprint(stored))"
                 if unclaimedMismatch.shouldWrite(observation) {
                     Journal.log("reconcile.credentialNotClaimed", [
                         "account": match.email,
+                        "hat": match.shortNumber,
                         "live": Journal.fingerprint(live),
                         "stored": Journal.fingerprint(stored),
                     ])
@@ -241,9 +303,10 @@ final class AccountStore {
             } else {
                 unclaimedMismatch.clear()
             }
-            let changed = activeID != match.id
-            activeID = match.id
+            let changed = activating && activeID != match.id
             if changed || hasUnsavedChanges {
+                try requireNothingHasMoved(from: live, using: configuration)
+                if activating { activeID = match.id }
                 try recordCompletedChange("the account list")
             }
             return .reconciled(account: email, changed: changed)
@@ -251,38 +314,22 @@ final class AccountStore {
         guard claim.allowsDiscovery(of: match.email, credential: live) else {
             Journal.log("reconcile.credentialNotClaimed", [
                 "account": match.email,
+                "hat": match.shortNumber,
                 "known": "yes, without stored credentials",
                 "live": Journal.fingerprint(live),
             ])
             return .credentialUnclaimed
         }
-        try capture(into: match.id, observing: email, credential: live, using: configuration)
+        guard !isRefusedAsAnotherHats(live, statedAs: match.email, among: logins) else { return .credentialUnclaimed }
+        try capture(
+            into: match.id,
+            observing: email,
+            credential: live,
+            among: logins,
+            using: configuration,
+            activating: activating
+        )
         return .reconciled(account: email, changed: true)
-    }
-
-    @discardableResult
-    func pruneOrphanedCredentials() -> Int {
-        guard indexUnusable == nil else { return 0 }
-        let parked: [String]
-        do {
-            parked = try keychain.parkedAccountIDs()
-        } catch {
-            Journal.log("prune.skipped", ["reason": error.localizedDescription])
-            return 0
-        }
-        let known = Set(accounts.map(\.id))
-        var removed = 0
-        for id in parked where !known.contains(id) {
-            let payload = try? keychain.read(Slot.parked(id))
-            if (try? keychain.deleteParked(id: id)) != nil {
-                Journal.log("prune.orphan", [
-                    "id": String(id.prefix(8)),
-                    "payload": Journal.fingerprint(payload ?? nil),
-                ])
-                removed += 1
-            }
-        }
-        return removed
     }
 
     func add(email: String, browser: BrowserChoice?) throws -> Account {
@@ -291,68 +338,73 @@ final class AccountStore {
             throw SwitchError.blankAddress
         }
         let before = snapshot
-        if let existing = accounts.first(
+        if let existing = claudeHats.first(
             where: { Account.sameAddress($0.email, address) }) {
             throw SwitchError.duplicateEmail(existing.display)
         }
         let account = Account(id: UUID().uuidString, email: address, browser: browser)
         accounts.append(account)
         try persist(orRestore: before)
+        operation?.noteAdded(account)
         return account
     }
 
-    func beginLogin(_ id: String) throws -> SignInCommand {
+    func beginLogin(
+        _ id: String,
+        from copy: ClaudeCopy,
+        using configuration: CLIConfiguration
+    ) throws -> SignInCommand {
         try requireReadableIndex()
-        guard let account = accounts.first(where: { $0.id == id }) else {
+        guard let account = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
         guard let browser = account.browser, browser.overridesBrowser else {
             throw SwitchError.noBrowser(account.display)
         }
-        let command = try SignInCommand.of(email: account.email, browser: account.browser)
-        try parkTheLiveLoginBeforeSigningIn(account)
-        let before = snapshot
-        if let index = accounts.firstIndex(of: account) {
-            accounts[index].lastLoginAt = Date()
-            try persist(orRestore: before)
-        }
+        let command = try SignInCommand.of(
+            executable: copy.path,
+            email: account.email,
+            browser: account.browser,
+            environment: configuration.getEnvironment(replacingIn: system.ownEnvironment())
+        )
+        try parkTheLiveLoginBeforeSigningIn(account, using: configuration)
+        try persist(orRestore: snapshot)
 
         return command
     }
 
-    func remove(_ id: String) throws {
+    func setVacation(
+        _ id: String,
+        on: Bool,
+        at now: Date
+    ) throws {
         try requireReadableIndex()
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else {
+            throw SwitchError.unknownAccount(id)
+        }
+        let was = accounts[index].vacationSince
+        guard (was != nil) != on else { return }
         let before = snapshot
-        guard id != activeID else { throw SwitchError.cannotRemoveActive }
-        guard accounts.count > 1 else { throw SwitchError.cannotRemoveLast }
-        let payload = try? keychain.read(Slot.parked(id))
-        let display = accounts.first(where: { $0.id == id })?.display ?? id
-        accounts.removeAll { $0.id == id }
+        accounts[index].vacationSince = on ? now : nil
         try persist(orRestore: before)
-        var deletionError: Error?
-        do {
-            try keychain.deleteParked(id: id)
-        } catch {
-            deletionError = error
-        }
-        Journal.log("remove", [
-            "id": String(id.prefix(8)),
-            "payload": Journal.fingerprint(payload ?? nil),
-            "credentialDeleted": deletionError == nil ? "true" : "failed",
-            "deletionFailure": deletionError?.localizedDescription ?? "none",
-        ])
-        if let deletionError {
-            throw SwitchError.credentialNotDeleted(
-                display, cause: deletionError.localizedDescription)
-        }
+        journaling("hat.vacation", HatJournalLine.vacation(hat: id, on: on, since: on ? now : was))
     }
 
-    func update(_ account: Account) throws {
+    func commit(_ change: (inout [Account], inout String?) throws -> Void) throws {
         try requireReadableIndex()
         let before = snapshot
-        guard let index = accounts.firstIndex(of: account) else { return }
-        accounts[index] = account
+        do {
+            try change(&accounts, &codexActiveID)
+        } catch {
+            restore(before)
+            throw error
+        }
         try persist(orRestore: before)
+    }
+
+    func keepInMemory(codexWorn id: String?) {
+        codexActiveID = id
+        hasUnsavedChanges = true
     }
 
     private(set) var indexUnusable: SwitchError?
@@ -362,7 +414,8 @@ final class AccountStore {
         case .contents(let contents):
             accounts = contents.accounts
             activeID = contents.activeID
-            keychain.adoptLegacyParked(ids: accounts.map(\.id))
+            codexActiveID = contents.codexActiveID
+            keychain.adoptLegacyParked(ids: claudeHats.map(\.id)) { Journal.log($0, $1) }
         case .nothingYet:
             break
         case .unusable(let reason):
@@ -372,7 +425,11 @@ final class AccountStore {
 
     private func save() throws {
         if let reason = indexUnusable { throw reason }
-        try file.save(AccountsFile.Contents(accounts: accounts, activeID: activeID))
+        try file.save(AccountsFile.Contents(
+            accounts: accounts,
+            activeID: activeID,
+            codexActiveID: codexActiveID
+        ))
         hasUnsavedChanges = false
     }
 }

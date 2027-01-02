@@ -6,8 +6,16 @@ final class SignInParkTests: XCTestCase {
 
     private let wornEmail = "signin-worn-\(UUID().uuidString.prefix(8))@b.com"
     private let targetEmail = "signin-target-\(UUID().uuidString.prefix(8))@b.com"
-    private let liveLogin = credential(access: "live-new", expiresAt: 1_800_000_000_000)
-    private let staleCopy = credential(access: "parked-old", expiresAt: 1_700_000_000_000)
+    private let liveLogin = credential(
+        access: "live-new",
+        expiresAt: 1_800_000_000_000,
+        refresh: "live-r"
+    )
+    private let staleCopy = credential(
+        access: "parked-old",
+        expiresAt: 1_700_000_000_000,
+        refresh: "parked-r"
+    )
 
     override func setUpWithError() throws {
         let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""
@@ -27,7 +35,7 @@ final class SignInParkTests: XCTestCase {
 
     override func tearDownWithError() throws {
         CLIState.forgetTheCLIConfiguration()
-        try? FileManager.default.removeItem(at: home)
+        if home.path != "/" { try? FileManager.default.removeItem(at: home) }
     }
 
     private func world(status: CLI.Status?, live: Data?) -> (AccountStore, FakeKeychain, String) {
@@ -37,10 +45,11 @@ final class SignInParkTests: XCTestCase {
         let keychain = FakeKeychain(contents)
         let system = FakeSystem(home: home.path)
         system.status = status
+        system.copyForSignIn = { _ in ClaudeCopy(path: "/nonexistent/claude", file: "/nonexistent/claude", version: [2, 1], choice: 1) }
         let store = AccountStore(osAccount: "signin-park-test",
                                  keychain: keychain.world(),
-                                 system: system.world())
-        store.fetchingTokenIdentity = { _ in .unreachable }
+                                 system: system.world(),
+                                 fetchingTokenIdentity: OfflineProfile.fetch)
 
         return (store, keychain, liveSlot)
     }
@@ -116,12 +125,14 @@ final class SignInParkTests: XCTestCase {
         XCTAssertTrue(keychain.writes.isEmpty)
     }
 
-    func testALiveSlotOfAnotherConfigurationIsNotParkedUnderTheOwnerOurStatusNames() throws {
+    func testALiveSlotOfTheSessionsConfigurationIsParkedUnderTheOwnerItsStatusNames() throws {
         let otherDir = home.appendingPathComponent("other-config").path
         let sessionsSlot = CLIState.credentialService(environment: [CLIState.configDirVariable: otherDir])
         let keychain = FakeKeychain([sessionsSlot: liveLogin])
         let system = FakeSystem(home: home.path)
-        system.status = loggedIn(as: wornEmail)
+        system.askStatusUsing = { [wornEmail] in
+            loggedIn(as: $0.credentialService == sessionsSlot ? wornEmail : "own-folder@b.com")
+        }
         system.table = { arguments in
             arguments.contains("pid=,comm=")
                 ? "111 /usr/local/bin/claude\n"
@@ -129,18 +140,21 @@ final class SignInParkTests: XCTestCase {
         }
         system.trusts = { _ in true }
         system.environmentOf = { _ in .read([CLIState.configDirVariable: otherDir]) }
-        let store = AccountStore(osAccount: "signin-park-test", keychain: keychain.world(), system: system.world())
-        store.fetchingTokenIdentity = { _ in .unreachable }
+        let store = AccountStore(
+            osAccount: "signin-park-test",
+            keychain: keychain.world(),
+            system: system.world(),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
         let worn = try store.add(email: wornEmail, browser: nil)
         let target = try store.add(email: targetEmail, browser: nil)
         keychain.contents[Slot.parked(worn.id)] = staleCopy
 
         XCTAssertNoThrow(try store.parkTheLiveLoginBeforeSigningIn(target))
 
-        XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], staleCopy,
-                       "claude auth status answers for this app's own configuration while the slot "
-                           + "was chosen by the running sessions' one, so the owner it names may not own "
-                           + "the token — found by the codex review on 2026-10-15")
+        XCTAssertEqual(keychain.contents[Slot.parked(worn.id)], liveLogin,
+                       "claude auth status is asked with the settings that chose the slot, so the owner it "
+                           + "names owns the token, and the sign-in is about to overwrite that very slot")
     }
 
     func testAParkThatCannotBeWrittenStopsTheSignInAndLeavesTheOldCopy() throws {
@@ -166,7 +180,36 @@ final class SignInParkTests: XCTestCase {
         XCTAssertTrue(keychain.writes.isEmpty)
     }
 
-    func testStartingASignInParksTheLiveLoginFirst() throws {
+    func testACancelledSignInLeavesTheDeadHatBlockedBeforeAnyPoll() throws {
+        let (store, _, _) = world(status: loggedIn(as: wornEmail), live: liveLogin)
+        let worn = try store.add(email: wornEmail, browser: nil)
+        let dead = try store.add(email: targetEmail, browser: .firefox)
+        for hat in [worn, dead] {
+            store.noteStored(
+                hat.id,
+                payload: CredentialPayload(raw: credential(access: "a", expiresAt: nil)),
+                identity: CLIIdentity(oauthAccount: [:], userID: hat.id)
+            )
+        }
+        store.noteAuthObservation(refused: [dead.id], accepted: [], at: Date().addingTimeInterval(-60))
+
+        _ = try store.beginLogin(dead.id)
+
+        let spent = UsageReading(session: UsageWindow(used: 97, limit: 100, resetsAt: nil), weekly: nil)
+        let rows = store.accounts.filter { [worn.id, dead.id].contains($0.id) }.map {
+            HatRowState(
+                hat: $0,
+                isWearing: $0.id == worn.id,
+                usage: $0.id == worn.id ? spent : nil,
+                usageTrouble: nil
+            )
+        }
+        let outcome = CodexAutoSwitch.outcome(policy: AutoSwitchPolicy(isOn: true), rows: rows, keychain: .answering, handWorn: nil, at: Date())
+        XCTAssertEqual(rows.last?.blocker, "login refused — needs logging in again")
+        XCTAssertNil(outcome.wearsHat)
+    }
+
+    private func getBodyOfBeginLogin() throws -> String {
         let source = try String(
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -175,7 +218,18 @@ final class SignInParkTests: XCTestCase {
         )
         let start = try XCTUnwrap(source.range(of: "func beginLogin(")).upperBound
         let rest = source[start...]
-        let body = rest[..<(try XCTUnwrap(rest.range(of: "\n    }")).upperBound)]
+
+        return String(rest[..<(try XCTUnwrap(rest.range(of: "\n    }")).upperBound)])
+    }
+
+    func testBeginningASignInIsNotRecordedAsALogin() throws {
+        XCTAssertFalse(try getBodyOfBeginLogin().contains("lastLoginAt"),
+                       "a login is known only once its credential is captured; the behaviour is tested above, "
+                           + "where the claude executable is present")
+    }
+
+    func testStartingASignInParksTheLiveLoginFirst() throws {
+        let body = try getBodyOfBeginLogin()
 
         XCTAssertTrue(body.contains("parkTheLiveLoginBeforeSigningIn"),
                       "beginLogin needs the claude executable, which CI does not have, so the call "

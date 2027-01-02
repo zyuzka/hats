@@ -1,71 +1,109 @@
 import Foundation
 
 extension AccountStore {
-    func activate(_ id: String, meters: MeterReading, targetMeters: MeterReading) throws {
+    func hasSwitched(
+        to id: String,
+        insteadOf worn: String,
+        meters: MeterReading,
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
+        guard let hat = claudeHats.first(where: { $0.id == worn }) else { throw SwitchError.unknownAccount(worn) }
+
+        return try hasSwitched(
+            to: id,
+            over: hat.email,
+            meters: meters,
+            targetMeters: targetMeters,
+            using: configuration
+        )
+    }
+
+    func hasSwitched(
+        to id: String,
+        over expected: String?,
+        meters: MeterReading,
+        targetMeters: MeterReading,
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
         try requireReadableIndex()
-        let configuration = try CLIState.configurationNow(world: system)
-        guard let target = accounts.first(where: { $0.id == id }) else {
+
+        return try withOperation {
+            try hasSwitchedInAnOperation(
+                to: id,
+                leaving: .anyOf(expected),
+                meters: (meters, targetMeters),
+                using: configuration
+            )
+        }
+    }
+
+    func hasSwitchedInAnOperation(
+        to id: String,
+        leaving: LoginToLeave,
+        meters: (worn: MeterReading, target: MeterReading),
+        using configuration: CLIConfiguration
+    ) throws -> Bool {
+        guard let target = claudeHats.first(where: { $0.id == id }) else {
             throw SwitchError.unknownAccount(id)
         }
-        guard let incoming = try keychain.read(Slot.parked(id)) else {
+        operation?.needed.insert(Slot.parked(id))
+        let compared = try getComparedLogins(leaving, using: configuration)
+        guard let parked = try getStoredLogin(of: target, among: compared.stored) else {
             throw SwitchError.notCaptured(target.display)
         }
-        let liveSlot = configuration.credentialService
-        let liveBefore = try keychain.read(liveSlot)
-        Journal.log("activate.begin", beginningOfTheSwitch(
+        let liveBefore = try getLive(in: compared)
+        try requireTheLoginIsNotInAFile(liveBefore, in: configuration)
+        try requireStillEmptied(liveBefore, leaving: leaving)
+        let incoming = try getLoginToPutOn(
+            parked,
+            over: configuration.credentialService,
+            for: target
+        )
+        journalOnce("activate.begin", beginningOfTheSwitch(
             target: target,
             incoming: incoming,
             liveBefore: liveBefore,
-            meters: meters,
-            targetMeters: targetMeters
+            meters: meters.worn,
+            targetMeters: meters.target
         ))
 
-        let login = try outgoingLogin(liveBefore, target: target)
-        if case .theTarget = login {
-            Journal.log("activate.alreadyLive", ["target": target.email])
-            try capture(into: id)
-            return
-        }
-
-        let stateFile = configuration.stateFile()
-        let stateFileURL = try stateFile.require()
-
-        if let outgoing = liveBefore, case .another(let outgoingEmail) = login {
-            try park(outgoing, belongingTo: outgoingEmail, statedIn: stateFile)
-        }
-
-        guard let incomingIdentity = target.identity else {
-            throw CLIStateError.noIdentityStored(target.display)
-        }
-        let liveAfter = try rollingBackOnFailure(
-            incoming: incoming,
-            liveBefore: liveBefore,
+        let seen = LoginsBeforeTheSwitch(
+            configuration: configuration,
+            live: liveBefore,
             target: target,
-            inSlot: liveSlot
-        ) {
-            try writeVerified(incoming, to: liveSlot, label: target.display)
-        }
-        try rollingBackOnFailure(
             incoming: incoming,
-            liveBefore: liveBefore,
-            target: target,
-            inSlot: liveSlot
-        ) {
-            try CLIState.writeIdentity(incomingIdentity, to: stateFileURL)
-        }
-
-        Journal.log("activate.done", [
-            "target": target.email,
-            "liveNow": Journal.fingerprint(liveAfter),
-            "stampSays": liveEmail() ?? "-",
-        ])
-        askWhoseTokenIsInTheSlot(
-            expecting: target.email,
-            credential: liveAfter,
-            at: "activate"
+            logins: compared.stored.createCopy(with: incoming, of: id)
         )
 
-        try noteActivated(id, target: target)
+        return try hasPutOn(seen, leaving: leaving)
+    }
+
+    func begin(_ operation: LoginOperation, toPutOn id: String) throws {
+        try requireReadableIndex()
+        guard let target = claudeHats.first(where: { $0.id == id }) else { throw SwitchError.unknownAccount(id) }
+        let slot = Slot.parked(id)
+        guard let parked = try keychain.read(slot) else { throw SwitchError.notCaptured(target.display) }
+        operation.needed.insert(slot)
+        operation.noteStored(parked, in: slot)
+        try within(operation) {
+            _ = try getClaimedLogin(
+                CredentialPayload(raw: parked),
+                in: slot,
+                of: target
+            )
+        }
+    }
+
+    private func getComparedLogins(
+        _ leaving: LoginToLeave,
+        using configuration: CLIConfiguration
+    ) throws -> ComparedLogins {
+        do {
+            return try getComparedLogins(using: configuration)
+        } catch SwitchError.liveChangedDuringTheCheck where leaving.ended != nil {
+            throw SwitchError.liveMoved("another login")
+        }
     }
 
     func beginningOfTheSwitch(
@@ -81,6 +119,7 @@ extension AccountStore {
             "targetUsage": targetMeters.line,
             "targetUsageAge": targetMeters.age,
             "target": target.email,
+            "hat": target.shortNumber,
             "incoming": Journal.fingerprint(incoming),
             "live": Journal.fingerprint(liveBefore),
             "activeID": String((activeID ?? "-").prefix(8)),
@@ -90,46 +129,32 @@ extension AccountStore {
         return begin
     }
 
-    func park(_ outgoing: Data, belongingTo email: String, statedIn stateFile: CLIStateReading) throws {
-        guard let owner = accounts.first(where: { Account.sameAddress($0.email, email) }) else {
+    func getHat(ownedBy email: String) throws -> Account {
+        guard let owner = claudeHats.first(where: { Account.sameAddress($0.email, email) }) else {
             throw SwitchError.outgoingUnknown(email)
         }
+
+        return owner
+    }
+
+    func park(_ outgoing: LoginToKeep, statedIn stateFile: CLIStateReading) throws {
+        let owner = outgoing.hat
         let identity = stateFile.url
             .flatMap { CLIState.readIdentity(at: $0) }
-            .flatMap { $0.matches(email) ? $0 : nil }
+            .flatMap { $0.matches(owner.email) ? $0 : nil }
         Journal.log("park.outgoing", [
             "owner": owner.email,
-            "payload": Journal.fingerprint(outgoing),
+            "hat": owner.shortNumber,
+            "payload": Journal.fingerprint(outgoing.kept),
             "identity": identity?.email ?? "none",
             "stateFile": stateFile.journalName,
         ])
-        _ = try writeVerified(
-            outgoing,
-            to: Slot.parked(owner.id),
-            label: "\(owner.display)'s previous login"
+        try setLogin(outgoing, label: "\(owner.display)'s previous login")
+        noteStored(
+            owner.id,
+            payload: CredentialPayload(raw: outgoing.kept),
+            identity: outgoing.getIdentity(knowing: identity),
+            disagreement: outgoing.isStoredKept ? owner.identityDisagreement : nil
         )
-        noteStored(owner.id, payload: CredentialPayload(raw: outgoing), identity: identity)
-    }
-
-    @discardableResult
-    func rollingBackOnFailure<Result>(
-        incoming: Data,
-        liveBefore: Data?,
-        target: Account,
-        inSlot liveSlot: String,
-        _ step: () throws -> Result
-    ) throws -> Result {
-        do {
-            return try step()
-        } catch {
-            try restoreLiveSlot(
-                liveBefore,
-                attempted: incoming,
-                target: target,
-                inSlot: liveSlot,
-                after: error
-            )
-            throw error
-        }
     }
 }

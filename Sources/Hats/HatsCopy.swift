@@ -8,9 +8,11 @@ enum HatsCopy {
         case .needsOneMoreLogin: return "needs one more login"
         case .identityDisagrees: return "accounts disagree"
         case .loginExpired: return "login expired"
-        case .loginRefused: return "login refused — needs logging in again"
+        case .loginRefused: return loginRefused
         }
     }
+
+    static let loginRefused = "login refused — needs logging in again"
 
     static func identityDisagreement(_ disagreement: IdentityDisagreement) -> String {
         let names = disagreement.stateFileSays.map { "names \($0)" } ?? "names no account at all"
@@ -25,8 +27,7 @@ enum HatsCopy {
     static func expiry(for hat: Account, now: Date = Date()) -> String? {
         guard let expires = hat.refreshExpiresAt else { return nil }
         let remaining = expires.timeIntervalSince(now)
-        guard remaining > 0 else { return nil }
-        guard remaining < 24 * 3600 else { return nil }
+        guard LoginEnd.isSoon(expires, at: now) else { return nil }
         return "expires in \(humanise(remaining))"
     }
 
@@ -74,9 +75,9 @@ enum HatsCopy {
         return "week: \(percent)%" + (isConfirmed ? "" : "?") + " / \(when)"
     }
 
-    static func staleReading(_ trouble: UsageTrouble?) -> String? {
+    static func staleReading(_ trouble: UsageTrouble?, timeZone: TimeZone = .current, now: Date = Date()) -> String? {
         guard let trouble, trouble.keepsAnEarlierReading else { return nil }
-        return "latest check failed — \(trouble.journalLine)"
+        return trouble.staleLine(timeZone: timeZone, now: now) ?? "latest check failed — \(trouble.journalLine)"
     }
 
     static func parkedUsage(
@@ -190,16 +191,25 @@ enum HatsCopy {
 
     static let theWornUsageCannotBeReadAloud = "usage can't be read"
 
+    static let theKeychainIsSilentAloud = "the keychain does not answer"
+
+    static func cannotSwitchBecauseOfTheKeychain(from hat: String) -> (String, String) {
+        ("Can't switch hats",
+         "The keychain did not answer, so Hats can't switch from \(hat) yet. It will as soon as the keychain answers.")
+    }
+
+    static let aRenewedLoginIsNotSavedAloud = "a renewed login is not saved yet"
+
+    static func cannotSwitchBecauseOfARenewedLogin(from hat: String) -> (String, String) {
+        ("Can't switch hats",
+         "The renewed login of another hat is not saved yet, so Hats can't switch from \(hat). "
+            + "It will as soon as that login is saved.")
+    }
+
     static func signingIn(_ only: ShutOutHat, alsoShutOut others: [ShutOutHat]) -> String {
         guard others.isEmpty else { return "the other hats have room but none of them can be worn" }
 
         return "\(only.title) has room but \(only.blocker)"
-    }
-
-    private static func freesUp(_ freesUpAt: Date?, now: Date, timeZone: TimeZone) -> String? {
-        guard let freesUpAt, freesUpAt > now else { return nil }
-
-        return "Something frees up \(UsageReading.when(freesUpAt, sameDayAs: now, timeZone: timeZone))"
     }
 
     static func nowhereToGoAloud(limit: UsageLimit) -> String {
@@ -213,20 +223,14 @@ enum HatsCopy {
         now: Date,
         timeZone: TimeZone = .current
     ) -> (String, String) {
-        let reached = "\(hat) reached its \(limit.displayName)"
-        switch strandedBy {
-        case .noOtherHat:
-            return ("Nowhere to switch", "\(reached). There is no other hat to switch to.")
-        case .othersNeedSigningIn(let only, let also):
-            return ("Nowhere to switch", "\(reached), and \(signingIn(only, alsoShutOut: also)).")
-        case .othersAreSpent(let freesUpAt):
-            guard let frees = freesUp(freesUpAt, now: now, timeZone: timeZone) else {
-                return ("Nowhere to switch", "\(reached), and no other hat has room.")
-            }
+        let line = getNowhereToGo(
+            after: "\(hat) reached its \(limit.displayName)",
+            strandedBy: strandedBy,
+            now: now,
+            timeZone: timeZone
+        )
 
-            return ("Nowhere to switch",
-                    "\(reached), and no other hat has room. \(frees), or sooner if you reset a limit.")
-        }
+        return (strandedBy.hatsOfAnotherOrganization.isEmpty ? "Nowhere to switch" : codexNotSwitchedTitle, line)
     }
 
     static func switched(to title: String) -> String { "Switched to \(title)" }
@@ -244,6 +248,9 @@ enum HatsCopy {
 
     static func banner(_ record: AutoSwitchRecord, fromTitle: String, timeZone: TimeZone = .current) -> String {
         let at = UsageReading.clock(record.firedAt, timeZone: timeZone)
+        guard record.hasTheLoginEnded != true else {
+            return "Switched automatically at \(at) — \(fromTitle)'s login ended"
+        }
         guard record.cause != .usageCouldNotBeRead, let limit = record.limit else {
             return "Switched automatically at \(at) — \(fromTitle)'s usage could not be read"
         }
@@ -256,10 +263,38 @@ enum HatsCopy {
 
     static func humanise(_ seconds: TimeInterval) -> String {
         guard seconds > 0 else { return "expired" }
-        let days = Int(seconds) / 86400
-        let hours = (Int(seconds) % 86400) / 3600
+        let whole = Int(exactly: seconds.rounded(.towardZero)) ?? Int.max
+        let days = whole / 86400
+        let hours = (whole % 86400) / 3600
         if days > 0 { return "\(days)d \(hours)h" }
-        let minutes = (Int(seconds) % 3600) / 60
+        let minutes = (whole % 3600) / 60
         return hours > 0 ? "\(hours)h \(minutes)m" : "\(minutes)m"
+    }
+
+    static let contextHeader = "Context (beta)"
+
+    static func getContextLabel(
+        title: String?,
+        cwd: String?,
+        session: String
+    ) -> String {
+        let named = Journal.onOneLine(title ?? "").trimmingCharacters(in: .whitespaces)
+        if !named.isEmpty { return named }
+        let folder = (Journal.onOneLine(cwd ?? "") as NSString).lastPathComponent
+        if !folder.isEmpty, folder != "/" { return folder }
+
+        return String(session.prefix(8))
+    }
+
+    static func getContextLabel(_ label: String, telling session: String) -> String {
+        "\(label) · \(session.prefix(4))"
+    }
+
+    static func getContextValue(_ window: SessionWindow) -> String {
+        if window.state == .compacted { return "compacted" }
+        if let percent = window.percent { return "\(percent)%" }
+        guard let tokens = window.tokens else { return "" }
+
+        return "\(tokens / 1000 + (tokens % 1000 >= 500 ? 1 : 0))k"
     }
 }

@@ -16,7 +16,8 @@ final class StoredExpiryTests: XCTestCase {
 
     private func store() throws -> (AccountStore, String) {
         let store = AccountStore(osAccount: "expiry-test-\(UUID().uuidString.prefix(8))",
-                                 keychain: FakeKeychain().world())
+                                 keychain: FakeKeychain().world(),
+                                 fetchingTokenIdentity: OfflineProfile.fetch)
         let address = "\(UUID().uuidString.prefix(8))@b.com"
         let hat = try store.add(email: address, browser: .chrome(.stable, "Profile 1"))
 
@@ -52,7 +53,7 @@ final class StoredExpiryTests: XCTestCase {
         hat.hasStoredCredentials = true
         hat.refreshExpiresAt = nil
 
-        XCTAssertFalse(hat.needsLoginSoon)
+        XCTAssertNil(HatsCopy.expiry(for: hat))
         XCTAssertFalse(hat.isExpired(at: Date(timeIntervalSince1970: 9_999_999_999)),
                        "this is what the erasure costs: a login a year past its end reads as fine")
     }

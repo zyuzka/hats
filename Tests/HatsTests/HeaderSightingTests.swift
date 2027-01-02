@@ -50,6 +50,23 @@ final class HeaderSightingTests: XCTestCase {
         )
     }
 
+    func testAKnownLimitWhoseWindowResetIsNotAlreadyKnown() {
+        for (resets, expected) in [(-1.0, HeaderSighting.pollNow), (60, .alreadyKnown)] {
+            let window = UsageWindow(used: 97, limit: 100, resetsAt: now.addingTimeInterval(resets))
+            var polls = PollsOnHeaders()
+
+            XCTAssertEqual(
+                polls.getDecision(
+                    credential: Self.work.fingerprint,
+                    reading: createReading(session: 86),
+                    world: createWorld(polled: UsageReading(session: window, weekly: nil)),
+                    at: now
+                ),
+                expected
+            )
+        }
+    }
+
     private func createPolls(pollingAt moment: Date) -> PollsOnHeaders {
         var polls = PollsOnHeaders()
         _ = polls.getDecision(
@@ -231,6 +248,56 @@ final class HeaderSightingTests: XCTestCase {
         ]
 
         XCTAssertEqual(sightings.filter { $0 == .pollNow }.count, 1)
+    }
+
+    private func createKept(session: Int, polled: UsageReading? = nil) -> HeaderSightingWorld {
+        let seen = createReading(session: session, weekly: 40)
+        var world = createWorld(polled: polled ?? seen)
+        let click = now.addingTimeInterval(-600)
+        let hold = HandWornHat.putOn(Self.work.hat, reading: seen, policy: world.policy, at: click)
+        world.handWorn = hold.settled(by: seen, askedAt: now, at: now)
+        world.askedAt = now
+
+        return world
+    }
+
+    func testAKeptHatIsPolledOnlyWhenTheHeaderShowsSomethingTheHoldDoesNotCover() {
+        let rows: [(String, HeaderSightingWorld, UsageReading, HeaderSighting)] = [
+            ("the kept limit rose", createKept(session: 92), createReading(session: 93, weekly: 40), .putOnByHand),
+            ("the kept limit is full", createKept(session: 92), createReading(session: 100, weekly: 40), .pollNow),
+            ("another limit", createKept(session: 92), createReading(session: 93, weekly: 98), .pollNow),
+            ("put on when full", createKept(session: 100), createReading(session: 100, weekly: 40), .putOnByHand),
+            (
+                "the other limit is known",
+                createKept(session: 92, polled: createReading(session: 92, weekly: 98)),
+                createReading(session: 93, weekly: 98),
+                .alreadyKnown
+            ),
+        ]
+        for (name, world, reading, expected) in rows {
+            remembered = PollsOnHeaders()
+
+            XCTAssertEqual(getDecision(for: reading, in: world), expected, name)
+        }
+    }
+
+    func testAKeptHatAtAHundredIsPolledOnceInTheInterval() {
+        let world = createKept(session: 92)
+
+        XCTAssertEqual(getDecision(for: createReading(session: 100), in: world), .pollNow)
+        XCTAssertEqual(getDecision(for: createReading(session: 100), in: world), .tooSoon)
+    }
+
+    func testTheHoldOnAnotherHatDoesNotHideTheLimitOfTheWornOne() {
+        var world = createWorld()
+        world.handWorn = .putOn(
+            Self.personal.hat,
+            reading: createReading(session: 92),
+            policy: world.policy,
+            at: now.addingTimeInterval(-600)
+        )
+
+        XCTAssertEqual(getDecision(for: createReading(session: 93), in: world), .pollNow)
     }
 
     func testAThresholdThatIsSwitchedOffIsNeverCrossedByAHeader() {

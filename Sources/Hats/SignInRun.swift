@@ -7,13 +7,16 @@ final class SignInRun {
         case cancelled
     }
 
-    static var logURL: URL { StateDirectory.url.appendingPathComponent("last-sign-in.log") }
-
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
+    private let unread = NSLock()
+    private var unreadOutput = Data()
     private var wasCancelled = false
+    private var wasSentACode = false
     private var hasEnded = false
+    private var end: PluginCommandEnd?
+    private var askedPath: String?
 
     private(set) var transcript = SignInTranscript()
     private(set) var ending: Ending?
@@ -22,12 +25,35 @@ final class SignInRun {
     var isInFlight: Bool { hasStarted && ending == nil }
     var hasSignedIn: Bool { ending == .signedIn }
 
+    var isEndedWithoutRunning: Bool {
+        guard case .failed = ending, let end, !hasReachedThePerson else { return false }
+
+        return end.asksForAnotherCopy
+    }
+
+    private var hasReachedThePerson: Bool { wasSentACode || transcript.hasAskedThePerson }
+
+    var skippedCopy: SkippedCopy? {
+        guard isEndedWithoutRunning, let end, let askedPath else { return nil }
+        let outcome = PluginCommandOutcome(end: end, stderr: Data(transcript.textWithoutAddresses.utf8))
+
+        return SkippedCopy(
+            path: askedPath,
+            reason: outcome.trouble ?? "no answer",
+            couldNotStart: end.couldNotStart
+        )
+    }
+
     var changed: (SignInTranscript) -> Void = { _ in Journal.log("signIn.outputIgnored") }
     var ended: (Ending) -> Void = { _ in Journal.log("signIn.endingIgnored") }
 
+    var onMain: (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }
+
     var isRunning: Bool { process.isRunning }
+    var processID: Int32 { process.processIdentifier }
 
     func start(_ command: SignInCommand) throws {
+        askedPath = command.executable
         process.executableURL = URL(fileURLWithPath: command.executable)
         process.arguments = command.arguments
         process.environment = command.environment
@@ -36,9 +62,11 @@ final class SignInRun {
         process.standardError = output
 
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let chunk = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async { self?.read(chunk) }
+            guard let self, hasKept({ handle.availableData }) else {
+                handle.readabilityHandler = nil
+                return
+            }
+            onMain { [weak self] in self?.readTheKeptOutput(isLast: false) }
         }
         process.terminationHandler = { [weak self] process in
             let status = process.terminationStatus
@@ -49,11 +77,17 @@ final class SignInRun {
         hasStarted = true
     }
 
-    func send(_ code: String) {
-        guard process.isRunning, let data = (code + "\n").data(using: .utf8) else { return }
-        try? input.fileHandleForWriting.write(contentsOf: data)
+    func hasSent(_ code: String) -> Bool {
+        guard process.isRunning, let data = (code + "\n").data(using: .utf8) else { return false }
+        guard PipeSignal.hasWritten(data, to: input.fileHandleForWriting) else {
+            Journal.log("signIn.codeNotDelivered")
+            return false
+        }
+        wasSentACode = true
         transcript.sent(code)
         changed(transcript)
+
+        return true
     }
 
     func cancel() {
@@ -62,7 +96,21 @@ final class SignInRun {
         process.terminate()
     }
 
-    private func read(_ chunk: String) {
+    private func hasKept(_ read: () -> Data) -> Bool {
+        unread.lock()
+        defer { unread.unlock() }
+        let data = read()
+        unreadOutput.append(data)
+
+        return !data.isEmpty
+    }
+
+    private func readTheKeptOutput(isLast: Bool) {
+        unread.lock()
+        let (chunk, tail) = SignInTranscript.getText(of: unreadOutput, isLast: isLast)
+        unreadOutput = tail
+        unread.unlock()
+        guard !chunk.isEmpty else { return }
         transcript.read(chunk)
         changed(transcript)
     }
@@ -73,16 +121,22 @@ final class SignInRun {
         output.fileHandleForReading.readabilityHandler = nil
         try? input.fileHandleForWriting.close()
         try? output.fileHandleForWriting.close()
-        if let rest = try? output.fileHandleForReading.readToEnd(),
-           let chunk = String(data: rest, encoding: .utf8), !chunk.isEmpty {
-            transcript.read(chunk)
-            changed(transcript)
-        }
-        try? transcript.text.write(to: Self.logURL, atomically: true, encoding: .utf8)
+        _ = hasKept { (try? output.fileHandleForReading.readToEnd()) ?? Data() }
+        readTheKeptOutput(isLast: true)
+        writeTheLog()
+        end = process.terminationReason == .uncaughtSignal ? .signalled(status) : .exited(status)
         let ending = endingOf(status: status)
         self.ending = ending
         Journal.log("signIn.ended", ["ending": String(describing: ending)])
         self.ended(ending)
+    }
+
+    private func writeTheLog() {
+        do {
+            try SignInLog().write(transcript)
+        } catch {
+            Journal.log("signIn.logNotWritten", ["reason": error.localizedDescription])
+        }
     }
 
     private func endingOf(status: Int32) -> Ending {

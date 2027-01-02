@@ -6,6 +6,12 @@ struct GeneralPanel: View {
     private var snapshot: HatsSnapshot { model.snapshot }
 
     var body: some View {
+        ScrollView {
+            content
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
             menuBarRows
             Divider()
@@ -23,33 +29,47 @@ struct GeneralPanel: View {
 
     private var menuBarRows: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: Binding(
+            SettingsSwitch(title: "Show hat name in the menu bar", isOn: Binding(
                 get: { snapshot.settings.showsHatNameInTheMenuBar },
                 set: { _ in model.actions?.toggleHatNameInTheMenuBar() }
-            )) { Text("Show hat name in the menu bar").font(.system(size: 13)) }
-            .toggleStyle(.switch)
+            ))
             VStack(alignment: .leading, spacing: 2) {
-                Toggle(isOn: Binding(
+                SettingsSwitch(title: "Blink the cursor", isOn: Binding(
                     get: { snapshot.settings.blinksTheCursorInTheMenuBar },
                     set: { _ in model.actions?.toggleTheBlinkingCursor() }
-                )) { Text("Blink the cursor").font(.system(size: 13)) }
-                .toggleStyle(.switch)
+                ))
                 if snapshot.reducesMotion {
                     Text("the cursor stays steady while Reduce Motion is on in System Settings")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
+            usageDisplayRow
         }
         .padding(.horizontal, 14)
     }
 
+    private var usageDisplayRow: some View {
+        HStack {
+            Text("Usage as").font(.system(size: 13))
+            Spacer()
+            Picker("Usage as", selection: Binding(
+                get: { snapshot.settings.usageDisplay },
+                set: { model.actions?.setUsageDisplay($0) }
+            )) {
+                ForEach(UsageDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
     private var startAtLoginRow: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Toggle(isOn: Binding(
+            SettingsSwitch(title: snapshot.startAtLogin.title, isOn: Binding(
                 get: { snapshot.startAtLogin.state == .on },
                 set: { _ in model.actions?.toggleStartAtLogin() }
-            )) { Text(snapshot.startAtLogin.title).font(.system(size: 13)) }
-            .toggleStyle(.switch)
+            ))
             .disabled(!snapshot.startAtLogin.isEnabled)
             if snapshot.startAtLogin.state == .mixed {
                 Text("macOS is waiting for you to allow it in System Settings › General › Login Items")
@@ -60,11 +80,10 @@ struct GeneralPanel: View {
     }
 
     private func automaticUpdateChecksRow(_ checks: Bool) -> some View {
-        Toggle(isOn: Binding(
+        SettingsSwitch(title: "Check for updates automatically", isOn: Binding(
             get: { checks },
             set: { _ in model.actions?.toggleAutomaticUpdateChecks() }
-        )) { Text("Check for updates automatically").font(.system(size: 13)) }
-        .toggleStyle(.switch)
+        ))
         .help("Hats looks for a new release on GitHub by itself and notifies you when one is out. "
             + "Off: it looks only when you press Check for Updates\u{2026}.")
         .padding(.horizontal, 14)
@@ -81,7 +100,7 @@ struct GeneralPanel: View {
                 .help("Everything this app did, in the order it did it — the file to send when "
                     + "something needs explaining")
             if let canCheck = snapshot.canCheckForUpdates {
-                Button("Check for Updates\u{2026}") { model.actions?.checkForUpdates() }
+                Button(snapshot.checkForUpdatesTitle) { model.actions?.checkForUpdates() }
                     .controlSize(.small)
                     .disabled(!canCheck)
             }

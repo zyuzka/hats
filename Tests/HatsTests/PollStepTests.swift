@@ -123,13 +123,17 @@ final class PollStepTests: XCTestCase {
     func testBuildingTheWorldResolvesNothingUntilAPollAsks() {
         var asked = 0
         let world = UsageWorld(
-            liveSlot: { asked += 1; return FakeSlots.live },
+            configuration: { asked += 1; return FakeSlots.findConfiguration(ofTheItem: FakeSlots.live) },
+            sessionSlots: { asked += 1; return [FakeSlots.live] },
             read: { _ in nil },
             write: { _, _ in },
             renew: { _, _ in .failed("not asked") },
             usage: { _ in .unreachable },
+            profile: { _ in .unreachable },
             now: { self.now },
-            log: { _, _ in }
+            log: { _, _ in },
+            mustWait: { _ in false },
+            measure: { _, _ in .fits }
         )
 
         XCTAssertEqual(asked, 0,
@@ -141,16 +145,19 @@ final class PollStepTests: XCTestCase {
 
         _ = AutoSwitchWatch.fetched([("personal", false), ("team", false)], world: world)
 
-        XCTAssertEqual(asked, 0,
-                       "a poll with no worn hat never needs the live slot, and this is the case "
-                           + "that discriminates: resolving once up front for the whole batch also "
-                           + "gives one call when a worn hat is present, so a batch with a worn hat "
-                           + "cannot tell the two apart — the first version of this check could not, "
-                           + "and the mutant survived it")
+        XCTAssertEqual(
+            asked,
+            1,
+            "a poll with no worn hat resolves it too: that a session opened or quit is known only by comparing"
+        )
 
-        _ = AutoSwitchWatch.fetched([("work", true)], world: world)
+        _ = AutoSwitchWatch.fetched([("work", true), ("team", false)], world: world)
 
-        XCTAssertEqual(asked, 1, "and it is resolved when a worn hat actually asks")
+        XCTAssertEqual(
+            asked,
+            2,
+            "and each poll carries the one it began with, however many hats it asks about"
+        )
     }
 
     func testAWornHatWithNoResolvableSlotIsToldSoThroughThePollItself() {

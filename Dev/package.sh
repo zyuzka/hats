@@ -15,6 +15,7 @@ cd "$(dirname "$0")/.."
 APP="Hats.app"
 OUT="dist"
 . Dev/package-appcast.sh
+. Dev/package-leaks.sh
 
 # Before anything tries to read inside it. This check used to sit below the version
 # read, so "there is no bundle" came out as a PlistBuddy error about a file that was
@@ -27,6 +28,39 @@ OUT="dist"
 # developer build should not be blocked by prose, and it is the dmg that reaches
 # a person.
 ./Dev/changelog-check.sh
+
+# The release order is develop -> main first, then the image and appcast.xml. Hats offers the
+# plugin update from main, so an image of a commit main does not have would announce a plugin
+# update nobody can fetch yet, and Sparkle tells each installed copy only once. Read from the
+# remote-tracking ref as last fetched: a stale one can only refuse.
+if ! CONTAINING="$(git branch -r --contains HEAD 2>&1)"; then
+    echo "cannot tell which remote branches contain HEAD — refusing to package:" >&2
+    echo "$CONTAINING" >&2
+    exit 1
+fi
+if ! grep -Eq '^[[:space:]]*origin/main$' <<< "$CONTAINING"; then
+    echo "refusing to package: HEAD ($(git rev-parse --short HEAD)) is not in origin/main." >&2
+    echo "merge develop into main first, then package main. If it is merged already:" >&2
+    echo "  git fetch origin" >&2
+    exit 1
+fi
+
+# Claude Code keeps an installed plugin by its version number, so a release that changed
+# plugin/ under the old number would reach nobody. The check reads the working tree, and users
+# get the plugin from main, so an uncommitted change or a number raised only here would pass
+# the check while main keeps the old one.
+if ! PLUGIN_STATUS="$(git status --porcelain --untracked-files=all -- plugin .claude-plugin/marketplace.json 2>&1)"; then
+    echo "cannot read the state of plugin/ — refusing to package:" >&2
+    echo "$PLUGIN_STATUS" >&2
+    exit 1
+fi
+if [[ -n "$PLUGIN_STATUS" ]]; then
+    echo "refusing to package: plugin/ or .claude-plugin/marketplace.json has uncommitted changes," >&2
+    echo "which main and the users who fetch the plugin from it do not have:" >&2
+    echo "$PLUGIN_STATUS" >&2
+    exit 1
+fi
+./Dev/plugin-version-check.sh
 
 # No fallback version. A failing PlistBuddy used to yield 0.1.0, so the image went out
 # named after a version the bundle does not contain — and the install note asks
@@ -50,94 +84,21 @@ if ! VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' \
 fi
 DMG="$OUT/Hats-$VERSION.dmg"
 
-# Nothing user-specific lives in the bundle — credentials are in the keychain and
-# the account list in ~/Library/Application Support/Hats — but check rather than assert, because a
-# leak here would ship someone's tokens to their friends.
-# The pattern has to be an actual address shape. A bare `@` matches machine code
-# constantly — the first version of this check found 83 "leaks", every one of them
-# a byte sequence like `hC@9`, and refused to package a clean bundle.
-# What leaks is the home PATH, not the bare username, and searching for the name
-# was the bug: spliced unanchored into the alternation it matched one letter, so on
-# an account called `u` or `max` most of the binary matched and packaging refused
-# every clean bundle. Making it a fixed string does not help — a one-letter needle
-# matches as a substring either way. An embedded absolute home path is how a build
-# actually carries an account.
-#
-# The pattern is written for ANY account rather than this one. `$HOME/` only finds
-# what the packaging machine happens to be called, so a bundle built elsewhere — a
-# colleague's machine, CI, a container — carries their path straight through the
-# check. `/Users/<name>/` is anchored on both sides, so it keeps the property the
-# bare username lost. Measured on the real release binary: 0 hits for each pattern.
-# The home component excludes only `/`. Excluding whitespace as well looked tidier
-# and was a hole: a macOS home directory may carry a space, and `/Users/Build User/`
-# is the standard one on a shared build machine, so a bundle built there walked past
-# the check. Measured: `/Users/Build User/x` gives 0 hits against the pattern that
-# excluded whitespace and 1 against the one that does not. The direction is the one
-# stated below — a matcher that is too broad refuses a package and is visible, one
-# that is too narrow ships the path.
-# The address pattern names what an address CANNOT contain instead of enumerating what
-# it may. Two rounds of enumerating went the same way: first four punctuation characters
-# of atext, then all twenty — and both were still a list, so every form outside it
-# escaped. Measured, each of these gives 0 hits with the atext class and 1 with the
-# pattern below: `"user name"@example.com` (quoted local part), `user@[192.0.2.1]`
-# (domain literal), and a local part written in Cyrillic. On the real binary both
-# patterns give 0, so the width costs nothing here.
-#
-# A detector is safe when it is too broad: a false positive refuses a package and is
-# visible, a false negative ships the address. Requiring a dotted run after the `@` is
-# what keeps it off machine code — a bare `@` found 83 byte sequences like `hC@9` — but
-# a dot is not the only legal domain side: `user@[IPv6:2001:db8::1]` has none, so a
-# bracketed literal is accepted as the alternative. Measured: the IPv6 form goes from 0
-# hits to 1, `user@[192.0.2.1]` and `a@b.co` stay at 1, `hC@9` and prose stay at 0, and
-# the real binary stays at 0.
-LEAK_PATTERN="[^[:space:]@]+@([^[:space:]@]+\.[^[:space:]@]+|\[[^]]+\])"
-HOME_PATTERN="/Users/[^/]+/"
-if ! STRINGS=$(strings -a "$APP/Contents/MacOS/Hats"); then
-    echo "cannot read strings from the bundle binary — refusing to package" >&2
+# The notes and the update window's "what's new" come from the changelog inside the bundle,
+# the one the installed app shows, not from the working copy: a working copy edited or
+# switched after the build would describe a bundle it did not produce.
+CHANGELOG="$APP/Contents/Resources/CHANGELOG.md"
+if [[ ! -f "$CHANGELOG" ]]; then
+    echo "refusing to package: $APP carries no Contents/Resources/CHANGELOG.md. fix: ./Build/build-app.sh" >&2
     exit 1
 fi
-# grep exits 1 when it finds nothing, which is the good case here, and 2 when it
-# could not search at all. `|| true` tolerated both, and a failed grep then left an
-# empty substitution that arithmetic reads as 0 — the check answering "no leaks"
-# because it never looked, which is the one answer it must not invent. Only status 1
-# is tolerated; the assignment carries its own `||` so `set -e` stays armed for
-# everything else.
-# $HOME/ is scanned as well as the generic pattern, not instead of it: a home
-# outside /Users — a network account, a container, a relocated account — is not
-# matched by /Users/<name>/, and on the machine doing the packaging it is exactly
-# the path most likely to be embedded.
-# The three patterns overlap, so the hits are collected as LINES and counted once.
-# Summing three counts said 2 for a single embedded "/Users/name/x", since $HOME/ and
-# /Users/<name>/ both match it — a number larger than the number of leaked strings,
-# in the one message a reader uses to judge how bad it is.
-EMAIL_RC=0
-HOME_RC=0
-SELF_RC=0
-EMAIL_HITS=$(printf '%s\n' "$STRINGS" | grep -E "$LEAK_PATTERN") || EMAIL_RC=$?
-HOME_HITS=$(printf '%s\n' "$STRINGS" | grep -E "$HOME_PATTERN") || HOME_RC=$?
-SELF_HITS=$(printf '%s\n' "$STRINGS" | grep -F "$HOME/") || SELF_RC=$?
-if (( EMAIL_RC > 1 || HOME_RC > 1 || SELF_RC > 1 )); then
-    echo "leak check could not search the bundle (grep exited $EMAIL_RC, $HOME_RC, $SELF_RC)" >&2
-    echo "refusing to package on a count nothing measured" >&2
+if ! grep -qE "^## ${VERSION//./\\.}([[:space:]]|$)" "$CHANGELOG"; then
+    echo "refusing to package: the changelog inside $APP has no entry for $VERSION, the version" >&2
+    echo "the bundle reports. fix: rebuild with ./Build/build-app.sh after the entry is written" >&2
     exit 1
 fi
-LEAKS=$(printf '%s\n%s\n%s\n' "$EMAIL_HITS" "$HOME_HITS" "$SELF_HITS" \
-        | sed '/^[[:space:]]*$/d' | sort -u | wc -l | tr -d '[:space:]')
-if [[ "$LEAKS" -gt 0 ]]; then
-    echo "refusing to package: found $LEAKS distinct strings carrying a home path or an email address" >&2
-    # Quoted with %q rather than wrapped in single quotes by hand: the pattern now
-    # contains a quote of its own, which ended the shell string early and printed a
-    # command nobody could paste. The one line the reader is told to run has to be
-    # the one line that runs.
-    echo "inspect with:" >&2
-    printf '  strings -a %q | grep -E %q\n' \
-        "$APP/Contents/MacOS/Hats" "$LEAK_PATTERN" >&2
-    printf '  strings -a %q | grep -E %q\n' \
-        "$APP/Contents/MacOS/Hats" "$HOME_PATTERN" >&2
-    printf '  strings -a %q | grep -F %q\n' \
-        "$APP/Contents/MacOS/Hats" "$HOME/" >&2
-    exit 1
-fi
+
+refuseLeaks "$APP/Contents/MacOS/Hats" || exit 1
 
 # The image goes to Apple for notarization, and only a Developer ID signature with the
 # hardened runtime and a timestamp comes back accepted. Without this, a bundle under the
@@ -247,7 +208,7 @@ fi
 
 # What the update window shows under "what's new" is this version's entry from the
 # changelog, embedded in the feed; it is checked here so a bad entry costs no notarization.
-RELEASE_ENTRY="$(getChangelogEntry "$VERSION" CHANGELOG.md)"
+RELEASE_ENTRY="$(getChangelogEntry "$VERSION" "$CHANGELOG")"
 if ! checkReleaseEntry "$VERSION" "$RELEASE_ENTRY"; then
     echo "refusing to package." >&2
     exit 1
@@ -407,7 +368,7 @@ NOTES_FILE="$OUT/RELEASE-NOTES-$VERSION.md"
     echo
     echo "## What changed"
     echo
-    getChangelogEntry "$VERSION" CHANGELOG.md
+    getChangelogEntry "$VERSION" "$CHANGELOG"
 } > "$NOTES_FILE"
 PACKAGED=1
 

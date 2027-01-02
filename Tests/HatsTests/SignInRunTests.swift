@@ -40,6 +40,46 @@ final class SignInRunTests: XCTestCase {
                            + "it worked")
     }
 
+    func testAClosedOutputQueuesNothingMore() throws {
+        let run = SignInRun()
+        let lock = NSLock()
+        var queued = 0
+        run.onMain = { work in
+            lock.lock()
+            queued += 1
+            lock.unlock()
+            DispatchQueue.main.async(execute: work)
+        }
+
+        _ = try endingOf(run, command("/bin/sh", ["-c", "echo one; exec >&- 2>&-; /bin/sleep 1"]))
+
+        lock.lock()
+        defer { lock.unlock() }
+        XCTAssertLessThan(queued, 10, "the end of the output was read again and again")
+        XCTAssertTrue(run.transcript.text.contains("one"))
+    }
+
+    func testACodeForACommandThatClosedItsInputDoesNotEndHats() throws {
+        let run = SignInRun()
+        let ready = expectation(description: "the command closed its input")
+        run.changed = { if $0.text.contains("ready") { ready.fulfill() } }
+        let ended = expectation(description: "the command ended")
+        run.ended = { _ in ended.fulfill() }
+        ready.assertForOverFulfill = false
+        try run.start(command("/bin/sh", [
+            "-c",
+            "exec 0<&-; echo '\(SignInTranscript.prompt)'; echo ready; exec /bin/sleep 60",
+        ]))
+        wait(for: [ready], timeout: 10)
+        XCTAssertTrue(run.isRunning)
+
+        XCTAssertFalse(run.hasSent("the-code"))
+
+        XCTAssertTrue(run.transcript.awaitsTheCode, "a code nobody received is not shown as sent")
+        run.cancel()
+        wait(for: [ended], timeout: 10)
+    }
+
     func testTheCodeAPersonTypesReachesTheCommandsInput() throws {
         let run = SignInRun()
         let echoed = expectation(description: "the code came back out")
@@ -49,7 +89,7 @@ final class SignInRunTests: XCTestCase {
         }
 
         try run.start(command("/bin/cat", []))
-        run.send("a-pasted-code")
+        XCTAssertTrue(run.hasSent("a-pasted-code"))
         wait(for: [echoed], timeout: 10)
 
         run.cancel()

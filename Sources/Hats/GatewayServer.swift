@@ -27,6 +27,7 @@ final class GatewayServer {
     private var watcher: DispatchSourceTimer?
     private let upstream: URL
     private let accountReader: () -> String?
+    let liveCredential: GatewayLiveCredential
     let sessionsReader: () -> [Session]?
     let portsTheAppWouldTakeDown: () -> [Int]
 
@@ -43,6 +44,7 @@ final class GatewayServer {
         usageSink: ((String, UsageReading) -> Void)?,
         upstream: URL = GatewayServer.defaultUpstream,
         accountReader: @escaping () -> String? = GatewayServer.liveAccountAddress,
+        liveCredential: GatewayLiveCredential = GatewayLiveCredential(read: GatewayLiveCredential.readFromKeychain),
         sessionsReader: @escaping () -> [Session]? = { SessionDiscovery.everySessionSeenRecently() },
         portsTheAppWouldTakeDown: @escaping () -> [Int] = { GatewayHeldPorts.shared.current }
     ) {
@@ -51,6 +53,7 @@ final class GatewayServer {
         self.usageSink = usageSink
         self.upstream = upstream
         self.accountReader = accountReader
+        self.liveCredential = liveCredential
         self.sessionsReader = sessionsReader
         self.portsTheAppWouldTakeDown = portsTheAppWouldTakeDown
         self.group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
@@ -85,7 +88,7 @@ final class GatewayServer {
     var isServing: Bool { channel?.isActive ?? false }
 
     static func liveAccountAddress() -> String? {
-        guard let configuration = try? CLIState.configurationRemembered(),
+        guard let configuration = try? CLIState.configurationRemembered(world: .real),
               let url = configuration.stateFile().url else { return nil }
         return CLIState.readIdentity(at: url)?.email
     }
@@ -93,7 +96,7 @@ final class GatewayServer {
     private func startWatchingTheAccount() {
         guard let refusal else { return }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now() + watchInterval, repeating: watchInterval)
+        timer.schedule(deadline: .now(), repeating: watchInterval)
         let read = accountReader
         timer.setEventHandler {
             refusal.hasSwitched(to: read())

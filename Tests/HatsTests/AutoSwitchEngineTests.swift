@@ -35,7 +35,8 @@ final class AutoSwitchEngineTests: XCTestCase {
         AutoSwitchEngine.outcome(
             policy: policy,
             world: AutoSwitchWorld(readings: readings, wearing: wearing,
-                                   eligible: eligible, blindness: blindness),
+                                   eligible: eligible, onVacation: [], blindness: blindness,
+                                   keychain: .answering),
             now: when ?? now
         )
     }
@@ -122,6 +123,44 @@ final class AutoSwitchEngineTests: XCTestCase {
         XCTAssertEqual(silent.wearsHat, "personal")
     }
 
+    func testABlindSwitchSkipsATargetWhoseWeekWasReadBeforeAndIsMissingNow() {
+        let sessionOnly = ["work": reading(89), "personal": reading(0), "team": reading(0)]
+        var weekRead = blind(2, fresh: ["personal", "team"])
+        weekRead.weeklyEverRead = ["personal"]
+
+        XCTAssertEqual(outcome(armed, readings: sessionOnly, blindness: weekRead).wearsHat, "team",
+                       "personal's week was read before and is missing from this answer, so its room "
+                           + "is unknown; team's week was never read, so it is chosen by its 5h alone")
+        XCTAssertEqual(outcome(armed, readings: sessionOnly, blindness: blind(2, fresh: ["personal"])).wearsHat,
+                       "personal",
+                       "a week never read for the hat does not shut the blind switch: a server that "
+                           + "stops sending seven_day must not switch it off for every hat")
+
+        var noWeeklyThreshold = armed
+        noWeeklyThreshold.weeklyThresholdPercent = nil
+        XCTAssertEqual(outcome(noWeeklyThreshold, readings: sessionOnly, blindness: weekRead).wearsHat, "personal",
+                       "with no weekly threshold set the week is not asked for")
+
+        var withWeek = sessionOnly
+        withWeek["personal"] = UsageReading(
+            session: UsageWindow(used: 0, limit: 100, resetsAt: resetsAt),
+            weekly: UsageWindow(used: 10, limit: 100, resetsAt: resetsAt)
+        )
+        XCTAssertEqual(outcome(armed, readings: withWeek, blindness: weekRead).wearsHat, "personal",
+                       "a fresh week with room lets the hat be chosen again")
+        XCTAssertEqual(
+            AutoSwitchEngine.reasonForHolding(
+                policy: armed,
+                world: AutoSwitchWorld(readings: ["work": reading(89), "personal": reading(0)], wearing: "work",
+                                       eligible: ["work", "personal"], onVacation: [], blindness: weekRead,
+                                       keychain: .answering),
+                at: now
+            ),
+            .blindTargetSpent,
+            "and the reason given for holding agrees with the decision"
+        )
+    }
+
     func testHoldingNeverProducesANotice() {
         let held = outcome(armed, readings: ["work": reading(10)])
         XCTAssertNil(AutoSwitchEngine.notice(for: held) { $0 })
@@ -185,30 +224,31 @@ final class AutoSwitchEngineTests: XCTestCase {
     func testTheWarningIsRaisedOnceAnEpisodeAndNeverAwayFromAThreshold() {
         let near = outcome(armed, readings: ["work": reading(89)], blindness: blind(1))
         XCTAssertEqual(AutoSwitchWarning.of(decision: near.decision, holding: .blindAndNear,
-                                            blindness: blind(1)),
+                                            blindness: blind(1), onVacation: []),
                        .willSwitchWhenItCan)
         XCTAssertEqual(AutoSwitchWarning.of(decision: .hold, holding: .blindTargetSpent,
-                                            blindness: blind(2, fresh: ["personal"])),
+                                            blindness: blind(2, fresh: ["personal"]), onVacation: []),
                        .everyOtherHatIsSpent,
                        "the step was reached and nothing had room, so this is a dead end - but not "
                            + "the same dead end: here the other hats were read and are full, so "
                            + "saying they have no fresh reading would be false, and promising \"it "
                            + "will switch as soon as it can\" would be a promise already broken")
         XCTAssertNil(AutoSwitchWarning.of(decision: near.decision, holding: .blindAndFar,
-                                          blindness: blind(3)),
+                                          blindness: blind(3), onVacation: []),
                      "429 lands six to ten times a day; a dot for every one of them would stop "
                          + "meaning anything")
         XCTAssertNil(AutoSwitchWarning.of(decision: near.decision, holding: .underTheThresholds,
-                                          blindness: blind(0)))
+                                          blindness: blind(0), onVacation: []))
         XCTAssertEqual(AutoSwitchWarning.of(decision: .nowhereToGo(.noFreshReading),
-                                            holding: nil, blindness: blind(2)),
+                                            holding: nil, blindness: blind(2), onVacation: []),
                        .nowhereFreshToGo,
                        "without this line the warning above is a promise the app then quietly "
                            + "fails to keep")
         XCTAssertEqual(AutoSwitchWarning.of(
             decision: .nowhereToGo(.atALimit(.session, .othersAreSpent(freesUpAt: resetsAt))),
             holding: nil,
-            blindness: blind(2)
+            blindness: blind(2),
+            onVacation: []
         ),
                        .nowhereToGoAtALimit(.session, .othersAreSpent(freesUpAt: resetsAt)),
                        "this used to be the quiet answer, and quiet is what it cost: measured on "
@@ -216,12 +256,12 @@ final class AutoSwitchEngineTests: XCTestCase {
                            + "the journal, no dot, no notification, and the person found out by "
                            + "hitting the limit")
         XCTAssertNil(AutoSwitchWarning.of(decision: near.decision, holding: .blindAndNear,
-                                          blindness: blind(1, landed: false)),
+                                          blindness: blind(1, landed: false), onVacation: []),
                      "the warning is an event of a poll landing, not a state a redraw can raise")
-        XCTAssertNil(AutoSwitchWarning.of(decision: .hold, holding: .off, blindness: blind(2)),
+        XCTAssertNil(AutoSwitchWarning.of(decision: .hold, holding: .off, blindness: blind(2), onVacation: []),
                      "with auto-switching off the person gets nothing at all - no dot, no "
                          + "notification, no move")
-        XCTAssertNil(AutoSwitchWarning.of(decision: .hold, holding: .noReading, blindness: blind(2)),
+        XCTAssertNil(AutoSwitchWarning.of(decision: .hold, holding: .noReading, blindness: blind(2), onVacation: []),
                      "a hat with no number at all is its own older problem and keeps its own answer")
     }
 
@@ -233,32 +273,37 @@ final class AutoSwitchEngineTests: XCTestCase {
             world: AutoSwitchWorld(readings: ["work": reading(89), "personal": reading(0)],
                                    wearing: "work",
                                    eligible: ["work", "personal", "team"],
-                                   blindness: blind(2, fresh: ["personal"]))
+                                   onVacation: [],
+                                   blindness: blind(2, fresh: ["personal"]),
+                                   keychain: .answering)
         )
         XCTAssertNil(holding, "nothing is being held; the hat is moving")
         XCTAssertNil(AutoSwitchWarning.of(decision: fired.decision, holding: holding,
-                                          blindness: blind(2, fresh: ["personal"])),
+                                          blindness: blind(2, fresh: ["personal"]), onVacation: []),
                      "this is the pair the app actually produces on a switching poll, and it is "
                          + "the pair no test fed in before: a reason invented next to a firing "
                          + "decision reached the warning, so the person got \"Can't read usage\" "
                          + "and \"Switched to Personal\" in the same instant")
         XCTAssertNil(AutoSwitchWarning.of(decision: fired.decision, holding: .blindTargetSpent,
-                                          blindness: blind(2, fresh: ["personal"])),
+                                          blindness: blind(2, fresh: ["personal"]), onVacation: []),
                      "and even handed a reason that disagrees with it, a decision that moves a hat "
                          + "warns about nothing - two guards, because one of them is the one that "
                          + "already failed")
         XCTAssertNil(AutoSwitchWarning.of(decision: .fire(to: "personal", limit: .session, resetsAt: nil),
-                                          holding: .blindAndNear, blindness: blind(2)),
+                                          holding: .blindAndNear, blindness: blind(2), onVacation: []),
                      "the same holds for the older path, where the limit decides")
     }
 
     func testTheWorldIsBuiltTheSameWayEverywhereAndOnlyAPollCarriesTheBlindness() {
+        var away = hat("spare", "Spare")
+        away.vacationSince = now
         var snapshot = HatsSnapshot()
         snapshot.rows = [
             HatRowState(hat: hat("work", "Work"), isWearing: true, usage: nil, usageTrouble: nil),
             HatRowState(hat: hat("personal", "Personal"), isWearing: false, usage: nil, usageTrouble: nil),
             HatRowState(hat: hat("team", "Team", switchable: false), isWearing: false,
                         usage: nil, usageTrouble: nil),
+            HatRowState(hat: away, isWearing: false, usage: nil, usageTrouble: nil),
         ]
         var missed = MissedPolls()
         missed = missed.settled(wearing: "work", fresh: ["work"], from: .timer, every: 300, at: now)
@@ -269,7 +314,8 @@ final class AutoSwitchEngineTests: XCTestCase {
 
         let readings = ["work": reading(89), "personal": reading(0)]
         let polled = AutoSwitchWorld.of(snapshot: snapshot, readings: readings,
-                                        missed: missed, fresh: ["personal"], from: .aPollLanded)
+                                        missed: missed, fresh: ["personal"], weeklyEverRead: ["team"],
+                                        from: .aPollLanded)
         XCTAssertEqual(polled.readings, readings,
                        "every reading reaches the decision, not only the worn hat's - the target "
                            + "is chosen from them")
@@ -295,8 +341,11 @@ final class AutoSwitchEngineTests: XCTestCase {
             eligible: ["work", "personal"],
             blocked: [ShutOutHat(id: "team", title: "Team", blocker: "needs login",
                                  loginAction: "Log in…")],
+            onVacation: [HatOnVacation(id: "spare", title: "Spare")],
             blindness: UsageBlindness(missedPolls: 2, hasReadTheWornHatSinceItWentOn: true,
-                                      fresh: ["personal"], landedAPoll: true)
+                                      fresh: ["personal"], landedAPoll: true, weeklyEverRead: ["team"]),
+            keychain: .answering,
+            titles: Dictionary(uniqueKeysWithValues: snapshot.rows.map { ($0.id, $0.title) })
         ),
                        "the WHOLE world is compared, field by field, because this adapter is the "
                            + "only door everything takes into the decision and it has now dropped "
@@ -306,11 +355,13 @@ final class AutoSwitchEngineTests: XCTestCase {
                            + "value cannot, because a field added tomorrow joins it by itself. "
                            + "That only works while EVERY field here is set to something other "
                            + "than its default, so a dropped field shows up as a difference - "
-                           + "which is why this fixture carries a hat that cannot be worn")
+                           + "which is why this fixture carries a hat that cannot be worn and a "
+                           + "hat on vacation")
 
         for quiet in [AutoSwitchCall.thePopoverOpened, .theToggleChanged] {
             let world = AutoSwitchWorld.of(snapshot: snapshot, readings: ["work": reading(89)],
-                                           missed: missed, fresh: ["personal"], from: quiet)
+                                           missed: missed, fresh: ["personal"], weeklyEverRead: [],
+                                           from: quiet)
             XCTAssertFalse(world.blindness.landedAPoll, "\(quiet) is not a poll landing")
             XCTAssertFalse(world.blindness.isBlindEnoughToSwitch,
                            "the count was collected by the polling, which runs whether the switch "

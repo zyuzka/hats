@@ -1,85 +1,128 @@
 import Foundation
 
-extension AutoSwitchWatch {
-    private static func refusalBeforeWriting(_ refreshToken: String,
-                                             in service: String,
-                                             current: Data,
-                                             world: UsageWorld) -> UsageTrouble? {
-        guard CredentialRewrite.matches(refreshToken, in: current) else {
-            world.log("renew.discarded", ["reason": "the slot moved while it was renewed", "slot": service])
-            return .renewalFailed("the login moved while it was being renewed")
+struct RenewalWriter {
+    typealias Step = AutoSwitchWatch.RenewalStep
+
+    let sessionSlots: () -> [String]?
+    let read: (String) throws -> Data?
+    let write: (String, Data) throws -> Void
+    let mustWait: (String) -> Bool
+    let log: (String, [String: String]) -> Void
+
+    func getStep(writing held: HeldLogin, in service: String) -> Step {
+        let login = held.login
+        if let refusal = findRefusal(of: held, in: service) { return refusal }
+        let current: Data?
+        do {
+            current = try read(service)
+        } catch {
+            log("renew.notStored", ["reason": "the slot could not be read back", "slot": service])
+            return .notStored(
+                login,
+                .renewalFailed("the slot could not be read back"),
+                detail: error.localizedDescription
+            )
         }
-        switch Self.standingOfTheLiveSlot(refreshToken, world: world) {
+        guard let current, CredentialRewrite.matches(held.sentWith, in: current) else {
+            log("renew.discarded", ["reason": "the slot moved while it was renewed", "slot": service])
+            return .slotMoved(login, .renewalFailed("the login moved while it was being renewed"))
+        }
+        guard let merged = CredentialRewrite.merged(current, with: login) else {
+            log("renew.notStored", ["reason": "the credential could not be rewritten", "slot": service])
+            return .trouble(.renewalFailed("the credential could not be rewritten"))
+        }
+
+        return getStep(putting: merged, for: login, in: service)
+    }
+
+    func getStandingOfTheLiveSlot(_ refreshToken: String) -> AutoSwitchWatch.LiveSlotStanding {
+        guard let slots = sessionSlots() else { return .sessionsUnread }
+        var standings: [AutoSwitchWatch.LiveSlotStanding] = []
+        for slot in slots {
+            let standing = getStanding(of: refreshToken, in: slot)
+            guard standing != .carriesIt else { return .carriesIt }
+            standings.append(standing)
+        }
+
+        return [.cannotBeRead, .silent].first { standings.contains($0) } ?? .doesNotCarryIt
+    }
+
+    private func getStanding(of refreshToken: String, in slot: String) -> AutoSwitchWatch.LiveSlotStanding {
+        let live: Data?
+        do {
+            guard !mustWait(slot) else { throw SlotStillWaiting() }
+            live = try read(slot)
+        } catch {
+            return error.isASilentKeychain ? .silent : .cannotBeRead
+        }
+        guard let live else { return .doesNotCarryIt }
+
+        return CredentialRewrite.matches(refreshToken, in: live) ? .carriesIt : .doesNotCarryIt
+    }
+
+    private func findRefusal(of held: HeldLogin, in service: String) -> Step? {
+        switch getStandingOfTheLiveSlot(held.sentWith) {
         case .carriesIt:
-            world.log("renew.discarded", ["reason": "the hat was worn while it was renewed", "slot": service])
-            return .renewalFailed("the hat was worn while its login was being renewed")
+            log("renew.notStored", ["reason": "the hat was worn while it was renewed", "slot": service])
+            return .carriedByTheLiveSlot(
+                held.login,
+                .renewalFailed("the hat was worn while its login was being renewed")
+            )
         case .cannotBeRead:
-            world.log("renew.discarded", ["reason": "the worn login could not be read", "slot": service])
-            return .renewalFailed("the worn login could not be checked")
+            log("renew.notStored", ["reason": "the worn login could not be read", "slot": service])
+            return .notStored(held.login, .renewalFailed("the worn login could not be checked"), detail: nil)
+        case .silent:
+            log("renew.storedUnchecked", [
+                "reason": "the keychain is silent about the worn login",
+                "slot": service,
+            ])
+            return nil
+        case .sessionsUnread:
+            log("renew.storedUnchecked", [
+                "reason": "the running sessions could not be listed",
+                "slot": service,
+            ])
+            return nil
         case .doesNotCarryIt:
             return nil
         }
     }
 
-    static func stored(_ login: RenewedLogin,
-                       sentWith refreshToken: String,
-                       in service: String,
-                       world: UsageWorld) -> RenewalStep {
-        let current: Data?
+    private func getStep(putting merged: Data, for login: RenewedLogin, in service: String) -> Step {
         do {
-            current = try world.read(service)
+            try write(service, merged)
         } catch {
-            world.log("renew.notStored", ["reason": "the slot could not be read back", "slot": service])
-            return .trouble(.renewalFailed("the slot could not be read back"))
-        }
-        guard let current else {
-            world.log("renew.discarded", ["reason": "the slot moved while it was renewed", "slot": service])
-            return .trouble(.renewalFailed("the login moved while it was being renewed"))
-        }
-        if let refusal = Self.refusalBeforeWriting(refreshToken,
-                                                   in: service,
-                                                   current: current,
-                                                   world: world) {
-            return .trouble(refusal)
-        }
-        guard let merged = CredentialRewrite.merged(current, with: login) else {
-            world.log("renew.notStored", ["reason": "the credential could not be rewritten", "slot": service])
-            return .trouble(.renewalFailed("the credential could not be rewritten"))
-        }
-
-        return Self.written(merged, for: login, in: service, world: world)
-    }
-
-    private static func written(_ merged: Data,
-                                for login: RenewedLogin,
-                                in service: String,
-                                world: UsageWorld) -> RenewalStep {
-        do {
-            try world.write(service, merged)
-        } catch {
-            world.log("renew.notStored", [
+            log("renew.notStored", [
                 "detail": error.localizedDescription,
                 "reason": "the keychain refused the write",
                 "slot": service,
             ])
-            return .trouble(.renewalFailed("the renewed login could not be stored"))
+            return .notStored(
+                login,
+                .renewalFailed("the renewed login could not be stored"),
+                detail: error.localizedDescription
+            )
         }
         let written: Data?
         do {
-            written = try world.read(service)
+            written = try read(service)
         } catch {
-            world.log("renew.notStored", [
+            log("renew.notStored", [
                 "detail": error.localizedDescription,
                 "reason": "the write could not be read back",
                 "slot": service,
             ])
-            return .trouble(.renewalFailed("the renewed login could not be read back"))
+            return .notStored(
+                login,
+                .renewalFailed("the renewed login could not be read back"),
+                detail: error.localizedDescription
+            )
         }
         guard written == merged else {
-            world.log("renew.notStored", ["reason": "the write did not take", "slot": service])
-            return .trouble(.renewalFailed("the renewed login did not reach the keychain"))
+            log("renew.notStored", ["reason": "the write did not take", "slot": service])
+            return .notStored(login, .renewalFailed("the renewed login did not reach the keychain"), detail: nil)
         }
-        world.log("renew.done", [
+        log("renew.done", [
             "account": login.account ?? "-",
             "payload": Journal.fingerprint(merged),
             "slot": service,

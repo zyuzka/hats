@@ -9,7 +9,7 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Both jobs only read this checkout: they build, test and lint, and write nothing back.
+# Every job only reads this checkout: they build, test and lint, and write nothing back.
 # Without this block the token arrives with whatever the repository default grants,
 # which is how a workflow ends up able to push or comment by accident.
 permissions:
@@ -19,7 +19,11 @@ jobs:
   build-and-test:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v5
+      # The whole history and the tags: changelog-check reads every version Build/build-app.sh
+      # has ever stamped, and plugin-version-check compares plugin/ with the last v* tag.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
 
       - name: Toolchain
         run: swift --version
@@ -36,23 +40,126 @@ jobs:
 
       # The bundle stamps a version and the app shows CHANGELOG.md to whoever installs
       # it, so a version with no entry reads as a version that changed nothing.
-      - name: Every stamped version is described
-        run: |
-          stamped="$(sed -n '/CFBundleShortVersionString/{n;s|.*<string>\(.*\)</string>.*|\1|p;}' \
-            Build/build-app.sh)"
-          test -n "$stamped" || { echo "no version stamped in Build/build-app.sh" >&2; exit 1; }
-          grep -qE "^## ${stamped//./\\.}([[:space:]]|$)" CHANGELOG.md \
-            || { echo "CHANGELOG.md has no entry for $stamped" >&2; exit 1; }
-          echo "$stamped is described"
+      - name: Every version ever stamped is described
+        run: ./Dev/changelog-check.sh
+
+      - name: Signing identity choice
+        run: bash Dev/signing-identity.test.sh
+
+      - name: Gateway session probe of the build
+        run: bash Dev/gateway-session-probe.test.sh
+
+      - name: Plugin version check
+        run: bash Dev/plugin-version-check.test.sh
+
+      - name: Update feed of the package
+        run: bash Dev/package-appcast.test.sh
+
+      # Only on a pull request into main (a release or a hotfix): develop collects plugin
+      # changes between releases, and the number is raised once for the release that carries them.
+      - name: Plugin version is raised for the release
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: ./Dev/plugin-version-check.sh
 
   lint:
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     # Blocking since AccountStore.swift was split: swiftlint exits 0 here, so anything
     # that turns it red is new. Warnings still ride along without failing the job —
     # only error-severity rules stop it.
+    # Linux, not macOS: on 2026-11-24 both attempts of this job waited for a macos-15
+    # runner and were cancelled before their first step. The Linux image of the same
+    # swiftlint gave the same errors as macOS on the same tree, a planted comment included.
+    container: ghcr.io/realm/swiftlint@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057 # 0.65.1
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - name: SwiftLint
+        run: swiftlint --reporter github-actions-logging
+
+  plugin-tests:
+    # Linux, not macOS: on 2026-12-10 runs 48580471679, 48580528673 and 48590183828 waited for a
+    # macos-15 runner and were cancelled before their first step. The plugin's scripts run on macOS
+    # for users, but these tests use no macOS-only tool: once stat and date were called through
+    # Python they passed in Debian containers (node:22-bookworm as a non-root user, and Python 3.9
+    # with Node 20). The process folder read through lsof (Linux has /proc) runs here against a
+    # stand-in; the real lsof answers only in ci-local on a Mac before every push.
+    # Pinned to 24.04, not ubuntu-latest: setup-python has no Python 3.9 for Ubuntu 26.04 (run
+    # 48621783630: "The version '3.9' with architecture 'x64' was not found for Ubuntu 26.04").
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Handoff hook
         run: |
-          brew install swiftlint
-          swiftlint --reporter github-actions-logging
+          python3 --version
+          bash plugin/tests/handoff.test.sh
+
+      - name: Notes across sessions and processes
+        run: bash plugin/tests/continuity-audit.test.sh
+
+      - name: Anchor reminder hook
+        run: bash plugin/tests/anchor-nudge.test.sh
+
+      - name: Python launcher
+        run: bash plugin/tests/py.test.sh
+
+      - name: Own anchor steps
+        run: bash plugin/tests/anchor-steps.test.sh
+
+      - name: Session window fill hook
+        run: bash plugin/tests/window-fill.test.sh
+
+      - name: Stop snapshot hook
+        run: bash plugin/tests/stop-snapshot.test.sh
+
+      - name: Keychain item name of the mod
+        run: bash plugin/tests/credential-services.test.sh
+
+      - name: Limit waiting event of the mod
+        run: bash plugin/tests/stage-limit-waiting.test.sh
+
+      # The mod tests run under Claude Code's own runner. No sign-in is needed: with an empty
+      # HOME and CLAUDE_CONFIG_DIR it passed all its tests on 2026-11-19. The version is pinned,
+      # the one the tests were last run with.
+      - name: Claude Code
+        run: |
+          npm install --global @anthropic-ai/claude-code@2.1.328
+          claude --version
+
+      - name: Mod tests
+        run: |
+          export HOME="$(mktemp -d)" CLAUDE_CONFIG_DIR="$(mktemp -d)"
+          claude plugin test plugin
+
+      - name: Mod as claude plugin validate sees it
+        run: |
+          export HOME="$(mktemp -d)" CLAUDE_CONFIG_DIR="$(mktemp -d)"
+          bash plugin/tests/mod-validate.test.sh
+
+      - name: Codex plugin hooks
+        run: |
+          bash codex-plugin/tests/window.test.sh
+          bash codex-plugin/tests/anchor-list.test.sh
+          bash codex-plugin/tests/py.test.sh
+
+      # The users' Python is Apple's 3.9.6 at /usr/bin/python3. Linux has no such build, so the
+      # same tests run under Python 3.9: what is newer than 3.9 fails here as it would for users.
+      # Apple's placeholder python3 without the Command Line Tools is covered by py.test.sh stubs.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.9'
+
+      - name: Plugin tests under Python 3.9
+        run: |
+          python3 --version
+          bash plugin/tests/handoff.test.sh
+          bash plugin/tests/continuity-audit.test.sh
+          bash plugin/tests/anchor-nudge.test.sh
+          bash plugin/tests/anchor-steps.test.sh
+          bash plugin/tests/window-fill.test.sh
+          bash plugin/tests/stop-snapshot.test.sh
+          bash plugin/tests/credential-services.test.sh
+          bash plugin/tests/stage-limit-waiting.test.sh
+          bash codex-plugin/tests/window.test.sh
+          bash codex-plugin/tests/anchor-list.test.sh
+          bash codex-plugin/tests/py.test.sh

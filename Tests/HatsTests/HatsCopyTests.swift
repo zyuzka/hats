@@ -6,7 +6,7 @@ final class HatsCopyTests: XCTestCase {
     private let utc = TimeZone(identifier: "UTC")!
 
     private func hat(credentials: Bool = true, identity: Bool = true, refreshIn: TimeInterval? = 6 * 86400) -> Account {
-        var hat = Account(id: "a", email: "filip@company.com", browser: nil)
+        var hat = Account(id: "a", email: "work@company.com", browser: nil)
         hat.hasStoredCredentials = credentials
         if identity { hat.identity = CLIIdentity(oauthAccount: [:], userID: nil) }
         hat.refreshExpiresAt = refreshIn.map { now.addingTimeInterval($0) }
@@ -119,6 +119,24 @@ final class HatsCopyTests: XCTestCase {
                            + "clause on any machine running before it")
         XCTAssertNil(HatsCopy.parkedUsage(UsageReading(session: nil, weekly: reading.weekly)))
         XCTAssertEqual(HatsCopy.handover(to: "Personal"), "next: Personal")
+    }
+
+    func testTheProviderAverageLineCarriesBracketsOnlyWhereAVacationHatCounted() {
+        let plain = ProviderSummary(
+            session: ProviderAverage(withoutVacation: 40, withVacation: nil),
+            week: ProviderAverage(withoutVacation: 93, withVacation: nil)
+        )
+        XCTAssertEqual(HatsCopy.providerAverage(plain), "5h 40% · week 93%")
+        let away = ProviderSummary(
+            session: ProviderAverage(withoutVacation: 40, withVacation: 45),
+            week: ProviderAverage(withoutVacation: 93, withVacation: nil)
+        )
+        XCTAssertEqual(HatsCopy.providerAverage(away), "5h 40% (45%) · week 93%")
+        let empty = ProviderSummary(
+            session: ProviderAverage(withoutVacation: nil, withVacation: 50),
+            week: ProviderAverage(withoutVacation: nil, withVacation: nil)
+        )
+        XCTAssertEqual(HatsCopy.providerAverage(empty), "5h – (50%) · week –")
     }
 
     func testTheSessionsLineIsHonestAboutWhatItKnows() {
@@ -296,8 +314,11 @@ final class HatsCopyTests: XCTestCase {
 
         let everyWarning: [AutoSwitchWarning] = [
             .willSwitchWhenItCan,
+            .unreadableAndPutOnByHand,
             .nowhereFreshToGo,
             .everyOtherHatIsSpent,
+            .everyOtherHatIsSpentOrOnVacation([HatOnVacation(id: "personal", title: "Personal")]),
+            .unreadableAndOthersAreOnVacation([HatOnVacation(id: "personal", title: "Personal")]),
             .nowhereToGoAtALimit(.session, .othersAreSpent(freesUpAt: nil)),
         ]
         let written = everyWarning.map { $0.text(hat: "Work", now: now, timeZone: utc) }
@@ -306,16 +327,16 @@ final class HatsCopyTests: XCTestCase {
                            + "unread, telling a person the others have no fresh reading when they "
                            + "do is the kind of small lie this whole branch exists to stop, and "
                            + "reaching a limit that was measured is not failing to measure one. "
-                           + "This list is the check - a fifth warning added beside it rather "
+                           + "This list is the check - a seventh warning added beside it rather "
                            + "than into it would be covered by nothing")
         XCTAssertEqual(Set(written.dropLast().map(\.0)).count, 1,
-                       "the three that cannot read the usage share a title on purpose; it names "
-                           + "the one thing all three have in common")
+                       "the five that cannot read the usage share a title on purpose; it names "
+                           + "the one thing all five have in common")
         XCTAssertEqual(written.last?.0, "Nowhere to switch",
-                       "and the fourth does not share it, because the usage was read perfectly "
+                       "and the sixth does not share it, because the usage was read perfectly "
                            + "and \"Can't read usage\" over it would be false")
         XCTAssertEqual(Set(everyWarning.map(\.menuBarLabel)).count, 2,
-                       "read aloud there are two facts, not four: the usage cannot be read, or "
+                       "read aloud there are two facts, not six: the usage cannot be read, or "
                            + "the limit was reached and nothing has room")
         XCTAssertEqual(HatsCopy.switched(to: "Personal"), "Switched to Personal")
         XCTAssertEqual(
@@ -335,7 +356,7 @@ final class HatsCopyTests: XCTestCase {
 
     func testTheGatewayLineIsShortWhenServingAndPlainWhenNot() {
         XCTAssertEqual(HatsCopy.gateway(.running), "Gateway on \(GatewayProcess.port)")
-        XCTAssertEqual(HatsCopy.gateway(.notRunning), "Gateway is off — hats change at the next renewal")
+        XCTAssertEqual(HatsCopy.gateway(.notRunning), "Gateway is off — sessions may change hats late")
         XCTAssertEqual(HatsCopy.gateway(.failed("the port could not be bound")),
                        "Gateway could not start: the port could not be bound")
     }
@@ -349,6 +370,8 @@ final class HatsCopyTests: XCTestCase {
                        "latest check failed — renewal http 500",
                        "a renewal that failed on a blip keeps the previous number too, so the same "
                            + "warning has to stand over it")
+        XCTAssertEqual(HatsCopy.staleReading(.sessionsUnread),
+                       "latest check failed — the running Claude Code sessions could not be listed")
         XCTAssertNil(HatsCopy.staleReading(nil))
 
         for invalidating: UsageTrouble in [.credentialUnreadable, .nothingStored, .noTokenStored,
@@ -359,36 +382,67 @@ final class HatsCopyTests: XCTestCase {
         }
     }
 
-    func testBothRowBranchesThatShowANumberAlsoShowAFailedLatestCheck() throws {
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/Hats/HatRowView.swift")
-        let text = try String(contentsOf: source, encoding: .utf8)
-
-        XCTAssertEqual(text.components(separatedBy: "HatsCopy.staleReading(row.usageTrouble)").count - 1, 2,
-                       "the row is an else-if chain, so a hat that keeps a number after a failed "
-                           + "poll showed the percentage and nothing else — the pair the data now "
-                           + "produces was invisible. Both branches that render a number, worn and "
-                           + "parked, have to render this line too, and a SwiftUI body cannot be "
-                           + "driven from here, so the wiring is asserted by reading it")
+    private func row(wearing: Bool, trouble: UsageTrouble?, usage: UsageReading?) -> HatRowState {
+        HatRowState(
+            hat: Account(id: "work", email: "work@company.com", browser: nil),
+            isWearing: wearing,
+            usage: usage,
+            usageTrouble: trouble,
+            week: WeekSighting(window: UsageWindow(used: 30, limit: 100, resetsAt: nil), isConfirmed: false)
+        )
     }
 
-    func testEveryRowBranchShowsTheWeekBelowItsOwnLine() throws {
+    func testBothRowBranchesThatShowANumberAlsoShowAFailedLatestCheck() {
+        let reading = UsageReading(session: UsageWindow(used: 40, limit: 100, resetsAt: nil), weekly: nil)
+        for display in UsageDisplay.allCases {
+            for wearing in [true, false] {
+                let lines = RowDetail.lines(
+                    of: row(wearing: wearing, trouble: .fetchFailed("unreachable"), usage: reading),
+                    display: display,
+                    handover: nil
+                )
+                XCTAssertTrue(lines.contains(.text("latest check failed — unreachable")),
+                              "a hat that keeps a number after a failed poll has to say the number may be "
+                                  + "stale, worn or parked, in either display: \(display) wearing=\(wearing)")
+            }
+        }
+    }
+
+    func testEveryRowBranchShowsTheWeekBelowItsOwnLine() {
+        let reading = UsageReading(session: UsageWindow(used: 40, limit: 100, resetsAt: nil), weekly: nil)
+        let branches: [(Bool, UsageTrouble?, UsageReading?)] = [
+            (true, nil, reading),
+            (true, .tokenExpired, nil),
+            (false, nil, reading),
+            (false, .tokenExpired, nil),
+            (false, nil, nil),
+        ]
+        for (wearing, trouble, usage) in branches {
+            let hat = row(wearing: wearing, trouble: trouble, usage: usage)
+            XCTAssertTrue(RowDetail.lines(of: hat, display: .percent, handover: nil)
+                .contains(.text("week: 30%?", spoken: hat.weekSpoken)),
+                          "the week is shown on every hat: wearing=\(wearing) trouble=\(String(describing: trouble))")
+            XCTAssertTrue(RowDetail.lines(of: hat, display: .bars, handover: nil).contains {
+                if case .bar(let bar) = $0 { return bar.label == "week" }
+                return false
+            })
+        }
+    }
+
+    func testTheRowDrawsItsDetailAndItsMarkFromTheirOwnParts() throws {
         let source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/Hats/HatRowView.swift")
         let text = try String(contentsOf: source, encoding: .utf8)
-        let detail = try XCTUnwrap(text.components(separatedBy: "@ViewBuilder private var detail").last?
-            .components(separatedBy: "@ViewBuilder private var weekBelow").first)
-        let branches = detail.components(separatedBy: "} else").count
-        let weeks = detail.components(separatedBy: "\n").filter {
-            $0.trimmingCharacters(in: .whitespaces) == "weekBelow"
-        }.count
 
-        XCTAssertEqual(branches, 5)
-        XCTAssertEqual(weeks, branches,
-                       "the week is shown on every hat, worn or parked, with a number, with a "
-                           + "trouble line, or with nothing but a remembered week after a restart; "
-                           + "the row is an else-if chain, so each branch has to render it itself")
+        XCTAssertTrue(text.contains("RowDetail.lines(of: row, display: display, handover: handover)"),
+                      "the row renders what the pure function decides, so the tests of that function "
+                          + "are tests of the row")
+        XCTAssertTrue(text.contains("UsageBarView(bar: bar"))
+        XCTAssertTrue(text.contains("HatMarkView(tool: tool)"))
+        XCTAssertFalse(text.contains("✓"), "the worn hat is marked by the hat, not a check mark")
+        XCTAssertFalse(text.contains("HatsCopy.usageLine"), "percent text comes only through RowDetail")
+        XCTAssertTrue(text.contains(".accessibilityLabel(spoken ?? text)"),
+                      "VoiceOver reads the spoken form of a percent line, not its short signs")
     }
 }

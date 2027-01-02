@@ -64,20 +64,11 @@ final class ShellEnvironmentTests: XCTestCase {
             XCTAssertEqual(lines.first, ShellEnvironment.openMarker)
             XCTAssertEqual(lines.last, ShellEnvironment.closeMarker)
             XCTAssertTrue(lines[1].hasPrefix("if "), "the exports are guarded, not asserted: \(lines[1])")
-            XCTAssertTrue(lines[1].contains(url + GatewayPaths.control),
-                          "the probe asks the control path, never the bare port — something else "
-                              + "listening there would be handed the bearer token: \(lines[1])")
-            XCTAssertTrue(lines[1].contains("/usr/bin/curl "),
-                          "an unqualified name is whatever the user's PATH, alias or function "
-                              + "resolves it to, and this line runs at every interactive shell start")
-            if dialect != .csh {
-                XCTAssertTrue(lines[1].contains("/usr/bin/grep -qF -- "),
-                              "fixed-string matching, by absolute path: measured on this machine, an "
-                                  + "interactive zsh resolves grep to an alias")
-            }
-            for command in [ShellEnvironment.curlPath, ShellEnvironment.grepPath] {
-                XCTAssertTrue(command.hasPrefix("/"), "\(command) has to be absolute")
-            }
+            XCTAssertTrue(
+                lines[1].contains("/bin/sh " + GatewayCheckFile.getShellPath() + " " + url),
+                "an absolute interpreter, and a path that is the same on every Mac: \(lines[1])"
+            )
+            XCTAssertFalse(lines[1].contains(GatewayCheck.ofThisLaunch.key), "others can read the profile")
             XCTAssertEqual(lines[lines.count - 2], closing, "\(dialect) closes its conditional with \(closing)")
             for line in lines[2..<(lines.count - 2)] {
                 XCTAssertTrue(line.hasPrefix("    "), "every export sits inside the conditional: \(line)")

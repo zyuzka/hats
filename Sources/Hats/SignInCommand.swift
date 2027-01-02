@@ -6,21 +6,32 @@ struct SignInCommand: Equatable {
     let environment: [String: String]
 
     static func of(
-        executable: String? = CLI.executable,
+        executable: String,
         email: String?,
-        browser: BrowserChoice?
+        browser: BrowserChoice?,
+        environment own: [String: String]
     ) throws -> SignInCommand {
-        guard let executable else { throw SwitchError.cliNotFound }
         var arguments = ["auth", "login"]
         if let email, !email.isEmpty {
             arguments.append("--email")
             arguments.append(email)
         }
-        var environment = ProcessInfo.processInfo.environment
+        var environment = ClaudeCopy.createEnvironment(for: executable, from: own)
         if let wrapper = try browser?.wrapperScript() {
             environment["BROWSER"] = wrapper.path
         }
 
         return SignInCommand(executable: executable, arguments: arguments, environment: environment)
+    }
+
+    func createCopy(startedFrom path: String, own: [String: String]) -> SignInCommand {
+        var moved = environment
+        moved["PATH"] = ClaudeCopy.createEnvironment(for: path, from: own)["PATH"]
+
+        return SignInCommand(
+            executable: path,
+            arguments: arguments,
+            environment: moved
+        )
     }
 }

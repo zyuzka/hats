@@ -61,8 +61,7 @@ enum CLIState {
 
     static func configDir(environment: [String: String],
                           home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -73,8 +72,7 @@ enum CLIState {
 
     static func namedFileDirectory(environment: [String: String],
                                    home: String) -> URL {
-        let named = environment[configDirVariable]?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let named = environment[configDirVariable] ?? ""
         if named.hasPrefix("/") {
             return URL(fileURLWithPath: named).standardizedFileURL
         }
@@ -82,6 +80,15 @@ enum CLIState {
     }
 
     static let secureStorageDirVariable = "CLAUDE_SECURESTORAGE_CONFIG_DIR"
+
+    static func findLoginFolder(environment: [String: String], home: String) -> URL? {
+        guard let secureStorage = environment[secureStorageDirVariable] else {
+            return configDir(environment: environment, home: home)
+        }
+        guard !secureStorage.isEmpty else { return URL(fileURLWithPath: home).appendingPathComponent(".claude") }
+
+        return secureStorage.hasPrefix("/") ? URL(fileURLWithPath: secureStorage) : nil
+    }
 
     static func oauthSuffix(environment: [String: String]) -> String {
         let custom = environment[customOAuthVariable]?
@@ -96,12 +103,10 @@ enum CLIState {
     static func credentialHashSuffix(environment: [String: String]) -> String {
         let hashed: String
         if let secureStorage = environment[secureStorageDirVariable] {
-            let named = secureStorage.trimmingCharacters(in: .whitespacesAndNewlines)
-            if named.isEmpty { return "" }
-            hashed = named
+            if secureStorage.isEmpty { return "" }
+            hashed = secureStorage
         } else {
-            let configured = environment[configDirVariable]?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let configured = environment[configDirVariable] ?? ""
             guard configured.hasPrefix("/") else { return "" }
             hashed = configured
         }
@@ -142,7 +147,14 @@ enum CLIState {
         for key in configKeys {
             let value = environment[key]?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !value.isEmpty { kept[key] = value }
+            if !value.isEmpty { kept[key] = key == configDirVariable ? environment[key] : value }
+        }
+        if let secureStorage = environment[secureStorageDirVariable], !secureStorage.isEmpty {
+            kept[secureStorageDirVariable] = secureStorage
+        }
+        let isHashedByTheFolder = kept[configDirVariable]?.hasPrefix("/") ?? false
+        if isHashedByTheFolder, environment[secureStorageDirVariable] != nil, kept[secureStorageDirVariable] == nil {
+            kept[secureStorageDirVariable] = ""
         }
         return kept
     }
@@ -178,6 +190,14 @@ enum CLIState {
         return (configuration(from: own), .ourOwn)
     }
 
+    static func getOwnConfiguration(world: SystemWorld) -> CLIConfiguration {
+        CLIConfiguration(
+            variables: configuration(from: world.ownEnvironment()),
+            source: .ourOwn,
+            home: world.home()
+        )
+    }
+
     static var configurationTTL: TimeInterval = 30
 
     private static let remembered = RememberedCLIConfigurations()
@@ -188,40 +208,88 @@ enum CLIState {
 
     static func swept(_ sessions: [Session]?, world: SystemWorld = .real) -> [[String: String]]? {
         guard let sessions else { return nil }
-        guard let found = configurations(of: sessions.map(\.pid),
-                                         trusting: world.isTheRealCLI,
-                                         reading: { world.processEnvironment($0, configKeys) })
+        guard let found = findConfigurations(of: sessions.filter { choosesTheFolder($0, world: world) }, world: world)
         else { return nil }
         remembered.keep(found)
         return found
     }
 
-    private static func sweptNow(world: SystemWorld = .real) -> [[String: String]]? {
+    private static func choosesTheFolder(_ session: Session, world: SystemWorld) -> Bool {
+        !session.isServiceCommand && !world.isStartedByHats(session.pid)
+    }
+
+    private static func findConfigurations(of sessions: [Session], world: SystemWorld) -> [[String: String]]? {
+        configurations(
+            of: sessions.map(\.pid),
+            trusting: world.isTheRealCLI,
+            reading: { world.processEnvironment($0, configKeys) }
+        )
+    }
+
+    private static func sweptNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) -> [[String: String]]? {
         swept(
             SessionDiscovery.everySessionThatHoldsAPort(
-                readingTheProcessTable: { world.processTable($0, ProcessTable.budget) },
-                readingTheEnvironment: world.processEnvironment
+                readingTheProcessTable: { world.processTable($0, budget) },
+                readingTheEnvironment: world.processEnvironment,
+                readingTheArguments: world.processArguments
             ),
             world: world
         )
     }
 
-    private static func sweptRecently() -> [[String: String]]? {
-        swept(SessionDiscovery.everySessionSeenRecently())
+    private static func sweptRecently(world: SystemWorld) -> [[String: String]]? {
+        swept(
+            SessionDiscovery.everySessionSeenRecently {
+                SessionDiscovery.everySessionThatHoldsAPort(
+                    readingTheProcessTable: { world.processTable($0, SessionDiscovery.readerBudget) },
+                    readingTheEnvironment: world.processEnvironment,
+                    readingTheArguments: world.processArguments
+                )
+            },
+            world: world
+        )
     }
 
-    static func configurationNow(world: SystemWorld = .real) throws -> CLIConfiguration {
-        try configuration(liveConfigurations: sweptNow(world: world),
+    static func configurationNow(
+        world: SystemWorld = .real,
+        within budget: TimeInterval = ProcessTable.budget
+    ) throws -> CLIConfiguration {
+        try configuration(liveConfigurations: sweptNow(world: world, within: budget),
                           own: world.ownEnvironment(),
                           home: world.home())
     }
 
-    static func configurationRemembered() throws -> CLIConfiguration {
+    static func configurationRemembered(world: SystemWorld) throws -> CLIConfiguration {
         try configuration(
-            liveConfigurations: remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(),
-            own: ProcessInfo.processInfo.environment,
-            home: NSHomeDirectory()
+            liveConfigurations: remembered.value(within: .seconds(configurationTTL)) ?? sweptRecently(world: world),
+            own: world.ownEnvironment(),
+            home: world.home()
         )
+    }
+
+    static func findCredentialServices(world: SystemWorld) -> [String]? {
+        let everyProcess = SessionDiscovery.everySessionThatHoldsAPort(
+            readingTheProcessTable: { world.processTable($0, ProcessTable.budget) },
+            readingTheEnvironment: world.processEnvironment,
+            readingTheArguments: world.processArguments
+        )
+        let others = everyProcess?.filter { !choosesTheFolder($0, world: world) }
+        guard let chosen = swept(everyProcess, world: world),
+              let alsoInUse = others.flatMap({ findConfigurations(of: $0, world: world) }) else { return nil }
+        let inUse = chosen + alsoInUse + [configuration(from: world.ownEnvironment())]
+
+        return Set(inUse.map { credentialService(environment: $0) }).sorted()
+    }
+
+    private static func getDisagreement(_ configurations: [[String: String]], home: String) -> CLIStateError {
+        let homes = configurations.map { configDir(environment: $0, home: home).path }.sorted()
+        let items = Set(configurations.map { credentialService(environment: $0) })
+        guard let shared = homes.first, Set(homes).count == 1, items.count > 1 else { return .liveCLIsDisagree(homes) }
+
+        return .liveCLIsKeepLoginsApart(shared)
     }
 
     static func configuration(liveConfigurations: [[String: String]]?,
@@ -230,13 +298,19 @@ enum CLIState {
         guard let liveConfigurations else { throw CLIStateError.liveSessionsUnreadable }
         guard let inForce = configurationInForce(liveConfigurations: liveConfigurations, own: own)
         else {
-            throw CLIStateError.liveCLIsDisagree(
-                liveConfigurations.map { configDir(environment: $0, home: home).path }.sorted()
-            )
+            throw getDisagreement(liveConfigurations, home: home)
         }
         return CLIConfiguration(variables: inForce.configuration,
                                 source: inForce.source,
                                 home: home)
+    }
+
+    static func readNames(at url: URL) -> [String]? {
+        guard let data = try? Data(contentsOf: url),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        guard let account = root["oauthAccount"], !(account is NSNull) else { return [] }
+
+        return ((account as? [String: Any])?["emailAddress"] as? String).map { [$0] }
     }
 
     static func readIdentity(at url: URL) -> CLIIdentity? {
@@ -248,52 +322,6 @@ enum CLIState {
         else { return nil }
 
         return CLIIdentity(oauthAccount: decoded, userID: root["userID"] as? String)
-    }
-
-    static let accountScopedCacheKeys = [
-        "cachedUsageUtilization",
-        "cachedExtraUsageDisabledReason",
-        "claudeMaxTier",
-        "hasAvailableSubscription",
-        "hasAvailableMaxSubscription",
-        "recommendedSubscription",
-        "orgModelDefaultCache",
-        "penguinModeOrgEnabled",
-        "modelAccessCache",
-        "isQualifiedForDataSharing",
-        "additionalModelCostsCache",
-        "additionalModelOptionsCache",
-        "hasOpusPlanDefault",
-        "claudeCodeFirstTokenDate",
-        "claudeAiMcpEverConnected",
-        "subscriptionNoticeCount",
-        "maxSubscriptionNoticeCount",
-        "subscriptionUpsellShownCount",
-    ]
-
-    static func writeIdentity(_ identity: CLIIdentity, to url: URL) throws {
-        let target = url.resolvingSymlinksInPath()
-        let data = try Data(contentsOf: target)
-        guard var root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw CLIStateError.unreadable(target.path)
-        }
-
-        let accountData = try JSONEncoder().encode(identity.oauthAccount)
-        guard let account = try JSONSerialization.jsonObject(with: accountData) as? [String: Any] else {
-            throw CLIStateError.unreadable(target.path)
-        }
-        root["oauthAccount"] = account
-        if let userID = identity.userID {
-            root["userID"] = userID
-        } else {
-            root.removeValue(forKey: "userID")
-        }
-        for key in accountScopedCacheKeys { root.removeValue(forKey: key) }
-
-        let updated = try JSONSerialization.data(withJSONObject: root, options: [])
-        let temp = target.appendingPathExtension("hats-tmp")
-        try updated.write(to: temp)
-        _ = try FileManager.default.replaceItemAt(target, withItemAt: temp)
     }
 }
 
@@ -318,6 +346,21 @@ struct CLIConfiguration: Equatable {
 
     var credentialService: String {
         CLIState.credentialService(environment: variables)
+    }
+
+    func hasTheSettings(of other: CLIConfiguration) -> Bool { variables == other.variables && home == other.home }
+
+    func getEnvironment(replacingIn own: [String: String]) -> [String: String] {
+        var environment = own
+        if source == .liveCLI {
+            environment = own
+                .filter { !CLIState.configKeys.contains($0.key) }
+                .merging(variables) { _, session in session }
+        }
+        let folder = variables[CLIState.configDirVariable] ?? ""
+        if !folder.hasPrefix("/") { environment.removeValue(forKey: CLIState.configDirVariable) }
+
+        return environment
     }
 
     func stateFile(exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) })
@@ -374,8 +417,10 @@ enum CLIStateError: LocalizedError {
     case unreadable(String)
     case stateFileNotFound([String])
     case liveCLIsDisagree([String])
+    case liveCLIsKeepLoginsApart(String)
     case liveSessionsUnreadable
     case noIdentityStored(String)
+    case keepsChanging(String)
 
     var errorDescription: String? {
         switch self {
@@ -387,6 +432,11 @@ enum CLIStateError: LocalizedError {
                 + "If \(CLIState.configDirVariable) names the configuration home, it has to "
                 + "be set in "
                 + "the shell this app was started from."
+        case .liveCLIsKeepLoginsApart(let shared):
+            return "the Claude Code sessions running now share the configuration home "
+                + "\(shared) but keep their logins in different keychain items, so no single "
+                + "item is the right one to write. Quit the sessions whose Claude Code variables differ "
+                + "from the ones you work with, then try again."
         case .liveCLIsDisagree(let homes):
             return "the Claude Code sessions running now do not read the same account file — their "
                 + "configuration homes are \(homes.joined(separator: ", ")) — so no single file is "
@@ -400,6 +450,8 @@ enum CLIStateError: LocalizedError {
         case .noIdentityStored(let label):
             return "\(label) has credentials but no stored account identity — log in as it once "
                 + "more so both halves get captured together."
+        case .keepsChanging(let path):
+            return "\(path) kept changing while Hats wrote the account name into it. Try again."
         }
     }
 }

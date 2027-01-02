@@ -1,6 +1,46 @@
 import Foundation
 
 extension HatsCopy {
+    static let keepSessionsLabel = "Don't ask in open sessions after a change"
+    static let keepSessionsShort = "The conversation goes on under the new hat, also in another organization."
+    static let gatewayAdvanced = "ports, delay, shell profile, restart"
+    static let keepSessionsDetail =
+        "Claude Code asks before an open session goes on under another account, and stops until you answer. With "
+            + "this on it does not ask: the session and its whole conversation go on under the hat you wear, also "
+            + "one of another organization. There Claude cannot use its earlier thinking, the next answer can be "
+            + "slower and use more, and Anthropic can refuse the conversation. "
+            + "It works for sessions started through the gateway from a new shell."
+
+    static func getKeepSessionsWarnings(_ snapshot: HatsSnapshot) -> [String] {
+        var warnings: [String] = []
+        if let reason = snapshot.settingsNotSaved {
+            warnings.append(
+                "Hats could not save its settings, so this switch may be different when Hats starts again: \(reason)"
+            )
+        }
+        if snapshot.settings.keepsSessionsOnAccountChange, hasNoBlockInTheProfile(snapshot) {
+            warnings.append(
+                "Hats has no up-to-date block of its own in your shell profile, so this switch works only where you "
+                    + "added the block yourself with Copy variables."
+            )
+        }
+
+        return warnings
+    }
+
+    private static func hasNoBlockInTheProfile(_ snapshot: HatsSnapshot) -> Bool {
+        snapshot.gateway.isServing && snapshot.environment?.isWarning == true
+    }
+
+    static func getGatewayCheckTrouble(_ reason: String) -> String {
+        "Hats could not bring gateway-check.sh in its folder up to date (\(reason)). New shells may not go through "
+            + "the gateway, or may follow an earlier setting."
+    }
+
+    static let gatewayPortLabel = "Claude gateway port"
+    static let codexGatewayPortLabel = "Codex gateway port"
+    static let settleLabel = "Settle"
+
     static func retiredListener(port: Int, dependants: Int?, keptByTheTypedPort: Bool) -> String {
         let who: String
         switch dependants {
@@ -15,8 +55,8 @@ extension HatsCopy {
     }
 
     static func followsASwitch(settleSeconds: Int) -> String {
-        guard settleSeconds > 0 else { return "at its next request after a switch" }
-        return "at its first request \(settleSeconds) s after a switch, about \(settleSeconds + 10) s in practice"
+        guard settleSeconds > 0 else { return "at the latest at its next request after a switch" }
+        return "at the latest at its first request \(settleSeconds) s after a switch"
     }
 
     static func gatewayRunDetail(_ status: GatewayProcess.Status, settleSeconds: Int) -> String {
@@ -24,15 +64,30 @@ extension HatsCopy {
         case .running:
             return "serving — a session started through it moves "
                 + followsASwitch(settleSeconds: settleSeconds)
-        case .notRunning: return "off — hats change at the next renewal"
+        case .notRunning: return "off — a session of an older Claude Code changes hats only at its next token renewal"
         case .failed(let reason): return "could not start: \(reason)"
         }
     }
 
     static func whenSessionsChangeHats(settleSeconds: Int) -> String {
-        "Sessions started through the gateway change "
+        "Newer versions of Claude Code change within seconds. A session started through the gateway changes "
             + followsASwitch(settleSeconds: settleSeconds)
-            + "; every other session at its next token renewal."
+            + ", every other session at its next token renewal."
+    }
+
+    static func getRangeRefusal(_ field: PlainSettingsField) -> String {
+        switch field {
+        case .port:
+            return "from \(AppSettings.portRange.lowerBound) to \(AppSettings.portRange.upperBound)"
+        case .settle:
+            return "from \(AppSettings.settleRange.lowerBound) to \(AppSettings.settleRange.upperBound) s"
+        case .codexWindow:
+            let range = CodexCompactLimit.windowRange
+            return "from \(range.lowerBound) to \(range.upperBound) tokens"
+        case .keepNotes:
+            let range = ContextThresholds.keepNotesRange
+            return "from \(range.lowerBound) to \(range.upperBound) days"
+        }
     }
 
     static func settleWarning(settleSeconds: Int) -> String? {
@@ -100,7 +155,7 @@ extension HatsCopy {
     static func gateway(_ status: GatewayProcess.Status) -> String {
         switch status {
         case .running: return "Gateway on \(GatewayProcess.port)"
-        case .notRunning: return "Gateway is off — hats change at the next renewal"
+        case .notRunning: return "Gateway is off — sessions may change hats late"
         case .failed(let reason): return "Gateway could not start: \(reason)"
         }
     }

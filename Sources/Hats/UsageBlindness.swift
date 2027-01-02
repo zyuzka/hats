@@ -14,6 +14,7 @@ struct UsageBlindness: Equatable {
     var hasReadTheWornHatSinceItWentOn = false
     var fresh: Set<String> = []
     var landedAPoll = false
+    var weeklyEverRead: Set<String> = []
 
     var isBlind: Bool {
         hasReadTheWornHatSinceItWentOn && missedPolls >= Self.missesBeforeAWarning
@@ -23,12 +24,18 @@ struct UsageBlindness: Equatable {
         landedAPoll && hasReadTheWornHatSinceItWentOn && missedPolls >= Self.missesBeforeASwitch
     }
 
-    static func of(_ missed: MissedPolls, fresh: Set<String>, from call: AutoSwitchCall) -> UsageBlindness {
+    static func of(
+        _ missed: MissedPolls,
+        fresh: Set<String>,
+        weeklyEverRead: Set<String>,
+        from call: AutoSwitchCall
+    ) -> UsageBlindness {
         UsageBlindness(
             missedPolls: missed.count,
             hasReadTheWornHatSinceItWentOn: missed.hasReadTheWornHatSinceItWentOn,
             fresh: fresh,
-            landedAPoll: call == .aPollLanded
+            landedAPoll: call == .aPollLanded,
+            weeklyEverRead: weeklyEverRead
         )
     }
 }
@@ -39,6 +46,8 @@ extension AutoSwitchWorld {
         readings: [String: UsageReading],
         missed: MissedPolls,
         fresh: Set<String>,
+        weeklyEverRead: Set<String>,
+        roomSeenAt: [String: Date] = [:],
         from call: AutoSwitchCall
     ) -> AutoSwitchWorld {
         AutoSwitchWorld(
@@ -46,7 +55,17 @@ extension AutoSwitchWorld {
             wearing: snapshot.wearing?.id,
             eligible: AutoSwitchEngine.eligible(in: snapshot.rows),
             blocked: AutoSwitchEngine.blocked(in: snapshot.rows),
-            blindness: UsageBlindness.of(missed, fresh: fresh, from: call)
+            onVacation: AutoSwitchEngine.findOnVacation(in: snapshot.rows),
+            blindness: UsageBlindness.of(
+                missed,
+                fresh: fresh,
+                weeklyEverRead: weeklyEverRead,
+                from: call
+            ),
+            roomSeenAt: roomSeenAt,
+            keychain: snapshot.keychain,
+            titles: AutoSwitchEngine.getTitles(in: snapshot.rows),
+            hasALoginOfAnotherOwner: snapshot.wearing?.anotherOwner != nil
         )
     }
 }
@@ -63,7 +82,7 @@ extension AutoSwitchPolicy {
         _ now: Date
     ) -> (window: LastLiveWindow, points: Int)? {
         guard let threshold, let window, window.percent >= Self.nearFrom(threshold) else { return nil }
-        guard window.resetsAt.map({ $0 > now }) ?? true else { return nil }
+        guard !window.hasReset(by: now) else { return nil }
 
         return (LastLiveWindow(limit: limit, percent: window.percent), threshold - window.percent)
     }
@@ -85,6 +104,12 @@ extension AutoSwitchPolicy {
         sessionThresholdPercent == nil || reading.session != nil
     }
 
+    func hasTheWeeklyWindowItsThresholdNeeds(_ reading: UsageReading?, wasEverRead: Bool) -> Bool {
+        weeklyThresholdPercent == nil
+            || !wasEverRead
+            || reading?.weekly != nil
+    }
+
     func hasRoomToSpare(_ id: String, readings: [String: UsageReading], at now: Date = Date()) -> Bool {
         guard room(for: id, readings: readings) == .free, let reading = readings[id] else { return false }
         guard hasTheSessionWindowItsThresholdNeeds(reading) else { return false }
@@ -104,7 +129,7 @@ extension AutoSwitchPolicy {
         readings: [String: UsageReading],
         fresh: Set<String>
     ) -> [String] {
-        candidates(after: wearing, among: eligible)
+        getCandidatesWithLimits(after: wearing, among: eligible, readings: readings)
             .filter { fresh.contains($0) && readings[$0] != nil }
     }
 
@@ -112,10 +137,13 @@ extension AutoSwitchPolicy {
         after wearing: String?,
         among eligible: [String],
         readings: [String: UsageReading],
-        fresh: Set<String>,
+        blindness: UsageBlindness,
         at now: Date = Date()
     ) -> String? {
-        candidatesReadInThisPoll(after: wearing, among: eligible, readings: readings, fresh: fresh)
-            .first { hasRoomToSpare($0, readings: readings, at: now) }
+        candidatesReadInThisPoll(after: wearing, among: eligible, readings: readings, fresh: blindness.fresh)
+            .first { id in
+                hasTheWeeklyWindowItsThresholdNeeds(readings[id], wasEverRead: blindness.weeklyEverRead.contains(id))
+                    && hasRoomToSpare(id, readings: readings, at: now)
+            }
     }
 }

@@ -34,6 +34,15 @@ final class ProcessEnvironmentTests: XCTestCase {
         XCTAssertEqual(ProcessEnvironment.parsed(procargs: bytes, keeping: ["NOPE"]), [:])
     }
 
+    func testTheArgumentsKeepTheirBounds() throws {
+        let words = ["claude", "plugin test fails", ""]
+        let bytes = procargs(argc: 3, arguments: words, environment: ["A=1"])
+        XCTAssertEqual(ProcessEnvironment.parsedArguments(procargs: bytes), words)
+
+        let own = try XCTUnwrap(ProcessEnvironment.findArguments(of: ProcessInfo.processInfo.processIdentifier))
+        XCTAssertEqual(own, ProcessInfo.processInfo.arguments)
+    }
+
     func testAProcessWithNoEnvironmentReadsAsEmptyNotAsUnknown() {
         let bytes = procargs(argc: 1, arguments: ["claude"], environment: [])
         XCTAssertEqual(ProcessEnvironment.parsed(procargs: bytes), [:])

@@ -3,14 +3,24 @@ import XCTest
 
 final class SignInCommandTests: XCTestCase {
     func testTheAccountBeingSignedInIsPassedAsTheEmailHint() throws {
-        let command = try SignInCommand.of(executable: "/bin/claude", email: "a@b.com", browser: nil)
+        let command = try SignInCommand.of(
+            executable: "/bin/claude",
+            email: "a@b.com",
+            browser: nil,
+            environment: [:]
+        )
 
         XCTAssertEqual(command.executable, "/bin/claude")
         XCTAssertEqual(command.arguments, ["auth", "login", "--email", "a@b.com"])
     }
 
     func testNoAddressMeansNoHintRatherThanAnEmptyOne() throws {
-        let command = try SignInCommand.of(executable: "/bin/claude", email: "", browser: nil)
+        let command = try SignInCommand.of(
+            executable: "/bin/claude",
+            email: "",
+            browser: nil,
+            environment: [:]
+        )
 
         XCTAssertEqual(command.arguments, ["auth", "login"],
                        "an empty --email would pre-populate the login page with nothing and read "
@@ -21,7 +31,8 @@ final class SignInCommandTests: XCTestCase {
         let command = try SignInCommand.of(
             executable: "/bin/claude",
             email: "a@b.com",
-            browser: .chromeProfile("Profile 1")
+            browser: .chromeProfile("Profile 1"),
+            environment: [:]
         )
         let browser = try XCTUnwrap(command.environment["BROWSER"])
 
@@ -32,21 +43,43 @@ final class SignInCommandTests: XCTestCase {
     }
 
     func testTheCommandInheritsTheEnvironmentItRunsIn() throws {
-        let command = try SignInCommand.of(executable: "/bin/claude", email: nil, browser: nil)
+        let own = ["HOME": "/home-of-hats"]
+        let command = try SignInCommand.of(
+            executable: "/bin/claude",
+            email: nil,
+            browser: nil,
+            environment: own
+        )
 
-        XCTAssertEqual(command.environment["HOME"], ProcessInfo.processInfo.environment["HOME"])
+        XCTAssertEqual(command.environment["HOME"], "/home-of-hats")
         XCTAssertNil(command.environment["BROWSER"],
                      "no browser chosen means the CLI keeps whatever the system does, and an "
                          + "invented value would send the login to the wrong profile")
     }
 
-    func testWithoutTheCLIThereIsNothingToRunAndItSaysSo() {
-        XCTAssertThrowsError(try SignInCommand.of(executable: nil, email: "a@b.com", browser: nil)) {
-            guard case SwitchError.cliNotFound = $0 else {
-                return XCTFail("the app used to hand the line to a shell, which would search PATH; "
-                    + "a Process launched from a bundle has no such PATH and must say what is "
-                    + "missing instead of failing to spawn — got \($0)")
-            }
-        }
+    func testTheFolderOfTheCopyComesFirstOnThePath() throws {
+        let command = try SignInCommand.of(
+            executable: "/some/bin/claude",
+            email: nil,
+            browser: nil,
+            environment: [:]
+        )
+
+        XCTAssertEqual(command.environment["PATH"]?.split(separator: ":").first, "/some/bin",
+                       "an npm copy is a node script, and the node it needs sits beside it")
+    }
+
+    func testMovedToAnotherCopyItKeepsEverythingButTheCopyAndItsFolder() {
+        let command = SignInCommand(
+            executable: "/a/claude",
+            arguments: ["auth", "login", "--email", "a@b.com"],
+            environment: ["PATH": "/a:/usr/bin", "BROWSER": "/wrapper.sh"]
+        )
+
+        XCTAssertEqual(command.createCopy(startedFrom: "/b/claude", own: ["PATH": "/usr/bin"]), SignInCommand(
+            executable: "/b/claude",
+            arguments: ["auth", "login", "--email", "a@b.com"],
+            environment: ["PATH": "/b:/usr/bin", "BROWSER": "/wrapper.sh"]
+        ))
     }
 }

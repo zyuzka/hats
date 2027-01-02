@@ -5,7 +5,7 @@ final class RenewalRecordTests: XCTestCase {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     private func hat() -> Account {
-        var hat = Account(id: "a", email: "filip@company.com", browser: nil)
+        var hat = Account(id: "a", email: "work@company.com", browser: nil)
         hat.accessExpiresAt = now.addingTimeInterval(-60)
         hat.refreshExpiresAt = now.addingTimeInterval(28 * 24 * 3600)
 
@@ -30,6 +30,37 @@ final class RenewalRecordTests: XCTestCase {
                            + "overdue\" right after a renewal that did happen")
     }
 
+    func testTheStoreNamesOnlyTheRenewalsItTook() throws {
+        let override = ProcessInfo.processInfo.environment[StateDirectory.overrideName] ?? ""
+        try XCTSkipIf(override.isEmpty, "the store writes accounts.json under HATS_STATE_HOME")
+        let store = AccountStore(
+            osAccount: "renewal-record-test",
+            keychain: FakeKeychain().world(),
+            system: FakeSystem(home: NSTemporaryDirectory()).world(),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        let own = try store.add(email: "own-\(UUID().uuidString.prefix(8))@b.com", browser: nil)
+        let other = try store.add(email: "other-\(UUID().uuidString.prefix(8))@b.com", browser: nil)
+        func said(_ account: String?) -> RenewedLogin {
+            RenewedLogin(
+                accessToken: "a-2",
+                refreshToken: "r-2",
+                expiresAt: now,
+                refreshExpiresAt: nil,
+                scopes: [],
+                account: account
+            )
+        }
+
+        let taken = store.setRenewed([
+            own.id: said(own.email),
+            other.id: said("someone@else.com"),
+            "gone": said(nil),
+        ])
+
+        XCTAssertEqual(taken, [own.id])
+    }
+
     func testAnAnswerWithoutARefreshExpiryKeepsTheStoredOne() {
         let before = hat()
         let renewed = before.afterARenewal(login(refreshExpiresAt: nil))
@@ -37,7 +68,7 @@ final class RenewalRecordTests: XCTestCase {
         XCTAssertEqual(renewed.refreshExpiresAt, before.refreshExpiresAt,
                        "refresh_token_expires_in is optional in the answer and the CLI's own store "
                            + "keeps the previous value when it is absent; nilling it here would "
-                           + "make isExpired and needsLoginSoon read a login as unbounded")
+                           + "make isExpired and LoginEnd.findSoon read a login as unbounded")
     }
 
     func testAnAnswerCarryingARefreshExpiryReplacesIt() {
@@ -68,7 +99,7 @@ final class RenewalRecordTests: XCTestCase {
         let hat = self.hat()
 
         XCTAssertTrue(hat.allowsARenewalFor(nil), "the answer need not name an account at all")
-        XCTAssertTrue(hat.allowsARenewalFor("FILIP@Company.com"),
+        XCTAssertTrue(hat.allowsARenewalFor("WORK@Company.com"),
                       "the comparison is the one the rest of the app uses, so case and padding "
                           + "must not make a hat disown its own renewal")
         XCTAssertFalse(hat.allowsARenewalFor("someone-else@company.com"),

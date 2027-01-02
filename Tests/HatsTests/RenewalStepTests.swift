@@ -14,7 +14,7 @@ final class RenewalStepTests: XCTestCase {
         slots.answer = .renewed(RenewedLogin(accessToken: "a-2", refreshToken: "r-2",
                                              expiresAt: now.addingTimeInterval(28800),
                                              refreshExpiresAt: nil, scopes: [],
-                                             account: "filip@example.com"))
+                                             account: "work@example.com"))
 
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: slots.world(now: now))
 
@@ -75,9 +75,10 @@ final class RenewalStepTests: XCTestCase {
                           + "must not block the hat from the switch that would have renewed it")
     }
 
-    func testAParkedHatStillRenewsWhenTheAccountFileCannotBeResolved() throws {
+    func testAParkedHatStillRenewsWhenTheSessionsReadDifferentAccountFiles() throws {
         let slot = Slot.parked("personal")
         let slots = FakeSlots([slot: expiredCredential()])
+        slots.sessionSlots = { ["one", "another"] }
         slots.answer = .renewed(RenewedLogin(accessToken: "a-2", refreshToken: "r-2",
                                              expiresAt: now.addingTimeInterval(28800),
                                              refreshExpiresAt: nil, scopes: [], account: nil))
@@ -139,7 +140,7 @@ final class RenewalStepTests: XCTestCase {
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: slots.world(now: now))
 
         XCTAssertEqual(batch.troubles["personal"],
-                       .renewalFailed("the hat is worn, so the CLI renews this login itself"),
+                       .renewalSkipped("the hat is worn, so the CLI renews this login itself"),
                        "activate does not clear the parked slot, so after a switch the same blob "
                            + "sits in both slots and the compare-and-swap passes — it compares the "
                            + "parked slot with itself while the harm lands on the live one")
@@ -202,7 +203,7 @@ final class RenewalStepTests: XCTestCase {
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: slots.world(now: now))
 
         XCTAssertEqual(batch.troubles["personal"],
-                       .renewalFailed("the worn login could not be checked"),
+                       .renewalSkipped("the worn login could not be checked"),
                        "a check that cannot be made is not a check that passed; the cure for a "
                            + "locked keychain is a skipped renewal, and the cure for guessing is a "
                            + "logged-out account")
@@ -224,14 +225,14 @@ final class RenewalStepTests: XCTestCase {
         XCTAssertEqual(CredentialPayload(raw: try XCTUnwrap(slots.contents[slot])).accessToken, "a-2")
     }
 
-    func testTheLiveSlotStandingTellsThreeAnswersApart() {
+    func testTheLiveSlotStandingTellsItsAnswersApart() {
         let unresolvable = FakeSlots([:])
         XCTAssertEqual(
             AutoSwitchWatch.standingOfTheLiveSlot("r-1",
                                                   world: unresolvable.world(now: now, liveSlot: nil)),
-            .doesNotCarryIt,
-            "a parked slot is named after the hat, so an unresolvable account file cannot mean the "
-                + "hat was worn — activate reads that configuration too and throws before it writes")
+            .sessionsUnread,
+            "a list of sessions that was not read says nothing about who uses this login: a session "
+                + "in another folder may hold it, and spending the token would log that session out")
 
         let empty = FakeSlots([:])
         XCTAssertEqual(AutoSwitchWatch.standingOfTheLiveSlot("r-1", world: empty.world(now: now)),
@@ -320,7 +321,7 @@ final class RenewalStepTests: XCTestCase {
         slots.answer = .renewed(RenewedLogin(accessToken: "a-2", refreshToken: "r-2", expiresAt: now,
                                              refreshExpiresAt: nil, scopes: [], account: nil))
         var world = slots.world(now: now)
-        world.mayRenew = { _ in false }
+        world.mayAsk = { _, _ in false }
 
         let batch = AutoSwitchWatch.fetched([("personal", false)], world: world)
 

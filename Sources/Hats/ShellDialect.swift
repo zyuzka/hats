@@ -16,16 +16,16 @@ enum ShellDialect: Equatable {
         }
     }
 
-    func guarded(_ lines: [String], byTheAnswerTo probe: String, containing marker: String) -> [String] {
+    func guarded(_ lines: [String], byTheScript script: String, asking question: String) -> [String] {
         let body = lines.map { "    " + $0 }
-        let matcher = "\(ShellEnvironment.grepPath) -qF -- \(marker)"
+        let check = "/bin/sh \(script) \(question)"
         switch self {
         case .posix:
-            return ["if \(probe) | \(matcher); then"] + body + ["fi"]
+            return ["if \(check) 2>/dev/null; then"] + body + ["fi"]
         case .fish:
-            return ["if \(probe) | \(matcher)"] + body + ["end"]
+            return ["if \(check) 2>/dev/null"] + body + ["end"]
         case .csh:
-            return ["if ( \"`\(probe)`\" =~ *\(marker)* ) then"] + body + ["endif"]
+            return ["if ( \"`\(check) >& /dev/null && echo hats`\" == hats ) then"] + body + ["endif"]
         }
     }
 

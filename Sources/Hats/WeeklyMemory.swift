@@ -58,6 +58,8 @@ struct WeeklyMemory: Codable, Equatable {
         return next
     }
 
+    mutating func forget(_ ids: Set<String>) { hats = hats.filter { !ids.contains($0.key) } }
+
     func findSighting(of id: String, readings: [String: UsageReading], fresh: Set<String>) -> WeekSighting? {
         if fresh.contains(id), let weekly = readings[id]?.weekly {
             return WeekSighting(window: weekly, isConfirmed: true)
@@ -87,6 +89,8 @@ struct WeeklyRecord {
     static func findLiveIDs(_ ids: [String], indexIsUnusable: Bool) -> Set<String>? {
         indexIsUnusable ? nil : Set(ids)
     }
+
+    mutating func forget(_ ids: Set<String>) { memory.forget(ids) }
 
     mutating func noteAPoll(
         _ readings: [String: UsageReading],

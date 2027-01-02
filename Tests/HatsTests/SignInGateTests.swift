@@ -4,17 +4,20 @@ import XCTest
 final class SignInGateTests: XCTestCase {
     private func flow(inFlight: Bool, running: Bool?) -> LoginFlow {
         let world = LoginWatchWorld(
-            identity: { .loggedOut },
+            identity: { _ in .loggedOut },
             slot: { _ in .empty },
-            resolvedSlot: { nil },
             isDone: { false },
             signInRunning: { running },
             loginInFlight: { inFlight }
         )
 
-        let store = AccountStore(osAccount: "gate-test", keychain: FakeKeychain().world())
+        let store = AccountStore(
+            osAccount: "gate-test",
+            keychain: FakeKeychain().world(),
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
 
-        return LoginFlow(store: store, world: world)
+        return LoginFlow(store: store, world: world, processFile: nil)
     }
 
     func testALiveSignInHoldsTheNextOneBack() {

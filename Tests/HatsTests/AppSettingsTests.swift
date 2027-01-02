@@ -34,6 +34,18 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(AppSettings.loaded(from: url), settings)
     }
 
+    func testTheSettingsThatCarryTheCodexGatewaySecretAreReadableByTheOwnerOnly() throws {
+        var settings = AppSettings()
+        settings.codexGatewaySecret = String(repeating: "4d", count: 32)
+        try settings.save(to: url)
+        let mode = { try FileManager.default.attributesOfItem(atPath: self.url.path)[.posixPermissions] as? Int }
+        XCTAssertEqual(try mode(), 0o600)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: url.path)
+        try settings.save(to: url)
+        XCTAssertEqual(try mode(), 0o600, "a file left readable by others is closed again on the next save")
+    }
+
     func testAFileThatStillCarriesTheAnnouncedUpdateLoads() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(#"{"gatewayPort": 9000, "announcedUpdate": "0.3.2"}"#.utf8).write(to: url)
@@ -151,11 +163,33 @@ final class AppSettingsTests: XCTestCase {
                            + "threshold that was crossed")
     }
 
+    func testThePluginVersionToldAboutSurvivesARoundTrip() throws {
+        var settings = AppSettings()
+        settings.pluginVersionToldAbout = "0.2.0"
+
+        try settings.save(to: url)
+
+        XCTAssertEqual(AppSettings.loaded(from: url).pluginVersionToldAbout, "0.2.0")
+        XCTAssertTrue(try String(contentsOf: url, encoding: .utf8).contains("\"pluginVersionToldAbout\" : \"0.2.0\""))
+    }
+
+    func testAFileWithoutThePluginVersionToldAboutLoadsAsNotToldYet() throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"gatewayPort": 9000}"#.utf8).write(to: url)
+
+        let settings = AppSettings.loaded(from: url)
+
+        XCTAssertEqual(settings.gatewayPort, 9000, "the file is read, not replaced by the defaults")
+        XCTAssertNil(settings.pluginVersionToldAbout)
+    }
+
     func testACorruptFileIsTheDefaultsRatherThanACrash() throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
         try Data("{not json".utf8).write(to: url)
-        XCTAssertEqual(AppSettings.loaded(from: url), AppSettings())
+        var expected = AppSettings()
+        expected.contextThresholds.keepNotesDays = nil
+        XCTAssertEqual(AppSettings.loaded(from: url), expected, "the defaults, except that no note is removed")
     }
 
     func testAnUnusablePortInTheFileFallsBackToTheDefault() throws {

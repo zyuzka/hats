@@ -6,6 +6,7 @@ enum Journal {
     }
 
     static let ours = "dev.tmk.hats"
+    static let longestValue = 4000
 
     private static let writing = NSLock()
 
@@ -38,10 +39,17 @@ enum Journal {
     static func line(_ operation: String, _ details: [String: String], at stamp: String) -> String {
         let rendered = details
             .sorted { $0.key < $1.key }
-            .map { "\($0.key)=\(onOneLine($0.value))" }
+            .map { "\($0.key)=\(shorten(JournalPrivacy.getHidden(onOneLine($0.value), of: $0.key)))" }
             .joined(separator: " ")
 
-        return "\(stamp) \(operation) \(rendered)\n"
+        return JournalPrivacy.getHidden("\(stamp) \(operation) \(rendered)") + "\n"
+    }
+
+    private static func shorten(_ value: String) -> String {
+        let length = value.count
+        guard length > longestValue else { return value }
+
+        return value.prefix(longestValue) + " [cut: \(longestValue) of \(length) characters]"
     }
 
     static func log(_ operation: String, _ details: [String: String] = [:]) {
@@ -55,25 +63,35 @@ enum Journal {
             FileHandle.standardError.write(data)
             return
         }
-        let path = url
-        try? FileManager.default.createDirectory(
-            at: path.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
+        file.append(data)
+    }
 
-        if let size = try? FileManager.default.attributesOfItem(atPath: path.path)[.size] as? Int,
-           size > 200_000,
-           let existing = try? String(contentsOf: path, encoding: .utf8) {
-            let kept = existing.split(separator: "\n").suffix(500).joined(separator: "\n") + "\n"
-            try? kept.write(to: path, atomically: true, encoding: .utf8)
+    static func hideWhatWasWritten() {
+        _ = getTroubleOfHidingTheEarlierLines()
+        guard destination == .theOperatorsLog else { return }
+        do {
+            try SignInLog().clearTheEarlierLog()
+        } catch {
+            log("signIn.logNotCleared", ["reason": error.localizedDescription])
         }
+    }
 
-        if let handle = try? FileHandle(forWritingTo: path) {
-            defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-        } else {
-            try? data.write(to: path)
+    static func getTroubleOfHidingTheEarlierLines() -> String? {
+        guard destination == .theOperatorsLog else { return nil }
+        do {
+            try hideTheEarlierLines()
+            return nil
+        } catch {
+            log("journal.notHidden", ["reason": error.localizedDescription])
+            return error.localizedDescription
         }
+    }
+
+    private static var file: JournalFile { JournalFile(file: PrivateFile(url: url), getHats: JournalHats.load) }
+
+    private static func hideTheEarlierLines() throws {
+        writing.lock()
+        defer { writing.unlock() }
+        try file.hideWhatWasWritten()
     }
 }

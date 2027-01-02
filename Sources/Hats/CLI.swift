@@ -9,50 +9,20 @@ enum CLI {
         let authMethod: String?
     }
 
-    static let executable: String? = {
-        for candidate in [
-            "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude",
-            "\(NSHomeDirectory())/.local/bin/claude",
-        ] where FileManager.default.isExecutableFile(atPath: candidate) {
-            return candidate
-        }
-        return which("claude")
-    }()
+    static func findStatus(from copies: ClaudeCopies, using configuration: CLIConfiguration) -> Status? {
+        let arguments = [
+            "auth",
+            "status",
+        ]
+        let outcome = copies.findOutcome(of: arguments, using: configuration) { readStatus($0) != nil }
+        guard let outcome, let status = readStatus(outcome.stdout) else { return nil }
+        let isAnAnswer = outcome.end == .exited(0) || (outcome.end == .exited(1) && !status.loggedIn)
 
-    static func status() -> Status? {
-        guard let output = run(["auth", "status"]) else { return nil }
-        guard let data = output.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(Status.self, from: data)
+        return isAnAnswer ? status : nil
     }
 
-    private static func which(_ name: String) -> String? {
-        run(executable: "/usr/bin/which", ["-a", name])?
-            .split(separator: "\n")
-            .first
-            .map(String.init)
-    }
-
-    private static func run(_ arguments: [String]) -> String? {
-        guard let executable else { return nil }
-        return run(executable: executable, arguments)
-    }
-
-    private static func run(executable: String, _ arguments: [String]) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-
-        do { try process.run() } catch { return nil }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    private static func readStatus(_ stdout: Data) -> Status? {
+        try? JSONDecoder().decode(Status.self, from: stdout)
     }
 
     static func shellQuote(_ value: String) -> String {
@@ -100,9 +70,9 @@ enum BrowserChoice: Codable, Equatable, Hashable {
         case .chrome(let channel, let profile):
             return BrowserChoice.chromeCommand(channel: channel, profile: profile)
         case .firefox:
-            return "open -a Firefox \"$@\""
+            return "/usr/bin/open -a Firefox \"$@\""
         case .safari:
-            return "open -a Safari \"$@\""
+            return "/usr/bin/open -a Safari \"$@\""
         case .systemDefault:
             return nil
         }
@@ -131,7 +101,7 @@ enum BrowserChoice: Codable, Equatable, Hashable {
     }
 
     static func chromeCommand(channel: ChromeChannel, profile: String) -> String {
-        "open -na " + CLI.shellQuote(channel.application)
+        "/usr/bin/open -na " + CLI.shellQuote(channel.application)
             + " --args --profile-directory=" + CLI.shellQuote(profile) + " \"$@\""
     }
 
@@ -164,14 +134,4 @@ enum BrowserChoice: Codable, Equatable, Hashable {
         return String(reduced.prefix(64))
     }
 
-    static func available() -> [BrowserChoice] {
-        var choices: [BrowserChoice] = ChromeChannel.allCases.flatMap { channel in
-            channel.profiles.map { BrowserChoice.chrome(channel, $0) }
-        }
-        if FileManager.default.fileExists(atPath: "/Applications/Firefox.app") {
-            choices.append(.firefox)
-        }
-        choices.append(.safari)
-        return choices
-    }
 }

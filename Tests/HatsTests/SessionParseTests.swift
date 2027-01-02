@@ -79,6 +79,50 @@ final class SessionParseTests: XCTestCase {
                            + "display is")
     }
 
+    private func findServiceCommands(_ arguments: [[String]?]) -> [Int32]? {
+        let rows = arguments.enumerated().map { ($0.offset + 1, ($0.element ?? ["claude", "plugin", "test"])) }
+        let table: ([String]) -> String? = { asked in
+            rows.map { pid, words in
+                asked.contains("pid=,comm=")
+                    ? "\(pid) /usr/local/bin/claude"
+                    : "\(pid) 00:20 " + words.joined(separator: " ")
+            }.joined(separator: "\n")
+        }
+
+        let sessions = SessionDiscovery.everySessionThatHoldsAPort(
+            readingTheProcessTable: table,
+            readingTheEnvironment: { _, _ in .read([:]) },
+            readingTheArguments: { arguments[Int($0) - 1] }
+        )
+        XCTAssertEqual(sessions?.count, arguments.count, "the list keeps every process")
+
+        return sessions?.filter(\.isServiceCommand).map(\.pid)
+    }
+
+    func testACommandThatHoldsNoConversationIsMarked() {
+        XCTAssertEqual(findServiceCommands([
+            ["claude", "plugin", "test", "plugin"],
+            ["claude", "plugins", "list"],
+            ["claude", "doctor"],
+            ["claude", "install", "stable"],
+            ["claude", "update"],
+            ["claude", "upgrade"],
+        ]), [1, 2, 3, 4, 5, 6])
+    }
+
+    func testWhatMayHoldAConversationIsNotMarked() {
+        XCTAssertEqual(findServiceCommands([
+            ["claude", "plugin test fails, fix it"],
+            ["claude", "-p", "plugin"],
+            ["claude", "--continue", "install"],
+            ["claude", "plugin", "eval"],
+            ["claude", "mcp", "serve"],
+            ["claude", "update", "-p"],
+            ["claude", "plugin", "--print"],
+            nil,
+        ]), [], "an unreadable process counts as a session")
+    }
+
     func testDiscoveryReportsNothingRatherThanAnEmptyListWhenPsFails() {
         XCTAssertNil(SessionDiscovery.everySessionThatHoldsAPort(readingTheProcessTable: { _ in nil }),
                      "nil is unknown and the guard refuses on it; an empty list would read as safe")

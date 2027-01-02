@@ -61,13 +61,14 @@ enum IdentityVerdict: Equatable {
         }
     }
 
-    func journalled(at moment: String, expecting expected: String) -> [String: String] {
+    func journalled(at moment: String, expecting expected: String, of hat: String) -> [String: String] {
         [
             "at": moment,
             "expected": expected,
+            "hat": JournalPrivacy.getShortNumber(hat),
             "tokenSays": identity?.email ?? "-",
-            "tokenAccount": identity?.accountUUID ?? "-",
-            "tokenOrg": identity?.organizationName ?? "-",
+            "tokenAccount": identity.map { JournalPrivacy.getShortNumber($0.accountUUID) } ?? "-",
+            "tokenOrg": identity?.organizationName == nil ? "-" : JournalPrivacy.hidden,
             "verdict": reading,
         ]
     }
@@ -79,11 +80,11 @@ enum IdentityCheck {
     static func of(
         _ expected: String,
         credential: CredentialPayload,
-        fetching: (String) -> ProfileFetch = { ProfileFetcher.fetch(token: $0) }
-    ) -> IdentityVerdict {
+        fetching: (String) throws -> ProfileFetch
+    ) rethrows -> IdentityVerdict {
         guard credential.hasAUsableAccessToken(), let token = credential.accessToken else {
             return .unchecked("no usable token")
         }
-        return IdentityVerdict(expecting: expected, fetch: fetching(token))
+        return IdentityVerdict(expecting: expected, fetch: try fetching(token))
     }
 }

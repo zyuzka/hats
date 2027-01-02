@@ -33,13 +33,13 @@ final class GatewaySettleTests: XCTestCase {
 
     func testTheDelayIsStatedFromTheSettleRatherThanFromAConstant() {
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 35),
-                       "at its first request 35 s after a switch, about 45 s in practice")
+                       "at the latest at its first request 35 s after a switch")
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 2),
-                       "at its first request 2 s after a switch, about 12 s in practice",
-                       "three panels and the sessions table read this one sentence; a hard-coded 45 "
+                       "at the latest at its first request 2 s after a switch",
+                       "three panels and the sessions table read this one sentence; a hard-coded 35 "
                            + "would start lying the moment the setting moved")
         XCTAssertEqual(HatsCopy.followsASwitch(settleSeconds: 0),
-                       "at its next request after a switch",
+                       "at the latest at its next request after a switch",
                        "zero means no settle at all, and saying '0 s after a switch' would be odd")
     }
 
@@ -58,43 +58,42 @@ final class GatewaySettleTests: XCTestCase {
                            + "it here would send the reader after a cure that does not exist")
     }
 
-    func testAWarningIsNotShownForAValueApplyWouldRefuse() {
+    func testAWarningIsNotShownForAValueTheFieldWouldRefuse() {
         XCTAssertNil(HatsCopy.settleWarning(settleSeconds: -5),
                      "-5 is below 35 and also unusable; warning about the CLI cache for a value the "
-                         + "Apply button refuses tells the user about a setting that cannot exist")
+                         + "field refuses tells the user about a setting that cannot exist")
         XCTAssertNil(HatsCopy.settleWarning(settleSeconds: 700))
         XCTAssertNotNil(HatsCopy.settleWarning(settleSeconds: 0), "zero is usable and is below 35")
         XCTAssertNotNil(HatsCopy.settleWarning(settleSeconds: 34))
     }
 
     func testTypedTextBecomesAValueOnlyWhenItIsUsableAndDifferent() {
-        let usable = AppSettings.isAUsableSettle
-        XCTAssertEqual(TypedNumber.applicable("7", current: 35, isUsable: usable), 7)
-        XCTAssertEqual(TypedNumber.applicable("  7 ", current: 35, isUsable: usable), 7,
-                       "a field people type into carries whitespace")
-        XCTAssertNil(TypedNumber.applicable("35", current: 35, isUsable: usable), "unchanged is nothing to apply")
-        XCTAssertNil(TypedNumber.applicable("601", current: 35, isUsable: usable))
-        XCTAssertNil(TypedNumber.applicable("-1", current: 35, isUsable: usable))
-        XCTAssertNil(TypedNumber.applicable("", current: 35, isUsable: usable))
-        XCTAssertNil(TypedNumber.applicable("abc", current: 35, isUsable: usable))
-        XCTAssertEqual(TypedNumber.applicable("9000", current: 8787, isUsable: AppSettings.isAUsablePort), 9000,
+        let settle = { TypedNumber.getRangeDecision($0, current: 35, range: AppSettings.settleRange) }
+        XCTAssertEqual(settle("7"), .apply(7))
+        XCTAssertEqual(settle("  7 "), .apply(7), "a field people type into carries whitespace")
+        XCTAssertEqual(settle("35"), .silent, "unchanged is nothing to apply")
+        XCTAssertEqual(settle("601"), .refuse(.aboveUpper))
+        XCTAssertEqual(settle("-1"), .refuse(.belowLower))
+        XCTAssertEqual(settle(""), .silent)
+        XCTAssertEqual(settle("abc"), .refuse(.notAWholeNumber))
+        XCTAssertEqual(TypedNumber.getRangeDecision("9000", current: 8787, range: AppSettings.portRange), .apply(9000),
                        "the port field asks the same question of a different range")
     }
 
     func testEachPanelSentenceIsDerivedAndNamesTheSwitchOnce() {
         XCTAssertEqual(
             HatsCopy.gatewayRunDetail(.running, settleSeconds: 2),
-            "serving — a session started through it moves at its first request 2 s after a switch, "
-                + "about 12 s in practice"
+            "serving — a session started through it moves at the latest at its first request 2 s "
+                + "after a switch"
         )
         XCTAssertEqual(HatsCopy.gatewayRunDetail(.notRunning, settleSeconds: 2),
-                       "off — hats change at the next renewal")
+                       "off — a session of an older Claude Code changes hats only at its next token renewal")
         XCTAssertEqual(HatsCopy.gatewayRunDetail(.failed("port 8787 is taken"), settleSeconds: 2),
                        "could not start: port 8787 is taken")
         XCTAssertEqual(
             HatsCopy.whenSessionsChangeHats(settleSeconds: 0),
-            "Sessions started through the gateway change at its next request after a switch; "
-                + "every other session at its next token renewal."
+            "Newer versions of Claude Code change within seconds. A session started through the gateway changes "
+                + "at the latest at its next request after a switch, every other session at its next token renewal."
         )
         for sentence in [HatsCopy.gatewayRunDetail(.running, settleSeconds: 35),
                          HatsCopy.whenSessionsChangeHats(settleSeconds: 35)] {
@@ -108,14 +107,14 @@ final class GatewaySettleTests: XCTestCase {
         XCTAssertEqual(TypedNumber.typed("  7 "), 7, "a field people type into carries whitespace")
         XCTAssertEqual(TypedNumber.typed("8787\n"), 8787,
                        "a pasted value carries the newline it was copied with, and refusing it would "
-                           + "leave Apply disabled over a number that is perfectly good")
+                           + "leave a perfectly good number unapplied")
         XCTAssertEqual(TypedNumber.typed("35"), 35)
         XCTAssertNil(TypedNumber.typed(""))
         XCTAssertNil(TypedNumber.typed("abc"))
-        XCTAssertEqual(TypedNumber.applicable("  7 ", current: 35, isUsable: AppSettings.isAUsableSettle),
-                       TypedNumber.typed("  7 "),
+        XCTAssertEqual(TypedNumber.getRangeDecision("  7 ", current: 35, range: AppSettings.settleRange),
+                       TypedNumber.typed("  7 ").map(PercentDecision.apply),
                        "both answer the same on whitespace. That they answer from ONE parse is held by "
-                           + "the source, not by this test: a second parse inside applicable would pass "
+                           + "the source, not by this test: a second parse inside the decision would pass "
                            + "here as long as it happened to agree")
     }
 
@@ -130,6 +129,6 @@ final class GatewaySettleTests: XCTestCase {
             horizon: ""
         )
         XCTAssertEqual(quick.first?.moves,
-                       "through the gateway — at its first request 2 s after a switch, about 12 s in practice")
+                       "through the gateway — at the latest at its first request 2 s after a switch")
     }
 }

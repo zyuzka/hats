@@ -389,7 +389,9 @@ final class GatewayServerTests: XCTestCase {
             port: 0,
             refusal: refusal,
             usageSink: nil,
-            upstream: upstream.url
+            upstream: upstream.url,
+            accountReader: { nil },
+            liveCredential: GatewayLiveCredential(read: { nil })
         )
         try served.start()
         defer { served.stop() }

@@ -37,12 +37,6 @@ enum LiveIdentity: Equatable {
         }
     }
 
-    func isASettledChange(from shown: LiveIdentity) -> Bool {
-        guard case .account(let read) = self else { return false }
-        guard case .account(let onScreen) = shown else { return true }
-        return !Account.sameAddress(read, onScreen)
-    }
-
     func hasLiveLoginMoved(since previous: LiveIdentity) -> Bool {
         guard case .account(let now) = self else { return false }
         switch previous {
@@ -133,6 +127,12 @@ enum CredentialClaim: Equatable {
         return Account.sameAddress(email, account) && blob == credential
     }
 
+    var isConfirmed: Bool {
+        guard case .confirmedByWatch = self else { return false }
+
+        return true
+    }
+
     static func forSync(duty: LoginWatchDuty) -> CredentialClaim {
         duty.isOnDuty ? .watchInProgress : .noWatch
     }
@@ -216,7 +216,7 @@ enum LoginWatchDuty: Equatable {
 }
 
 extension AccountStore {
-    func liveIdentity() -> LiveIdentity { LiveIdentity(status: system.cliStatus()) }
-
-    func liveEmail() -> String? { liveIdentity().email }
+    func getLiveIdentity(using configuration: CLIConfiguration) -> LiveIdentity {
+        LiveIdentity(status: system.cliStatus(configuration))
+    }
 }

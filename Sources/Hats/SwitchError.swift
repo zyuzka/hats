@@ -3,6 +3,7 @@ import Foundation
 enum SwitchError: LocalizedError {
     case unknownAccount(String)
     case cliNotFound
+    case cliDoesNotStart([SkippedCopy])
     case notCaptured(String)
     case nothingToCapture
     case noBrowser(String)
@@ -23,14 +24,59 @@ enum SwitchError: LocalizedError {
     case deletionDidNotTake(String)
     case blankAddress
     case liveSlotUnreadableDuringRollback(String, cause: String)
+    case liveMoved(String)
+    case storedLoginIsAnothers(String, owner: String)
+    case storedLoginUnreadable(String, cause: String)
+    case storedLoginIsTheLiveOne(String, statedAs: String)
+    case liveChangedDuringTheCheck, hatsChangedDuringTheCheck, wornButNotParked(String)
+    case loginOfAnotherOwner(LoginOfAnotherOwner)
+    case servicesOfNobodyKnown, servicesHaveNoPlace(String)
+    case claudeCodeIsRenewing
+    case liveLoginIsInAFile(String)
 
     var errorDescription: String? {
         switch self {
         case .unknownAccount(let id):
             return "no account with id \(id)"
+        case .liveMoved(let live):
+            return "the live login moved to \(live) after you were asked, so nothing was changed"
+        case .storedLoginIsAnothers(let label, let owner):
+            return "\(label)'s stored login is really \(owner)'s. Nothing was changed. Log in as \(label) again."
+        case .storedLoginUnreadable(let label, let cause):
+            return "\(label)'s stored login could not be read (\(cause)), so Hats cannot tell which login to keep. "
+                + "Nothing was changed. Unlock the keychain, then try again."
+        case .storedLoginIsTheLiveOne(let label, let stated):
+            return "\(label)'s stored login is already live under the name \(stated), and Hats could not ask "
+                + "Anthropic whose it is. Nothing was changed. Try again online, or log in as \(label) again."
+        case .liveChangedDuringTheCheck:
+            return "a login or the account name changed while Hats checked them. Hats did not replace the live login. Try again."
+        case .claudeCodeIsRenewing:
+            return "Claude Code is renewing its login. Try again in a moment."
+        case .liveLoginIsInAFile(let path):
+            return "the login in use is in the file \(path) and not in the keychain. Claude Code does that when it "
+                + "cannot write to the keychain. Changing the hat would lose that login, so Hats did not change it. "
+                + "Unlock the keychain, log in to the hat in use again, then change the hat."
+        case .hatsChangedDuringTheCheck:
+            return "the list of hats changed while Hats checked the logins. Nothing was changed. Try again."
+        case .wornButNotParked(let label):
+            return "\(label) is on, but its login could not be stored for later. Log in to it again if it is refused."
+        case .loginOfAnotherOwner(let found):
+            return "the login in use and the stored login of \(found.address) are of two different "
+                + "\(found.isOfAnotherAccount ? "accounts" : "organizations"). Hats keeps one login for a hat, so "
+                + "nothing was changed."
+        case .servicesOfNobodyKnown:
+            return "nobody is logged in, but logins of connected services are left, and Hats cannot tell whose they "
+                + "are. Nothing was changed. Log in to the hat you want again."
+        case .servicesHaveNoPlace(let label):
+            return "logins of \(label)'s connected services are left, but \(label)'s stored login is missing or "
+                + "damaged, so they cannot be stored with it. Nothing was changed. Log in to the hat you want again."
         case .cliNotFound:
             return "the Claude Code command line tool was not found, so there is nothing to sign "
                 + "in with. Install it, then try again."
+        case .cliDoesNotStart(let copies):
+            return "Claude Code is on this Mac, but it does not start, so there is nothing to sign in "
+                + "with.\n" + copies.map(\.text).joined(separator: "\n")
+                + "\nReinstall Claude Code, then try again."
         case .notCaptured(let label):
             return "\(label) has no stored credentials yet — log in as that account, then capture it"
         case .nothingToCapture:
@@ -70,8 +116,8 @@ enum SwitchError: LocalizedError {
                 + "now holds a login that neither this switch nor the previous one wrote — "
                 + "another Claude signed in or refreshed while this switch was running. It "
                 + "was left alone rather than overwritten, so that login is intact and in "
-                + "use. The account list and the stored account name may still say something "
-                + "else; the next refresh reconciles them, and nothing needs undoing by hand."
+                + "use. The account name may still be the previous one. Put on the hat you want while "
+                + "Anthropic can be reached: Hats may have to ask it whose login is live to put it right."
         case .notRecorded(let what, let cause):
             return "\(what) took effect, but the account list could not be saved "
                 + "(\(cause)). Nothing has been lost and nothing needs undoing; the "

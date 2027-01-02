@@ -22,6 +22,16 @@ final class SignInTranscriptTests: XCTestCase {
                           + "person has to paste the code and the window has to ask for it")
     }
 
+    func testACharacterCutByTheEndOfAReadIsKeptForTheNextOne() {
+        let whole = Data("a\u{2026}".utf8)
+
+        let first = SignInTranscript.getText(of: whole.dropLast(), isLast: false)
+        XCTAssertEqual(first.text, "a")
+        XCTAssertEqual(SignInTranscript.getText(of: first.tail + whole.suffix(1), isLast: false).text, "\u{2026}")
+        XCTAssertEqual(SignInTranscript.getText(of: whole.dropLast(), isLast: true).text, "a\u{FFFD}")
+        XCTAssertEqual(SignInTranscript.getText(of: Data([0xFF]) + Data("abcd".utf8), isLast: false).text, "\u{FFFD}abcd")
+    }
+
     func testNothingReadYetAsksForNothing() {
         XCTAssertFalse(SignInTranscript().awaitsTheCode)
         XCTAssertNil(SignInTranscript().signInURL)

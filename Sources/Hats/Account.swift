@@ -9,6 +9,8 @@ enum LoginBlocker: Equatable {
 }
 
 struct Account: Codable, Identifiable, Equatable {
+    static let exchangedLoginsKept = 200
+
     let id: String
     var email: String
     var browser: BrowserChoice?
@@ -23,6 +25,13 @@ struct Account: Codable, Identifiable, Equatable {
     var lastActivatedAt: Date?
     var lastLoginAt: Date?
     var authRefusedAt: Date?
+    var refusedRenewal: String?
+    var exchangedLogins: [String]?
+    var vacationSince: Date?
+    var codexOwner: CodexOwner?
+    var codexPlan: String?
+
+    var shortNumber: String { JournalPrivacy.getShortNumber(id) }
 
     var display: String { email }
 
@@ -30,14 +39,22 @@ struct Account: Codable, Identifiable, Equatable {
 
     var wornTool: Tool { tool ?? .claudeCode }
 
+    var isClaude: Bool { wornTool == .claudeCode }
+
     var isSwitchable: Bool { blocker() == nil }
 
     func blocker(at now: Date = Date()) -> LoginBlocker? {
         if !hasStoredCredentials { return .needsLogin }
+        if wornTool == .codex { return codexBlocker }
         if identity == nil { return identityDisagreement == nil ? .needsOneMoreLogin : .identityDisagrees }
         if wasRefusedSinceTheLastLogin { return .loginRefused }
         if isExpired(at: now) { return .loginExpired }
         return nil
+    }
+
+    private var codexBlocker: LoginBlocker? {
+        if codexOwner == nil { return .needsLogin }
+        return wasRefusedSinceTheLastLogin ? .loginRefused : nil
     }
 
     var wasRefusedSinceTheLastLogin: Bool {
@@ -53,9 +70,12 @@ struct Account: Codable, Identifiable, Equatable {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    var needsLoginSoon: Bool {
-        guard let refreshExpiresAt else { return false }
-        return refreshExpiresAt.timeIntervalSinceNow < 24 * 3600
+    func withTheEndOfTheLiveLogin(_ live: WornLogin?) -> Account {
+        guard let live, live.hat == id else { return self }
+        var worn = self
+        worn.refreshExpiresAt = live.endsAt
+
+        return worn
     }
 
     func allowsARenewalFor(_ said: String?) -> Bool {
@@ -72,6 +92,14 @@ struct Account: Codable, Identifiable, Equatable {
         }
 
         return renewed
+    }
+
+    func afterExchanging(_ marks: [String]) -> Account {
+        var exchanged = self
+        let earlier = (exchangedLogins ?? []).filter { !marks.contains($0) }
+        exchanged.exchangedLogins = (earlier + marks).suffix(Self.exchangedLoginsKept)
+
+        return exchanged
     }
 
     var isExpired: Bool { isExpired(at: Date()) }

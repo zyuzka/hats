@@ -41,7 +41,7 @@ final class NowhereToGoWarningTests: XCTestCase {
         blindness: UsageBlindness? = nil
     ) -> AutoSwitchWorld {
         AutoSwitchWorld(readings: readings, wearing: "work", eligible: eligible,
-                        blocked: blocked, blindness: blindness ?? blind())
+                        blocked: blocked, onVacation: [], blindness: blindness ?? blind(), keychain: .answering)
     }
 
     private func theDayItWentQuiet(resets: Date?, room: Int = 95) -> AutoSwitchWorld {
@@ -61,7 +61,7 @@ final class NowhereToGoWarningTests: XCTestCase {
         let holding = AutoSwitchEngine.reasonForHolding(policy: policy, world: world, at: now)
 
         return AutoSwitchWarning.of(decision: outcome.decision, holding: holding,
-                                    blindness: world.blindness)
+                                    blindness: world.blindness, onVacation: world.onVacation)
     }
 
     private func body(of warning: AutoSwitchWarning?) throws -> String {
@@ -577,16 +577,30 @@ final class NowhereToGoWarningTests: XCTestCase {
             if switchable { hat.identity = CLIIdentity(oauthAccount: [:], userID: nil) }
             return hat
         }
+        var awayAndShutOut = hat("team", "Team", switchable: false)
+        awayAndShutOut.vacationSince = now
+        var awayWithRoom = hat("spare", "Spare", switchable: true)
+        awayWithRoom.vacationSince = now
         let rows = [
             HatRowState(hat: hat("work", "Work", switchable: true), isWearing: true,
                         usage: nil, usageTrouble: nil),
             HatRowState(hat: hat("personal", "Personal", switchable: false), isWearing: false,
                         usage: nil, usageTrouble: nil),
+            HatRowState(hat: awayAndShutOut, isWearing: false, usage: nil, usageTrouble: nil),
+            HatRowState(hat: awayWithRoom, isWearing: false, usage: nil, usageTrouble: nil),
         ]
         XCTAssertEqual(AutoSwitchEngine.eligible(in: rows), ["work"])
         XCTAssertEqual(AutoSwitchEngine.blocked(in: rows).map(\.id), ["personal"],
                        "the two lists are complements read off one pass of the same rows, so a hat "
                            + "can never be in both or in neither")
+        XCTAssertEqual(AutoSwitchEngine.findOnVacation(in: rows).map(\.id), ["team", "spare"],
+                       "and a hat on vacation is in a third list and in neither of the other two, "
+                           + "whether or not it could be worn")
+        let groups = AutoSwitchEngine.eligible(in: rows)
+            + AutoSwitchEngine.blocked(in: rows).map(\.id)
+            + AutoSwitchEngine.findOnVacation(in: rows).map(\.id)
+        XCTAssertEqual(groups.sorted(), rows.map(\.id).sorted(),
+                       "every row lands in exactly one of the three groups: none twice, none missing")
         XCTAssertEqual(AutoSwitchEngine.blocked(in: rows).first?.title, "Personal",
                        "the title travels with it, because the sentence names the hat")
         XCTAssertEqual(AutoSwitchEngine.blocked(in: rows).first?.blocker, "needs login",
@@ -611,18 +625,25 @@ final class NowhereToGoWarningTests: XCTestCase {
 
     func testAResetThatHasAlreadyPassedIsDroppedBeforeTheEarliestIsPicked() {
         let alreadyBack = now.addingTimeInterval(-1800)
+        func freesUp(in world: AutoSwitchWorld) -> Date? {
+            armed.whenSomethingFreesUp(
+                wearing: "work",
+                among: ["personal"],
+                readings: world.readings,
+                at: now
+            )
+        }
         let stale = world(["work": spent(resets: alreadyBack), "personal": spent(resets: resetsAt)],
                           eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: stale), spentAt(resetsAt),
+        XCTAssertEqual(freesUp(in: stale), resetsAt,
                        "a window that ran out at 07:30 is not the moment anything frees up at "
                            + "08:00, and taking the earliest before dropping the past ones hands "
                            + "the copy a date it then throws away - so the person is told no hour "
-                           + "at all while 09:00 was known all along. The path is reachable: a "
-                           + "failed poll keeps the previous reading, and crossing a threshold "
-                           + "never asks how old it is")
+                           + "at all while 09:00 was known all along. A failed poll "
+                           + "keeps the previous reading, so such a number does stay around")
         let onTheDot = world(["work": spent(resets: now), "personal": spent(resets: resetsAt)],
                              eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: onTheDot), spentAt(resetsAt),
+        XCTAssertEqual(freesUp(in: onTheDot), resetsAt,
                        "a window ending at this very second is not a moment anything frees up at - "
                            + "usageLine, parkedUsage and the banner's own tail all compare with a "
                            + "strict >, and \"it comes back at 08:00\" said at 08:00 tells nobody "
@@ -630,8 +651,11 @@ final class NowhereToGoWarningTests: XCTestCase {
         let allPast = world(["work": spent(resets: alreadyBack),
                              "personal": spent(resets: alreadyBack)],
                             eligible: ["work", "personal"])
-        XCTAssertEqual(decision(in: allPast), spentAt(nil),
-                       "and with every known reset behind us there is genuinely no hour to give")
+        XCTAssertNil(freesUp(in: allPast),
+                     "and with every known reset behind us there is genuinely no hour to give")
+        for world in [stale, onTheDot, allPast] {
+            XCTAssertEqual(decision(in: world), .hold, "a worn number whose window has reset is no limit")
+        }
     }
 
     func testAFailedWearPutsBackOnlyWhatNoPollHasContradicted() {
@@ -685,7 +709,7 @@ final class NowhereToGoWarningTests: XCTestCase {
                           + "record an ending")
         XCTAssertTrue(text.contains("lastAutoSwitchNowhere.shouldWrite(line.key)"),
                       "the journal line is deduplicated on the whole answer, not on the limit alone")
-        XCTAssertTrue(text.contains("if switchedOn { usage.poll(hatsForUsage()) }"),
+        XCTAssertTrue(text.contains("if switchedOn { usage.poll(hatsForUsage(), from: .person) }"),
                       "turning the switch on asks for a reading rather than raising the dot "
                           + "itself: a warning is an event of a poll landing")
         let forgetting = String(text[try XCTUnwrap(text.range(of: "func forgetWhatTheSwitchHasSeen")).lowerBound...])
@@ -696,13 +720,14 @@ final class NowhereToGoWarningTests: XCTestCase {
 
         let actions = sourceOf("AppDelegate+Actions.swift")
         let removing = String(actions[try XCTUnwrap(actions.range(of: "func remove(")).lowerBound...])
-        XCTAssertTrue(removing.contains("self.usage.poll(self.hatsForUsage())"),
+        XCTAssertTrue(removing.contains("self.usage.poll(self.hatsForUsage(), from: .person)"),
                       "removing a hat changes who is left to switch to, and the reason a dead end "
                           + "gives is built from exactly that list. relogin needs no such line: a "
                           + "settled sign-in already polls from main.swift, which is the moment "
                           + "the credential actually lands")
-        XCTAssertTrue(actions.contains("let takenAway = whatTheWearTakesAway()")
-            && actions.contains("self.putBackWhatTheWearTookAway(takenAway)"),
+        let handWear = sourceOf("AppDelegate+HandWear.swift")
+        XCTAssertTrue(handWear.contains("let takenAway = whatTheWearTakesAway()")
+            && handWear.contains("putBackWhatTheWearTookAway(takenAway)"),
                       "and a failed wear puts back what it took only while no poll has landed and "
                           + "the same hat is still on - an empty field cannot say which of those "
                           + "two happened")
@@ -717,7 +742,10 @@ final class NowhereToGoWarningTests: XCTestCase {
         XCTAssertTrue(sourceOf("AppDelegate+Redraw.swift")
             .contains("HatsSnapshot(autoSwitchWarning: lastAutoSwitchWarning)"),
             "the second link of the same chain: the held value reaches the snapshot here")
-        XCTAssertTrue(sourceOf("HatListView.swift").contains("snapshot.deadEndBanner(now: Date())"),
+        XCTAssertTrue(sourceOf("AppDelegate+Redraw.swift")
+            .contains("snapshot.codexAutoSwitchWarning = codexSwitch.lastWarning"),
+            "the Codex warning reaches the snapshot the same way")
+        XCTAssertTrue(sourceOf("HatListView.swift").contains("snapshot.deadEndBanner(on: tab, now: Date())"),
                       "and the third: the banner is drawn here. Every one of these lines is a "
                           + "single edit away from switching the feature off in silence, and none "
                           + "of them is reachable by a test in this project")
