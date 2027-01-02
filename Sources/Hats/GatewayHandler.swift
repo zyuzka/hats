@@ -83,17 +83,28 @@ final class GatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             credential: facts.credential,
             session: facts.session
         ) {
-            server.ledger.note(
-                path: facts.path,
-                credential: facts.credential,
-                status: 401,
-                session: facts.session
-            )
-            respond(context: context, status: .unauthorized, body: GatewayErrorBody.refusal)
+            server.liveCredential.find(on: context.eventLoop) { [self] live in
+                guard context.channel.isActive, live != facts.credential else {
+                    refusal.takeBackTheRefusal()
+                    if context.channel.isActive { forward(head: head, body: body, facts: facts, context: context) }
+                    return
+                }
+                refuse(facts, context: context)
+            }
             return
         }
 
         forward(head: head, body: body, facts: facts, context: context)
+    }
+
+    private func refuse(_ facts: GatewayRequestFacts, context: ChannelHandlerContext) {
+        server.ledger.note(
+            path: facts.path,
+            credential: facts.credential,
+            status: 401,
+            session: facts.session
+        )
+        respond(context: context, status: .unauthorized, body: GatewayErrorBody.refusal)
     }
 
     private func forward(

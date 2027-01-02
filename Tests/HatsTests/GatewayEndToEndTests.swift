@@ -45,6 +45,7 @@ final class GatewayEndToEndTests: XCTestCase {
             usageSink: nil,
             upstream: URL(string: "http://127.0.0.1:\(upstream.port)")!,
             accountReader: { [weak self] in self?.account },
+            liveCredential: GatewayLiveCredential(read: { nil }),
             sessionsReader: { [weak self] in
                 guard let bound = self?.gateway?.boundPort else { return nil }
                 return [
