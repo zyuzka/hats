@@ -18,6 +18,7 @@ import {
   isMarkerShape,
   isMemoryLinkNote,
   isNoteCandidate,
+  isStepsApproval,
   isStepsCommand,
   hasStepsArgument,
 } from './thresholds.js'
@@ -56,7 +57,7 @@ const isReadableStepsCall = call =>
   !hasStepsArgument(call.command)
 
 export const recordStepsOutput = (turn, call) => {
-  if (!isStepsCommand(call.command)) return
+  if (!isStepsCommand(call.command) || isStepsApproval(call.command)) return
   turn.steps.push(isReadableStepsCall(call) ? findStepsOutcome(call.out.result?.stdout ?? call.out.text) : 'unread')
 }
 

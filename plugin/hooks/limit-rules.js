@@ -21,6 +21,7 @@ const HATS_HOSTS = [
 ]
 export const EPISODE_MS = 60 * 60 * 1000
 export const ALIVE_MS = 15 * 60 * 1000
+export const USAGE_TERM_MS = 24 * 60 * 60 * 1000
 export const WHY = {
   no_hat: 'Hats has no other hat to switch to',
   auto_switch_off: 'Hats does not change hats by itself (auto-switch is off)',
@@ -188,6 +189,8 @@ export const findHatUsage = text => {
 }
 
 export const isUnderHats = (usage, cell) => usage.worn !== null && usage.service !== null && usage.service === cell
+
+export const isUsageOutdated = (usage, now) => now - usage.aliveMs > USAGE_TERM_MS
 
 export const findWhy = (usage, kind, now) => {
   if (now - usage.aliveMs > ALIVE_MS) return 'hats_not_running'

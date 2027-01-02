@@ -126,6 +126,9 @@ enum CodexPluginSteps {
         let reading = findReading(of: target, in: world)
         if case .unknown(let reason) = reading.face { return .refused(reason, reading.face) }
         guard let commands = getCommands(action, reading: reading, own: own) else { return .settled(reading.face) }
+        if action == .install, case .failure(let refusal) = SessionHandoffPython.findForANewShell(in: world) {
+            return .refused(SessionHandoffCopy.getText(refusal), reading.face)
+        }
         let plan = CodexPluginPlan(
             action: action,
             target: target,

@@ -42,6 +42,7 @@ import {
   isNoteCandidate,
   isSaveDue,
   isSessionId,
+  isStepsApproval,
   isStepsCommand,
   isWarnDue,
   setArm,
@@ -518,6 +519,21 @@ describe('the output of the own steps command', () => {
     expect(hasStepsArgument(`${ROOTED}; echo -n done`)).toBe(false)
     expect(hasStepsArgument(`${ROOTED} > /tmp/-x`)).toBe(false)
     expect(hasStepsArgument(SAVE)).toBe(false)
+  })
+
+  test('is an approval with --approve, unless the same command also reads the steps', () => {
+    const approval = `${ROOTED} --approve ${'0'.repeat(64)}`
+
+    expect(isStepsApproval(approval)).toBe(true)
+    expect(isStepsApproval(`${approval} 2>&1 | tail -1`)).toBe(true)
+    expect(isStepsApproval(`${ROOTED} --cwd "/w" "--approve" ${'0'.repeat(64)}`)).toBe(true)
+    expect(isStepsApproval(`${ROOTED} --approve=${'0'.repeat(64)}`)).toBe(true)
+    expect(isStepsApproval(`${approval} && ${ROOTED}`)).toBe(false)
+    expect(isStepsApproval(`${ROOTED} --approved`)).toBe(false)
+    expect(isStepsApproval(`${ROOTED} --cwd "/w"`)).toBe(false)
+    expect(isStepsApproval(`${ROOTED}; echo --approve`)).toBe(false)
+    expect(isStepsApproval(ROOTED)).toBe(false)
+    expect(isStepsApproval(undefined)).toBe(false)
   })
 
   test('reads an after list, none, no own steps and anything else', () => {

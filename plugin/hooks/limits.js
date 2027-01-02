@@ -24,6 +24,7 @@ import {
   isLimitWarned,
   isSameEpisode,
   isUnderHats,
+  isUsageOutdated,
   setEpisode,
 } from './limit-rules.js'
 import {
@@ -141,7 +142,8 @@ export async function findLimitView($, state) {
   const known = { thresholds, drain: thresholds.drain, seen: episodes.map(item => item.kind) }
   if (!isWorthReading(episodes, getLimitLowest(thresholds))) return createView(now, known)
   const hat = await findHatUsageNow($, root)
-  const isUnder = hat !== null && isUnderHats(hat, await findCell($)) && (await isOnHatsLogin($).catch(() => false))
+  const isKnown = hat !== null && !isUsageOutdated(hat, now)
+  const isUnder = isKnown && isUnderHats(hat, await findCell($)) && (await isOnHatsLogin($).catch(() => false))
   if (!isUnder) return createView(now, { ...known, hat, isUnder: false })
   const all = episodes.map(item => ({ ...item, why: findWhy(hat, item.kind, now), worn: hat.worn }))
   const view = createView(now, { ...known, hat, isUnder: true, all, items: all.filter(item => item.why !== null) })

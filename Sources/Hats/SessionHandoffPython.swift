@@ -15,18 +15,33 @@ enum SessionHandoffPython {
         for target: SessionHandoffTarget,
         in world: PluginWorld
     ) -> Result<SessionHandoffPythonFound, SessionHandoffRefusal> {
-        let looked: Result<SessionHandoffPythonFound, SessionHandoffRefusal>
-        if let path = target.sessionPath {
-            looked = findOnPath(path, in: world)
-        } else {
-            looked = findThroughTheLoginShell(target, in: world)
-        }
+        let looked = target.sessionPath.map { findOnPath($0, in: world) }
+            ?? findThroughTheLoginShell(target.environment, in: world)
+
+        return getChecked(looked, environment: target.environment, in: world)
+    }
+
+    static func findForANewShell(in world: PluginWorld) -> Result<SessionHandoffPythonFound, SessionHandoffRefusal> {
+        let environment = world.ownEnvironment()
+
+        return getChecked(
+            findThroughTheLoginShell(environment, in: world),
+            environment: environment,
+            in: world
+        )
+    }
+
+    static func getChecked(
+        _ looked: Result<SessionHandoffPythonFound, SessionHandoffRefusal>,
+        environment: [String: String],
+        in world: PluginWorld
+    ) -> Result<SessionHandoffPythonFound, SessionHandoffRefusal> {
         guard case .success(let found) = looked else { return looked }
         guard world.isSameFile(found.path, systemPython) else { return looked }
         let check = world.run(PluginCommandLine(
             executable: xcodeSelect,
             arguments: ["-p"],
-            environment: target.environment,
+            environment: environment,
             seconds: shellSeconds
         ))
         switch check.end {
@@ -53,7 +68,7 @@ enum SessionHandoffPython {
     }
 
     static func findThroughTheLoginShell(
-        _ target: SessionHandoffTarget,
+        _ environment: [String: String],
         in world: PluginWorld
     ) -> Result<SessionHandoffPythonFound, SessionHandoffRefusal> {
         let named = world.ownEnvironment()["SHELL"] ?? ""
@@ -64,7 +79,7 @@ enum SessionHandoffPython {
                 "-lc",
                 "command -v python3",
             ],
-            environment: target.environment,
+            environment: environment,
             seconds: shellSeconds
         ))
         guard case .exited(let code) = outcome.end else {

@@ -51,6 +51,8 @@ const COMPOSER = { kind: 'composer' }
 const LOOP = { kind: 'scheduled-trigger' }
 const CHECKPOINT = '0123456789abcdef'
 const CLEAR_ONLY = ['clear']
+const APPROVE = ` --approve ${'0'.repeat(64)}`
+const APPROVED = 'approved: /w/.claude/anchor-steps.json: before 0, after 1; the next anchor command carries them out\n'
 const CALL = 'hats-test-call-the-skill'
 const CALL_THE_SKILL = {
   name: 'call-the-skill',
@@ -574,6 +576,71 @@ describe('the threshold already asked to anchor', () => {
     expect(scene.world.runs).toEqual(['hats:anchor', 'clear'])
     expect(getChains(scene).map((chain: any) => [chain.trigger, chain.outcome])).toEqual([['threshold', 'continued']])
   })
+})
+
+describe('the own steps read before the command', () => {
+  const startAfter = async (scene: any, runEarlier: () => Promise<unknown>) => {
+    const text = `да, ${WORD}`
+    await begin(scene)
+    await scene.send(text)
+    const turnId = await scene.startTurn(30, undefined, text)
+    await runEarlier()
+    await scene.callTool(30, { ...SKILL, args: WORD })
+
+    return { turnId, text }
+  }
+
+  for (const earlier of [
+    { name: 'could not be read', stdout: 'anchor-steps: boom\n' },
+    { name: 'had after-steps', stdout: 'before anchor: none\nafter anchor:\n1. [general] push\n' },
+  ]) {
+    test(`they ${earlier.name}: forgotten, the reads of the restart count`, async ($, on) => {
+      const scene = createScene($, { on })
+      const { turnId, text } = await startAfter(scene, () => scene.runSteps(earlier.stdout))
+
+      await finish(scene, turnId, getSteps(scene))
+
+      expectGoesOn(scene, text)
+    })
+  }
+
+  test('the approval and the command in one turn: cleared', async ($, on) => {
+    const scene = createScene($, { on })
+    const { turnId, text } = await startAfter(scene, () => scene.runSteps(APPROVED, APPROVE))
+
+    await finish(scene, turnId, getSteps(scene))
+
+    expectGoesOn(scene, text)
+  })
+
+  test('the approval after the command does not spoil the reads', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+
+    await finish(scene, await startTyped(scene), [() => scene.runSteps(APPROVED, APPROVE), ...getSteps(scene)])
+
+    expectGoesOn(scene, TYPED)
+  })
+
+  for (const later of [
+    { name: 'no read', steps: [] },
+    { name: 'only an approval', steps: [(scene: any) => scene.runSteps(APPROVED, APPROVE)] },
+  ]) {
+    test(`a good read before the command and ${later.name} after it: the session stays`, async ($, on) => {
+      const scene = createScene($, { on })
+      const { turnId } = await startAfter(scene, () => scene.runSteps())
+
+      await finish(scene, turnId, [
+        scene.createNote,
+        () => scene.writeNote(NOTE_TEXT),
+        scene.runSave,
+        ...later.steps.map(step => () => step(scene)),
+        async () => scene.setSnapshot(),
+      ])
+
+      expectKept(scene, KEPT.stepsUnread, 'kept-steps-unread')
+    })
+  }
 })
 
 describe('which message is the word', () => {
