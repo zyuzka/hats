@@ -3,7 +3,6 @@ import Foundation
 struct CodexRemoval: Equatable {
     let losesTheLogin: Bool
     let isSignedInToIt: Bool
-    let hasOtherHats: Bool
 
     static func of(_ hat: Account, in store: AccountStore, home: CodexHome, at now: Date) -> CodexRemoval? {
         guard hat.wornTool == .codex else { return nil }
@@ -13,8 +12,7 @@ struct CodexRemoval: Equatable {
 
         return CodexRemoval(
             losesTheLogin: isTheOnlyCopy(stored.flatMap(CodexAuth.init(data:)), besides: live),
-            isSignedInToIt: live != nil,
-            hasOtherHats: store.codexHats.contains { $0.id != hat.id }
+            isSignedInToIt: live != nil
         )
     }
 
@@ -29,7 +27,9 @@ struct CodexRemoval: Equatable {
 
 extension HatRowState {
     func canBeRemoved(among rows: [HatRowState]) -> Bool {
-        tool == .codex || (!isWearing && rows.contains { $0.tool == tool && $0.id != id })
+        let hasAnother = rows.contains { $0.tool == tool && $0.id != id }
+
+        return tool == .codex ? !isWearing || !hasAnother : !isWearing && hasAnother
     }
 }
 
@@ -44,10 +44,6 @@ extension HatsCopy {
         }
         if codex?.isSignedInToIt == true {
             text.append("Codex stays signed in to this account: Hats does not change ~/.codex/auth.json.")
-        }
-        if codex?.isSignedInToIt == true, codex?.hasOtherHats == true {
-            text.append("Until you add this account again or run codex logout, Hats cannot put another Codex "
-                + "hat on, and Codex threads that go through the gateway get an error.")
         }
 
         return HatPrompt(

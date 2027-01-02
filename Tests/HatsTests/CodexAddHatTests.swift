@@ -85,26 +85,23 @@ final class CodexAddHatTests: XCTestCase {
 
             XCTAssertEqual(
                 removal,
-                CodexRemoval(losesTheLogin: row.loses, isSignedInToIt: row.isSignedIn, hasOtherHats: false),
+                CodexRemoval(losesTheLogin: row.loses, isSignedInToIt: row.isSignedIn),
                 "case \(index)"
             )
             let text = HatsCopy.removing(hat, codex: removal).text
             XCTAssertEqual(text.contains("the only copy"), row.loses, text)
             XCTAssertEqual(text.contains("Codex stays signed in"), row.isSignedIn, text)
-            XCTAssertFalse(text.contains("codex logout"), "there is no other Codex hat to put on")
             XCTAssertEqual(live, row.live)
         }
     }
 
-    func testTheRemovalTextOfAClaudeHatIsAsBeforeAndOtherCodexHatsAreNamed() {
+    func testTheRemovalTextOfAClaudeHatIsAsBefore() {
         let claude = Account(id: "a", email: "a@example.com")
         XCTAssertNil(CodexRemoval.of(claude, in: store, home: home, at: CodexFixture.now))
         XCTAssertEqual(
             HatsCopy.removing(claude, codex: nil).text,
             "Its stored login is deleted from this Mac. You can add the hat again later."
         )
-        let worn = CodexRemoval(losesTheLogin: false, isSignedInToIt: true, hasOtherHats: true)
-        XCTAssertTrue(HatsCopy.removing(claude, codex: worn).text.contains("codex logout"))
     }
 
     func testTheRemoveButtonFollowsTheStore() {
@@ -116,8 +113,12 @@ final class CodexAddHatTests: XCTestCase {
         let worn = row("a", .claudeCode, true)
         let parked = row("b", .claudeCode, false)
         let codex = row("c", .codex, true)
+        let parkedCodex = row("d", .codex, false)
 
         XCTAssertTrue(codex.canBeRemoved(among: [worn, codex]))
+        XCTAssertFalse(codex.canBeRemoved(among: [worn, codex, parkedCodex]), "another one is put on first")
+        XCTAssertTrue(parkedCodex.canBeRemoved(among: [worn, codex, parkedCodex]))
+        XCTAssertTrue(parkedCodex.canBeRemoved(among: [worn, parkedCodex]))
         XCTAssertFalse(worn.canBeRemoved(among: [worn, parked, codex]))
         XCTAssertTrue(parked.canBeRemoved(among: [worn, parked, codex]))
         XCTAssertFalse(parked.canBeRemoved(among: [parked, codex]), "the last Claude hat stays")

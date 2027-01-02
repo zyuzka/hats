@@ -13,7 +13,9 @@ extension AccountStore {
         try requireReadableIndex()
         let hat = accounts.first(where: { $0.id == id })
         let isCodex = hat?.wornTool == .codex
-        if !isCodex {
+        if isCodex {
+            guard id != codexActiveID || codexHats.count == 1 else { throw SwitchError.cannotRemoveActive }
+        } else {
             guard id != activeID else { throw SwitchError.cannotRemoveActive }
             guard claudeHats.count > 1 else { throw SwitchError.cannotRemoveLast }
         }
