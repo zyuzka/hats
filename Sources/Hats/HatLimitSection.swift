@@ -8,8 +8,8 @@ struct HatLimitSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(HatsCopy.hatLimit)
-                .font(.system(size: 13, weight: .semibold))
+            SettingsHeading(title: HatsCopy.hatLimit, info: HatsCopy.limitThresholdsNote)
+            SettingsNote(text: HatsCopy.hatLimitShort)
             limitThreshold(
                 HatsCopy.warnAt,
                 field: .limitWarn,
@@ -32,12 +32,7 @@ struct HatLimitSection: View {
                 toggle: { next, isOn in next.setSave(isOn: isOn) },
                 step: { next, percent in next.setSave(percent) }
             )
-            Text(HatsCopy.limitThresholdsNote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 6)
     }
 
     private func changeLimits(_ body: (inout LimitThresholds) -> Void) {

@@ -17,12 +17,12 @@ struct SettingsTabs: View {
             AutoSwitchPanel(model: model, drafts: drafts)
                 .tabItem { Text("Auto-switch") }
                 .tag(SettingsTab.autoSwitch)
-            ContextThresholdsPanel(model: model, drafts: drafts)
-                .tabItem { Text("Context (beta)") }
-                .tag(SettingsTab.context)
             GatewaysPanel(model: model, drafts: drafts)
                 .tabItem { Text("Gateway") }
                 .tag(SettingsTab.gateway)
+            ContextThresholdsPanel(model: model, drafts: drafts)
+                .tabItem { Text("Context (beta)") }
+                .tag(SettingsTab.context)
         }
         .padding(14)
         .frame(width: 460, height: 456)

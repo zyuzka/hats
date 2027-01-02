@@ -16,7 +16,7 @@ struct CodexPluginRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text("Codex plugin").font(.system(size: 13))
+                Text("Plugin for Codex").font(.system(size: 13))
                 Spacer()
                 if row.isBusy {
                     ProgressView().controlSize(.small)

@@ -23,7 +23,7 @@ struct CodexSignInView: View {
             Text(model.text).font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let trouble = model.trouble {
-                Text(trouble).font(.system(size: 12)).foregroundStyle(.orange)
+                Text(trouble).font(.system(size: 12)).foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {

@@ -1,7 +1,9 @@
 import Foundation
 
 extension HatsCopy {
-    static let keepSessionsLabel = "Go on in open sessions without asking after a switch"
+    static let keepSessionsLabel = "Don't ask in open sessions after a change"
+    static let keepSessionsShort = "The conversation goes on under the new hat, also in another organization."
+    static let gatewayAdvanced = "ports, delay, shell profile, restart"
     static let keepSessionsDetail =
         "Claude Code asks before an open session goes on under another account, and stops until you answer. With "
             + "this on it does not ask: the session and its whole conversation go on under the hat you wear, also "
@@ -35,6 +37,7 @@ extension HatsCopy {
             + "the gateway, or may follow an earlier setting."
     }
 
+    static let gatewayPortLabel = "Claude gateway port"
     static let codexGatewayPortLabel = "Codex gateway port"
     static let settleLabel = "Settle"
 
@@ -52,8 +55,8 @@ extension HatsCopy {
     }
 
     static func followsASwitch(settleSeconds: Int) -> String {
-        guard settleSeconds > 0 else { return "at its next request after a switch" }
-        return "at its first request \(settleSeconds) s after a switch, about \(settleSeconds + 10) s in practice"
+        guard settleSeconds > 0 else { return "at the latest at its next request after a switch" }
+        return "at the latest at its first request \(settleSeconds) s after a switch"
     }
 
     static func gatewayRunDetail(_ status: GatewayProcess.Status, settleSeconds: Int) -> String {
@@ -61,15 +64,15 @@ extension HatsCopy {
         case .running:
             return "serving — a session started through it moves "
                 + followsASwitch(settleSeconds: settleSeconds)
-        case .notRunning: return "off — hats change at the next renewal"
+        case .notRunning: return "off — a session of an older Claude Code changes hats only at its next token renewal"
         case .failed(let reason): return "could not start: \(reason)"
         }
     }
 
     static func whenSessionsChangeHats(settleSeconds: Int) -> String {
-        "Sessions started through the gateway change "
+        "Newer versions of Claude Code change within seconds. A session started through the gateway changes "
             + followsASwitch(settleSeconds: settleSeconds)
-            + "; every other session at its next token renewal."
+            + ", every other session at its next token renewal."
     }
 
     static func getRangeRefusal(_ field: PlainSettingsField) -> String {
@@ -152,7 +155,7 @@ extension HatsCopy {
     static func gateway(_ status: GatewayProcess.Status) -> String {
         switch status {
         case .running: return "Gateway on \(GatewayProcess.port)"
-        case .notRunning: return "Gateway is off — hats change at the next renewal"
+        case .notRunning: return "Gateway is off — sessions may change hats late"
         case .failed(let reason): return "Gateway could not start: \(reason)"
         }
     }

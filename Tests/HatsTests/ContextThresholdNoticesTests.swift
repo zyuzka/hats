@@ -58,8 +58,8 @@ final class ContextThresholdNoticesTests: XCTestCase {
 
     func testTheTextsOfTheContextTab() {
         XCTAssertEqual(HatsCopy.warnAt, "Warn at")
-        XCTAssertEqual(HatsCopy.anchorAt, "Anchor at")
-        XCTAssertEqual(HatsCopy.afterAnchoring, "After anchoring")
+        XCTAssertEqual(HatsCopy.anchorAt, "Save a resume note at")
+        XCTAssertEqual(HatsCopy.afterAnchoring, "Then")
         XCTAssertEqual(AfterSave.allCases.map(HatsCopy.getAfterSaveTitle), [
             "Only tell me",
             "Tell me and offer /clear",

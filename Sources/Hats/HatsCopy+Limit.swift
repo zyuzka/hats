@@ -1,7 +1,8 @@
 import Foundation
 
 extension HatsCopy {
-    static let hatLimit = "Hat limit"
+    static let hatLimit = "When the hat reaches its limit"
+    static let hatLimitShort = "Only when Hats does not change the hat by itself."
     static let limitThresholdsNote =
         "Acts when Hats will not switch the worn hat away from that limit: no other hat is free, auto-switch is off, "
             + "or its switch threshold is off. Sessions on the worn hat are told, and anchor at the end of a turn."

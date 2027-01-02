@@ -30,8 +30,8 @@ final class TypedNumberTests: XCTestCase {
         let (decision, reason) = decide("55", current: 70, bounds: window(60, 70).getSaveBounds())
 
         XCTAssertEqual(decision, .refuse(.belowLower))
-        XCTAssertEqual(reason, "above Warn at 60%")
-        XCTAssertEqual(decide("70", current: 60, bounds: window(60, 70).getWarnBounds()).1, "below Anchor at 70%")
+        XCTAssertEqual(reason, "above “Warn at 60%”")
+        XCTAssertEqual(decide("70", current: 60, bounds: window(60, 70).getWarnBounds()).1, "below “Save a resume note at 70%”")
     }
 
     func testWithTheOtherThresholdOffTheRangeIsNamedWithoutIt() {
@@ -50,7 +50,7 @@ final class TypedNumberTests: XCTestCase {
         let bounds = window(10, 11).getWarnBounds()
 
         XCTAssertEqual(decide("9", current: 10, bounds: bounds).1, "from 10% to 10%")
-        XCTAssertEqual(decide("11", current: 10, bounds: bounds).1, "below Anchor at 11%")
+        XCTAssertEqual(decide("11", current: 10, bounds: bounds).1, "below “Save a resume note at 11%”")
         XCTAssertEqual(decide("10", current: 10, bounds: bounds).0, .silent)
     }
 
@@ -66,7 +66,7 @@ final class TypedNumberTests: XCTestCase {
 
         XCTAssertNil(Int(digits), "the case only exists while the text does not fit an Int")
         XCTAssertEqual(decide(digits, current: 90, bounds: autoSwitch).0, .refuse(.aboveUpper))
-        XCTAssertEqual(decide(digits, current: 60, bounds: window(60, 70).getWarnBounds()).1, "below Anchor at 70%")
+        XCTAssertEqual(decide(digits, current: 60, bounds: window(60, 70).getWarnBounds()).1, "below “Save a resume note at 70%”")
         XCTAssertEqual(decide("-" + digits, current: 90, bounds: autoSwitch).0, .refuse(.belowLower))
     }
 
@@ -87,7 +87,7 @@ final class TypedNumberTests: XCTestCase {
     }
 
     func testTheFieldShowsTheRefusalOverTheNoteAndAppliesOnlyANewUsableNumber() {
-        let note = "Warn at 95% leaves no room above it: lower Warn at first"
+        let note = "“Warn at 95%” leaves no room above it: lower it first"
         let state = { (text: String, current: Int?) in
             TypedNumber.getPercentFieldState(text, current: current, bounds: self.autoSwitch, note: note)
         }

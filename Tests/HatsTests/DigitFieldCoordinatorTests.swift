@@ -12,7 +12,7 @@ final class DigitFieldCoordinatorTests: XCTestCase {
         let field = DigitField(
             text: "70",
             placeholder: "70",
-            label: "Anchor at",
+            label: "Save a resume note at",
             change: { calls.all.append("change \($0)") },
             submit: { calls.all.append("submit") },
             cancel: { calls.all.append("cancel") }

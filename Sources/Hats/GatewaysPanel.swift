@@ -11,14 +11,23 @@ struct GatewaysPanel: View {
                 GatewayPanel(model: model, drafts: drafts)
                 Divider().padding(.horizontal, 14).padding(.vertical, 6)
                 title(Tool.codex)
-                CodexGatewayPanel(model: model, drafts: drafts)
+                CodexGatewayPanel(model: model)
+                Divider().padding(.horizontal, 14).padding(.vertical, 6)
+                SettingsAdvanced(
+                    summary: HatsCopy.gatewayAdvanced,
+                    needsAttention: GatewayAdvancedRows.needsAttention(model.snapshot, drafts: drafts)
+                ) {
+                    GatewayAdvancedRows(model: model, drafts: drafts).padding(.horizontal, -14)
+                    CodexPortRow(model: model, drafts: drafts).padding(.horizontal, -14)
+                }
+                .padding(.horizontal, 14)
             }
             .padding(.vertical, 8)
         }
     }
 
     private func title(_ tool: Tool) -> some View {
-        Text(tool.displayName).font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary).padding(.horizontal, 14).padding(.top, 2)
+        SettingsHeading(title: tool.displayName)
+            .padding(.horizontal, 14).padding(.top, 2)
     }
 }

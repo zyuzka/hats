@@ -9,11 +9,11 @@ extension HatsCopy {
 
     static func getCodexWindowNote(savePercent: Int?, window: Int) -> String {
         guard let savePercent else {
-            return "With Anchor at off, " + codexOwnLimit + codexWindowForEveryModel + codexNewValueScope
+            return "With “Save a resume note at” off, " + codexOwnLimit + codexWindowForEveryModel + codexNewValueScope
         }
         guard !CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else {
             let tokens = CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)
-            return "With this window and Anchor at \(savePercent)%, the save point is \(tokens) tokens, "
+            return "With this window and “Save a resume note at \(savePercent)%”, the save point is \(tokens) tokens, "
                 + "not above \(CodexCompactLimit.lowestSaveTokens), so Hats writes no percent line. "
                 + codexOwnLimit + codexNewValueScope
         }
@@ -21,6 +21,13 @@ extension HatsCopy {
         return "Codex compacts after a turn at \(savePercent)% of the running model's usable window. "
             + "Inside a long turn it compacts at its own limit, 90% of that model's window. "
             + codexWindowForEveryModel + codexNewValueScope
+    }
+
+    static func getCodexPercentWarning(savePercent: Int?, window: Int) -> String? {
+        guard let savePercent, CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else { return nil }
+        let tokens = CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)
+
+        return "Codex compacts at its own limit, not at \(savePercent)%: \(tokens) tokens is too low for it."
     }
 
     static let codexOverridesShown = 3

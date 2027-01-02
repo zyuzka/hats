@@ -72,7 +72,7 @@ final class HatsSnapshotTests: XCTestCase {
         let rows = LiveSessionRow.rows(sessions: live, wearingTitle: "Work", gateway: facts(current: 8787),
                                        horizon: "at its next token renewal")
         XCTAssertEqual(rows.map(\.moves), [
-            "through the gateway — at its first request 35 s after a switch, about 45 s in practice",
+            "through the gateway — at the latest at its first request 35 s after a switch",
             "direct — at its next token renewal",
             "points at http://127.0.0.1:8786 — not this gateway",
             "unknown — its environment could not be read",
@@ -102,7 +102,7 @@ final class HatsSnapshotTests: XCTestCase {
         XCTAssertEqual(rows.map(\.moves), [
             "through the gateway on the port it started with, still served — that listener "
                 + "closes once no session needs it",
-            "through the gateway — at its first request 35 s after a switch, about 45 s in practice",
+            "through the gateway — at the latest at its first request 35 s after a switch",
         ], "a port change keeps the old listener alive, so a session on it is going through us; "
             + "calling it 'not this gateway' is the report contradicting the feature")
         XCTAssertEqual(rows.map(\.wearing), ["Work", "Work"],
@@ -141,7 +141,7 @@ final class HatsSnapshotTests: XCTestCase {
         let live = [Session(pid: 1, elapsed: "1m", isInteractive: true, route: .pointedAt("http://127.0.0.1:9000"))]
         let onNine = LiveSessionRow.rows(sessions: live, wearingTitle: "Work", gateway: facts(current: 9000),
                                          horizon: "")
-        XCTAssertEqual(onNine.first?.moves, "through the gateway — at its first request 35 s after a switch, about 45 s in practice")
+        XCTAssertEqual(onNine.first?.moves, "through the gateway — at the latest at its first request 35 s after a switch")
         let onDefault = LiveSessionRow.rows(sessions: live, wearingTitle: "Work", gateway: facts(current: 8787),
                                             horizon: "")
         XCTAssertEqual(onDefault.first?.moves, "points at http://127.0.0.1:9000 — not this gateway")

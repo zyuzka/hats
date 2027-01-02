@@ -87,7 +87,7 @@ struct HatFormView: View {
         } label: {
             Text(text)
                 .font(.system(size: 11))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.warning)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -185,7 +185,7 @@ final class ClickOnTheWornHatTests: OffMainCase {
         let text = try String(contentsOf: source, encoding: .utf8)
         let tapped = try XCTUnwrap(text.components(separatedBy: "private func tapped() {").last)
 
-        XCTAssertTrue(text.contains(".onTapGesture(perform: tapped)"))
+        XCTAssertTrue(text.contains("Button(action: tapped)"))
         XCTAssertTrue(tapped.contains("guard !isChanging else { return }\n        switch row.click {"))
         XCTAssertTrue(tapped.contains("case .wear: onWear()"))
         XCTAssertFalse(tapped.contains("isWearing"), "only the click of the row decides")

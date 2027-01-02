@@ -5,19 +5,15 @@ struct KeepSessionsRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Toggle(isOn: Binding(
+            SettingsSwitch(title: HatsCopy.keepSessionsLabel, info: HatsCopy.keepSessionsDetail, isOn: Binding(
                 get: { model.snapshot.settings.keepsSessionsOnAccountChange },
                 set: { model.actions?.setKeepsSessionsOnAccountChange($0) }
-            )) { Text(HatsCopy.keepSessionsLabel).font(.system(size: 13)) }
-            .toggleStyle(.switch)
-            Text(HatsCopy.keepSessionsDetail)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ))
+            SettingsNote(text: HatsCopy.keepSessionsShort)
             ForEach(HatsCopy.getKeepSessionsWarnings(model.snapshot), id: \.self) { warning in
                 Text(warning)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

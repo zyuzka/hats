@@ -32,7 +32,7 @@ struct SignInView: View {
             if let trouble = model.trouble {
                 Text(trouble)
                     .font(.system(size: 12))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             output

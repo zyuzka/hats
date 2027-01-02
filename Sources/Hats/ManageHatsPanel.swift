@@ -50,7 +50,7 @@ struct ManageHatsPanel: View {
                     }
                     Spacer()
                     if let blocker = row.blocker {
-                        Text(blocker).font(.system(size: 11)).foregroundStyle(Color.orange)
+                        Text(blocker).font(.system(size: 11)).foregroundStyle(Color.warning)
                     }
                     Text(open == row.id ? "⌄" : "›").foregroundStyle(.secondary)
                 }
@@ -77,7 +77,7 @@ struct ManageHatsPanel: View {
             if let trouble = row.identityTrouble {
                 Text(trouble)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             buttons(row)

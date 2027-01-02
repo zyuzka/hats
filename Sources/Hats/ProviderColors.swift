@@ -1,8 +1,10 @@
 import AppKit
+import SwiftUI
 
 enum ProviderColors {
     static let claude = dynamic(light: 0xD97757, dark: 0xE8957A)
     static let codex = dynamic(light: 0x5C6370, dark: 0x9AA1AD)
+    static let warning = dynamic(light: 0xA34700, dark: 0xFF9F0A)
     static let vacation = dynamic(light: 0xC2255C, dark: 0xE64980)
 
     static func dynamic(light: UInt32, dark: UInt32) -> NSColor {
@@ -20,6 +22,10 @@ enum ProviderColors {
             alpha: 1
         )
     }
+}
+
+extension Color {
+    static let warning = Color(nsColor: ProviderColors.warning)
 }
 
 extension Tool {

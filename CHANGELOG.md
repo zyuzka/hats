@@ -32,6 +32,13 @@ what it shipped is folded into the single entry below, and public numbering star
   the new login by themselves within seconds; the 401 then made them renew a good login, and the renewal could end the login
   another session was using. Now the gateway looks at the login in use first, and only a session that carries another one gets
   the 401.
+- **Settings are shorter.** The Gateway tab shows what you change often; ports, the delay and the shell profile are under
+  **Advanced**, which opens by itself when something in it needs you. Long explanations are behind an ⓘ button.
+- **The menu works from the keyboard and with VoiceOver.** With keyboard navigation turned on in System Settings, Tab reaches
+  the hats and the buttons below them, and Space puts a hat on. VoiceOver reads the percent of a usage bar.
+- **Warnings are easier to read in the light appearance,** and a long address stays on one line.
+- **The texts about a change of hat say what happens now.** Newer versions of Claude Code follow within seconds; the time of the
+  gateway and the token renewal are the latest moment.
 - **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
   log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
 - **A change of hat that was cut off halfway is shown and can be put right.** When Hats stopped between the two writes of a
@@ -229,8 +236,8 @@ what it shipped is folded into the single entry below, and public numbering star
   port. Hats rewrites its block in your shell profile at the next start. A block that you pasted elsewhere with
   **Copy variables** stays as it was: copy it again.
 - **Open sessions can go on after a switch without a question.** Since 2.1.333 Claude Code stops an open session
-  after a change of account and asks whether to go on. The Gateway settings have a new switch, **Go on in open
-  sessions without asking after a switch**, off by default. With it on, the block of Hats in your shell profile
+  after a change of account and asks whether to go on. The Gateway settings have a new switch, **Don't ask in
+  open sessions after a change**, off by default. With it on, the block of Hats in your shell profile
   also sets `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`: a session started through the gateway from a new shell goes
   on under the hat you wear, with its whole conversation, also when that hat is of another organization. There Claude
   cannot use its earlier thinking, the next answer can use more, and Anthropic can refuse the conversation; the README
@@ -260,9 +267,9 @@ what it shipped is folded into the single entry below, and public numbering star
 - **A number in Settings applies itself, like a checkbox.** The **Apply** button under the tabs is gone.
   A number you type is written when you press Enter or leave the field: click another number field, press Tab,
   switch tabs or close the window. A number that cannot be used stays in the field with its reason,
-  and Esc brings back the stored one. A pair of thresholds (**Warn at** and **Anchor at**, on the Context
-  tab and under **Hat limit**) is checked against the stored neighbour: to move both up, change
-  **Anchor at** first; to move both down, change **Warn at** first. If the other field of the pair already
+  and Esc brings back the stored one. A pair of thresholds (**Warn at** and **Save a resume note at**, on the Context
+  tab and under **When the hat reaches its limit**) is checked against the stored neighbour: to move both up, change
+  **Save a resume note at** first; to move both down, change **Warn at** first. If the other field of the pair already
   holds a number that the new value makes usable, it is written too. Closing the window with a number
   still not written asks to discard it and says which field and why.
 - **The General tab of Settings scrolls.** A long line, such as an error about the Codex plugin, no longer
@@ -370,7 +377,7 @@ what it shipped is folded into the single entry below, and public numbering star
   A note that your own steps write is not changed. These are requests to the model, not a lock.
 - **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
   `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
-  the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
+  the window and with any choice of **Then**. What you add to the command, such as «перезапуск, then prepare the
   release», reaches the cleared session word for word, and it starts with that. A question you had not answered is asked
   again. Only your own message clears: when the model, a `/loop` or another session starts the command, the session is only
   saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.

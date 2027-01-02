@@ -16,7 +16,7 @@ struct SessionHandoffRowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text("Session handoff").font(.system(size: 13))
+                Text("Plugin for Claude Code").font(.system(size: 13))
                 Spacer()
                 if row.isBusy {
                     ProgressView().controlSize(.small)

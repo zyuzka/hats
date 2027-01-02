@@ -21,7 +21,7 @@ struct PercentField<Leading: View>: View {
                 }
             }
             if let reason = state.reason {
-                Text(reason).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
         }
     }
