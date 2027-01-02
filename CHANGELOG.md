@@ -27,6 +27,10 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ### Changes to what you know from 0.4.1
 
+- **The gateway leaves a session alone that already moved to the new hat.** After a change of hat the gateway answered one
+  request of every open session with a 401, so that the session reads its login again. Newer versions of Claude Code take
+  the new login by themselves within seconds; the 401 then made them renew a good login, and the renewal could end the login
+  another session was using. Now only a session that still carries the old login, or one the gateway cannot place, gets it.
 - **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
   log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
 - **A change of hat that was cut off halfway is shown and can be put right.** When Hats stopped between the two writes of a

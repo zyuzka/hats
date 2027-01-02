@@ -120,11 +120,12 @@ final class GatewayRefusalTests: XCTestCase {
     func testANewSwitchMovesTheSameSessionAgain() {
         let (refusal, dial) = armed()
         _ = refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa", session: "S1")
+        _ = refusal.shouldRefuse(path: "/v1/messages", credential: "bbbbbbbb", session: "S1")
 
         refusal.hasSwitched(to: "a@x.co")
         dial.advance(settle + 1)
 
-        XCTAssertTrue(refusal.shouldRefuse(path: "/v1/messages", credential: "dddddddd",
+        XCTAssertTrue(refusal.shouldRefuse(path: "/v1/messages", credential: "bbbbbbbb",
                                          session: "S1"))
     }
 

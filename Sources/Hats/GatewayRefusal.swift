@@ -12,6 +12,7 @@ final class GatewayRefusal {
     private var switchedTo: String?
     private var moved: Set<String> = []
     private var movedInArrivalOrder: [String] = []
+    private var seen = SeenCredentials(limit: GatewayRefusal.sessionsRemembered)
     private var refusalCount = 0
     private var clock: () -> Date
 
@@ -62,6 +63,7 @@ final class GatewayRefusal {
         account = current
         switchedTo = current
         switchSeenAt = clock()
+        seen.noteTheSwitch(to: current, at: clock())
         moved = []
         movedInArrivalOrder = []
         return true
@@ -71,10 +73,16 @@ final class GatewayRefusal {
         let key = Self.sessionKey(session)
         lock.lock()
         defer { lock.unlock() }
-        guard let seenAt = switchSeenAt else { return false }
-        guard GatewayPaths.isInference(path), credential != GatewayCredential.none else {
+        guard credential != GatewayCredential.none else { return false }
+        guard let seenAt = switchSeenAt else {
+            seen.noteBeforeAnySwitch(credential, session: key, account: account, at: clock())
             return false
         }
+        guard !seen.isOfTheWornAccount(credential, session: key, account: account, at: clock()) else {
+            if key != Self.unidentifiedSession, !moved.contains(key) { remember(key) }
+            return false
+        }
+        guard GatewayPaths.isInference(path) else { return false }
         guard clock().timeIntervalSince(seenAt) >= settle else { return false }
         guard !moved.contains(key) else { return false }
         remember(key)
