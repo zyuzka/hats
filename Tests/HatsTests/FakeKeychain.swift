@@ -2,32 +2,32 @@ import Foundation
 @testable import Hats
 
 final class FakeKeychain {
-    var contents: [String: Data]
+    @Guarded var contents: [String: Data]
     let silence = KeychainSilence()
-    var clock: () -> Date = Date.init
-    var silentReads: Set<String> = []
-    var readFailures: Set<String> = []
-    var failsRead: (String) -> Bool = { _ in false }
-    var failReadsAfter: Int?
-    var writeFailures: Set<String> = []
-    var silentWriteLeaves: [String: Data] = [:]
-    var deleteFailures: Set<String> = []
-    var failsDelete: (String) -> Bool = { _ in false }
-    var swallowsWrites = false
-    var limitsTheLiveWrite = false
-    var swallowsDeletes = false
-    var listFailure: Error?
+    @Guarded var clock: () -> Date = Date.init
+    @Guarded var silentReads: Set<String> = []
+    @Guarded var readFailures: Set<String> = []
+    @Guarded var failsRead: (String) -> Bool = { _ in false }
+    @Guarded var failReadsAfter: Int? = nil
+    @Guarded var writeFailures: Set<String> = []
+    @Guarded var silentWriteLeaves: [String: Data] = [:]
+    @Guarded var deleteFailures: Set<String> = []
+    @Guarded var failsDelete: (String) -> Bool = { _ in false }
+    @Guarded var swallowsWrites = false
+    @Guarded var limitsTheLiveWrite = false
+    @Guarded var swallowsDeletes = false
+    @Guarded var listFailure: Error? = nil
 
-    var whenRead: (String) -> Void = { _ in }
-    var whenWritten: (String) -> Void = { _ in }
+    @Guarded var whenRead: (String) -> Void = { _ in }
+    @Guarded var whenWritten: (String) -> Void = { _ in }
 
-    var reads: [String] = []
-    var writes: [(service: String, data: Data)] = []
-    var deletes: [String] = []
+    @Guarded var reads: [String] = []
+    @Guarded var writes: [(service: String, data: Data)] = []
+    @Guarded var deletes: [String] = []
 
-    private var readCounts: [String: Int] = [:]
+    @Guarded private var readCounts: [String: Int] = [:]
 
-    init(_ contents: [String: Data] = [:]) { self.contents = contents }
+    init(_ contents: [String: Data] = [:]) { _contents = Guarded(wrappedValue: contents) }
 
     func world() -> KeychainWorld {
         KeychainWorld(

@@ -78,9 +78,9 @@ enum CodexFixture {
 }
 
 final class FakeCodexServer {
-    var answers: [(status: Int, body: Data?)] = []
-    var sent: [URLRequest] = []
-    var duringSend: () -> Void = {}
+    @Guarded var answers: [(status: Int, body: Data?)] = []
+    @Guarded var sent: [URLRequest] = []
+    @Guarded var duringSend: () -> Void = {}
 
     var sentRefreshTokens: [String] {
         sent.compactMap { request in

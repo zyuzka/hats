@@ -166,19 +166,19 @@ final class ShellProbeTests: XCTestCase {
         XCTAssertEqual(try exported(from: block(for: catchAll.port)), Self.unset,
                        "a stranger answering 200 to every path is the case a status-code check misses")
 
-        var questions: [String] = []
-        var heard = ""
+        let questions = Locked<[String]>([])
+        let heard = Locked("")
         let replayer = try listener { request in
-            questions.append(request.path)
-            return .fixed(status: 200, headers: [:], body: heard)
+            questions.mutate { $0.append(request.path) }
+            return .fixed(status: 200, headers: [:], body: heard.value)
         }
         defer { replayer.stop() }
         XCTAssertEqual(try exported(from: block(for: replayer.port)), Self.unset)
-        let first = try XCTUnwrap(questions.first.flatMap(GatewayCheck.findNonce))
-        heard = GatewayCheck.ofThisLaunch.getAnswer(to: first, port: replayer.port)
+        let first = try XCTUnwrap(questions.value.first.flatMap(GatewayCheck.findNonce))
+        heard.value = GatewayCheck.ofThisLaunch.getAnswer(to: first, port: replayer.port)
         XCTAssertEqual(try exported(from: block(for: replayer.port)), Self.unset,
                        "the right answer to the last question does not fit the next one")
-        XCTAssertEqual(Set(questions).count, 2)
+        XCTAssertEqual(Set(questions.value).count, 2)
 
         let hats = GatewayServer(port: 0, refusal: nil, usageSink: nil)
         try hats.start()
