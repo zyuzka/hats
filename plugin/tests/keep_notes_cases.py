@@ -132,6 +132,9 @@ class World:
 
     def popen(self, *args, stdin="", code=None, **extra):
         command = [sys.executable, "-I", "-B", os.path.join(HOOKS, "handoff.py"), *args]
+        # The real 0.5 s of the removal ran out on a busy machine. What is run through code sets its own time.
+        if not code:
+            extra = dict({"HANDOFF_TEST_CLEAN_BUDGET": "30"}, **extra)
         if code:
             command = [sys.executable, "-I", "-B", "-c", code, HOOKS, *args]
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -572,7 +575,8 @@ def case_order_and_limit_of_time():
         os.mkdir(tools)
         world.put(os.path.join(tools, "ps"), "#!/bin/sh\nsleep 5\n")
         os.chmod(os.path.join(tools, "ps"), 0o755)
-        check_kept("a slow ps", world, note, "unknown-process", PATH=tools + ":" + os.environ["PATH"])
+        check_kept("a slow ps", world, note, "unknown-process", PATH=tools + ":" + os.environ["PATH"],
+                   HANDOFF_TEST_CLEAN_BUDGET="0.5")
         check("a slow ps: the removal stops at 0.5 s", 200 <= world.log().get("ms", 0) <= 1200, world.log())
 
 
