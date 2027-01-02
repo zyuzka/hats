@@ -32,8 +32,10 @@ struct HatListView: View {
             Text("Wearing now").font(.system(size: 11)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(snapshot.headerTitle(on: tab)).font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 if let wearing = snapshot.wearing(on: tab), wearing.title != wearing.address {
                     Text(wearing.address).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).help(wearing.address)
                 }
             }
         }
@@ -109,7 +111,8 @@ struct HatListView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusable(false)
+        .focusable(KeyboardNavigation.isOn)
+        .accessibilityLabel(help)
         .help(help)
     }
 
@@ -130,10 +133,10 @@ struct HatListView: View {
                 }
             }
             .buttonStyle(.plain)
-            .focusable(false)
+            .focusable(KeyboardNavigation.isOn)
             HStack {
                 Text(HatsCopy.gateway(snapshot.gateway)).font(.system(size: 11))
-                    .foregroundStyle(snapshot.gateway.isServing ? .secondary : Color.orange)
+                    .foregroundStyle(snapshot.gateway.isServing ? .secondary : Color.warning)
                 Spacer()
                 footerButton("plus", help: "Add hat…") { model.actions?.addHat(for: tab) }
                     .keyboardShortcut("n", modifiers: .command)

@@ -29,7 +29,7 @@ struct CodexWindowRow: View {
             }
             .controlSize(.small)
             if let reason = state.reason {
-                Text(reason).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
             Text(HatsCopy.getCodexWindowNote(
                 savePercent: settings.contextThresholds.savePercent,
@@ -41,7 +41,7 @@ struct CodexWindowRow: View {
             if let warning = HatsCopy.getCodexWindowOverrideWarning(model.snapshot.codexWindowOverrides) {
                 Text(warning)
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

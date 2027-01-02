@@ -39,7 +39,7 @@ struct ContextThresholdsPanel: View {
             if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
                 Text(warning)
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Color.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(HatsCopy.contextThresholdsNote)

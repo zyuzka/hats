@@ -35,6 +35,8 @@ struct UsageBarView: View {
                 .frame(width: Self.resetsColumnWidth, alignment: .leading)
         }
         .frame(height: 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(bar.spoken)
     }
 
     @ViewBuilder private var track: some View {

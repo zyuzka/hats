@@ -51,7 +51,7 @@ struct KeepNotesRow: View {
     private func warning(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 11))
-            .foregroundStyle(Color.orange)
+            .foregroundStyle(Color.warning)
             .fixedSize(horizontal: false, vertical: true)
     }
 

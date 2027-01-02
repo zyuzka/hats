@@ -21,7 +21,7 @@ struct CodexGatewayPanel: View {
                 .disabled(!face.hasCodexHats)
                 Text(HatsCopy.codexGatewayRunDetail(face.status, hasCodexHats: face.hasCodexHats))
                     .font(.system(size: 11))
-                    .foregroundStyle(isAProblem ? Color.orange : .secondary)
+                    .foregroundStyle(isAProblem ? Color.warning : .secondary)
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
@@ -38,16 +38,16 @@ struct CodexGatewayPanel: View {
                 }
                 .controlSize(.small)
                 if let reason = portState.reason {
-                    Text(reason).font(.system(size: 11)).foregroundStyle(Color.orange)
+                    Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
                 }
             }
             if let note = face.configNote {
-                Text(note).font(.system(size: 11)).foregroundStyle(Color.orange)
+                Text(note).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
             if let account = face.staleServiceAccount {
                 Text(HatsCopy.getCodexServiceNote(account, isGatewayServing: face.status.isServing))
                     .font(.system(size: 11))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(Color.warning)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }

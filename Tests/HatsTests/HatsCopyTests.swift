@@ -356,7 +356,7 @@ final class HatsCopyTests: XCTestCase {
 
     func testTheGatewayLineIsShortWhenServingAndPlainWhenNot() {
         XCTAssertEqual(HatsCopy.gateway(.running), "Gateway on \(GatewayProcess.port)")
-        XCTAssertEqual(HatsCopy.gateway(.notRunning), "Gateway is off — hats change at the next renewal")
+        XCTAssertEqual(HatsCopy.gateway(.notRunning), "Gateway is off — sessions may change hats late")
         XCTAssertEqual(HatsCopy.gateway(.failed("the port could not be bound")),
                        "Gateway could not start: the port could not be bound")
     }

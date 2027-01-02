@@ -22,7 +22,7 @@ struct CodexAllowedPairsList: View {
             }
         }
         if let reason = snapshot.settingsNotSaved {
-            Text(HatsCopy.getCodexPairsNotSaved(reason)).font(.system(size: 11)).foregroundStyle(Color.orange)
+            Text(HatsCopy.getCodexPairsNotSaved(reason)).font(.system(size: 11)).foregroundStyle(Color.warning)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

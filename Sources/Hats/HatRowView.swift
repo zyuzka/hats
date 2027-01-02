@@ -14,7 +14,10 @@ struct HatRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            main
+            Button(action: tapped) { main.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .focusable(KeyboardNavigation.isOn && row.click != .nothing)
+                .accessibilityHint(hint)
             if showsBlocker, let blocker = row.blocker { blockerRow(blocker) }
         }
         .background(
@@ -23,8 +26,14 @@ struct HatRowView: View {
         )
         .padding(.horizontal, 6)
         .onHover { hovering = $0 }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: tapped)
+    }
+
+    private var hint: String {
+        switch row.click {
+        case .nothing: return ""
+        case .wear: return "Puts on this hat"
+        case .showBlocker: return "Shows why this hat cannot be put on"
+        }
     }
 
     private var lit: Bool { hovering && row.click == .wear }
@@ -35,18 +44,20 @@ struct HatRowView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(row.title).font(.system(size: 13, weight: row.isWearing ? .semibold : .regular))
+                        .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                         .foregroundColor(row.isOnVacation && !lit ? Color(nsColor: ProviderColors.vacation) : nil)
                     if row.title != row.address {
                         Text(row.address).font(.system(size: 11)).foregroundStyle(secondary)
+                            .lineLimit(1).truncationMode(.middle).help(row.address)
                     }
+                    Spacer(minLength: 2)
+                    trailing.fixedSize().layoutPriority(2)
                 }
                 if row.isOnVacation {
                     Text(HatsCopy.vacationMark).font(.system(size: 11)).foregroundStyle(secondary)
                 }
                 detail
             }
-            Spacer(minLength: 8)
-            trailing
         }
         .foregroundStyle(lit ? Color.white : Color.primary)
         .padding(.vertical, 6).padding(.horizontal, 8)
@@ -82,11 +93,11 @@ struct HatRowView: View {
         } else if row.isWearing {
             Text("On now").font(.system(size: 11)).foregroundStyle(secondary)
         } else if let blocker = row.blocker {
-            Text(blocker).font(.system(size: 11)).foregroundStyle(Color.orange)
+            Text(blocker).font(.system(size: 11)).foregroundStyle(Color.warning)
         } else if lit {
             Text("click to wear").font(.system(size: 11)).foregroundStyle(secondary)
         } else if let expiry = row.expiry {
-            Text(expiry).font(.system(size: 11)).foregroundStyle(Color.orange)
+            Text(expiry).font(.system(size: 11)).foregroundStyle(Color.warning)
         }
     }
 
