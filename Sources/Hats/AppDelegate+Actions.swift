@@ -113,16 +113,28 @@ extension AppDelegate: HatsActions {
     func remove(_ id: String) {
         popover.close()
         afterThePopoverSettles { [weak self] in
-            guard let self, let hat = self.store.accounts.first(where: { $0.id == id }),
-                  HatDialogs.hasConfirmedRemoval(of: hat),
+            guard let self, let hat = self.store.accounts.first(where: { $0.id == id }) else { return }
+            if hat.wornTool == .codex { self.noticeTheWornCodexHat() }
+            let codex = CodexRemoval.of(
+                hat,
+                in: self.store,
+                home: self.codex.desk.world.home,
+                unsaved: self.codex.desk.heldIDs(),
+                at: Date()
+            )
+            guard HatDialogs.hasConfirmedRemoval(of: hat, codex: codex),
                   self.hasConfirmedLosingTheCodexGateway(by: hat) else { return }
+            let worn = self.store.codexActiveID
             do {
                 try self.store.remove(id)
+                self.codex.desk.forgetTheRemoved(id)
+                self.dropTheCodexSwitchBack(ifNoLongerWorn: worn)
                 self.settings.forgetInTheSwitches(id)
                 self.saveSettings()
                 self.redraw()
                 self.usage.poll(self.hatsForUsage(), from: .person)
             } catch {
+                self.dropTheCodexSwitchBack(ifNoLongerWorn: worn)
                 self.redraw()
                 HatDialogs.present(error, title: "Could not remove that hat")
             }

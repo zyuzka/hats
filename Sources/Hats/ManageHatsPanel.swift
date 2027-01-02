@@ -108,7 +108,7 @@ struct ManageHatsPanel: View {
             Button("Browser…") { model.actions?.chooseBrowser(row.id) }
             Spacer()
             Button("Remove") { model.actions?.remove(row.id) }
-                .disabled(row.isWearing || everyRow.filter { $0.tool == row.tool }.count < 2)
+                .disabled(!row.canBeRemoved(among: everyRow))
         }
         .controlSize(.small)
     }

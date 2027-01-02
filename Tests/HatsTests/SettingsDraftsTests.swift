@@ -388,6 +388,37 @@ final class SettingsDraftsTests: XCTestCase {
         XCTAssertEqual(drafts.drafts, [:])
     }
 
+    func testTheSavedCodexPortIsRefusedInTheClaudeFieldWithAReason() {
+        let (model, actions) = model()
+        let drafts = SettingsDrafts()
+        model.snapshot.settings.codexGatewayPort = 8789
+        let stored = model.snapshot.settings
+
+        drafts.setText("8789", of: .port, in: stored)
+        drafts.apply(.port, model)
+
+        XCTAssertEqual(drafts.getState(.port, in: stored).reason, HatsCopy.claudePortIsTheCodexOne)
+        XCTAssertEqual(actions.calls, [])
+    }
+
+    func testTheClaudePortIsRefusedInTheCodexFieldWithAReason() {
+        // Arrange
+        let (model, actions) = model()
+        let drafts = SettingsDrafts()
+        let stored = model.snapshot.settings
+
+        // Act
+        drafts.setText(String(stored.gatewayPort), of: .codexPort, in: stored)
+        drafts.apply(.codexPort, model)
+
+        // Assert
+        let state = drafts.getState(.codexPort, in: stored)
+        XCTAssertEqual(state.reason, HatsCopy.codexPortIsTheClaudeOne)
+        XCTAssertTrue(state.isRefusedDraft)
+        XCTAssertEqual(actions.calls, [])
+        XCTAssertFalse(stored.isAUsableCodexPort(stored.gatewayPort))
+    }
+
     func testARefusedCodexPortMoveKeepsOnlyTheCodexPortDraft() {
         // Arrange
         let (model, actions) = model(isPortMoved: false)

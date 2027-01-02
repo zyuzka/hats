@@ -8,6 +8,16 @@ extension AppSettings {
         portRange.contains(port)
     }
 
+    var codexPort: Int { codexGatewayPort ?? CodexGatewayPaths.getDefaultPort(besides: gatewayPort) }
+
+    func isAUsableClaudePort(_ port: Int) -> Bool {
+        Self.isAUsablePort(port) && port != codexGatewayPort
+    }
+
+    func isAUsableCodexPort(_ port: Int) -> Bool {
+        Self.isAUsablePort(port) && port != gatewayPort
+    }
+
     static func isAUsableCodexWindow(_ window: Int) -> Bool {
         CodexCompactLimit.windowRange.contains(window)
     }

@@ -41,15 +41,29 @@ final class CodexStoreIsolatedTests: XCTestCase {
         }
     }
 
-    func testTheLastHatIsCountedPerProvider() throws {
+    func testTheLastClaudeHatStaysAlsoBesideCodexHats() throws {
         let claudeA = try store.add(email: "a@example.com", browser: nil)
-        _ = try store.add(email: "b@example.com", browser: nil)
-        let only = try codex(CodexFixture.work)
+        let claudeB = try store.add(email: "b@example.com", browser: nil)
+        _ = try codex(CodexFixture.work)
 
-        XCTAssertThrowsError(try store.remove(only.id)) {
+        XCTAssertNoThrow(try store.remove(claudeA.id))
+        XCTAssertThrowsError(try store.remove(claudeB.id)) {
             guard case .cannotRemoveLast = $0 as? SwitchError else { return XCTFail("\($0)") }
         }
-        XCTAssertNoThrow(try store.remove(claudeA.id))
+    }
+
+    func testTheLastCodexHatIsRemovedWornOrParked() throws {
+        for isWorn in [true, false] {
+            let hat = try codex(CodexFixture.work)
+            if isWorn { try store.noteCodexWorn(hat.id) }
+
+            try store.remove(hat.id)
+
+            XCTAssertEqual(store.codexHats, [], "worn \(isWorn)")
+            XCTAssertNil(store.codexActiveID)
+            XCTAssertNil(keychain.contents[Slot.codexParked(hat.id)])
+            XCTAssertTrue(store.mayHoldCodexOrphans, "a renewal under way may still write the slot")
+        }
     }
 
     func testRemovingAClaudeHatLeavesTheCodexSlotsInBothOrders() throws {

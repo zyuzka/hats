@@ -28,7 +28,7 @@ struct CodexGatewayPanel: View {
                     Text("Port").font(.system(size: 13))
                     DigitField(
                         text: portState.text,
-                        placeholder: String(CodexGatewayPaths.defaultPort),
+                        placeholder: String(snapshot.settings.codexPort),
                         label: HatsCopy.codexGatewayPortLabel,
                         change: { drafts.setText($0, of: .codexPort, in: snapshot.settings) },
                         submit: { drafts.apply(.codexPort, model) },

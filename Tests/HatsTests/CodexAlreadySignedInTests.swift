@@ -34,10 +34,32 @@ final class CodexAlreadySignedInTests: XCTestCase {
         let live = CodexFixture.login(work, refresh: "r")
         try live.write(to: home.auth)
 
-        XCTAssertEqual(AppDelegate.liveLoginToAdopt(in: home, as: work.email, at: CodexFixture.now), live)
+        XCTAssertEqual(AppDelegate.liveLoginToAdopt(in: home, as: work.email, besides: [], at: CodexFixture.now), live)
         try "cli_auth_credentials_store = \"keyring\"\n".write(to: home.config, atomically: true, encoding: .utf8)
-        XCTAssertNil(AppDelegate.liveLoginToAdopt(in: home, as: work.email, at: CodexFixture.now),
+        XCTAssertNil(AppDelegate.liveLoginToAdopt(in: home, as: work.email, besides: [], at: CodexFixture.now),
                      "with a keyring store the file is not the login Codex uses")
+    }
+
+    func testTheLiveLoginOfAHatIsNotAdoptedForAnotherWorkspaceOfItsAddress() throws {
+        let home = CodexFixture.home()
+        defer { try? FileManager.default.removeItem(at: home.url) }
+        let live = CodexFixture.login(work, refresh: "r")
+        try live.write(to: home.auth)
+        var worn = Account(id: "worn", email: work.email)
+        worn.tool = .codex
+        worn.codexOwner = work.owner
+        var business = worn
+        business.codexOwner = CodexOwner(userID: work.user, accountID: "acct-business")
+
+        XCTAssertNil(
+            AppDelegate.liveLoginToAdopt(in: home, as: work.email, besides: [worn], at: CodexFixture.now),
+            "the browser has to open: the person may want another workspace"
+        )
+        XCTAssertEqual(
+            AppDelegate.liveLoginToAdopt(in: home, as: work.email, besides: [business], at: CodexFixture.now),
+            live,
+            "a hat of another workspace does not hold this login"
+        )
     }
 
     func testTheSlotOfAnAlreadySignedInHatIsTheLiveFileByteForByte() throws {

@@ -23,6 +23,10 @@ enum CodexGatewayPaths {
         "memories/trace_summarize": "POST",
     ]
 
+    static func getDefaultPort(besides claudePort: Int) -> Int {
+        claudePort == defaultPort ? defaultPort + 1 : defaultPort
+    }
+
     static func baseURL(port: Int, secret: String) -> String {
         "http://127.0.0.1:\(port)/\(secret)/codex"
     }

@@ -31,13 +31,15 @@ enum CodexUsageStep: Equatable {
     case read(token: String, accountID: String)
     case trouble(CodexUsageTrouble)
 
-    static func of(_ data: Data?, at now: Date) -> CodexUsageStep {
+    static func of(_ data: Data?, refusedRenewal: String?, at now: Date) -> CodexUsageStep {
         guard let data else { return .trouble(.notStored) }
         guard let auth = CodexAuth(data: data), let parts = auth.accessAndAccount else {
             return .trouble(.loginIncomplete)
         }
         if let expiry = auth.accessExpiry, expiry <= now {
-            return .trouble(auth.refreshToken == nil ? .needsLogin : .awaitingRenewal)
+            guard let mark = auth.renewalMark, mark != refusedRenewal else { return .trouble(.needsLogin) }
+
+            return .trouble(.awaitingRenewal)
         }
 
         return .read(token: parts.accessToken, accountID: parts.accountID)
@@ -79,7 +81,7 @@ enum CodexUsageStep: Equatable {
             return .trouble(.anotherAccountLive)
         }
 
-        return of(data, at: world.now())
+        return of(data, refusedRenewal: ticket.refusedRenewal, at: world.now())
     }
 }
 

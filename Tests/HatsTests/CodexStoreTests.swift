@@ -108,7 +108,7 @@ final class CodexStoreTests: XCTestCase {
                                                    isLive: false))
     }
 
-    func testTheWornCodexHatCannotBeRemovedAndAParkedOneTakesItsSlotAlong() throws {
+    func testTheWornCodexHatStaysBesideOthersAndAParkedOneTakesOnlyItsOwnSlotAlong() throws {
         let worn = Self.person()
         let parked = Self.person("personal")
         let wornHat = try store.addCodexHat(newHat(worn), login: CodexFixture.login(worn, refresh: "w"), isLive: true)
@@ -116,9 +116,11 @@ final class CodexStoreTests: XCTestCase {
                                               isLive: false)
 
         XCTAssertThrowsError(try store.remove(wornHat.id))
+        XCTAssertNotNil(keychain.contents[Slot.codexParked(wornHat.id)])
         try store.remove(parkedHat.id)
 
         XCTAssertNil(keychain.contents[Slot.codexParked(parkedHat.id)])
         XCTAssertNotNil(keychain.contents[Slot.codexParked(wornHat.id)])
+        XCTAssertEqual(store.codexActiveID, wornHat.id)
     }
 }

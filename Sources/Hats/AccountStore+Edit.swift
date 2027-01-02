@@ -11,24 +11,31 @@ extension AccountStore {
 
     func remove(_ id: String) throws {
         try requireReadableIndex()
-        guard id != activeID, id != codexActiveID else { throw SwitchError.cannotRemoveActive }
         let hat = accounts.first(where: { $0.id == id })
-        let sameProvider = accounts.filter { $0.wornTool == (hat?.wornTool ?? .claudeCode) }
-        guard sameProvider.count > 1 else { throw SwitchError.cannotRemoveLast }
-        let slot = hat?.wornTool == .codex ? Slot.codexParked(id) : Slot.parked(id)
+        let isCodex = hat?.wornTool == .codex
+        if isCodex {
+            guard id != codexActiveID || codexHats.count == 1 else { throw SwitchError.cannotRemoveActive }
+        } else {
+            guard id != activeID else { throw SwitchError.cannotRemoveActive }
+            guard claudeHats.count > 1 else { throw SwitchError.cannotRemoveLast }
+        }
+        let slot = isCodex ? Slot.codexParked(id) : Slot.parked(id)
         let payload: Data? = try? keychain.read(slot)
         let display = hat?.display ?? id
-        try commit { accounts, _ in accounts.removeAll { $0.id == id } }
+        try commit { accounts, codexActiveID in
+            accounts.removeAll { $0.id == id }
+            if codexActiveID == id { codexActiveID = nil }
+        }
+        if isCodex { mayHoldCodexOrphans = true }
         var deletionError: Error?
         do {
-            if hat?.wornTool == .codex {
+            if isCodex {
                 try keychain.delete(slot)
             } else {
                 try keychain.deleteParked(id: id)
             }
         } catch {
             deletionError = error
-            if hat?.wornTool == .codex { mayHoldCodexOrphans = true }
         }
         journaling("remove", HatJournalLine.removal(hat: id, payload: payload, deletionError: deletionError))
         if let deletionError {

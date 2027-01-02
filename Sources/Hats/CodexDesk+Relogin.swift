@@ -26,6 +26,7 @@ extension CodexDesk {
             if worn != nil { saveTheRelogin(pending, for: target) }
             return .success(worn)
         } catch {
+            heldFromRelogin[target.id] = pending
             Journal.log("codex.relogin.liveNotReplaced", [
                 "target": String(target.id.prefix(8)),
                 "reason": error.localizedDescription,
