@@ -5,7 +5,9 @@ extension HatsCopy {
     static let keepSessionsDetail =
         "Claude Code asks before an open session goes on under another account, and stops until you answer. With "
             + "this on it does not ask: the session and its whole conversation go on under the hat you wear, also "
-            + "one of another organization. It works for sessions started through the gateway from a new shell."
+            + "one of another organization. There Claude cannot use its earlier thinking, the next answer can be "
+            + "slower and use more, and Anthropic can refuse the conversation. "
+            + "It works for sessions started through the gateway from a new shell."
 
     static func getKeepSessionsWarnings(_ snapshot: HatsSnapshot) -> [String] {
         var warnings: [String] = []

@@ -499,6 +499,20 @@ works in sessions started through the gateway from a shell opened after you turn
 block sets it no more: shells already open, and a tmux server started from one, keep the variable until they end,
 and the same variable set by you elsewhere, such as in `settings.json`, stays.
 
+Inside one organization Claude can go on using its earlier thinking. A hat of **another organization** costs more, with this setting on or
+off:
+
+- Claude cannot use the thinking it wrote under the first organization. It is not deleted: it works again when the session
+  is back under a hat of that organization. This holds for the models that Anthropic lists in
+  [Preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking#account-bound-thinking).
+- The next answer can be slower and use more of the limit, because the prompt cache is lost and Claude thinks again.
+- Anthropic can refuse to go on with the conversation (error 403). Put a hat of the first organization back on, or start a
+  new conversation.
+
+Hats sends the conversation as it is and does not remove thinking from it. For Claude, neither a click nor auto-switch checks
+the organization, so with auto-switch and this setting both on, an open session can go to another organization without a
+question. Keep one of them off if your Claude hats are of different organizations.
+
 ## Switching by itself
 
 Off by default. Turn it on and the app puts the next hat on when the worn one crosses its limit —
