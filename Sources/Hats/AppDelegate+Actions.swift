@@ -106,7 +106,9 @@ extension AppDelegate: HatsActions {
                 guard let self else { return }
                 self.usage.poll(self.hatsForUsage(), from: .person)
             },
-            sayItCouldNotSave: { HatDialogs.present($0, title: "Could not save that change") }
+            sayItCouldNotSave: { error in
+                RunLoop.main.perform { HatDialogs.present(error, title: "Could not save that change") }
+            }
         ).apply(id, on: on, at: Date(), in: store)
     }
 
