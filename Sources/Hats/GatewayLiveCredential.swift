@@ -8,8 +8,9 @@ struct GatewayLiveCredential {
     var limit = answerLimit
 
     static func readFromKeychain() -> String? {
+        let keychain = KeychainWorld.real(osAccount: NSUserName())
         guard let configuration = try? CLIState.configurationRemembered(world: .real),
-              let login = try? KeychainWorld.real(osAccount: NSUserName()).read(configuration.credentialService) else { return nil }
+              let login = try? keychain.read(configuration.credentialService) else { return nil }
 
         return findFingerprint(in: login)
     }
