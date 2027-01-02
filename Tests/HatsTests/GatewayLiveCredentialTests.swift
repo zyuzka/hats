@@ -94,6 +94,25 @@ final class GatewayLiveCredentialTests: XCTestCase {
         XCTAssertEqual(seen.value, 2)
     }
 
+    func testASilentKeychainIsNotAskedForEveryWaitingSession() {
+        let reads = Locked(0)
+        XCTAssertEqual(ask(session: "S0", token: "old"), 200)
+        readLive.value = {
+            reads.mutate { $0 += 1 }
+            Thread.sleep(forTimeInterval: 1.5)
+            return nil
+        }
+        changeTheAccount()
+        DispatchQueue.concurrentPerform(iterations: 4) { index in
+            _ = connect(sending: "POST /v1/messages HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer old\r\n"
+                + "\(GatewayPaths.sessionHeader): W\(index)\r\nContent-Length: 2\r\n\r\n{}")?.availableData
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+
+        XCTAssertEqual(refusal.refusals, 4, "each of them got its answer in time")
+        XCTAssertEqual(reads.value, 1, "the ones that gave up waiting are not read for")
+    }
+
     func testTheLoginInUseIsReadOnlyBeforeARefusal() {
         let reads = Locked(0)
         readLive.value = {
@@ -116,5 +135,22 @@ final class GatewayLiveCredentialTests: XCTestCase {
             GatewayCredential.fingerprint("Bearer sk-one")
         )
         XCTAssertNil(GatewayLiveCredential.findFingerprint(in: Data("{}".utf8)))
+    }
+
+    private func connect(sending raw: String) -> FileHandle? {
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(gateway.boundPort ?? 0).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let isConnected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard isConnected, (try? handle.write(contentsOf: Data(raw.utf8))) != nil else { return nil }
+
+        return handle
     }
 }

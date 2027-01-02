@@ -82,10 +82,14 @@ final class GatewayRefusal {
         return true
     }
 
-    func takeBackTheRefusal() {
+    func takeBackTheRefusal(of session: String?, hasMoved: Bool) {
         lock.lock()
         defer { lock.unlock() }
         refusalCount -= 1
+        guard !hasMoved else { return }
+        let key = Self.sessionKey(session)
+        moved.remove(key)
+        movedInArrivalOrder.removeAll { $0 == key }
     }
 
     private func remember(_ key: String) {

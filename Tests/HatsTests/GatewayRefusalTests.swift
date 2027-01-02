@@ -109,6 +109,21 @@ final class GatewayRefusalTests: XCTestCase {
         XCTAssertEqual(refused.count, 1, "a loop is back: \(refused)")
     }
 
+    func testARefusalNobodyGotIsGivenAgainAndAMovedSessionGetsNone() {
+        for (hasMoved, isRefusedAgain) in [(false, true), (true, false)] {
+            let (refusal, _) = armed()
+            XCTAssertTrue(refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa", session: "S1"))
+
+            refusal.takeBackTheRefusal(of: "S1", hasMoved: hasMoved)
+
+            XCTAssertEqual(refusal.refusals, 0)
+            XCTAssertEqual(
+                refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa", session: "S1"),
+                isRefusedAgain
+            )
+        }
+    }
+
     func testARequestWithoutASessionIdIsStillMovedOnce() {
         let (refusal, _) = armed()
         XCTAssertTrue(refusal.shouldRefuse(path: "/v1/messages", credential: "aaaaaaaa",

@@ -3,6 +3,7 @@ import NIOCore
 
 struct GatewayLiveCredential {
     static let answerLimit = TimeAmount.seconds(2)
+    private static let queue = DispatchQueue(label: "hats.gateway.live-credential", qos: .userInitiated)
 
     let read: () -> String?
     var limit = answerLimit
@@ -20,19 +21,32 @@ struct GatewayLiveCredential {
     }
 
     func find(on loop: EventLoop, then use: @escaping (String?) -> Void) {
-        var waiting: ((String?) -> Void)? = use
-        let answer = { (found: String?) in
-            let first = waiting
-            waiting = nil
-            first?(found)
-        }
-        let late = loop.scheduleTask(in: limit) { answer(nil) }
-        DispatchQueue.global(qos: .userInitiated).async { [read] in
+        let question = Question(use)
+        let late = loop.scheduleTask(in: limit) { question.answer(nil) }
+        Self.queue.async { [read] in
+            guard question.isOpen else { return }
             let found = read()
             loop.execute {
                 late.cancel()
-                answer(found)
+                question.answer(found)
             }
+        }
+    }
+
+    private final class Question: @unchecked Sendable {
+        private let lock = NSLock()
+        private var use: ((String?) -> Void)?
+
+        init(_ use: @escaping (String?) -> Void) { self.use = use }
+
+        var isOpen: Bool { lock.withLock { use != nil } }
+
+        func answer(_ found: String?) {
+            let waiting = lock.withLock {
+                defer { use = nil }
+                return use
+            }
+            waiting?(found)
         }
     }
 }

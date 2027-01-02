@@ -84,12 +84,12 @@ final class GatewayHandler: ChannelInboundHandler, @unchecked Sendable {
             session: facts.session
         ) {
             server.liveCredential.find(on: context.eventLoop) { [self] live in
-                guard context.channel.isActive, live != facts.credential else {
-                    refusal.takeBackTheRefusal()
-                    if context.channel.isActive { forward(head: head, body: body, facts: facts, context: context) }
-                    return
+                guard context.channel.isActive else {
+                    return refusal.takeBackTheRefusal(of: facts.session, hasMoved: false)
                 }
-                refuse(facts, context: context)
+                guard live == facts.credential else { return refuse(facts, context: context) }
+                refusal.takeBackTheRefusal(of: facts.session, hasMoved: true)
+                forward(head: head, body: body, facts: facts, context: context)
             }
             return
         }
