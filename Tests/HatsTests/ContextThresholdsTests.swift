@@ -293,6 +293,7 @@ final class ContextThresholdsTests: XCTestCase {
                                 set: { isOn in change { $0.drain = isOn } }
                             ))
                             .font(.system(size: 13))
+                            .disabled(!canDrain)
                             SettingsInfo(about: HatsCopy.drainBackgroundWork, text: HatsCopy.drainNote)
                             Spacer()
                             if thresholds.drain {
@@ -306,9 +307,9 @@ final class ContextThresholdsTests: XCTestCase {
                                     step: 1
                                 )
                                 .font(.system(size: 13))
+                                .disabled(!canDrain)
                             }
                         }
-                        .disabled(!thresholds.canDrain(limits: model.snapshot.settings.limitThresholds))
                         SettingsNote(text: HatsCopy.drainShort)
             """,
             """

@@ -12,11 +12,15 @@ struct CodexGatewayPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                SettingsSwitch(title: "Run the Codex gateway", info: HatsCopy.codexGatewayLimits, isOn: Binding(
-                    get: { isOn },
-                    set: { model.actions?.setCodexGateway(enabled: $0) }
-                ))
-                .disabled(!face.hasCodexHats)
+                SettingsSwitch(
+                    title: "Run the Codex gateway",
+                    info: HatsCopy.codexGatewayLimits,
+                    isEnabled: face.hasCodexHats,
+                    isOn: Binding(
+                        get: { isOn },
+                        set: { model.actions?.setCodexGateway(enabled: $0) }
+                    )
+                )
                 Text(HatsCopy.codexGatewayRunDetail(face.status, hasCodexHats: face.hasCodexHats))
                     .font(.system(size: 11))
                     .foregroundStyle(isAProblem ? Color.warning : .secondary)

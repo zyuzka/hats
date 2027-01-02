@@ -36,6 +36,12 @@ struct CodexWindowRow: View {
             if let reason = state.reason {
                 Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
+            if let warning = HatsCopy.getCodexPercentWarning(
+                savePercent: settings.contextThresholds.savePercent,
+                window: settings.codexContextWindow
+            ) {
+                SettingsNote(text: warning, isAWarning: true)
+            }
             if let warning = HatsCopy.getCodexWindowOverrideWarning(model.snapshot.codexWindowOverrides) {
                 Text(warning)
                     .font(.system(size: 11))

@@ -23,6 +23,13 @@ extension HatsCopy {
             + codexWindowForEveryModel + codexNewValueScope
     }
 
+    static func getCodexPercentWarning(savePercent: Int?, window: Int) -> String? {
+        guard let savePercent, CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else { return nil }
+        let tokens = CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)
+
+        return "Codex compacts at its own limit, not at \(savePercent)%: \(tokens) tokens is too low for it."
+    }
+
     static let codexOverridesShown = 3
 
     static func getCodexWindowOverrideWarning(_ overrides: [CodexCompactOverride]) -> String? {

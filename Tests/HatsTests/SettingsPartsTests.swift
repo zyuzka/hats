@@ -58,6 +58,11 @@ final class SettingsPartsTests: XCTestCase {
             ("the port was refused", { $0.portRefusal = "port 9000 is taken" }),
             ("the gateway failed", { $0.gateway = .failed("port 8787 is taken") }),
             ("the check file", { $0.gatewayCheckTrouble = "no space left" }),
+            ("another gateway in the profile", { $0.environment = Self.createReport(.foreign(value: "http://127.0.0.1:1")) }),
+            ("an unreadable profile after Keep mine", {
+                $0.settings.foreignProfileResolution = .keepMine
+                $0.environment = Self.createReport(.unreadable)
+            }),
         ]
         let closed = getHeight(GatewaysPanel(model: quiet, drafts: SettingsDrafts()))
 
@@ -68,6 +73,42 @@ final class SettingsPartsTests: XCTestCase {
             let height = getHeight(GatewaysPanel(model: model, drafts: SettingsDrafts()))
             XCTAssertGreaterThan(height, closed + 100, "\(name): a closed section would hide it")
         }
+    }
+
+    private static func createReport(_ verdict: ShellEnvironment.Verdict) -> GatewayEnvironmentReport {
+        GatewayEnvironmentReport(verdict: verdict, profilePath: "~/.zshrc", wrote: false)
+    }
+
+    func testAChoiceOfThePersonDoesNotHoldAdvancedOpen() {
+        let choices: [(String, (inout HatsSnapshot) -> Void)] = [
+            ("a short settle", { $0.settings.gatewaySettleSeconds = 2 }),
+            ("the gateway is off", { $0.environment = Self.createReport(.withdrawn) }),
+            ("Keep mine", {
+                $0.settings.foreignProfileResolution = .keepMine
+                $0.environment = Self.createReport(.foreign(value: "http://127.0.0.1:1"))
+            }),
+        ]
+        for (name, change) in choices {
+            let snapshot = createModel(change).snapshot
+            XCTAssertFalse(GatewayAdvancedRows.needsAttention(snapshot, drafts: SettingsDrafts()), name)
+        }
+    }
+
+    func testAPercentThatCodexCannotUseIsAWarningAndOpensAdvanced() {
+        let small = createModel {
+            $0.settings.contextThresholds.setWarn(10)
+            $0.settings.contextThresholds.setSave(11)
+            $0.settings.codexContextWindow = 100_000
+        }
+        let closed = getHeight(ContextThresholdsPanel(model: createModel(), drafts: SettingsDrafts()))
+
+        XCTAssertNil(HatsCopy.getCodexPercentWarning(savePercent: nil, window: 100_000))
+        XCTAssertNil(HatsCopy.getCodexPercentWarning(savePercent: 90, window: 1_000_000))
+        XCTAssertEqual(
+            HatsCopy.getCodexPercentWarning(savePercent: 11, window: 100_000),
+            "Codex compacts at its own limit, not at 11%: 10450 tokens is too low for it."
+        )
+        XCTAssertGreaterThan(getHeight(ContextThresholdsPanel(model: small, drafts: SettingsDrafts())), closed + 100)
     }
 
     func testABadNumberKeepsAdvancedOpen() {

@@ -58,6 +58,10 @@ struct ContextThresholdsPanel: View {
 
         return hasABadNumber || !HatsCopy.getKeepNotesFailures(snapshot).isEmpty
             || HatsCopy.getCodexWindowOverrideWarning(snapshot.codexWindowOverrides) != nil
+            || HatsCopy.getCodexPercentWarning(
+                savePercent: thresholds.savePercent,
+                window: snapshot.settings.codexContextWindow
+            ) != nil
     }
 
     private func change(_ body: (inout ContextThresholds) -> Void) {
@@ -93,6 +97,8 @@ struct ContextThresholdsPanel: View {
         )
     }
 
+    private var canDrain: Bool { thresholds.canDrain(limits: model.snapshot.settings.limitThresholds) }
+
     private var drain: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -101,6 +107,7 @@ struct ContextThresholdsPanel: View {
                     set: { isOn in change { $0.drain = isOn } }
                 ))
                 .font(.system(size: 13))
+                .disabled(!canDrain)
                 SettingsInfo(about: HatsCopy.drainBackgroundWork, text: HatsCopy.drainNote)
                 Spacer()
                 if thresholds.drain {
@@ -114,9 +121,9 @@ struct ContextThresholdsPanel: View {
                         step: 1
                     )
                     .font(.system(size: 13))
+                    .disabled(!canDrain)
                 }
             }
-            .disabled(!thresholds.canDrain(limits: model.snapshot.settings.limitThresholds))
             SettingsNote(text: HatsCopy.drainShort)
         }
     }

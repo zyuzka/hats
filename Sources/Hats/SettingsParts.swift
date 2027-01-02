@@ -49,6 +49,7 @@ struct SettingsHeading: View {
 struct SettingsSwitch: View {
     let title: String
     var info: String?
+    var isEnabled = true
     let isOn: Binding<Bool>
 
     var body: some View {
@@ -56,7 +57,7 @@ struct SettingsSwitch: View {
             Text(title).font(.system(size: 13)).accessibilityHidden(true)
             if let info { SettingsInfo(about: title, text: info) }
             Spacer()
-            Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden()
+            Toggle(title, isOn: isOn).toggleStyle(.switch).labelsHidden().disabled(!isEnabled)
         }
     }
 }

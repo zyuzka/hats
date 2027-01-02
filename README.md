@@ -284,7 +284,7 @@ When a Codex session nears the end of its context window, Codex compacts the win
 and the thread of the work can get lost. The Codex plugin `hats`, in this repository, keeps a resume note
 for that moment.
 
-Install it from Settings → Context (beta) → Codex plugin, under the row of the Claude plugin. The row reads the
+Install it from Settings → Context (beta) → Plugin for Codex, under the row of the Claude plugin. The row reads the
 state with Codex's own commands and changes it only after you agree in a window that shows the exact
 commands:
 
@@ -409,7 +409,7 @@ Tools (`xcode-select --install`). When `python3` goes missing later, the hooks d
 
 A Codex thread that ends a turn past the save threshold stops there: Codex compacts it and hands the note
 back only with your next message. Hats can do that step for you, so the work goes on by itself. It is the
-switch "Continue Codex sessions after compaction" in Settings → Context (beta), on by default; with it off, Hats
+switch "Continue Codex sessions after compaction" in Settings → Context (beta) → Advanced, on by default; with it off, Hats
 does nothing and writes nothing about it.
 
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the

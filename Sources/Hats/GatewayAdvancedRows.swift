@@ -13,7 +13,9 @@ struct GatewayAdvancedRows: View {
         if hasABadNumber || snapshot.portRefusal != nil || snapshot.gatewayCheckTrouble != nil { return true }
         if case .failed = snapshot.gateway { return true }
 
-        return snapshot.environment.map { isAWarning($0, in: snapshot) } ?? false
+        guard let report = snapshot.environment, report.verdict != .withdrawn else { return false }
+
+        return isAWarning(report, in: snapshot)
     }
 
     var body: some View {
@@ -110,7 +112,10 @@ struct GatewayAdvancedRows: View {
     }
 
     private static func isAWarning(_ report: GatewayEnvironmentReport, in snapshot: HatsSnapshot) -> Bool {
-        report.isWarning && snapshot.settings.foreignProfileResolution == .undecided
+        guard report.isWarning else { return false }
+        if case .foreign = report.verdict { return snapshot.settings.foreignProfileResolution == .undecided }
+
+        return true
     }
 
     private func profileDetail(_ report: GatewayEnvironmentReport) -> String {
