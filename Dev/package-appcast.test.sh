@@ -95,6 +95,17 @@ if ! xmllint --noout - <<< "$feed" 2>"$work/xmllint.err"; then
     failures=$((failures + 1))
 fi
 
+# A long entry is checked at once: 60000 characters, and no more than 5 seconds.
+long="$(awk 'BEGIN { for (i = 0; i < 6000; i++) printf "word word\n" }')"
+started=$SECONDS
+checkReleaseEntry 1.0 "$long" & checker=$!
+while kill -0 "$checker" 2>/dev/null && (( SECONDS - started <= 5 )); do sleep 0.1; done
+if kill "$checker" 2>/dev/null; then
+    echo "FAIL a long entry takes more than 5 seconds to check" >&2
+    failures=$((failures + 1))
+fi
+wait "$checker" 2>/dev/null
+
 if (( failures > 0 )); then
     echo "package-appcast: $failures failure(s)" >&2
     exit 1
