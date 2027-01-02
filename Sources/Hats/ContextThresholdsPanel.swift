@@ -15,8 +15,7 @@ struct ContextThresholdsPanel: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 10) {
-            KeepNotesRow(model: model, drafts: drafts)
-            Divider()
+            SettingsHeading(title: HatsCopy.contextHeading, info: HatsCopy.contextThresholdsNote)
             threshold(
                 HatsCopy.warnAt,
                 field: .contextWarn,
@@ -25,7 +24,6 @@ struct ContextThresholdsPanel: View {
                 toggle: { next, isOn in next.setWarn(isOn: isOn) },
                 step: { next, percent in next.setWarn(percent) }
             )
-            drain
             threshold(
                 HatsCopy.anchorAt,
                 field: .contextSave,
@@ -35,23 +33,35 @@ struct ContextThresholdsPanel: View {
                 step: { next, percent in next.setSave(percent) }
             )
             afterAnchoring
-            CodexWindowRow(model: model, drafts: drafts)
             if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
-                Text(warning)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.warning)
-                    .fixedSize(horizontal: false, vertical: true)
+                SettingsNote(text: warning, isAWarning: true)
             }
-            Text(HatsCopy.contextThresholdsNote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Divider()
             HatLimitSection(model: model, drafts: drafts)
-            codexContinue
-            Spacer()
+            Divider()
+            SettingsAdvanced(summary: HatsCopy.contextAdvanced, needsAttention: needsAttention) {
+                drain
+                codexContinue
+                CodexWindowRow(model: model, drafts: drafts)
+                KeepNotesRow(model: model, drafts: drafts)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
+    }
+
+    private var needsAttention: Bool {
+        let snapshot = model.snapshot
+        let hasABadNumber = [SettingsField.codexWindow, .keepNotes].contains {
+            drafts.getState($0, in: snapshot.settings).reason != nil
+        }
+
+        return hasABadNumber || !HatsCopy.getKeepNotesFailures(snapshot).isEmpty
+            || HatsCopy.getCodexWindowOverrideWarning(snapshot.codexWindowOverrides) != nil
+            || HatsCopy.getCodexPercentWarning(
+                savePercent: thresholds.savePercent,
+                window: snapshot.settings.codexContextWindow
+            ) != nil
     }
 
     private func change(_ body: (inout ContextThresholds) -> Void) {
@@ -87,6 +97,8 @@ struct ContextThresholdsPanel: View {
         )
     }
 
+    private var canDrain: Bool { thresholds.canDrain(limits: model.snapshot.settings.limitThresholds) }
+
     private var drain: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -95,6 +107,8 @@ struct ContextThresholdsPanel: View {
                     set: { isOn in change { $0.drain = isOn } }
                 ))
                 .font(.system(size: 13))
+                .disabled(!canDrain)
+                SettingsInfo(about: HatsCopy.drainBackgroundWork, text: HatsCopy.drainNote)
                 Spacer()
                 if thresholds.drain {
                     Stepper(
@@ -107,26 +121,29 @@ struct ContextThresholdsPanel: View {
                         step: 1
                     )
                     .font(.system(size: 13))
+                    .disabled(!canDrain)
                 }
             }
-            .disabled(!thresholds.canDrain(limits: model.snapshot.settings.limitThresholds))
-            Text(HatsCopy.drainNote)
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            SettingsNote(text: HatsCopy.drainShort)
         }
     }
 
     private var afterAnchoring: some View {
-        Picker(HatsCopy.afterAnchoring, selection: Binding(
-            get: { thresholds.afterSave },
-            set: { action in change { $0.afterSave = action } }
-        )) {
-            ForEach(AfterSave.allCases, id: \.self) { action in
-                Text(HatsCopy.getAfterSaveTitle(action)).tag(action)
+        HStack {
+            Text(HatsCopy.afterAnchoring).accessibilityHidden(true)
+            Spacer()
+            Picker(HatsCopy.afterAnchoring, selection: Binding(
+                get: { thresholds.afterSave },
+                set: { action in change { $0.afterSave = action } }
+            )) {
+                ForEach(AfterSave.allCases, id: \.self) { action in
+                    Text(HatsCopy.getAfterSaveTitle(action)).tag(action)
+                }
             }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .fixedSize()
         }
-        .pickerStyle(.radioGroup)
         .font(.system(size: 13))
         .disabled(thresholds.savePercent == nil)
     }

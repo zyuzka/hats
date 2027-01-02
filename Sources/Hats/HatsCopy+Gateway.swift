@@ -1,7 +1,9 @@
 import Foundation
 
 extension HatsCopy {
-    static let keepSessionsLabel = "Go on in open sessions without asking after a switch"
+    static let keepSessionsLabel = "Don't ask in open sessions after a change"
+    static let keepSessionsShort = "The conversation goes on under the new hat, also in another organization."
+    static let gatewayAdvanced = "ports, delay, shell profile, restart"
     static let keepSessionsDetail =
         "Claude Code asks before an open session goes on under another account, and stops until you answer. With "
             + "this on it does not ask: the session and its whole conversation go on under the hat you wear, also "
@@ -35,6 +37,7 @@ extension HatsCopy {
             + "the gateway, or may follow an earlier setting."
     }
 
+    static let gatewayPortLabel = "Claude gateway port"
     static let codexGatewayPortLabel = "Codex gateway port"
     static let settleLabel = "Settle"
 

@@ -213,8 +213,8 @@ final class LimitThresholdsTests: XCTestCase {
         let section = try source("Sources/Hats/HatLimitSection.swift")
         let rows = [
             """
-                        Text(HatsCopy.hatLimit)
-                            .font(.system(size: 13, weight: .semibold))
+                        SettingsHeading(title: HatsCopy.hatLimit, info: HatsCopy.limitThresholdsNote)
+                        SettingsNote(text: HatsCopy.hatLimitShort)
                         limitThreshold(
                             HatsCopy.warnAt,
                             field: .limitWarn,
@@ -237,7 +237,6 @@ final class LimitThresholdsTests: XCTestCase {
                             toggle: { next, isOn in next.setSave(isOn: isOn) },
                             step: { next, percent in next.setSave(percent) }
                         )
-                        Text(HatsCopy.limitThresholdsNote)
             """,
             """
                     var next = limits
@@ -265,10 +264,7 @@ final class LimitThresholdsTests: XCTestCase {
                     )
             """,
             """
-                        Text(HatsCopy.contextThresholdsNote)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Divider()
                         HatLimitSection(model: model, drafts: drafts)
             """,
         ]
@@ -280,7 +276,7 @@ final class LimitThresholdsTests: XCTestCase {
     func testTheBoundsOfALimitThresholdNameTheOtherOneOnlyWhereItSetsThem() {
         XCTAssertEqual(limits(70, 80).getWarnBounds(), PercentBounds(
             lower: PercentBound(percent: 10, neighbour: nil),
-            upper: PercentBound(percent: 79, neighbour: PercentNeighbour(label: "Anchor at", percent: 80))
+            upper: PercentBound(percent: 79, neighbour: PercentNeighbour(label: "Save a resume note at", percent: 80))
         ))
         XCTAssertEqual(limits(70, 80).getSaveBounds(), PercentBounds(
             lower: PercentBound(percent: 71, neighbour: PercentNeighbour(label: "Warn at", percent: 70)),
@@ -296,7 +292,7 @@ final class LimitThresholdsTests: XCTestCase {
         ))
         XCTAssertEqual(limits(10, 11).getWarnBounds(), PercentBounds(
             lower: PercentBound(percent: 10, neighbour: nil),
-            upper: PercentBound(percent: 10, neighbour: PercentNeighbour(label: "Anchor at", percent: 11))
+            upper: PercentBound(percent: 10, neighbour: PercentNeighbour(label: "Save a resume note at", percent: 11))
         ))
         XCTAssertEqual(limits(94, 95).getSaveBounds(), PercentBounds(
             lower: PercentBound(percent: 95, neighbour: PercentNeighbour(label: "Warn at", percent: 94)),
@@ -323,15 +319,15 @@ final class LimitThresholdsTests: XCTestCase {
             let can = isWarn ? start.canTurnWarnOn() : start.canTurnSaveOn()
             XCTAssertEqual(isOn, can, "\(start): the predicate and the toggle agree")
         }
-        XCTAssertEqual(HatsCopy.getNoRoomAbove(HatsCopy.warnAt, percent: 95), "Warn at 95% leaves no room above it: lower Warn at first")
+        XCTAssertEqual(HatsCopy.getNoRoomAbove(HatsCopy.warnAt, percent: 95), "“Warn at 95%” leaves no room above it: lower it first")
         XCTAssertEqual(
             HatsCopy.getNoRoomBelow(HatsCopy.anchorAt, percent: 10),
-            "Anchor at 10% leaves no room below it: raise Anchor at first"
+            "“Save a resume note at 10%” leaves no room below it: raise it first"
         )
     }
 
     func testTheTextsOfTheHatLimitSection() {
-        XCTAssertEqual(HatsCopy.hatLimit, "Hat limit")
+        XCTAssertEqual(HatsCopy.hatLimit, "When the hat reaches its limit")
         XCTAssertEqual(
             HatsCopy.limitThresholdsNote,
             "Acts when Hats will not switch the worn hat away from that limit: no other hat is free, auto-switch is "

@@ -31,7 +31,7 @@ extension SettingsDrafts {
         case .weeklySwitch: return "\(Tool.claudeCode.displayName) auto-switch on the weekly limit"
         case .codexSessionSwitch: return "\(Tool.codex.displayName) auto-switch on the 5-hour limit"
         case .codexWeeklySwitch: return "\(Tool.codex.displayName) auto-switch on the weekly limit"
-        case .port: return "Gateway port"
+        case .port: return HatsCopy.gatewayPortLabel
         case .settle: return HatsCopy.settleLabel
         case .codexPort: return HatsCopy.codexGatewayPortLabel
         case .codexWindow: return HatsCopy.codexWindowLabel

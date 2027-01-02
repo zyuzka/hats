@@ -55,7 +55,7 @@ final class SettingsDraftsTests: XCTestCase {
         XCTAssertEqual(actions.calls, [])
         XCTAssertNil(drafts.getChanges(.contextSave, in: model.snapshot.settings))
         XCTAssertEqual(state.text, "55")
-        XCTAssertEqual(state.reason, "above Warn at 60%")
+        XCTAssertEqual(state.reason, "above “Warn at 60%”")
         XCTAssertTrue(state.isRefusedDraft)
     }
 
@@ -71,8 +71,8 @@ final class SettingsDraftsTests: XCTestCase {
 
         // Assert
         XCTAssertEqual(actions.calls, [], "75 is above the stored 70, whatever the save field holds")
-        XCTAssertEqual(drafts.getState(.contextWarn, in: model.snapshot.settings).reason, "below Anchor at 70%")
-        XCTAssertEqual(drafts.getState(.contextSave, in: model.snapshot.settings).reason, "above Warn at 60%")
+        XCTAssertEqual(drafts.getState(.contextWarn, in: model.snapshot.settings).reason, "below “Save a resume note at 70%”")
+        XCTAssertEqual(drafts.getState(.contextSave, in: model.snapshot.settings).reason, "above “Warn at 60%”")
         XCTAssertEqual(drafts.getBounds(.contextWarn, in: model.snapshot.settings).getStepRange(), 10...69)
     }
 
@@ -106,7 +106,7 @@ final class SettingsDraftsTests: XCTestCase {
 
         // Assert
         XCTAssertEqual(bounds.getStepRange(), 10...69)
-        XCTAssertEqual(drafts.getState(.contextSave, in: stored).reason, "above Warn at 60%")
+        XCTAssertEqual(drafts.getState(.contextSave, in: stored).reason, "above “Warn at 60%”")
     }
 
     func testTextEqualToTheStoredValueIsNoDraft() {
@@ -188,7 +188,7 @@ final class SettingsDraftsTests: XCTestCase {
 
         // Assert
         XCTAssertFalse(drafts.getLeftovers(in: stored).isEmpty)
-        XCTAssertEqual(prompt.text, "Gateway port 80: from 1024 to 65535\nDiscard them, or cancel and fix them.")
+        XCTAssertEqual(prompt.text, "Claude gateway port 80: from 1024 to 65535\nDiscard them, or cancel and fix them.")
         XCTAssertEqual(prompt.buttons, ["Discard", "Cancel"])
         XCTAssertEqual(SettingsCloseQuestion.answers, [.discard, .cancel])
         XCTAssertEqual(SettingsCloseQuestion.getAnswer(at: 0), .discard)
@@ -290,7 +290,7 @@ final class SettingsDraftsTests: XCTestCase {
 
         // Assert
         XCTAssertNil(warn.reason, "one typed number gives one reason")
-        XCTAssertEqual(drafts.getState(.contextSave, in: stored).reason, "above Warn at 60%")
+        XCTAssertEqual(drafts.getState(.contextSave, in: stored).reason, "above “Warn at 60%”")
     }
 
     func testAMovedStoredValueRemovesItsDraftForGood() {
@@ -508,7 +508,7 @@ final class SettingsDraftsTests: XCTestCase {
 
         // Assert
         XCTAssertEqual(actions.calls, ["context 65 70"])
-        XCTAssertEqual(drafts.getState(.contextSave, in: model.snapshot.settings).reason, "above Warn at 65%")
+        XCTAssertEqual(drafts.getState(.contextSave, in: model.snapshot.settings).reason, "above “Warn at 65%”")
         XCTAssertEqual(Array(drafts.drafts.keys), [.contextSave])
     }
 
@@ -586,7 +586,7 @@ final class SettingsDraftsTests: XCTestCase {
         let prompt = SettingsCloseQuestion.getPrompt(drafts.getLeftovers(in: model.snapshot.settings))
 
         // Assert
-        XCTAssertEqual(prompt.text, "Gateway port 9000: was not applied\nDiscard them, or cancel and fix them.")
+        XCTAssertEqual(prompt.text, "Claude gateway port 9000: was not applied\nDiscard them, or cancel and fix them.")
         XCTAssertEqual(actions.calls, ["port 9000"], "building the question does not move the port again")
     }
 
@@ -665,8 +665,8 @@ final class SettingsDraftsTests: XCTestCase {
         let fields: [(String, String)] = [
             ("PercentField", "field"),
             ("GatewaySettleRow", ".settle"),
-            ("GatewayPanel", ".port"),
-            ("CodexGatewayPanel", ".codexPort"),
+            ("GatewayAdvancedRows", ".port"),
+            ("CodexPortRow", ".codexPort"),
             ("CodexWindowRow", ".codexWindow"),
             ("KeepNotesRow", ".keepNotes"),
         ]

@@ -284,7 +284,7 @@ When a Codex session nears the end of its context window, Codex compacts the win
 and the thread of the work can get lost. The Codex plugin `hats`, in this repository, keeps a resume note
 for that moment.
 
-Install it from Settings → Context (beta) → Codex plugin, under the row of the Claude plugin. The row reads the
+Install it from Settings → Context (beta) → Plugin for Codex, under the row of the Claude plugin. The row reads the
 state with Codex's own commands and changes it only after you agree in a window that shows the exact
 commands:
 
@@ -363,7 +363,7 @@ model_context_window = 1000000 # set by Hats
 model_post_turn_compact_threshold_percent = 90 # set by Hats
 ```
 
-The window is a Hats setting, Settings → Context (beta) → Codex window, from 100 000 to 10 000 000 tokens,
+The window is a Hats setting, Settings → Context (beta) → Advanced → Codex window, from 100 000 to 10 000 000 tokens,
 1 000 000 by default; a new value is written as soon as you press Enter. The window counts for every model,
 but never above that model's own largest window. A new value reaches only threads started after it. The percent is the save threshold.
 Codex takes it of the usable window of the model that runs, so it fits every model, also one picked with
@@ -409,7 +409,7 @@ Tools (`xcode-select --install`). When `python3` goes missing later, the hooks d
 
 A Codex thread that ends a turn past the save threshold stops there: Codex compacts it and hands the note
 back only with your next message. Hats can do that step for you, so the work goes on by itself. It is the
-switch "Continue Codex sessions after compaction" in Settings → Context (beta), on by default; with it off, Hats
+switch "Continue Codex sessions after compaction" in Settings → Context (beta) → Advanced, on by default; with it off, Hats
 does nothing and writes nothing about it.
 
 When the plugin's `Stop` hook has written that a turn ended at or past the anchor (save) threshold, the
@@ -478,7 +478,7 @@ a block into the login shell's profile, between the markers `# >>> hats gateway 
 variables only if the script finds Hats itself on the port. The script is there only while the
 gateway runs; without it a shell gets no variables. A session started from a shell opened after that goes through the
 gateway and moves to the new account at its first request after a 35-second settle — about 45
-seconds after the switch in practice. The settle is adjustable in the gateway panel. A session that took the new login by
+seconds after the switch in practice. The settle is under **Settings › Gateway › Advanced**. A session that took the new login by
 itself before that (seen on Claude Code 2.1.358, 2 to 4 seconds after the switch) is left alone: the
 gateway looks at the login in the Keychain and answers with a 401 only a request that carries another one, once for each
 session and switch. When the Keychain does not answer within 2 seconds, it answers with the 401 as well.
@@ -494,7 +494,7 @@ do not follow a switch. Open a new shell once the app is up.
 
 Since 2.1.333 Claude Code notices that an open session belongs to another account than the one you are
 logged in with now. It then sends nothing and asks which account to use; a subagent of that session fails.
-**Settings › Gateway › Go on in open sessions without asking after a switch** answers in advance: the block
+**Settings › Gateway › Don't ask in open sessions after a change** answers in advance: the block
 in your shell profile then also sets `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`. The switch is kept on this Mac, in
 `gateway-check.sh`, so a profile that you share between Macs does not carry it to another. It is off by default, because the
 session then goes on with its whole conversation under the hat you wear, also one of another organization. It
@@ -686,7 +686,7 @@ Read and writes, in `state/handoff/taken/` of Claude Code's settings folder (`~/
 that read a note; a read made only to look at the note counts too, and the session stays recorded
 until its `/clear` or until its Claude process exits.
 
-Old notes are removed. **Settings › Context (beta) › Keep resume notes** sets the number of days, 7 to 365,
+Old notes are removed. **Settings › Context (beta) › Advanced › Keep resume notes** sets the number of days, 7 to 365,
 90 by default; **Never remove** beside it switches the removal off, and switching it back on returns the
 number you had. Notes are listed for the same number of days, or for 30 days when nothing is removed. When a
 new session starts, the Claude plugin removes a note only if all of this is true:
@@ -710,7 +710,7 @@ earlier; without one, Claude notes are not removed and Codex notes are removed a
 no Hats folder, neither plugin removes notes. The tab also says so when Hats cannot save its own settings:
 after a restart the earlier number of days may come back.
 
-Hats never installs it on its own. Open **Settings › Context (beta) › Session handoff**: the row says whether
+Hats never installs it on its own. Open **Settings › Context (beta) › Plugin for Claude Code**: the row says whether
 the plugin is installed, from where, and whether it is switched off in Claude Code. **Install…** first
 checks what the plugin needs, then shows what it will install and into which Claude Code settings
 folder, and runs nothing until you press Install there:
@@ -794,7 +794,7 @@ turn that ends past 90% counts as that save. If the session wrote to another rep
 may ask your permission to check it, and the save waits for your answer. Subagents and sessions
 without a person (`claude -p`, the SDK) are left alone; a teammate of an agent team that runs in its
 own tmux pane is a session of its own to the plugin, and is warned and anchored like any other. The thresholds and the action are set in Hats, under **Settings › Context (beta)**: **Warn at** and
-**Anchor at**, each with a switch that turns it off, and **After anchoring** — only tell you, offer
+**Save a resume note at**, each with a switch that turns it off, and **Then** — only tell you, offer
 `/clear`, offer `/exit` and a new session, or clear and go on from the note. Until you change them they
 are 80%, 90% and the `/clear` offer, and the choice survives a restart of Hats. Hats writes them to `window-thresholds.json` in
 `~/Library/Application Support/Hats` and puts the file back if it is removed; the plugin reads it at
@@ -829,8 +829,8 @@ its context and goes on from its note.») — also while Settings is open in fro
 about stages written before it started, nothing when mods are off in Claude Code, and removes stage
 files older than 30 days.
 
-**Drain background work**, under **Warn at**, is off until you turn it on and works only with
-**Anchor at** on — of the window or of the hat limit. From a context or hat-limit warning on, the plugin refuses every new subagent, workflow, monitor and
+**Drain background work**, under **Advanced**, is off until you turn it on and works only with
+**Save a resume note at** on — of the window or of the hat limit. From a context or hat-limit warning on, the plugin refuses every new subagent, workflow, monitor and
 command started with `run_in_background` — in the session and in its subagents — and tells the model
 to do the step in the foreground or leave it for the next session; work already running is never
 stopped. Not refused: a command Claude Code moves to the background itself after its time limit, and a
@@ -850,7 +850,7 @@ once and says `background work could not be checked (drain).` The refusals end o
 when the plugin reloads before anchoring began to wait, when the session changes and during the pause after the plugin's own clear.
 When they end while no anchor is asked — the window fell below its lowest threshold, **Drain background
 work** was turned off, or, for a hat limit, Hats moves the session again, the limit resets, its
-**Anchor at** is turned off, the hat changes or the session is no longer under Hats — and the model has
+**Save a resume note at** is turned off, the hat changes or the session is no longer under Hats — and the model has
 had a drain text, the plugin tells the model once that background work is allowed again and why — and, when the switch
 was turned off, that the session still anchors at its thresholds. It
 waits while anything else still refuses, and while a limit warning with the drain words goes out. With
@@ -862,7 +862,7 @@ not refused; the list carries only their number — `Scheduled wake-ups: 1 — t
 they stop the automatic clear.`
 
 **Drain by a hat limit.** The same switch acts on every session on the worn hat when Hats will not move
-it off a limit (the rules of **Hat limit** below): from the limit warning on — or, with **Warn at** off,
+it off a limit (the rules of **When the hat reaches its limit** below): from the limit warning on — or, with **Warn at** off,
 from the first turn end whose anchor is put off — new background work is refused with `Hats drain: this
 session's account is close to its 5-hour limit and …` (two limits with the same reason name it once:
 `close to its 5-hour and weekly limits and …`), until that limit's anchor is asked, a save counts
@@ -880,12 +880,12 @@ event; a reload keeps it with its deadline. Hats tells it once per hat, limit an
 `waiting` and `asked`: «… Sessions anchor at the end of their turn, after their background work (up to
 10 min from the first warning on this hat).»
 
-**Hat limit**, the second section of **Settings › Context (beta)**, acts on the 5-hour and weekly limits when
+**When the hat reaches its limit**, the second section of **Settings › Context (beta)**, acts on the 5-hour and weekly limits when
 Hats will not move you off a limit itself: no other hat is free, auto-switch is off, the switch
 threshold of that limit is off, or Hats has not read the worn hat's usage for 15 minutes (it checks every 5
 minutes and at once after the Mac wakes, but after the server refuses the request it waits up to 10
 minutes, and a wake does not cut that wait short). Each session reads the usage of its own account from
-Claude Code with every answer and compares it with **Warn at** and **Anchor at**
+Claude Code with every answer and compares it with **Warn at** and **Save a resume note at**
 (70% and 80% until you change them, each with its own switch; one pair for both limits). Past the first,
 the model is asked to tell you in one line — in the next tool result or with your next message; past
 the second, at the end of the turn the plugin shows `● hats: hat limit: 5-hour 81% (anchor threshold
@@ -915,11 +915,11 @@ only, the time it first saw each new top whole percent of each limit (a point ke
 is not moved by later readings of the same percent; a lower reading in the same episode means another
 account and starts the points again from it), and works out the pace: the rise since the
 newest point at least 5 points lower and at least a minute old, divided by the time from that point to
-now. If at that pace the limit reaches **Anchor at** within the lead — the drain minutes plus 82 seconds
+now. If at that pace the limit reaches **Save a resume note at** within the lead — the drain minutes plus 82 seconds
 (the average cost of a save) with drain on, 10 minutes and 82 seconds with it off — the session gets
 its warning early, below **Warn at**: «… at 58% of its 5-hour limit and spending fast: at the pace of
 the last minutes it reaches 80% in about 11 minutes …». It is checked again when it is delivered; once
-told, it is the warning of that episode, and the anchor at **Anchor at** stays as it was. The lead is
+told, it is the warning of that episode, and the anchor at **Save a resume note at** stays as it was. The lead is
 an aim, not a promise: a session that saw too few points, or reloaded the plugin, or has just started,
 warns later or not early at all, and a pace that is fast for a minute and then stops can warn for
 nothing. Hats tells it as `work — 5-hour 58%` with «Spending fast: 80% in about 11 min. No other hat
@@ -996,12 +996,12 @@ in place of the warnings of that turn: when the note is not saved yet, it asks y
 is saved but the session was not cleared, to type `/clear` — unless another session of the same Claude process
 has anchored since, the note was changed after the save, or `/clear` already gave it to another session. A notice of a background task gets no such
 line. The state ends with a new session, when the window falls below the anchor threshold, or when
-**After anchoring** or **Anchor at** changes in Hats; a reload of the
+**Then** or **Save a resume note at** changes in Hats; a reload of the
 plugin keeps it, and it does not start in the 10 minutes after the plugin's own clear.
 
 **The restart command.** Say «перезапуск» — in any language — or type `/hats:restart`, and the plugin does at once what you
 would do by hand with «анкор», `/clear` and «continue». It works at any fill of the context window, with any
-choice of **After anchoring**, and also when the context thresholds are off in the session. Add what to do next
+choice of **Then**, and also when the context thresholds are off in the session. Add what to do next
 in the same message: «перезапуск, then prepare the release». «Анкор» still only saves.
 
 1. The session saves its note, as on «анкор», your own steps included.

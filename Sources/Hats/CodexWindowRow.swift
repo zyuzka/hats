@@ -26,18 +26,22 @@ struct CodexWindowRow: View {
                     cancel: { drafts.reset(.codexWindow) }
                 )
                 .frame(width: 90)
+                Text("tokens").font(.system(size: 11)).foregroundStyle(.secondary)
+                SettingsInfo(about: HatsCopy.codexWindowLabel, text: HatsCopy.getCodexWindowNote(
+                    savePercent: settings.contextThresholds.savePercent,
+                    window: settings.codexContextWindow
+                ))
             }
             .controlSize(.small)
             if let reason = state.reason {
                 Text(reason).font(.system(size: 11)).foregroundStyle(Color.warning)
             }
-            Text(HatsCopy.getCodexWindowNote(
+            if let warning = HatsCopy.getCodexPercentWarning(
                 savePercent: settings.contextThresholds.savePercent,
                 window: settings.codexContextWindow
-            ))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            ) {
+                SettingsNote(text: warning, isAWarning: true)
+            }
             if let warning = HatsCopy.getCodexWindowOverrideWarning(model.snapshot.codexWindowOverrides) {
                 Text(warning)
                     .font(.system(size: 11))
