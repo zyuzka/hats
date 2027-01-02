@@ -4,14 +4,20 @@ struct CodexRemoval: Equatable {
     let losesTheLogin: Bool
     let isSignedInToIt: Bool
 
-    static func of(_ hat: Account, in store: AccountStore, home: CodexHome, at now: Date) -> CodexRemoval? {
+    static func of(
+        _ hat: Account,
+        in store: AccountStore,
+        home: CodexHome,
+        unsaved: [String] = [],
+        at now: Date
+    ) -> CodexRemoval? {
         guard hat.wornTool == .codex else { return nil }
         let slot = Slot.codexParked(hat.id)
         let stored = store.keychain.mustWait(slot, at: now) ? nil : try? store.keychain.read(slot)
-        let live = home.readTheLoginInUse().flatMap { $0.owner == hat.codexOwner ? $0 : nil }
+        let live = home.readTheLoginInUse().flatMap { $0.owner == hat.codexOwner && $0.problem == nil ? $0 : nil }
 
         return CodexRemoval(
-            losesTheLogin: isTheOnlyCopy(stored.flatMap(CodexAuth.init(data:)), besides: live),
+            losesTheLogin: unsaved.contains(hat.id) || isTheOnlyCopy(stored.flatMap(CodexAuth.init(data:)), besides: live),
             isSignedInToIt: live != nil
         )
     }

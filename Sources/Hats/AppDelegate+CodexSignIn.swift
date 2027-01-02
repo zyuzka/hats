@@ -60,9 +60,16 @@ extension AppDelegate {
         signInToCodex(as: hat.email, hat: hat.title, browser: browser) { [weak self] data in
             guard let self else { return }
             try self.codex.desk.signInAgain(id, login: data, in: self.store) { [weak self] in
+                self?.forgetTheToldEnd(of: id, after: $0)
                 self?.showTheCodexSignIn($0)
             }
         }
+    }
+
+    private func forgetTheToldEnd(of id: String, after result: Result<CodexWorn?, Error>) {
+        guard case .success = result, settings.toldLoginEnds != nil else { return }
+        settings.toldLoginEnds?.forget(id)
+        saveSettings()
     }
 
     private func showTheCodexSignIn(_ result: Result<CodexWorn?, Error>) {

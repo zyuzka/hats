@@ -54,6 +54,47 @@ final class CodexAddHatTests: XCTestCase {
         }
     }
 
+    func testANewLoginSurvivesAFileThatCouldNotBeWritten() throws {
+        let dead = CodexFixture.login(work, refresh: "dead")
+        try dead.write(to: home.auth)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: home.url.path)
+        let index = home.url.deletingLastPathComponent().appendingPathComponent("hats-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: index) }
+        store = AccountStore(
+            osAccount: "isolated",
+            keychain: keychain.world(),
+            index: index,
+            fetchingTokenIdentity: OfflineProfile.fetch
+        )
+        let answers = try add(fresh)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.url.path)
+        guard case .failure? = answers.first else { return XCTFail("the file was written: \(answers)") }
+        XCTAssertEqual(live, dead)
+        let hat = try XCTUnwrap(store.codexHats.first)
+
+        XCTAssertEqual(desk.heldFromRelogin[hat.id], fresh, "the next change of hats parks this one, not the dead one")
+        desk.forgetTheRemoved(hat.id)
+        XCTAssertNil(desk.heldFromRelogin[hat.id])
+    }
+
+    func testTheRemovalCountsALoginInMemoryAndADeadFile() throws {
+        try add(CodexFixture.login(work, refresh: "stored"))
+        let hat = try XCTUnwrap(store.codexHats.first)
+        try CodexFixture.login(work, refresh: "stored").write(to: home.auth)
+        let inMemory = CodexRemoval.of(hat, in: store, home: home, unsaved: [hat.id], at: CodexFixture.now)
+        XCTAssertEqual(inMemory, CodexRemoval(losesTheLogin: true, isSignedInToIt: true))
+
+        var root = try XCTUnwrap(CodexAuth(data: CodexFixture.login(work, refresh: "stored"))).root
+        var tokens = try XCTUnwrap(root["tokens"] as? [String: Any])
+        tokens["access_token"] = nil
+        tokens["refresh_token"] = nil
+        root["tokens"] = tokens
+        try CodexAuth(root: root).data().write(to: home.auth)
+
+        let withoutTokens = CodexRemoval.of(hat, in: store, home: home, at: CodexFixture.now)
+        XCTAssertEqual(withoutTokens, CodexRemoval(losesTheLogin: true, isSignedInToIt: false))
+    }
+
     func testAFileCodexDoesNotUseIsLeftAlone() throws {
         let dead = CodexFixture.login(work, refresh: "dead")
         try dead.write(to: home.auth)
