@@ -115,10 +115,12 @@ extension AppDelegate {
     }
 
     func openLog() {
-        LogOpening.open(
-            hiding: Journal.getTroubleOfHidingTheEarlierLines,
-            informing: HatDialogs.inform,
-            opening: { NSWorkspace.shared.open(Journal.url) }
-        )
+        RunLoop.main.perform {
+            LogOpening.open(
+                hiding: Journal.getTroubleOfHidingTheEarlierLines,
+                informing: HatDialogs.inform,
+                opening: { NSWorkspace.shared.open(Journal.url) }
+            )
+        }
     }
 }

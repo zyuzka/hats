@@ -18,6 +18,10 @@ final class QuestionFromAClickTests: XCTestCase {
                 "AppDelegate+Menu",
                 "RunLoop.main.perform { HatDialogs.present(error, title: \"Could not change the login item\") }"
             ),
+            (
+                "AppDelegate+Gateway",
+                "func openLog() {\n        RunLoop.main.perform {\n            LogOpening.open("
+            ),
         ]
 
         for (file, call) in questions {
