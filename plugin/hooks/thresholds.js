@@ -391,13 +391,22 @@ export const findKeptOutcome = reason => {
   return (fixed ?? headed)?.[1] ?? CHAIN_OUTCOMES.refused
 }
 
-export const hasStepsArgument = command => {
+const getStepsRest = command => {
   const parts = typeof command === 'string' ? STEPS_COMMAND.exec(command) : null
-  if (parts === null) return false
-  const head = command.slice(parts[0].length).split(/[|<>;&]/)[0]
 
-  return head.split(/\s+/).some(token => token.replace(/^["'\\]+/, '').startsWith('-'))
+  return parts === null ? '' : command.slice(parts[0].length)
 }
+
+const getStepsArguments = command =>
+  getStepsRest(command)
+    .split(/[|<>;&]/)[0]
+    .split(/\s+/)
+    .map(token => token.replace(/^["'\\]+/, ''))
+
+export const hasStepsArgument = command => getStepsArguments(command).some(token => token.startsWith('-'))
+
+export const isStepsApproval = command =>
+  getStepsArguments(command).some(token => /^--approve(?:["'=]|$)/.test(token)) && !getStepsRest(command).includes('anchor-steps.py')
 
 export const isStepsCommand = command => {
   const parts = typeof command === 'string' ? STEPS_COMMAND.exec(command) : null

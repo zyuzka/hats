@@ -18,6 +18,7 @@ import {
   isMarkerShape,
   isMemoryLinkNote,
   isNoteCandidate,
+  isStepsApproval,
   isStepsCommand,
   hasStepsArgument,
 } from './thresholds.js'
@@ -57,7 +58,9 @@ const isReadableStepsCall = call =>
 
 export const recordStepsOutput = (turn, call) => {
   if (!isStepsCommand(call.command)) return
-  turn.steps.push(isReadableStepsCall(call) ? findStepsOutcome(call.out.result?.stdout ?? call.out.text) : 'unread')
+  const outcome = findStepsOutcome(call.out.result?.stdout ?? call.out.text)
+  if (isStepsApproval(call.command) && outcome !== 'after') return
+  turn.steps.push(isReadableStepsCall(call) || outcome === 'after' ? outcome : 'unread')
 }
 
 async function findNoteRoots($) {

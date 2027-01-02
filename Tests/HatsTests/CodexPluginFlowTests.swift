@@ -495,6 +495,70 @@ final class CodexPluginFlowTests: XCTestCase {
         }
     }
 
+    private let pythonLookup = FakePluginWorld.key(FakePluginWorld.shell, ["-lc", "command -v python3"])
+    private let xcodeSelect = FakePluginWorld.key(SessionHandoffPython.xcodeSelect, ["-p"])
+
+    func testEveryActionThatInstallsChecksPythonAndRemovalDoesNot() {
+        for action in [CodexPluginAction.install, .update, .refresh, .remove] {
+            XCTAssertEqual(action.needsPython, action != .remove, "\(action)")
+        }
+    }
+
+    func testInstallWithoutAPythonThatRunsIsRefusedBeforeAnyQuestion() {
+        let placeholder = FakePluginWorld.printed("/usr/bin/python3\n")
+        let cases: [(python: PluginCommandOutcome, tools: PluginCommandEnd, refusal: SessionHandoffRefusal)] = [
+            (placeholder, .exited(2), .pythonPlaceholder("/usr/bin/python3")),
+            (placeholder, .timedOut, .pythonUnchecked("/usr/bin/xcode-select -p: timed out")),
+            (FakePluginWorld.printed("", code: 1), .exited(0), .pythonMissing("a new login shell (/bin/zsh)")),
+        ]
+        for (python, tools, refusal) in cases {
+            let fake = FakePluginWorld.withCodex()
+            fake.answers[pythonLookup] = python
+            fake.answers[xcodeSelect] = PluginCommandOutcome(end: tools)
+            asked = []
+            informed = []
+            journaled = []
+            let flow = createFlow(fake)
+            flow.refresh(then: nil)
+
+            flow.install()
+
+            XCTAssertEqual(asked, [])
+            XCTAssertEqual(fake.changingRuns, [])
+            XCTAssertEqual(informed.map(\.title), ["The Codex plugin was not installed"])
+            XCTAssertEqual(informed.map(\.text), [SessionHandoffCopy.getText(refusal)])
+            XCTAssertEqual(journaled, ["codexPlugin.refused"])
+            XCTAssertEqual(flow.row.face, .notInstalled)
+            XCTAssertFalse(flow.row.isBusy)
+            XCTAssertFalse(fake.runs.contains { $0.executable.hasSuffix("python3") }, "the placeholder never starts")
+        }
+    }
+
+    func testInstallGoesOnWithTheSystemPythonWhenTheCommandLineToolsAreThere() {
+        let fake = FakePluginWorld.withCodex()
+        fake.answers[pythonLookup] = FakePluginWorld.printed("/usr/bin/python3\n")
+        fake.answers[xcodeSelect] = FakePluginWorld.printed("/Library/Developer/CommandLineTools\n")
+        let flow = createFlow(fake)
+        flow.refresh(then: nil)
+
+        flow.install()
+
+        XCTAssertEqual(asked.map(\.title), ["Install the Codex plugin?"])
+        XCTAssertTrue(fake.commands.contains(xcodeSelect))
+    }
+
+    func testRemoveDoesNotAskForPython() {
+        let fake = gitHubFake(version: "0.1.0")
+        fake.answers[pythonLookup] = FakePluginWorld.printed("", code: 1)
+        let flow = createFlow(fake)
+        flow.refresh(then: nil)
+
+        flow.remove()
+
+        XCTAssertEqual(asked.map(\.title), ["Remove the Codex plugin?"])
+        XCTAssertFalse(fake.commands.contains(pythonLookup))
+    }
+
     func testThePromptNamesTheCommandsItRuns() {
         let fake = FakePluginWorld.withCodex()
         let flow = createFlow(fake)

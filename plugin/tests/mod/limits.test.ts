@@ -15,6 +15,7 @@ import {
   ALIVE_MS,
   EPISODE_MS,
   LIMIT_DEFAULTS,
+  USAGE_TERM_MS,
   createLimits,
   findHatUsage,
   findLimitReadings,
@@ -26,6 +27,7 @@ import {
   getLimitWarningText,
   getLimitsRecord,
   getWhen,
+  isUsageOutdated,
   setEpisode,
 } from '../../hooks/limit-rules.js'
 import { setAsked, setAskedBack } from '../../hooks/limits.js'
@@ -850,6 +852,26 @@ describe('when Hats would move the session itself', () => {
     expect(getLimitStage(scene).five_hour.asked).toMatchObject({ reason: 'hats_not_running' })
   })
 
+  for (const age of [
+    { name: 'a minute short of 24 hours old: the stages, as with Hats not running', ms: -MINUTE, runs: ANCHOR_ONLY, warnings: 1 },
+    { name: 'a minute older than 24 hours: no warning and no anchor', ms: MINUTE, runs: [], warnings: 0 },
+  ]) {
+    test(`the hat file is ${age.name}`, async ($, on) => {
+      const scene = createScene($, { on })
+      await scene.start()
+      const turnId = await scene.startTurn(10)
+      const last = new Date(scene.world.clock.now() - USAGE_TERM_MS - age.ms).toISOString()
+      useFiles(scene, { hat: { alive_at: last, written_at: last } })
+
+      const out = await toolAt(scene, { five: 81 })
+      await scene.endTurn(turnId, { percent: 10 })
+
+      expect(getContext(out).length).toBe(age.warnings)
+      expect(scene.world.runs).toEqual(age.runs)
+      expect(getLimitStage(scene)?.five_hour?.asked?.reason ?? null).toBe(age.warnings === 0 ? null : 'hats_not_running')
+    })
+  }
+
   test('auto-switch is off: the reason says so', async ($, on) => {
     const scene = await askAt81($, on, { hat: { auto_switch_on: false, has_a_hat_to_switch_to: true } })
 
@@ -1217,6 +1239,24 @@ describe('the rules of the limits', () => {
     expect(findWhy({ ...usage, covers: { five_hour: true, seven_day: false } }, 'five_hour', alive)).toBe(null)
     expect(findWhy({ ...usage, isAutoSwitchOn: false, hasAHat: false }, 'five_hour', alive)).toBe('auto_switch_off')
     expect(findWhy({ ...usage, hasAHat: false }, 'five_hour', alive)).toBe('no_hat')
+  })
+
+  test('the hat file counts for 24 hours after Hats was last alive', () => {
+    const last = new Date(START).toISOString()
+    const usage = findHatUsage(JSON.stringify(createHatUsage({ alive_at: last, written_at: last })))
+
+    expect(USAGE_TERM_MS).toBe(24 * HOUR)
+    expect(isUsageOutdated(usage, START + 24 * HOUR)).toBe(false)
+    expect(isUsageOutdated(usage, START + 24 * HOUR + 1)).toBe(true)
+  })
+
+  test('a file that Hats still writes counts, though no usage was read for a day', () => {
+    const create = (fields: Record<string, unknown>) =>
+      findHatUsage(JSON.stringify(createHatUsage({ alive_at: new Date(START - 25 * HOUR).toISOString(), ...fields })))
+
+    expect(isUsageOutdated(create({ written_at: new Date(START).toISOString() }), START)).toBe(false)
+    expect(isUsageOutdated(create({ written_at: 'yesterday' }), START)).toBe(true)
+    expect(isUsageOutdated(create({ written_at: undefined }), START)).toBe(true)
   })
 
   test('the time of the reset: today as hours, another day with its weekday', () => {
