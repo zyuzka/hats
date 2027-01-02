@@ -224,7 +224,9 @@ what it shipped is folded into the single entry below, and public numbering star
   after a change of account and asks whether to go on. The Gateway settings have a new switch, **Go on in open
   sessions without asking after a switch**, off by default. With it on, the block of Hats in your shell profile
   also sets `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`: a session started through the gateway from a new shell goes
-  on under the hat you wear, with its whole conversation, also when that hat is of another organization.
+  on under the hat you wear, with its whole conversation, also when that hat is of another organization. There Claude
+  cannot use its earlier thinking, the next answer can use more, and Anthropic can refuse the conversation; the README
+  says what to do.
 - **Hats finds a `claude` that works.** Hats used to take the first `claude` it found, once per launch, even
   when that copy did not start or was deleted later: the sign-in did not begin, no hat showed as worn and
   auto-switch stopped, although a working copy was there. Now Hats asks each copy for its version, takes the
