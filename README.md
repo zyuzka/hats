@@ -478,7 +478,10 @@ a block into the login shell's profile, between the markers `# >>> hats gateway 
 variables only if the script finds Hats itself on the port. The script is there only while the
 gateway runs; without it a shell gets no variables. A session started from a shell opened after that goes through the
 gateway and moves to the new account at its first request after a 35-second settle — about 45
-seconds after the switch in practice. The settle is adjustable in the gateway panel.
+seconds after the switch in practice. The settle is adjustable in the gateway panel. A session that took the new login by
+itself before that (seen on Claude Code 2.1.358, 2 to 4 seconds after the switch) is left alone: the
+gateway looks at the login in the Keychain and answers with a 401 only a request that carries another one, once for each
+session and switch. When the Keychain does not answer within 2 seconds, it answers with the 401 as well.
 
 A session started without those variables is sure to follow only at its next token renewal — a 401 or a token
 expiry, which can be hours away — or after a restart. Newer versions of Claude Code can follow much sooner: on
