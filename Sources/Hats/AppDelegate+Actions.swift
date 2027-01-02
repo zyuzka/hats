@@ -129,8 +129,8 @@ extension AppDelegate: HatsActions {
                 try self.store.remove(id, forgettingIn: self.settings) {
                     self.settings = $0
                     self.saveSettings()
+                    self.codex.desk.forgetTheRemoved(id)
                 }
-                self.codex.desk.forgetTheRemoved(id)
                 self.dropTheCodexSwitchBack(ifNoLongerWorn: worn)
                 self.redraw()
                 self.usage.poll(self.hatsForUsage(), from: .person)

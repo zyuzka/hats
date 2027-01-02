@@ -276,7 +276,8 @@ final class CodexAllowedPairsTests: XCTestCase {
             ("AppDelegate+Codex", "mayLeave: broker.createLeaveCheck(to: ticket, when: asked.createLeaveCheck("),
             ("AppDelegate+CodexAutoChoice", "mayLeave: codex.gateway.broker.createPollCheck(to: ticket)"),
             ("AppDelegate+CodexAutoSwitchToggle", "settings.startTheCodexSwitchBack(whileChanging: changingOnCodex)"),
-            ("AppDelegate+Actions", "self.store.remove(id, forgettingIn: self.settings) {\n                    self.settings = $0\n                    self.saveSettings()\n"),
+            ("AppDelegate+Actions", "self.store.remove(id, forgettingIn: self.settings) {\n                    self.settings = $0\n                    self.saveSettings()\n"
+                + "                    self.codex.desk.forgetTheRemoved(id)\n                }\n"),
             ("AppDelegate+HandWorn", "allowed: codexSwitchScope"),
             ("AppDelegate+CodexOrganization", "PromptWindow.ask(question.prompt, keys: CodexMoveQuestion.keys)"),
             ("AppDelegate+CodexGateway", "allowed: settings.codexAllowedPairs,\n            forThePoll: codexSwitchScope"),
