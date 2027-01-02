@@ -118,7 +118,11 @@ final class CodexAutoSwitchFaceTests: XCTestCase {
         XCTAssertNil(shown.getHandover(for: worn), "the Codex switch is off")
 
         shown.settings.codexAutoSwitch.isOn = true
-        XCTAssertEqual(shown.getHandover(for: worn), "next: business@example.com")
+        XCTAssertNil(shown.getHandover(for: worn), "the other hat is of another organization and was not allowed")
+        for scope in [CodexSwitchScope.inside(.every(among: shown.codexRows)), .anyHat] {
+            shown.codexSwitchScope = scope
+            XCTAssertEqual(shown.getHandover(for: worn), "next: business@example.com", "\(scope)")
+        }
         XCTAssertNil(shown.getHandover(for: try XCTUnwrap(shown.codexRows.last)), "only under the worn hat")
     }
 

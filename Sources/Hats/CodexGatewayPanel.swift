@@ -54,6 +54,7 @@ struct CodexGatewayPanel: View {
             if face.status.isServing {
                 Text(HatsCopy.codexThreadsLine(face.threads)).font(.system(size: 11)).foregroundStyle(.secondary)
             }
+            CodexAllowedPairsList(model: model)
             Divider()
             Text(HatsCopy.codexGatewayLimits).font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

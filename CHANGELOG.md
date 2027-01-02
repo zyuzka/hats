@@ -15,6 +15,9 @@ what it shipped is folded into the single entry below, and public numbering star
 - **Codex hats.** Hats keeps several ChatGPT accounts for Codex beside your Claude hats and puts one on with a click. The
   menu shows the usage of each, and Hats can change the hat by itself at your thresholds or when Codex meets its limit. A
   gateway on your Mac lets the Codex windows that are open follow the hat without a restart.
+- **A change to a Codex account of another organization needs your yes once.** While the Codex gateway is on, Hats does not make
+  such a change by itself until you allow the pair: click the other hat and choose **Switch and don't ask again for these two
+  hats**. Two personal ChatGPT accounts count as two organizations.
 - **A plugin for Claude Code (beta).** Say «анкор» and the session saves a resume note; say «перезапуск» and it saves, clears
   its window and goes on. After `/clear` the note comes back. The plugin also warns you before the context window or the
   limit of the hat is full and can save by itself. Install it in Settings › Context (beta).
@@ -262,6 +265,17 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ### More about Codex hats
 
+- **Hats asks before Codex goes on under an account of another organization.** Codex sends the whole conversation with each
+  request, so after a change of hat the new account got all of it, and Hats did not ask. Now, when a conversation went
+  through the Codex gateway in the last 6 hours, a click on a hat of another organization opens a window. You can switch
+  once, or switch and not be asked again for these two hats; the second choice is missing when Hats does not know both
+  organizations or no Codex hat is on. Return and Escape both answer with Cancel. While the gateway is on, auto-switch and
+  the gateway at a limit change only to hats of the same organization and to pairs you allowed. When only another hat has
+  room, Hats stays on the hat and says which one to click: the gateway always with a notification, auto-switch in the menu
+  and, if "Notify me when it changes" is on, with a notification. **After the update no pair is allowed yet**, so the
+  first change to another organization at a limit does not happen until you click that hat. With the gateway off,
+  auto-switch works as before. Two personal ChatGPT accounts count as two organizations. Settings → Gateway lists the
+  allowed pairs, and each can be removed.
 - **A new Codex sign-in replaces the dead login of the same account.** When you add a hat for the account Codex is signed in
   to, Hats writes the new login to `~/.codex/auth.json` and the hat is worn.
 - **You are told when the login of the worn Codex hat has ended** and it cannot be renewed.

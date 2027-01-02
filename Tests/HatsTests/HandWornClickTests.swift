@@ -79,6 +79,7 @@ final class HandWornClickTests: XCTestCase {
                 whileAsked()
                 return true
             },
+            leave: { _, asked, go in go(asked) },
             put: { [unowned self] hat, _, done in
                 finish = { [unowned self] hasChanged in
                     if hasChanged { worn = hat.id }

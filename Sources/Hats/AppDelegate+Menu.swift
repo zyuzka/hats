@@ -26,7 +26,7 @@ extension AppDelegate {
             Journal.log(try LoginItem.perform(LoginItem.currentFace.action))
         } catch {
             Journal.log("loginItem.failed", ["reason": error.localizedDescription])
-            HatDialogs.present(error, title: "Could not change the login item")
+            RunLoop.main.perform { HatDialogs.present(error, title: "Could not change the login item") }
         }
         redraw()
     }

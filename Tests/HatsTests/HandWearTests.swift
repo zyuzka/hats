@@ -40,6 +40,7 @@ final class HandWearTests: XCTestCase {
                 onConfirm()
                 return answer
             },
+            leave: { _, asked, go in go(asked) },
             put: putting ?? { [unowned self] hat, asked, done in
                 put.append(hat.id)
                 putOver.append(asked.over)

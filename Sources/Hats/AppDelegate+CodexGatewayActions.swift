@@ -6,7 +6,7 @@ extension AppDelegate {
             status: codex.gateway.status,
             hasCodexHats: !store.codexHats.isEmpty,
             configNote: codex.gateway.configNote,
-            threads: codex.gateway.isServing ? codex.gateway.state.threadIDs.count : 0,
+            threads: codex.gateway.openThreads,
             staleServiceAccount: CodexServiceStaleLogin.shared.account
         )
     }
@@ -16,12 +16,14 @@ extension AppDelegate {
     }
 
     func setCodexGateway(enabled: Bool) {
-        askBeforeTheCodexThreadsLoseTheGateway(skipping: enabled) { [weak self] in
-            guard let self else { return }
-            self.settings.isCodexGatewayEnabled = enabled
-            self.saveSettings()
-            self.syncTheCodexGateway()
-            self.redraw()
+        RunLoop.main.perform { [weak self] in
+            self?.askBeforeTheCodexThreadsLoseTheGateway(skipping: enabled) { [weak self] in
+                guard let self else { return }
+                self.settings.isCodexGatewayEnabled = enabled
+                self.saveSettings()
+                self.syncTheCodexGateway()
+                self.redraw()
+            }
         }
     }
 

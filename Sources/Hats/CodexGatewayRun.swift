@@ -56,6 +56,8 @@ final class CodexGatewayRun: @unchecked Sendable {
 
     var isServing: Bool { server?.isServing ?? false }
 
+    var openThreads: Int { isServing ? state.threadIDs.count : 0 }
+
     var servingPort: Int? { isServing ? server.map { $0.boundPort ?? $0.port } : nil }
 
     var baseURL: String? { isServing ? server?.baseURL : nil }

@@ -14,6 +14,7 @@ protocol HatsActions: AnyObject {
     func restartGateway()
     func setCodexGateway(enabled: Bool)
     func applyCodexGatewayPort(_ port: Int)
+    func removeCodexPair(_ pair: CodexAllowedPair)
     func takeOverProfile()
     func keepMyProfile()
     func copyVariables()

@@ -20,7 +20,12 @@ extension AppDelegate {
         keychain: KeychainStanding,
         at now: Date
     ) -> HandWornHat? {
-        let world = CodexAutoSwitch.world(of: rows, keychain: keychain, at: now)
+        let world = CodexAutoSwitch.world(
+            of: rows,
+            keychain: keychain,
+            allowed: codexSwitchScope,
+            at: now
+        )
         handWornClicks.settle(in: world, at: now)
         let settled = settings.codexHandWorn?.settled(in: world, at: now)
         noteTheHandWorn(settled, in: \.codexHandWorn)

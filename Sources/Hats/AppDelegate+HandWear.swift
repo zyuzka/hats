@@ -28,6 +28,7 @@ extension AppDelegate {
                 )
             },
             confirm: { HatDialogs.hasConfirmedWearingOnVacation($0) },
+            leave: { [weak self] hat, asked, go in self?.codexHandMove.start(hat, asked, go: go) },
             put: { [weak self] hat, asked, done in self?.putOn(hat, asked: asked, then: done) },
             redraw: { [weak self] in self?.redraw() },
             journaling: { [weak self] operation, line in self?.store.journaling(operation, line) },
@@ -52,7 +53,7 @@ extension AppDelegate {
     private func putOn(_ hat: Account, asked: HandWear.Asked, then done: @escaping (Bool) -> Void) {
         let (id, worn) = (hat.id, asked.over)
         if ClaudeDoors.route(ofAClickOn: id, among: store.accounts) == .codex {
-            return wearCodex(id, over: codexOwner(of: worn), then: done)
+            return wearCodex(id, over: codexOwner(of: worn), asked: asked, then: done)
         }
         guard changing == nil, shownLogin.canStartASwitch(byHand: true) else { return redraw() }
         changing = id

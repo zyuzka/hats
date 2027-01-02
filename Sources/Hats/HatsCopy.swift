@@ -230,7 +230,7 @@ enum HatsCopy {
             timeZone: timeZone
         )
 
-        return ("Nowhere to switch", line)
+        return (strandedBy.hatsOfAnotherOrganization.isEmpty ? "Nowhere to switch" : codexNotSwitchedTitle, line)
     }
 
     static func switched(to title: String) -> String { "Switched to \(title)" }

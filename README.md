@@ -219,16 +219,32 @@ thread started after the gateway came on changes hats between two requests witho
 already streaming finishes on the hat it started with. Writing `auth.json` makes Codex reread its login and
 cut a request it is streaming, so every write — a change of hat, a renewal of the worn hat, a sign-in again —
 waits until the requests in flight have ended (at most 90 seconds) and holds new ones until 2 seconds after
-the write; a Codex turn goes on without a «continue». When the worn hat answers `usage_limit_reached`,
-Hats puts on the next Codex hat that is not on vacation, does not need a sign-in and is not known to have no limits,
-and sends the request again; Codex sees the limit only when every such hat refused it; you then get a notification, at
-most one every 10 minutes, and it names the hats without limits that Hats passed over.
+the write; a Codex turn goes on without a «continue». When the worn hat answers `usage_limit_reached`, Hats puts on the next Codex hat that is not on vacation, does not
+need a sign-in, is not known to have no limits and is of the same organization or of a pair you allowed (below), and
+sends the request again. Codex sees the limit when every such hat refused it or when there is none. You then get a
+notification, at most one every 10 minutes: it names the hats without limits that Hats passed over, or the hat of
+another organization that has room.
 An expired login is renewed and the request repeated once; if the server refuses the login, Codex is told
 that the hat needs a sign-in, and if the renewal could not reach the server, Codex gets a 502 and repeats
 the turn itself. While the gateway runs, Hats also renews the hat you wear a day before its access token
 expires, in `auth.json` itself, and leaves the file alone when Codex has renewed it first.
 Hats does not send a refused login again. To clear the mark, sign in to the hat in Hats or run `codex login`
 with the same account.
+
+Codex sends the whole conversation with each request, so after a change of hat the new account gets all of it. Hats
+therefore asks before you put on a hat of another organization while a conversation went through the gateway in the last
+6 hours. The window names both hats, or only the new one when no Codex hat is on. **Switch** changes the hat this once.
+**Switch and don't ask again for these two hats** also allows the pair, in both directions; this button is missing when
+no Codex hat is on or when Hats does not know the organization of one of the hats. Return and Escape both answer with
+Cancel. Without such a conversation, or with the gateway off, a click changes the hat at once. If the login
+changes before the new one is written, Hats leaves `auth.json` as it is. It does the same, and says so, when a click that
+needed no question would need one by then. While the gateway is on, Hats never changes to a hat of another organization by itself unless you allowed the pair: it takes the
+next allowed hat. When only a hat of another organization has room, Hats leaves the hat on and tells you which one to
+click. At a limit inside a request this is always a notification; from the usage check it is a line in the menu, and a
+notification if "Notify me when it changes" is on. Each pair is checked on its own, so with A–B and B–C allowed a
+conversation can go from A to C through B. The organization is the ChatGPT account id in the login, so two personal
+accounts count as two organizations. The allowed pairs are listed in Settings → Gateway, under Codex, and each can be
+removed there. A pair also goes away when you remove one of its hats or when the organization of a hat changes.
 
 A thread counts as going through the gateway for 6 hours after its last request; an older one is only
 written to the log. Turning the gateway off, changing its port, quitting Hats or removing the last Codex
@@ -520,6 +536,11 @@ charged for what it uses. The menu says so in its row, and when no other hat has
 put it on yourself; the switch then leaves it on. Hats remembers this about a hat until a good
 answer with limits comes for that very account, also while its usage or its login cannot be read. The same goes for Codex, also when the Codex gateway changes the
 hat at a limit.
+
+While the Codex gateway is on, the switch for Codex stays inside one organization and the pairs you allowed; see
+[The Codex gateway](#the-codex-gateway). When only a hat of another organization has room, the switch leaves the worn hat
+on, and the menu names the hat to click. You also get a notification if "Notify me when it changes" is on. With the
+gateway off, the switch goes to any hat.
 
 A hat that you put on yourself, from the menu or with "Switch back now", while it is above a threshold stays on until
 that limit resets, also after Hats restarts. The switch takes it off earlier in three cases: another limit crosses its

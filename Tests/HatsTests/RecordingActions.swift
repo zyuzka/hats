@@ -62,6 +62,12 @@ final class RecordingActions: HatsActions {
     func openLog() {}
     func switchBack() {}
     func switchBackCodex() {}
+
+    func removeCodexPair(_ pair: CodexAllowedPair) {
+        calls.append("removePair \(pair.one.hat) \(pair.other.hat)")
+        model.snapshot.settings.codexAllowedPairs.remove(pair)
+    }
+
     func setCodexGateway(enabled: Bool) {}
     func setCodexContinue(_ isOn: Bool) {}
     func setKeepsSessionsOnAccountChange(_ isOn: Bool) {}

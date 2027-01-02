@@ -1,9 +1,17 @@
 import Foundation
 
+enum CodexAutoWear: Equatable {
+    case worn(CodexWorn, [CodexRenewed])
+    case moved
+    case notWanted
+    case failed(String)
+}
+
 struct CodexAutoPick {
     let target: CodexTicket
     let insteadOf: String
     let among: [CodexTicket]
+    let mayLeave: CodexLeaveCheck
 }
 
 enum CodexPickedWear {
@@ -46,12 +54,14 @@ extension CodexDesk {
             pick.target,
             among: pick.among,
             over: owner,
+            mayLeave: pick.mayLeave,
             needsALiveLogin: true,
             hush: job
         )
         switch result {
         case .success(let worn): return .worn(worn, among: pick.among)
         case .failure(CodexError.liveMoved): return .moved
+        case .failure(CodexError.changedMeanwhile): return .notWanted
         case .failure(let error): return .failed(error.localizedDescription)
         }
     }

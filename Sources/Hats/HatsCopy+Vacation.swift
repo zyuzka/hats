@@ -45,6 +45,8 @@ extension HatsCopy {
             return getUnreadableAndSpentOrOnVacation(of: hat, onVacation: away)
         case .othersAreOnVacation(let away):
             return getCannotReadTheUsageAndTheOthersAreOnVacation(of: hat, onVacation: away)
+        case .othersAreOfAnotherOrganization(let hats):
+            return ("Can't read usage", "Hats can't read \(hat)'s usage. " + getOthersOfAnotherOrganization(hats))
         case .othersHaveNoLimits(let hats, .noOtherHat):
             return ("Can't read usage", "Hats can't read \(hat)'s usage. " + getOthersWithoutLimits(hats))
         case .othersHaveNoLimits(let hats, let besides):

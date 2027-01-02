@@ -55,11 +55,29 @@ final class CodexAddHatTests: XCTestCase {
     }
 
     func testANewLoginSurvivesAFileThatCouldNotBeWritten() throws {
+        let hat = try holdANewLogin()
+
+        XCTAssertEqual(desk.heldFromRelogin[hat.id], fresh, "the next change of hats parks this one, not the dead one")
+        desk.forgetTheRemoved(hat.id)
+        XCTAssertNil(desk.heldFromRelogin[hat.id])
+    }
+
+    func testARemovedHatIsForgottenAlsoWhenTheKeychainKeepsItsLogin() throws {
+        let hat = try holdANewLogin()
+        keychain.deleteFailures = [Slot.codexParked(hat.id)]
+
+        XCTAssertThrowsError(try store.remove(hat.id, forgettingIn: .init()) { _ in desk.forgetTheRemoved(hat.id) })
+
+        XCTAssertTrue(store.codexHats.isEmpty)
+        XCTAssertNil(desk.heldFromRelogin[hat.id])
+    }
+
+    private func holdANewLogin() throws -> Account {
         let dead = CodexFixture.login(work, refresh: "dead")
         try dead.write(to: home.auth)
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: home.url.path)
         let index = home.url.deletingLastPathComponent().appendingPathComponent("hats-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: index) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: index) }
         store = AccountStore(
             osAccount: "isolated",
             keychain: keychain.world(),
@@ -68,13 +86,13 @@ final class CodexAddHatTests: XCTestCase {
         )
         let answers = try add(fresh)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home.url.path)
-        guard case .failure? = answers.first else { return XCTFail("the file was written: \(answers)") }
+        guard case .failure? = answers.first else {
+            XCTFail("the file was written: \(answers)")
+            throw CocoaError(.fileWriteUnknown)
+        }
         XCTAssertEqual(live, dead)
-        let hat = try XCTUnwrap(store.codexHats.first)
 
-        XCTAssertEqual(desk.heldFromRelogin[hat.id], fresh, "the next change of hats parks this one, not the dead one")
-        desk.forgetTheRemoved(hat.id)
-        XCTAssertNil(desk.heldFromRelogin[hat.id])
+        return try XCTUnwrap(store.codexHats.first)
     }
 
     func testTheRemovalCountsALoginInMemoryAndADeadFile() throws {

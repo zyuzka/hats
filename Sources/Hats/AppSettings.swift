@@ -47,6 +47,7 @@ struct AppSettings: Codable, Equatable {
     var toldLoginEnds: ToldLoginEnds?
     var handWorn: HandWornHat?
     var codexHandWorn: HandWornHat?
+    var codexAllowedPairs = CodexAllowedPairs()
 
     init(gatewayPort: Int = 8787) {
         self.gatewayPort = gatewayPort
@@ -102,6 +103,8 @@ struct AppSettings: Codable, Equatable {
         let window = try? c.decodeIfPresent(Int.self, forKey: .codexContextWindow)
         codexContextWindow = window.flatMap { Self.isAUsableCodexWindow($0) ? $0 : nil }
             ?? CodexCompactLimit.defaultWindow
+        codexAllowedPairs = (try? c.decodeIfPresent(CodexAllowedPairs.self, forKey: .codexAllowedPairs))
+            ?? CodexAllowedPairs()
     }
 
     private static func findContextThresholds(from decoder: Decoder) throws -> ContextThresholds {

@@ -84,7 +84,7 @@ extension AutoSwitchPolicy {
     func findHatsWithoutLimits(in world: AutoSwitchWorld) -> [HatWithoutLimits] {
         let blocked = Dictionary(world.blocked.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
 
-        return candidates(after: world.wearing, among: world.eligible + world.blocked.map(\.id))
+        return candidates(after: world.wearing, among: world.eligible + world.notAllowed + world.blocked.map(\.id))
             .filter { room(for: $0, readings: world.readings) == .withoutLimits }
             .map {
                 HatWithoutLimits(

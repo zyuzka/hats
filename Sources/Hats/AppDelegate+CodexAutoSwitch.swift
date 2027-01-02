@@ -7,6 +7,7 @@ struct CodexAutoSwitchMemory {
     var failures = CodexAutoSwitchFailures()
     var lastWarning: AutoSwitchWarning?
     var lastAnnounced: AutoSwitchWarning?
+    var roomNotices = CodexRoomNotices()
 }
 
 extension AppDelegate {
@@ -26,6 +27,7 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
+            allowed: codexSwitchScope,
             at: now
         )
         let reason = CodexAutoSwitch.reasonForHolding(
@@ -33,14 +35,10 @@ extension AppDelegate {
             rows: rows,
             keychain: keychain,
             handWorn: handWorn,
+            allowed: codexSwitchScope,
             at: now
         )
-        let ended = CodexAutoSwitch.findEndedLogin(in: rows, book: codex.usage.book)
-        let warning = ended.map { .loginEnded($0, .codex) } ?? CodexAutoSwitch.warning(
-            for: outcome,
-            rows: rows,
-            holding: reason
-        )
+        let warning = findCodexWarning(for: outcome, rows: rows, holding: reason)
         loginEnd.noteTheCodexLogins(codex.usage.book)
         noteTheCodexWarning(
             loginEnd.confirm(warning, isStillEnded: isTheCodexLoginStillEnded),
@@ -65,6 +63,20 @@ extension AppDelegate {
             guard let choice else { return }
             performCodexAutoSwitch(choice)
         }
+    }
+
+    private func findCodexWarning(
+        for outcome: AutoSwitchOutcome,
+        rows: [HatRowState],
+        holding: AutoSwitchHold?
+    ) -> AutoSwitchWarning? {
+        let ended = CodexAutoSwitch.findEndedLogin(in: rows, book: codex.usage.book)
+
+        return ended.map { .loginEnded($0, .codex) } ?? CodexAutoSwitch.warning(
+            for: outcome,
+            rows: rows,
+            holding: holding
+        )
     }
 
     private func performCodexAutoSwitch(_ first: CodexAutoChoice) {
@@ -122,6 +134,8 @@ extension AppDelegate {
         if change.redraws { redraw() }
         loginEnd.tell(warning, notifies: settings.codexAutoSwitch.notifies)
         guard change.announces, let warning else { return }
+        let elsewhere = warning.strandedBy?.hatsOfAnotherOrganization ?? []
+        guard elsewhere.isEmpty || codexSwitch.roomNotices.shouldTell(about: elsewhere, at: now) else { return }
         let text = warning.text(hat: rows.first(where: \.isWearing)?.title ?? "this hat", now: now)
         Notifier.post(title: text.0, body: text.1)
     }

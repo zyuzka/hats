@@ -21,6 +21,7 @@ struct AutoSwitchWorld: Equatable {
     var readings: [String: UsageReading] = [:]
     var wearing: String?
     var eligible: [String] = []
+    var notAllowed: [String] = []
     var blocked: [ShutOutHat] = []
     var onVacation: [HatOnVacation]
     var blindness = UsageBlindness()
@@ -162,7 +163,7 @@ enum AutoSwitchEngine {
             return policy.decide(afterTheEndOf: login, world: world, at: now).naming(withoutLimits)
         }
 
-        return policy.decide(
+        let decision = policy.decide(
             reading: world.getSight(at: now)?.open,
             wearing: world.wearing,
             eligible: world.eligible,
@@ -172,7 +173,9 @@ enum AutoSwitchEngine {
             blindness: world.holdOnTheWornHat == nil ? world.blindness : UsageBlindness(),
             roomSeenAt: world.roomSeenAt,
             at: now
-        ).naming(withoutLimits)
+        )
+
+        return policy.nameHatsOfAnotherOrganization(in: decision, world: world, at: now).naming(withoutLimits)
     }
 
     private static func findReasonOfThePolicy(

@@ -21,6 +21,7 @@ extension HatsSnapshot {
             policy: settings.codexAutoSwitch,
             rows: codexRows,
             keychain: codexKeychain,
+            allowed: codexSwitchScope,
             at: Date()
         )
     }

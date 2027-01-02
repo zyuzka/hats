@@ -1,17 +1,13 @@
 import Foundation
 
-enum CodexAutoWear: Equatable {
-    case worn(CodexWorn, [CodexRenewed])
-    case moved
-    case notWanted
-    case failed(String)
-}
+typealias CodexLeaveCheck = (CodexOwner?) -> Bool
 
 extension CodexDesk {
     func wear(
         _ target: CodexTicket,
         among hats: [CodexTicket],
         over expected: CodexOwner?,
+        mayLeave: @escaping CodexLeaveCheck,
         written: ((CodexWorn) -> Void)? = nil,
         then: @escaping (Result<CodexWorn, Error>, [CodexRenewed]) -> Void
     ) {
@@ -20,6 +16,7 @@ extension CodexDesk {
                 target,
                 among: hats,
                 over: expected,
+                mayLeave: mayLeave,
                 needsALiveLogin: false,
                 hush: job
             )
@@ -54,7 +51,8 @@ extension CodexDesk {
     func getWearResult(
         _ target: CodexTicket,
         among hats: [CodexTicket],
-        over expected: CodexOwner? = nil,
+        over expected: CodexOwner?,
+        mayLeave: CodexLeaveCheck,
         needsALiveLogin: Bool,
         hush: CodexWriteJob?
     ) -> Result<CodexWorn, Error> {
@@ -63,13 +61,14 @@ extension CodexDesk {
                 target,
                 among: hats,
                 over: expected,
+                mayLeave: mayLeave,
                 needsALiveLogin: needsALiveLogin,
                 hush: hush
             ))
         } catch {
             Journal.log("codex.wear.refused", [
                 "target": String(target.id.prefix(8)),
-                "reason": error.localizedDescription,
+                "reason": (error as? CodexError)?.journalReason ?? error.localizedDescription,
             ])
             return .failure(error)
         }
@@ -78,7 +77,8 @@ extension CodexDesk {
     func wearNow(
         _ target: CodexTicket,
         among hats: [CodexTicket],
-        over expected: CodexOwner? = nil,
+        over expected: CodexOwner?,
+        mayLeave: CodexLeaveCheck,
         needsALiveLogin: Bool,
         hush: CodexWriteJob?
     ) throws -> CodexWorn {
@@ -86,11 +86,15 @@ extension CodexDesk {
         guard CodexAuth(data: incoming)?.owner == target.owner else {
             throw CodexError.notTheSameOwner(target.title)
         }
+        func checkThatItMayLeave(_ owner: CodexOwner?) throws {
+            guard mayLeave(owner) else { throw CodexError.changedMeanwhile(target.title) }
+        }
         var outgoing: CodexTicket?
         var parked: Data?
         let written = try swapLive(in: incoming, hush: hush) { live in
             guard let live else {
                 guard !needsALiveLogin else { throw CodexError.liveMoved(nil) }
+                try checkThatItMayLeave(nil)
                 return .write
             }
             let owner = try ownerOf(live)
@@ -99,6 +103,7 @@ extension CodexDesk {
             guard let hat = hats.first(where: { $0.owner == owner }) else {
                 throw CodexError.foreignLogin(CodexAuth(data: live)?.identity?.email ?? owner.accountID)
             }
+            try checkThatItMayLeave(owner)
             let leaving = heldFromRelogin[hat.id] ?? held[hat.id] ?? live
             try world.keychain.writeVerified(leaving, to: Slot.codexParked(hat.id), label: hat.title)
             Journal.log("codex.park.outgoing", [
@@ -106,6 +111,7 @@ extension CodexDesk {
                 "payload": Journal.fingerprint(leaving),
                 "renewedInMemory": String(leaving != live),
             ])
+            try checkThatItMayLeave(owner)
             forget(hat.id)
             outgoing = hat
             parked = leaving

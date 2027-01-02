@@ -4,12 +4,17 @@ enum CodexAutoSwitch {
     static func world(
         of rows: [HatRowState],
         keychain: KeychainStanding,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchWorld {
-        AutoSwitchWorld(
+        let eligible = AutoSwitchEngine.eligible(in: rows)
+        let notAllowed = findNotAllowed(in: rows, allowed: allowed)
+
+        return AutoSwitchWorld(
             readings: readings(of: rows, at: now),
             wearing: rows.first(where: \.isWearing)?.id,
-            eligible: AutoSwitchEngine.eligible(in: rows),
+            eligible: eligible.filter { !notAllowed.contains($0) },
+            notAllowed: eligible.filter(notAllowed.contains),
             blocked: AutoSwitchEngine.blocked(in: rows),
             onVacation: AutoSwitchEngine.findOnVacation(in: rows),
             blindness: UsageBlindness(),
@@ -35,11 +40,13 @@ enum CodexAutoSwitch {
         rows: [HatRowState],
         keychain: KeychainStanding,
         handWorn: HandWornHat?,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchOutcome {
         let world = world(
             of: rows,
             keychain: keychain,
+            allowed: allowed,
             at: now
         ).keeping(handWorn, at: now)
 
@@ -55,11 +62,13 @@ enum CodexAutoSwitch {
         rows: [HatRowState],
         keychain: KeychainStanding,
         handWorn: HandWornHat?,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> AutoSwitchHold? {
         let world = world(
             of: rows,
             keychain: keychain,
+            allowed: allowed,
             at: now
         ).keeping(handWorn, at: now)
 
@@ -74,11 +83,13 @@ enum CodexAutoSwitch {
         policy: AutoSwitchPolicy,
         rows: [HatRowState],
         keychain: KeychainStanding,
+        allowed: CodexSwitchScope,
         at now: Date
     ) -> String? {
         let world = world(
             of: rows,
             keychain: keychain,
+            allowed: allowed,
             at: now
         )
 
@@ -121,28 +132,5 @@ extension CodexAutoSwitch {
             blindness: UsageBlindness(landedAPoll: true),
             onVacation: AutoSwitchEngine.findOnVacation(in: rows)
         )
-    }
-}
-
-struct CodexAutoSwitchFailures: Equatable {
-    private(set) var held: String?
-    private var lastReason: String?
-
-    private static func key(_ from: String, _ to: String) -> String { "\(from)>\(to)" }
-
-    func allows(from: String, to: String) -> Bool { held != Self.key(from, to) }
-
-    mutating func shouldWriteAFailure(from: String, to: String, reason: String) -> Bool {
-        held = Self.key(from, to)
-        defer { lastReason = reason }
-
-        return lastReason != reason
-    }
-
-    mutating func aTimerPollCame() { held = nil }
-
-    mutating func succeeded() {
-        held = nil
-        lastReason = nil
     }
 }

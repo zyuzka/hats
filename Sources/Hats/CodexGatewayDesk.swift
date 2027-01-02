@@ -6,13 +6,13 @@ final class CodexGatewayDesk: CodexGatewayBroker {
     var onWorn: ((String, CodexWorn, [CodexRenewed]) -> Void)?
     var onLogin: ((String, Data) -> Void)?
     var onNeedsSignIn: ((String, CodexRefusedLogin) -> Void)?
-    var onAllAtLimit: (([HatWithoutLimits]) -> Void)?
+    var onAllAtLimit: ((CodexLimitReached) -> Void)?
 
     static let allAtLimitQuiet: TimeInterval = 600
 
     private var lastToldAllAtLimit: Date?
     private let hatsLock = NSLock()
-    private var storedHats = CodexGatewayHats()
+    private var storedHats = CodexGatewayHats(allowed: CodexAllowedPairs(), forThePoll: .inside(CodexAllowedPairs()))
 
     init(desk: CodexDesk, state: CodexGatewayState) {
         self.desk = desk
@@ -57,13 +57,30 @@ final class CodexGatewayDesk: CodexGatewayBroker {
         }
     }
 
-    func tellAllAtLimit(_ hats: CodexGatewayHats, tried: Set<String>) {
-        guard hats.hasEveryoneRefused(tried) else { return }
+    func tellAllAtLimit(
+        _ hats: CodexGatewayHats,
+        tried earlier: Set<String>,
+        refusedBy refused: String,
+        wearing: String
+    ) {
+        let tried = earlier.union([refused])
+        guard hats.hasEveryoneRefused(tried, wearing: wearing) else { return }
         let now = world.now()
-        Journal.log("codexGateway.allAtLimit", ["tried": String(tried.count)])
+        let getTitle = { id in hats.all.first { $0.id == id }?.title ?? "a hat that is gone" }
+        let limit = CodexLimitReached(
+            refusedBy: getTitle(refused),
+            worn: getTitle(wearing),
+            hasMoved: tried.count > 1,
+            passedOver: hats.findPassedOver(tried),
+            notAllowed: hats.findNotAllowed(tried, wearing: wearing)
+        )
+        Journal.log("codexGateway.allAtLimit", [
+            "notAllowed": String(limit.notAllowed.count),
+            "tried": String(tried.count),
+        ])
         if let told = lastToldAllAtLimit, now.timeIntervalSince(told) < Self.allAtLimitQuiet { return }
         lastToldAllAtLimit = now
-        world.onMain { self.onAllAtLimit?(hats.findPassedOver(tried)) }
+        world.onMain { self.onAllAtLimit?(limit) }
     }
 
     func refusedAgain(_ login: CodexGatewayLogin, then: @escaping (CodexGatewayRecovery) -> Void) {

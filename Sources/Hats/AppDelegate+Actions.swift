@@ -106,7 +106,9 @@ extension AppDelegate: HatsActions {
                 guard let self else { return }
                 self.usage.poll(self.hatsForUsage(), from: .person)
             },
-            sayItCouldNotSave: { HatDialogs.present($0, title: "Could not save that change") }
+            sayItCouldNotSave: { error in
+                RunLoop.main.perform { HatDialogs.present(error, title: "Could not save that change") }
+            }
         ).apply(id, on: on, at: Date(), in: store)
     }
 
@@ -126,11 +128,12 @@ extension AppDelegate: HatsActions {
                   self.hasConfirmedLosingTheCodexGateway(by: hat) else { return }
             let worn = self.store.codexActiveID
             do {
-                try self.store.remove(id)
-                self.codex.desk.forgetTheRemoved(id)
+                try self.store.remove(id, forgettingIn: self.settings) {
+                    self.settings = $0
+                    self.saveSettings()
+                    self.codex.desk.forgetTheRemoved(id)
+                }
                 self.dropTheCodexSwitchBack(ifNoLongerWorn: worn)
-                self.settings.forgetInTheSwitches(id)
-                self.saveSettings()
                 self.redraw()
                 self.usage.poll(self.hatsForUsage(), from: .person)
             } catch {

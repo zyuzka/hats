@@ -651,7 +651,7 @@ final class CodexOldReadingTests: XCTestCase {
 
         XCTAssertEqual(hats.next(after: "a", skipping: []).map(\.id), ["c"])
         XCTAssertEqual(hats.next(after: "c", skipping: []).map(\.id), ["a"], "the worn hat is judged by its live login")
-        XCTAssertTrue(hats.hasEveryoneRefused(["a", "c"]))
+        XCTAssertTrue(hats.hasEveryoneRefused(["a", "c"], wearing: "a"))
     }
 
     func testTheWornCodexHatIsNotBlockedByItsUsageTrouble() {

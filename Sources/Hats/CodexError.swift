@@ -23,6 +23,7 @@ enum CodexError: LocalizedError, Equatable {
     case leftAlone(String)
     case notACodexHat(String)
     case liveMoved(String?)
+    case changedMeanwhile(String)
 
     var errorDescription: String? {
         switch self {
@@ -79,6 +80,16 @@ enum CodexError: LocalizedError, Equatable {
         case .liveMoved(let account?):
             return "Codex was signed in to another account (\(account)) meanwhile, so Hats left "
                 + "~/.codex/auth.json as it is"
+        case .changedMeanwhile(let hat):
+            return "the Codex login, its conversations or your permissions changed while Hats was putting "
+                + "\(hat) on. Hats left ~/.codex/auth.json as it is. Click the hat again, and Hats asks "
+                + "first if it has to."
         }
+    }
+
+    var journalReason: String {
+        if case .liveMoved(.some) = self { return "Codex was signed in to another account meanwhile" }
+
+        return localizedDescription
     }
 }
