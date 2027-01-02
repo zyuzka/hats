@@ -16,12 +16,14 @@ extension AppDelegate {
     }
 
     func setCodexGateway(enabled: Bool) {
-        askBeforeTheCodexThreadsLoseTheGateway(skipping: enabled) { [weak self] in
-            guard let self else { return }
-            self.settings.isCodexGatewayEnabled = enabled
-            self.saveSettings()
-            self.syncTheCodexGateway()
-            self.redraw()
+        RunLoop.main.perform { [weak self] in
+            self?.askBeforeTheCodexThreadsLoseTheGateway(skipping: enabled) { [weak self] in
+                guard let self else { return }
+                self.settings.isCodexGatewayEnabled = enabled
+                self.saveSettings()
+                self.syncTheCodexGateway()
+                self.redraw()
+            }
         }
     }
 

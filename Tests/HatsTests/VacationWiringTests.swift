@@ -185,7 +185,7 @@ final class VacationWiringTests: XCTestCase {
 
         XCTAssertTrue(setting.contains("VacationChange("))
         XCTAssertTrue(setting.contains("self.usage.poll(self.hatsForUsage(), from: .person)"))
-        XCTAssertTrue(setting.contains("HatDialogs.present($0, title: \"Could not save that change\")"))
+        XCTAssertTrue(setting.contains("HatDialogs.present(error, title: \"Could not save that change\")"))
         XCTAssertTrue(setting.contains(".apply(id, on: on, at: Date(), in: store)"))
     }
 
