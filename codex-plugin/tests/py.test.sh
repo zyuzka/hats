@@ -25,6 +25,7 @@ fake "$work/xs-ok" 'echo "$@" >>"$XS_LOG"; echo /Library/Developer/CommandLineTo
 fake "$work/xs-fail" 'echo "$@" >>"$XS_LOG"; echo "xcode-select: error" >&2; exit 2'
 mkdir -p "$work/link" "$work/shell"; ln -s "$work/sys/python3" "$work/link/python3"
 ln -s /bin/sh "$work/shell/sh"
+mkdir -p "$work/cat"; ln -s "$(command -v cat)" "$work/cat/cat"
 root="$work/a plugin"; mkdir -p "$root"; cp -R "$plugin_root/scripts" "$plugin_root/hooks" "$root/"
 
 run() {  # run <PATH> <xcode-select> <command line> [VAR=value...]
@@ -62,7 +63,7 @@ while IFS= read -r line; do
 done <"$work/commands"
 
 # --- the wrapper itself
-line='sh "${PLUGIN_ROOT}/scripts/py.sh" "${PLUGIN_ROOT}/scripts/window.py"'
+line='/bin/sh "${PLUGIN_ROOT}/scripts/py.sh" "${PLUGIN_ROOT}/scripts/window.py"'
 run "$work/link:$work/darwin:/bin" "$work/xs-fail" "$line"
 silent "the placeholder through a link: Python is not started"
 if [ "$(cat "$work/xs.log" 2>/dev/null)" = -p ]; then ok; else bad "xcode-select -p is asked once" "$(cat "$work/xs.log" 2>/dev/null)"; fi
@@ -71,6 +72,12 @@ started "another python3: started though xcode-select fails" window.py
 if [ ! -e "$work/xs.log" ]; then ok; else bad "another python3: xcode-select is not asked" "$(cat "$work/xs.log")"; fi
 run "$work/sys:$work/linux:/bin" "$work/xs-fail" "$line"
 started "not macOS: started though xcode-select fails" window.py
+if [ "$(/usr/bin/uname 2>/dev/null)" = Darwin ]; then
+  run "$work/link:/bin" "$work/xs-fail" "$line"
+  silent "no uname on PATH: the placeholder is not started either"
+fi
+run "$work/sys:$work/darwin:$work/cat" "$work/xs-ok" "$line"
+started "no sh on PATH: started" window.py
 run "$work/sys:$work/darwin:/bin" "$work/xs-ok" "$line" FAKE_RC=3
 if [ $rc -eq 3 ]; then ok; else bad "the exit code of Python comes back" "rc=$rc"; fi
 run "$work/darwin:/usr/bin:/bin" "$work/xs-fail" "env -u HATS_SYSTEM_PYTHON $line"

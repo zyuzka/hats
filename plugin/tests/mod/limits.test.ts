@@ -860,7 +860,8 @@ describe('when Hats would move the session itself', () => {
       const scene = createScene($, { on })
       await scene.start()
       const turnId = await scene.startTurn(10)
-      useFiles(scene, { hat: { alive_at: new Date(scene.world.clock.now() - USAGE_TERM_MS - age.ms).toISOString() } })
+      const last = new Date(scene.world.clock.now() - USAGE_TERM_MS - age.ms).toISOString()
+      useFiles(scene, { hat: { alive_at: last, written_at: last } })
 
       const out = await toolAt(scene, { five: 81 })
       await scene.endTurn(turnId, { percent: 10 })
@@ -1241,11 +1242,21 @@ describe('the rules of the limits', () => {
   })
 
   test('the hat file counts for 24 hours after Hats was last alive', () => {
-    const usage = findHatUsage(JSON.stringify(createHatUsage()))
+    const last = new Date(START).toISOString()
+    const usage = findHatUsage(JSON.stringify(createHatUsage({ alive_at: last, written_at: last })))
 
     expect(USAGE_TERM_MS).toBe(24 * HOUR)
     expect(isUsageOutdated(usage, START + 24 * HOUR)).toBe(false)
     expect(isUsageOutdated(usage, START + 24 * HOUR + 1)).toBe(true)
+  })
+
+  test('a file that Hats still writes counts, though no usage was read for a day', () => {
+    const create = (fields: Record<string, unknown>) =>
+      findHatUsage(JSON.stringify(createHatUsage({ alive_at: new Date(START - 25 * HOUR).toISOString(), ...fields })))
+
+    expect(isUsageOutdated(create({ written_at: new Date(START).toISOString() }), START)).toBe(false)
+    expect(isUsageOutdated(create({ written_at: 'yesterday' }), START)).toBe(true)
+    expect(isUsageOutdated(create({ written_at: undefined }), START)).toBe(true)
   })
 
   test('the time of the reset: today as hours, another day with its weekday', () => {

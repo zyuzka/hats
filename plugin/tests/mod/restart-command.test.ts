@@ -622,6 +622,16 @@ describe('the own steps read before the command', () => {
     expectGoesOn(scene, TYPED)
   })
 
+  test('a read that only looks like an approval still tells of after-steps', async ($, on) => {
+    const scene = createScene($, { on })
+    await begin(scene)
+    const look = () => scene.runSteps('before anchor: none\nafter anchor:\n1. [general] push\n', ' # after --approve')
+
+    await finish(scene, await startTyped(scene), [...getSteps(scene).slice(0, -1), look, async () => scene.setSnapshot()])
+
+    expectKept(scene, KEPT.afterSteps, 'kept-after-steps')
+  })
+
   for (const later of [
     { name: 'no read', steps: [] },
     { name: 'only an approval', steps: [(scene: any) => scene.runSteps(APPROVED, APPROVE)] },

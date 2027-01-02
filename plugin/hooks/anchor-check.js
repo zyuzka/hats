@@ -57,8 +57,10 @@ const isReadableStepsCall = call =>
   !hasStepsArgument(call.command)
 
 export const recordStepsOutput = (turn, call) => {
-  if (!isStepsCommand(call.command) || isStepsApproval(call.command)) return
-  turn.steps.push(isReadableStepsCall(call) ? findStepsOutcome(call.out.result?.stdout ?? call.out.text) : 'unread')
+  if (!isStepsCommand(call.command)) return
+  const outcome = findStepsOutcome(call.out.result?.stdout ?? call.out.text)
+  if (isStepsApproval(call.command) && outcome !== 'after') return
+  turn.steps.push(isReadableStepsCall(call) || outcome === 'after' ? outcome : 'unread')
 }
 
 async function findNoteRoots($) {

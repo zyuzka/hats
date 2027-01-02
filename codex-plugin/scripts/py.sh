@@ -9,7 +9,7 @@
 # in tests, so /usr/bin is never edited.
 python=$(command -v python3 2>/dev/null) || exit 0
 [ -n "$python" ] || exit 0
-if [ "$python" -ef "${HATS_SYSTEM_PYTHON:-/usr/bin/python3}" ] && [ "$(uname 2>/dev/null)" = Darwin ] &&
+if [ "$python" -ef "${HATS_SYSTEM_PYTHON:-/usr/bin/python3}" ] && [ "$(uname 2>/dev/null || /usr/bin/uname 2>/dev/null)" = Darwin ] &&
   ! "${HATS_XCODE_SELECT:-/usr/bin/xcode-select}" -p >/dev/null 2>&1; then
   exit 0
 fi

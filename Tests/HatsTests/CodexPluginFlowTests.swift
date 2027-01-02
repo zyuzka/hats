@@ -498,6 +498,12 @@ final class CodexPluginFlowTests: XCTestCase {
     private let pythonLookup = FakePluginWorld.key(FakePluginWorld.shell, ["-lc", "command -v python3"])
     private let xcodeSelect = FakePluginWorld.key(SessionHandoffPython.xcodeSelect, ["-p"])
 
+    func testEveryActionThatInstallsChecksPythonAndRemovalDoesNot() {
+        for action in [CodexPluginAction.install, .update, .refresh, .remove] {
+            XCTAssertEqual(action.needsPython, action != .remove, "\(action)")
+        }
+    }
+
     func testInstallWithoutAPythonThatRunsIsRefusedBeforeAnyQuestion() {
         let placeholder = FakePluginWorld.printed("/usr/bin/python3\n")
         let cases: [(python: PluginCommandOutcome, tools: PluginCommandEnd, refusal: SessionHandoffRefusal)] = [

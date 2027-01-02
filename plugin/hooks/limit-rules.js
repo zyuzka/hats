@@ -182,6 +182,7 @@ export const findHatUsage = text => {
     service: data.credential_service,
     covers: { ...data.switch_covers },
     aliveMs: Date.parse(data.alive_at),
+    writtenMs: typeof data.written_at === 'string' ? Date.parse(data.written_at) : NaN,
     isAutoSwitchOn: data.auto_switch_on,
     hasAHat: data.has_a_hat_to_switch_to,
     firstWarned: findFirstWarned(data.first_warned),
@@ -190,7 +191,11 @@ export const findHatUsage = text => {
 
 export const isUnderHats = (usage, cell) => usage.worn !== null && usage.service !== null && usage.service === cell
 
-export const isUsageOutdated = (usage, now) => now - usage.aliveMs > USAGE_TERM_MS
+export const isUsageOutdated = (usage, now) => {
+  const lastMs = Number.isNaN(usage.writtenMs) ? usage.aliveMs : Math.max(usage.aliveMs, usage.writtenMs)
+
+  return now - lastMs > USAGE_TERM_MS
+}
 
 export const findWhy = (usage, kind, now) => {
   if (now - usage.aliveMs > ALIVE_MS) return 'hats_not_running'
