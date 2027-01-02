@@ -174,11 +174,19 @@ a Codex hat on replaces `~/.codex/auth.json` the way Codex writes it: under both
 login in the file goes back to its own hat first, then the new one is written through a temporary file
 and read back. Besides `auth.json`, Hats creates in `~/.codex` only Codex's own lock files
 (`auth.lock`, `auth.json.lock`, kept as Codex keeps them) and its temporary file `.auth-hats-*`, which
-the write renames into place or removes. Apart from the one gateway line in `config.toml` (below), it
-changes nothing else there (it honours `CODEX_HOME`), and refuses when Codex keeps its login
+the write renames into place or removes. In `config.toml` it writes the gateway line (below) and two lines about
+the context window, `model_context_window` and `model_post_turn_compact_threshold_percent`, the last two also in the
+files of your Codex profiles and also when you have no Codex hat. It changes nothing else there (it honours `CODEX_HOME`), and refuses when Codex keeps its login
 elsewhere (`cli_auth_credentials_store` other than `file`) or the file is a link, read-only or not a
 ChatGPT login. A login in the file that belongs to none of your hats is never overwritten: add it as a
 hat first.
+
+You can remove a parked Codex hat, and the worn one when it is the last. Hats does not change `~/.codex/auth.json` then, so
+Codex stays signed in to the account it holds. When the hat holds the only copy of a login, the question before the removal
+says so.
+
+If you go back to Hats 0.4.1 with a Codex hat in the list, that version shows no hats at all: it does not know Codex hats and
+cannot read the list. Nothing is lost, and a newer Hats shows them again. To go back, remove the Codex hats first.
 
 Hats renews the parked Codex hats — right after a hat comes off, and on the usage timer when its
 access token has less than a day left. The hat you wear is renewed by Codex, and also by Hats while the
@@ -195,7 +203,8 @@ Add… button.
 
 A Codex window keeps its login in memory, so putting another hat on reaches only windows started after
 it — unless the window goes through the Codex gateway. The gateway is separate from Claude's: it
-listens on `127.0.0.1:8788` (Settings → Gateway, under Codex; on by default once a Codex hat exists) and, while
+listens on `127.0.0.1:8788`, or on 8789 when the Claude gateway has 8788 (Settings → Gateway, under Codex; on by
+default once a Codex hat exists; the port of the Claude gateway is refused) and, while
 it runs, Hats writes one line into the top of `~/.codex/config.toml`:
 
 ```toml
@@ -228,7 +237,7 @@ Hats quits (and removes the file if Hats created it and nothing else is in it); 
 deleted line back while the gateway runs. Hats does not edit a `config.toml` that has a value over
 several lines before its first table, and says so in the panel. It never touches a line someone else wrote: if
 `openai_base_url` already points elsewhere, the panel says so and the gateway stays unused. A link
-named `config.toml` stays a link; the file it points at is edited. The first time the gateway comes on,
+named `config.toml` stays a link; the file it points at is edited. The first time the gateway runs and its address is in `config.toml`,
 Hats shows one notification asking you to restart the Codex windows that are already open — a thread keeps the address it
 started with, so only threads started afterwards go through it.
 
@@ -375,6 +384,10 @@ session also shows the anchors that closed Claude Code sessions left in its fold
 Code shows: with your first message, as a line `↳ Hook · Hats handoff: …`, and the model is told about them.
 A Claude plugin from before possible secrets were withheld gives no list: the line then asks you to update it,
 and the model is told nothing.
+
+The plugin runs `python3`. Before it installs or updates the plugin, Hats looks for `python3` on the `PATH` of a new login shell
+and refuses, with the reason and the cure, when there is none or when it is the macOS placeholder that offers the Command Line
+Tools (`xcode-select --install`). When `python3` goes missing later, the hooks do nothing and say nothing.
 
 ### Continuing a Codex session after compaction
 
@@ -999,7 +1012,7 @@ it, the old and the new session, the id of the save and how it ended, with no te
 | Tool | Status |
 | --- | --- |
 | Claude Code | supported |
-| Codex | hats: sign-in, wearing, renewing; the Codex gateway moves new threads between hats and past a usage limit; no usage display yet |
+| Codex | hats: sign-in, wearing, renewing; the Codex gateway moves threads between hats and past a usage limit; usage in the menu and auto-switch at your thresholds |
 
 ## Where things live
 
