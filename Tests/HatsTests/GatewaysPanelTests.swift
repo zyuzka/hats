@@ -20,7 +20,7 @@ final class GatewaysPanelTests: XCTestCase {
     func testTheGatewayTabShowsClaudeFirstThenCodex() throws {
         let panel = try source("GatewaysPanel.swift")
         let claude = try XCTUnwrap(panel.range(of: " GatewayPanel(model: model, drafts: drafts)"))
-        let codex = try XCTUnwrap(panel.range(of: "CodexGatewayPanel(model: model, drafts: drafts)"))
+        let codex = try XCTUnwrap(panel.range(of: "CodexGatewayPanel(model: model)"))
 
         XCTAssertLessThan(claude.lowerBound, codex.lowerBound)
     }
@@ -47,7 +47,7 @@ final class GatewaysPanelTests: XCTestCase {
     }
 
     func testTheCloseQuestionNamesTheGatewayFieldsAsTheirPanelsDo() throws {
-        let codex = try source("CodexGatewayPanel.swift")
+        let codex = try source("CodexPortRow.swift")
         let settle = try source("GatewaySettleRow.swift")
 
         XCTAssertEqual(SettingsDrafts.getName(.codexPort), HatsCopy.codexGatewayPortLabel)

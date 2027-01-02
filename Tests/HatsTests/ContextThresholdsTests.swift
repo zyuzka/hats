@@ -237,7 +237,6 @@ final class ContextThresholdsTests: XCTestCase {
                             toggle: { next, isOn in next.setWarn(isOn: isOn) },
                             step: { next, percent in next.setWarn(percent) }
                         )
-                        drain
                         threshold(
                             HatsCopy.anchorAt,
                             field: .contextSave,
@@ -247,14 +246,9 @@ final class ContextThresholdsTests: XCTestCase {
                             step: { next, percent in next.setSave(percent) }
                         )
                         afterAnchoring
-                        CodexWindowRow(model: model, drafts: drafts)
                         if let warning = HatsCopy.getAutoCompactWindowWarning(model.snapshot.autoCompactWindow) {
-                            Text(warning)
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.warning)
-                                .fixedSize(horizontal: false, vertical: true)
+                            SettingsNote(text: warning, isAWarning: true)
                         }
-                        Text(HatsCopy.contextThresholdsNote)
             """,
             """
                     PercentField(
@@ -276,17 +270,15 @@ final class ContextThresholdsTests: XCTestCase {
                     )
             """,
             """
-                    Picker(HatsCopy.afterAnchoring, selection: Binding(
-                        get: { thresholds.afterSave },
-                        set: { action in change { $0.afterSave = action } }
-                    )) {
-                        ForEach(AfterSave.allCases, id: \\.self) { action in
-                            Text(HatsCopy.getAfterSaveTitle(action)).tag(action)
+                        Picker(HatsCopy.afterAnchoring, selection: Binding(
+                            get: { thresholds.afterSave },
+                            set: { action in change { $0.afterSave = action } }
+                        )) {
+                            ForEach(AfterSave.allCases, id: \\.self) { action in
+                                Text(HatsCopy.getAfterSaveTitle(action)).tag(action)
+                            }
                         }
-                    }
-                    .pickerStyle(.radioGroup)
-                    .font(.system(size: 13))
-                    .disabled(thresholds.savePercent == nil)
+                        .pickerStyle(.menu)
             """,
             """
                     var next = thresholds
@@ -301,6 +293,7 @@ final class ContextThresholdsTests: XCTestCase {
                                 set: { isOn in change { $0.drain = isOn } }
                             ))
                             .font(.system(size: 13))
+                            SettingsInfo(about: HatsCopy.drainBackgroundWork, text: HatsCopy.drainNote)
                             Spacer()
                             if thresholds.drain {
                                 Stepper(
@@ -316,20 +309,25 @@ final class ContextThresholdsTests: XCTestCase {
                             }
                         }
                         .disabled(!thresholds.canDrain(limits: model.snapshot.settings.limitThresholds))
-                        Text(HatsCopy.drainNote)
+                        SettingsNote(text: HatsCopy.drainShort)
             """,
             """
                         HatLimitSection(model: model, drafts: drafts)
-                        codexContinue
-                        Spacer()
+                        Divider()
+                        SettingsAdvanced(summary: HatsCopy.contextAdvanced, needsAttention: needsAttention) {
+                            drain
+                            codexContinue
+                            CodexWindowRow(model: model, drafts: drafts)
+                            KeepNotesRow(model: model, drafts: drafts)
+                        }
             """,
             """
-                        Toggle(HatsCopy.continueCodex, isOn: Binding(
-                            get: { model.snapshot.settings.continuesCodexAfterCompaction },
-                            set: { isOn in model.actions?.setCodexContinue(isOn) }
-                        ))
-                        .font(.system(size: 13))
-                        .disabled(thresholds.savePercent == nil || thresholds.warnPercent == nil)
+                            Toggle(HatsCopy.continueCodex, isOn: Binding(
+                                get: { model.snapshot.settings.continuesCodexAfterCompaction },
+                                set: { isOn in model.actions?.setCodexContinue(isOn) }
+                            ))
+                            .font(.system(size: 13))
+                            .disabled(thresholds.savePercent == nil || thresholds.warnPercent == nil)
             """,
         ]
         for row in rows {
@@ -338,7 +336,7 @@ final class ContextThresholdsTests: XCTestCase {
     }
 
     func testTheBoundsOfAThresholdNameTheOtherOneOnlyWhereItSetsThem() {
-        let anchor = { PercentNeighbour(label: "Anchor at", percent: $0) }
+        let anchor = { PercentNeighbour(label: "Save a resume note at", percent: $0) }
         let warn = { PercentNeighbour(label: "Warn at", percent: $0) }
 
         XCTAssertEqual(thresholds(60, 70).getWarnBounds(), PercentBounds(

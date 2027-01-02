@@ -9,11 +9,11 @@ extension HatsCopy {
 
     static func getCodexWindowNote(savePercent: Int?, window: Int) -> String {
         guard let savePercent else {
-            return "With Anchor at off, " + codexOwnLimit + codexWindowForEveryModel + codexNewValueScope
+            return "With “Save a resume note at” off, " + codexOwnLimit + codexWindowForEveryModel + codexNewValueScope
         }
         guard !CodexCompactLimit.isTooSmall(window: window, savePercent: savePercent) else {
             let tokens = CodexCompactLimit.getSaveTokens(window: window, savePercent: savePercent)
-            return "With this window and Anchor at \(savePercent)%, the save point is \(tokens) tokens, "
+            return "With this window and “Save a resume note at \(savePercent)%”, the save point is \(tokens) tokens, "
                 + "not above \(CodexCompactLimit.lowestSaveTokens), so Hats writes no percent line. "
                 + codexOwnLimit + codexNewValueScope
         }

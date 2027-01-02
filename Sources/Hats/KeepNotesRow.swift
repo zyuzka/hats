@@ -13,6 +13,7 @@ struct KeepNotesRow: View {
             HStack(spacing: 8) {
                 Text(HatsCopy.keepNotesLabel).font(.system(size: 13))
                 if days != nil { field }
+                SettingsInfo(about: HatsCopy.keepNotesLabel, text: HatsCopy.getKeepNotesNote(days: days))
                 Spacer()
                 Toggle(HatsCopy.neverRemoveNotes, isOn: Self.getNeverRemove(model))
                 .font(.system(size: 13))
@@ -20,10 +21,6 @@ struct KeepNotesRow: View {
             .controlSize(.small)
             if let reason = state.reason { warning(reason) }
             ForEach(HatsCopy.getKeepNotesFailures(model.snapshot), id: \.self) { warning($0) }
-            Text(HatsCopy.getKeepNotesNote(days: days))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

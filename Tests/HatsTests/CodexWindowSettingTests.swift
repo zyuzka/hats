@@ -94,7 +94,7 @@ final class CodexWindowSettingTests: XCTestCase {
         let note = HatsCopy.getCodexWindowNote(savePercent: 11, window: 100_000)
 
         XCTAssertTrue(note.hasPrefix(
-            "With this window and Anchor at 11%, the save point is 10450 tokens, not above 40000, "
+            "With this window and “Save a resume note at 11%”, the save point is 10450 tokens, not above 40000, "
                 + "so Hats writes no percent line. Codex compacts at its own limit, 90% of the running model's window."
         ))
         XCTAssertFalse(note.contains("compacts after a turn at 11%"))

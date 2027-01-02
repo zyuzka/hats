@@ -1,9 +1,11 @@
 import Foundation
 
 extension HatsCopy {
+    static let contextHeading = "When the context window fills up"
+    static let contextAdvanced = "background work, Codex, how long notes are kept"
     static let warnAt = "Warn at"
-    static let anchorAt = "Anchor at"
-    static let afterAnchoring = "After anchoring"
+    static let anchorAt = "Save a resume note at"
+    static let afterAnchoring = "Then"
     static let contextThresholdsNote =
         "Needs the session handoff plugin, with mods on in Claude Code 2.1.323 or later. A session is told "
             + "once per threshold, again after its context gets smaller; an idle session hears of it with its "
@@ -34,12 +36,13 @@ extension HatsCopy {
     }
 
     static let continueCodex = "Continue Codex sessions after compaction"
-    static let continueCodexNeedsThresholds = "Needs both Warn at and Anchor at turned on."
+    static let continueCodexNeedsThresholds = "Needs both “Warn at” and “Save a resume note at” turned on."
     static let continueCodexNote =
         "A Codex window in the shared service that ends a turn past the anchor threshold, has a resume note "
             + "written since its last compaction and stays idle for 20 seconds is compacted by Hats, which then "
             + "starts a turn that tells it to continue the work you asked for, with the resume note as data. "
             + "That turn shows in the window as if you typed it. A turn you start at that very moment can be cut off."
+    static let drainShort = "After a warning, no new background work starts, and saving waits for what runs."
     static let drainNote =
         "From a context or hat-limit warning on, new subagents, workflows, monitors and background commands "
             + "are refused. Not refused: a command Claude Code moves to the background itself, after its time "
@@ -100,11 +103,11 @@ extension HatsCopy {
         case .belowLower:
             guard let neighbour = bounds.lower.neighbour else { return getPercentRange(bounds) }
 
-            return "above \(neighbour.label) \(neighbour.percent)%"
+            return "above “\(neighbour.label) \(neighbour.percent)%”"
         case .aboveUpper:
             guard let neighbour = bounds.upper.neighbour else { return getPercentRange(bounds) }
 
-            return "below \(neighbour.label) \(neighbour.percent)%"
+            return "below “\(neighbour.label) \(neighbour.percent)%”"
         }
     }
 
@@ -113,10 +116,10 @@ extension HatsCopy {
     }
 
     static func getNoRoomBelow(_ label: String, percent: Int) -> String {
-        "\(label) \(percent)% leaves no room below it: raise \(label) first"
+        "“\(label) \(percent)%” leaves no room below it: raise it first"
     }
 
     static func getNoRoomAbove(_ label: String, percent: Int) -> String {
-        "\(label) \(percent)% leaves no room above it: lower \(label) first"
+        "“\(label) \(percent)%” leaves no room above it: lower it first"
     }
 }
