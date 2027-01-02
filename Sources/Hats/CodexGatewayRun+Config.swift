@@ -3,8 +3,10 @@ import Foundation
 extension CodexGatewayRun {
     static let removalAttempts = 3
 
-    static func isTheFirstStart(told: inout Bool) -> Bool {
-        guard !told else { return false }
+    var isNamedInTheConfig: Bool { isServing && configWrittenFor != nil && configNote == nil }
+
+    func isTheFirstStart(told: inout Bool) -> Bool {
+        guard !told, isNamedInTheConfig else { return false }
         told = true
         return true
     }

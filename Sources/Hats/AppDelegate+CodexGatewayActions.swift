@@ -26,7 +26,7 @@ extension AppDelegate {
     }
 
     func applyCodexGatewayPort(_ port: Int) {
-        guard AppSettings.isAUsablePort(port), port != settings.codexGatewayPort else { return }
+        guard settings.isAUsableCodexPort(port), port != settings.codexPort else { return }
         askBeforeTheCodexThreadsLoseTheGateway(skipping: false) { [weak self] in
             guard let self else { return }
             self.settings.codexGatewayPort = port

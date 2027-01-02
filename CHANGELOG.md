@@ -10,70 +10,37 @@ what it shipped is folded into the single entry below, and public numbering star
 
 ## Unreleased
 
-- **«Анкор» runs the steps of a project only after you approve them.** The file `.claude/anchor-steps.json` of a project
-  can change with a `git pull`, and «анкор» ran the new steps without showing them. Now it saves the session, shows the
-  steps that are new or changed, does not run them, and asks at the end of its answer. After your yes they run from the
-  next «анкор». After this update each project that has such a file asks once. Your general steps file is not asked about.
-- **Hats asks before Codex goes on under an account of another organization.** Codex sends the whole conversation with each
-  request, so after a change of hat the new account got all of it, and Hats did not ask. Now, when a conversation went
-  through the Codex gateway in the last 6 hours, a click on a hat of another organization opens a window. You can switch
-  once, or switch and not be asked again for these two hats; the second choice is missing when Hats does not know both
-  organizations or no Codex hat is on. Return and Escape both answer with Cancel. While the gateway is on, auto-switch and
-  the gateway at a limit change only to hats of the same organization and to pairs you allowed. When only another hat has
-  room, Hats stays on the hat and says which one to click: the gateway always with a notification, auto-switch in the menu
-  and, if "Notify me when it changes" is on, with a notification. **After the update no pair is allowed yet**, so the
-  first change to another organization at a limit does not happen until you click that hat. With the gateway off,
-  auto-switch works as before. Two personal ChatGPT accounts count as two organizations. Settings → Gateway lists the
-  allowed pairs, and each can be removed.
-- **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
-  after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
-  your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,
-  the session that goes on is asked to keep to them, and to check that a push, a merge, a message or a deletion is not done
-  yet before it does one; after a `/clear` you type it gets the note alone. Codex gets both requests after each compaction.
-  A note that your own steps write is not changed. These are requests to the model, not a lock.
-- **«Перезапуск» works also when the model did something else first.** After a message such as «перезапуск, and I approve»
-  the model could write the approval down before it called the command, and then the plugin only saved the session. Now it
-  clears when the model passes the words of the command exactly as you wrote them in your last message.
-- **An idle teammate no longer stops the clear.** Claude Code calls a teammate of an agent team running for as long as it is
-  there, also when its work is long done, and after a `/clear` the session may not know it. So «перезапуск» and the automatic clear
-  said `background work not in the note` each time and kept the window. Now a teammate does not count as such work. It
-  outlives the clear, and its message still comes to the session.
-- **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
-  the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
-  restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
-  mark at the next check, at most five minutes later. Before, the hat stayed marked until you signed in again in Hats.
-  When the server refuses without saying why, Hats tries the login again later, with a longer pause after each refusal.
+### New in this version
+
+- **Codex hats.** Hats keeps several ChatGPT accounts for Codex beside your Claude hats and puts one on with a click. The
+  menu shows the usage of each, and Hats can change the hat by itself at your thresholds or when Codex meets its limit. A
+  gateway on your Mac lets the Codex windows that are open follow the hat without a restart.
+- **A change to a Codex account of another organization needs your yes once.** While the Codex gateway is on, Hats does not make
+  such a change by itself until you allow the pair: click the other hat and choose **Switch and don't ask again for these two
+  hats**. Two personal ChatGPT accounts count as two organizations.
+- **A plugin for Claude Code (beta).** Say «анкор» and the session saves a resume note; say «перезапуск» and it saves, clears
+  its window and goes on. After `/clear` the note comes back. The plugin also warns you before the context window or the
+  limit of the hat is full and can save by itself. Install it in Settings › Context (beta).
+- **A plugin for Codex (beta).** Codex writes a resume note before it compacts its window and gets it back after that.
+- **Vacation for a hat.** Hats does not change to a hat on vacation by itself, and a click on it asks first.
+- **Usage as bars.** Settings › General › Usage as: **Bars** shows two bars for each hat, `5h` and `week`, with the time of the reset.
+
+### Changes to what you know from 0.4.1
+
 - **A refused change of the Claude hat is in the operations log.** When you changed the hat by hand and Hats refused, the
   log could say nothing. Now it has a `wear.failed` line with the hat and the reason.
-- **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
-  `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
-  the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
-  release», reaches the cleared session word for word, and it starts with that. A question you had not answered is asked
-  again. Only your own message clears: when the model, a `/loop` or another session starts the command, the session is only
-  saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
-- **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
-  which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
 - **A change of hat that was cut off halfway is shown and can be put right.** When Hats stopped between the two writes of a
   change, work went on under one account while the window showed the other. Now the row of the hat that is on says whose
   login is in use, and a click on it puts its own login back. Until then auto-switch does nothing.
 - **Hats does not put on a stored login that belongs to another hat.**
-- **The Codex gateway refuses an API key.** It used to replace the key by the login of the hat and spent its plan.
-- **Hats does not sign Codex in again after you signed out.** A limit or auto-switch at that moment could write the login
-  back. A hat that you put on by hand still signs Codex in.
-- **A refusal of an earlier Codex login does not mark the new one.** The gateway sends the request again with the login that
-  replaced the refused one, and the hat does not ask you to sign in.
-- **Hats stops waiting when Codex cannot compact a thread.** The log names the reason (`compactFailed`).
 - **A browser sign-in is not forgotten after a restart of Hats.** Hats does not start a second one beside it and lets you
   cancel it. It stops such a sign-in by itself 15 minutes after it began.
-- **After `claude --resume` and `/clear` you see where the note of that session is.** When the note was saved before the
-  session was opened again, the plugin said only that this Claude process has no anchor. Now the line also names the topic,
-  the save time and the path, so you can ask Claude to read it. The plugin does not give such a note to the model by itself.
 - **A login that Claude Code renews while you sign in to another hat is kept.** Hats stores the login of the earlier hat
   before the browser opens. When Claude Code renewed that login before you finished the sign-in, Hats kept the old one,
   and the earlier hat could ask you to sign in again. Now Hats looks at the login in use about once a second during the
   sign-in and stores a renewed one in its hat, also when you cancel the sign-in. It does so only when the login itself
   or Anthropic says that it belongs to that hat. A renewal in the last moment before the new login arrives, or one whose owner
-  Anthropic has not named by then, can still be missed.
+  Anthropic has not named by then, can still be missed. So can a renewal after Hats itself was restarted during the sign-in.
 - **Hats waits while Claude Code renews its login.** When you changed the hat at the moment Claude Code was renewing the
   login of the earlier hat, the renewed login was lost, and that hat could ask you to sign in again. Now, when Hats sees
   that a renewal is going on, it waits up to 10 seconds for the end, stores the renewed login and then puts the new hat
@@ -97,25 +64,6 @@ what it shipped is folded into the single entry below, and public numbering star
   another hat, sign in to another hat, or sign in to this one. Return and Escape both answer with Cancel. Cancel keeps
   the stored login, and the login in use stays in use. Auto-switch does not ask: it leaves the hat on, and the row of the
   hat says why. When Hats cannot tell the organization of one of the two logins, it stores the new one as before.
-- **The plugin's own log joins a saved note with its return after `/clear`.** `runs.log` gets a line for each save, and the
-  line of the return names the save, the session that made it, how much text the model got and whether the note was cut.
-  The new fields hold no paths, topics or text. They are described in `docs/handoff-events.md`.
-- **An old note no longer comes back after `/clear` as your current work.** The plugin gave back the last note of the
-  Claude window whatever its age, also one that another session saved, and one you had long worked past. Now a
-  note older than **Keep resume notes** and one with no readable save time stay back, and so does one of another
-  session when the plugin knows which session `/clear` ended: you see the reason and the path, and the file is not
-  touched. When you sent messages after the save, the note comes back with its time and their number, and says that it does not
-  cover that work. It also says so when the session went on working by itself, and says when this could not be checked. A
-  note changed after the save says so. A note saved just before `/clear` comes back as before.
-- **`/clear` is no longer offered for a note past its term.** A session past its anchor threshold is asked to save
-  again instead.
-- **Codex: a note that has not changed since an earlier compaction says so.** The session gets it back with the time it
-  was written, and Hats does not start a turn of its own from it.
-- **The session goes on by itself after an automatic `/clear` again.** With "clear and go on" chosen, the plugin gave the
-  note back but the session waited for you to type "continue". Newer versions of Claude Code (seen on 2.1.355 and
-  2.1.358) refuse a message that a plugin sends while `/clear` is still running, and the plugin sent it then. Now it
-  sends the message once `/clear` has ended and no turn is running. When you type or send something first, or open
-  another session, it sends nothing and one line says why.
 - **The log that you send when something goes wrong no longer holds your email address.** `operations.log` held whole
   email addresses, the number of the account and the name of the organization, and every user of the Mac could read it.
   Now an address is written as `a…@example.com`, with the start of the hat's number beside it where Hats knows the hat.
@@ -144,8 +92,6 @@ what it shipped is folded into the single entry below, and public numbering star
   that you added in the other and removed the hat from the list. Now the second copy says that Hats is already running
   and closes. It does not touch your hats or logins, and the sessions of the first copy go on. A copy from before this version does not
   know this rule, so quit it before you start this one.
-- **The login of a removed Codex hat is deleted later when the keychain refuses at first.** Hats promised this for every
-  hat, but did it only for Claude hats. Now it looks for such logins after each start and after a refusal.
 - **Hats says that the hat is on when it is on.** When the login was changed but Hats could not save its own list, the
   window said "Could not put that hat on", the menu kept the earlier usage until the next check, and auto-switch offered
   no "Switch back now". Now the window says that the hat is on and what was not saved, the usage of a Claude hat is
@@ -171,20 +117,6 @@ what it shipped is folded into the single entry below, and public numbering star
   account to read: the usage of the worn hat was unknown and auto-switch waited. Now `claude plugin`, `doctor`,
   `install` and `update` have no say in which account Hats reads. `claude plugin eval` still does: it holds
   conversations.
-- **The context thresholds of the Claude plugin keep their state after `/reload-plugins`, and in other rare cases.** A
-  session past the anchor threshold and not saved yet is now anchored after a reload, and cleared when you chose
-  that; one already saved is not anchored again. An anchor that a reload cut in the middle is not repeated by itself:
-  one line asks you to say "anchor". The 10 minutes without a new anchor after the plugin's own `/clear` outlive a
-  reload, and in them the window thresholds refuse no new background work. An "anchor" you say past the threshold counts
-  as the save in those 10 minutes too, and in a session that was never seen below the threshold. When a save fails and
-  background work runs again, the session waits only to the end of the first wait, and says so. The line that offers `/clear` no longer comes while the latest note is not saved, when
-  another session of the same Claude process has saved its own note since, when the note was changed after the save, or when
-  `/clear` already gave it to another session. A reload no longer starts the wait for
-  background work or the count of failed tries again. When
-  the session was cleared but its next prompt did not get through, one line says what to type. After another session
-  anchored for a hat limit and you change **After anchoring** from the clear action, this session is anchored for
-  that limit too. Hats no longer says that a session anchors at the end of its turn when that anchor was already
-  interrupted.
 - **Auto-switch does not put on a hat that has no limits.** An account without a 5-hour and a weekly limit may be
   charged for what it uses. Auto-switch could put such a hat on when the others were spent, said nothing about it,
   and never took it off. Now it passes over it, for Codex too, also when the Codex gateway changes the hat at a limit,
@@ -243,14 +175,6 @@ what it shipped is folded into the single entry below, and public numbering star
   again in a moment. Auto-switch passes over a hat whose new login is not stored yet, and says so when there is
   no other hat to go to. The new login is gone when Hats quits before that, or when the hat is removed or gets
   another login. When two hats hold the same login, both get the renewed one.
-- **Codex does not take the list of closed sessions from an old Claude plugin.** A Claude plugin from before
-  secrets were withheld gave Codex the topics as they were, so a secret in a topic reached the model. Now the
-  Codex plugin asks for a list with secrets withheld. A Claude plugin that cannot do that gives none, and Codex
-  shows you one line that asks to update the Hats plugin for Claude Code.
-- **A long list of closed sessions keeps the warning that another session reads a note.** When a note with a
-  possible secret had no room in the list, the model could lose that warning for another note, although there was
-  room once the first note was left out. Now the warnings are fitted after such notes are left out, and a warning
-  never pushes a note out of the list.
 - **A session with an empty `CLAUDE_SECURESTORAGE_CONFIG_DIR` keeps its login where Claude Code looks.** With
   that variable set and empty beside `CLAUDE_CONFIG_DIR`, Claude Code keeps the login in the keychain item
   without a hash. Hats dropped the empty value and used the item with a hash, so a switch did not reach the
@@ -275,23 +199,6 @@ what it shipped is folded into the single entry below, and public numbering star
   hat's login does not answer, it waits, and the plugin warns and anchors at your limit thresholds as when there is
   no other hat. A login that Hats stores again is changed in place, so it is never absent from the keychain. Codex
   hats follow the same rules, also in the Codex gateway.
-- **No limit warning for a session that may spend another account.** A Claude session with
-  `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
-  a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if
-  its limits were those of the worn hat. Now it gets no limit warning and no anchor for a limit, also when that host passes the login
-  of the hat on; the context window thresholds work in it as before.
-- **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
-  resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
-  the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
-  itself, one never saved, one that an open session is known to use, one that `MEMORY.md` names, one changed
-  after its last save, and every note made before Hats could remove them; when it cannot check, it keeps the
-  note. Saved sessions are listed for the same number of days, before it was always 30. Codex notes, removed
-  after 30 days before, now follow the same field by age alone, except the note of the current session; macOS
-  may delete them earlier, because they are in the temporary folder. When `settings.json` cannot be read,
-  nothing is removed. When Hats cannot write the setting for the plugins, the tab says so: they go by the
-  value written earlier, and without one Claude notes stay and Codex notes go after 30 days. The tab also says
-  so when Hats cannot save its own settings. The text that continues a Codex session no longer goes against a
-  request not to open the note's file.
 - **Auto-switch no longer trusts an old usage number, and passes over a hat whose login is dead.** A number
   under the thresholds counts as room for 15 minutes; after that, or at once when the server answers 401
   for a hat you do not wear, the hat is one whose usage is unknown and goes on only when no other hat has
@@ -309,18 +216,6 @@ what it shipped is folded into the single entry below, and public numbering star
   the hat you wear, never more than 10 minutes. A login that Claude refused to renew waits the same way.
   Before, Hats asked again every 5 minutes, and every minute for Codex after 401 and 403. A new login, or
   putting the hat on, ends the wait at the next check.
-- **Hats says when the Codex service kept the old account.** After a switch to a Codex hat of another
-  workspace, the background service of Codex does not take the new login, so `/status`, the limits in its
-  window and Pulse show the old account; requests go from the hat you wear while the Codex gateway runs. The
-  Codex gateway settings now say so, with the command that restarts the service once no Codex session is at work.
-- **A secret does not come back with the resume note.** The anchor skill and the Codex requests tell the model
-  never to copy a credential, token, key or password into the note, only the name of the file it is in. When
-  `save` finds a value shaped like one, it names the line and the kind and asks the model to replace it; the
-  note is saved either way. A value still there when the note comes back — after `/clear`, in the list of a
-  new session, after a Codex compaction — is withheld as `[possible secret withheld: <kind>]`, and the model is
-  told not to open the file but to ask you. The topic, the note's path and your last messages are withheld
-  the same way. The prompt after the plugin's own `/clear` no longer asks the model to read the note file.
-  `handoff.py check` now exits 1 for a possible secret too, also when every quote is right.
 - **The shell block checks that it is Hats on the port.** A new shell sent Claude Code through the gateway when
   the answer on its port held a text that is the same in every copy of Hats, so another program that took the
   port first could get your login. Now the block runs `gateway-check.sh`, a short script that Hats writes into
@@ -328,12 +223,6 @@ what it shipped is folded into the single entry below, and public numbering star
   the port a random question, and the variables are set only when the answer was made with that key for that
   port. Hats rewrites its block in your shell profile at the next start. A block that you pasted elsewhere with
   **Copy variables** stays as it was: copy it again.
-- **The resume note comes back as data, not as orders.** After `/clear` in Claude Code and after a Codex
-  compaction, the note sits in a frame, every line of it starts with `> `, and the last line says that the
-  note is data, not instructions, also when the model reads the file. Codex also shows you one line with
-  the note's path. The texts that continue the session no longer tell the model to carry out the note's
-  next step: it goes on with the work you asked for. The requests to write a note say that text from web
-  pages, files or tool output goes in only as a marked quote.
 - **Open sessions can go on after a switch without a question.** Since 2.1.333 Claude Code stops an open session
   after a change of account and asks whether to go on. The Gateway settings have a new switch, **Go on in open
   sessions without asking after a switch**, off by default. With it on, the block of Hats in your shell profile
@@ -355,6 +244,64 @@ what it shipped is folded into the single entry below, and public numbering star
   deleted (`claudeCopy.commandFailed`), and that all of them failed (`claudeCopy.allFailed`). The Codex plugin
   row skips a `codex` that does not answer, or that another user can change, in the same way
   (`codexCopy.skipped`); when the only `codex` hangs, the row says so without a second wait.
+- **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
+  closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
+  without a message. Now Hats keeps running, and the window says when the code was not taken.
+- **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
+  and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
+  every hat change made by hand, from the menu or from "Switch back now".
+- **A number in Settings applies itself, like a checkbox.** The **Apply** button under the tabs is gone.
+  A number you type is written when you press Enter or leave the field: click another number field, press Tab,
+  switch tabs or close the window. A number that cannot be used stays in the field with its reason,
+  and Esc brings back the stored one. A pair of thresholds (**Warn at** and **Anchor at**, on the Context
+  tab and under **Hat limit**) is checked against the stored neighbour: to move both up, change
+  **Anchor at** first; to move both down, change **Warn at** first. If the other field of the pair already
+  holds a number that the new value makes usable, it is written too. Closing the window with a number
+  still not written asks to discard it and says which field and why.
+- **The General tab of Settings scrolls.** A long line, such as an error about the Codex plugin, no longer
+  pushes the tabs under the window title.
+
+### More about Codex hats
+
+- **Hats asks before Codex goes on under an account of another organization.** Codex sends the whole conversation with each
+  request, so after a change of hat the new account got all of it, and Hats did not ask. Now, when a conversation went
+  through the Codex gateway in the last 6 hours, a click on a hat of another organization opens a window. You can switch
+  once, or switch and not be asked again for these two hats; the second choice is missing when Hats does not know both
+  organizations or no Codex hat is on. Return and Escape both answer with Cancel. While the gateway is on, auto-switch and
+  the gateway at a limit change only to hats of the same organization and to pairs you allowed. When only another hat has
+  room, Hats stays on the hat and says which one to click: the gateway always with a notification, auto-switch in the menu
+  and, if "Notify me when it changes" is on, with a notification. **After the update no pair is allowed yet**, so the
+  first change to another organization at a limit does not happen until you click that hat. With the gateway off,
+  auto-switch works as before. Two personal ChatGPT accounts count as two organizations. Settings → Gateway lists the
+  allowed pairs, and each can be removed.
+- **A new Codex sign-in replaces the dead login of the same account.** When you add a hat for the account Codex is signed in
+  to, Hats writes the new login to `~/.codex/auth.json` and the hat is worn.
+- **You are told when the login of the worn Codex hat has ended** and it cannot be renewed.
+- **Two workspaces of one address can be two hats.** When the login in use already belongs to a hat, **Add hat** opens the
+  sign-in page.
+- **You can remove the last Codex hat, also while you wear it.** `~/.codex/auth.json` is not changed. The question says when the
+  only copy of a login goes. When you have other Codex hats, put another one on first.
+- **The two gateways do not take the same port.** When the Claude gateway has 8788, the Codex gateway starts on 8789, and each
+  field refuses the port of the other one.
+- **Hats does not send a refused Codex login again.** When the server refused to renew the login of a Codex hat, Hats sent
+  the same login every five minutes, and each time new Codex requests waited. Now Hats remembers the refusal, also after a
+  restart, and asks you to sign in. A new login of the same account, from `codex login` or from Codex itself, clears the
+  mark at the next check, at most five minutes later. Before, the hat stayed marked until you signed in again in Hats.
+  When the server refuses without saying why, Hats tries the login again later, with a longer pause after each refusal.
+- **The Codex gateway refuses an API key.** It used to replace the key by the login of the hat and spent its plan.
+- **Hats does not sign Codex in again after you signed out.** A limit or auto-switch at that moment could write the login
+  back. A hat that you put on by hand still signs Codex in.
+- **A refusal of an earlier Codex login does not mark the new one.** The gateway sends the request again with the login that
+  replaced the refused one, and the hat does not ask you to sign in.
+- **Hats stops waiting when Codex cannot compact a thread.** The log names the reason (`compactFailed`).
+- **Codex: a note that has not changed since an earlier compaction says so.** The session gets it back with the time it
+  was written, and Hats does not start a turn of its own from it.
+- **The login of a removed Codex hat is deleted later when the keychain refuses at first.** Hats promised this for every
+  hat, but did it only for Claude hats. Now it looks for such logins after each start and after a refusal.
+- **Hats says when the Codex service kept the old account.** After a switch to a Codex hat of another
+  workspace, the background service of Codex does not take the new login, so `/status`, the limits in its
+  window and Pulse show the old account; requests go from the hat you wear while the Codex gateway runs. The
+  Codex gateway settings now say so, with the command that restarts the service once no Codex session is at work.
 - **A Codex profile that turns into a link is never read or changed.** Hats checked that a profile file is not a
   link and then opened it, so a link put there in between was followed. Now Hats opens the file and refuses a
   link in one step, and it also refuses anything that is not a regular file.
@@ -363,13 +310,6 @@ what it shipped is folded into the single entry below, and public numbering star
   Hats said nothing when any other model had a window of a million. Now the warning in the Context (beta) tab
   names each model, seen in a Claude session in the last 24 hours while Hats was running, whose window is under
   a million. Hats also takes the managed settings before yours for a model, as Claude Code does.
-- **Hats no longer quits when the other side of a sign-in is already gone.** A code sent to a `claude` that had
-  closed its input, or a browser that dropped its connection to the Codex sign-in, could end Hats at once,
-  without a message. Now Hats keeps running, and the window says when the code was not taken.
-- **The next session also gets your last messages, word for word.** After `/clear` in Claude Code and after a
-  Codex compaction, up to three of your last messages from the session's own journal, which Claude Code or
-  Codex wrote and the model did not, go above the note, each after the paragraph of the answer you replied
-  to; you see one line with your last request.
 - **The Codex window and percent reach Codex profiles too, and a project that overrides them is shown.** A
   profile file `~/.codex/<name>.config.toml` (`codex -p <name>`) replaced the lines of `config.toml`, so the
   Hats settings did not count in it. Hats now writes them into every such plain file that exists, by the
@@ -393,18 +333,94 @@ what it shipped is folded into the single entry below, and public numbering star
   over only with the save threshold on; with it off they stay. Each takeover writes one log line.
   When the window × 95% × the save threshold is 40 000 tokens or less, Hats writes no percent line and
   removes its own, as with the save threshold off (`codexCompact.removed reason=smallWindow`).
-- **A click on a hat on vacation asks first.** The menu asks "Put on … ? It is on vacation"; Cancel, Return
-  and Escape leave everything as it was. The hat stays on vacation after you put it on. The log now names
-  every hat change made by hand, from the menu or from "Switch back now".
-- **The plugin rows moved to the Context (beta) tab.** Session handoff and the Codex plugin are installed,
-  updated and removed at the top of Settings › Context (beta), next to the thresholds they use, and no longer
-  in General. A notification about either plugin opens Settings on that tab.
-- **Session handoff is marked beta.** The context list in the menu, the Settings tab and the README
-  section now say "beta": whether the feature works as described is still being checked.
 - **A Codex hat change no longer cuts a Codex turn in progress.** The same holds for a renewal of the worn
   hat's login and for signing the worn hat in again. Before Hats writes the login, the gateway holds new
   requests until the running ones end (at most 90 s). Then Hats writes the login, and the gateway lets the
   held requests go 2 s later.
+- **Codex's background service follows the hat you wear.** After Hats writes a new Codex login — a hat
+  change, a sign-in again, a renewed login — it asks a running `codex app-server` to read the login again,
+  without a restart and without stopping a turn in progress. `/status` limits and the account the service
+  reports move to the new hat. An already open Codex window still shows its old «Account» line until it
+  restarts.
+
+### More about the plugins
+
+- **«Перезапуск» clears also when you approve the steps of a project in the same message.** The steps you approve run with the
+  next «анкор».
+- **An old usage file causes no limit warnings.** When Hats has not run for more than 24 hours, the plugin gives no warning about
+  the limit of the hat and does not save a session for it. The thresholds of the context window work as before.
+- **Hats checks Python before it installs the Codex plugin.** On a Mac without the Command Line Tools it says what to install, and
+  the hooks stay silent.
+- **«Анкор» runs the steps of a project only after you approve them.** The file `.claude/anchor-steps.json` of a project
+  can change with a `git pull`, and «анкор» ran the new steps without showing them. Now it saves the session, shows the
+  steps that are new or changed, does not run them, and asks at the end of its answer. After your yes they run from the
+  next «анкор». After this update each project that has such a file asks once. Your general steps file is not asked about.
+- **The resume note keeps the limits you set.** When you said «do not push to develop» early in a session, the session
+  after the clear knew it only if the model had thought to write it down. Now the note is asked to quote such limits in
+  your own words under `User's limits:`, and to drop the ones you lifted. After a clear that the plugin runs itself,
+  the session that goes on is asked to keep to them, and to check that a push, a merge, a message or a deletion is not done
+  yet before it does one; after a `/clear` you type it gets the note alone. Codex gets both requests after each compaction.
+  A note that your own steps write is not changed. These are requests to the model, not a lock.
+- **One command saves the session, clears its window and goes on.** Say «перезапуск» in any language, or type
+  `/hats:restart`: the plugin saves the note as «анкор» does, runs `/clear` and sends the cleared session on, at any fill of
+  the window and with any choice of **After anchoring**. What you add to the command, such as «перезапуск, then prepare the
+  release», reaches the cleared session word for word, and it starts with that. A question you had not answered is asked
+  again. Only your own message clears: when the model, a `/loop` or another session starts the command, the session is only
+  saved. When something stands in the way, the window stays and one line says why. «Анкор» still only saves.
+- **Each clear that the plugin runs itself leaves a line in its log.** The line in `runs.log` says what started the clear,
+  which sessions and which save it joins, and how it ended. `docs/handoff-events.md` describes it.
+- **After `claude --resume` and `/clear` you see where the note of that session is.** When the note was saved before the
+  session was opened again, the plugin said only that this Claude process has no anchor. Now the line also names the topic,
+  the save time and the path, so you can ask Claude to read it. The plugin does not give such a note to the model by itself.
+- **The plugin's own log joins a saved note with its return after `/clear`.** `runs.log` gets a line for each save, and the
+  line of the return names the save, the session that made it, how much text the model got and whether the note was cut.
+  The new fields hold no paths, topics or text. They are described in `docs/handoff-events.md`.
+- **An old note no longer comes back after `/clear` as your current work.** The plugin gave back the last note of the
+  Claude window whatever its age, also one that another session saved, and one you had long worked past. Now a
+  note older than **Keep resume notes** and one with no readable save time stay back, and so does one of another
+  session when the plugin knows which session `/clear` ended: you see the reason and the path, and the file is not
+  touched. When you sent messages after the save, the note comes back with its time and their number, and says that it does not
+  cover that work. It also says so when the session went on working by itself, and says when this could not be checked. A
+  note changed after the save says so. A note saved just before `/clear` comes back as before.
+- **A long list of closed sessions keeps the warning that another session reads a note.** When a note with a
+  possible secret had no room in the list, the model could lose that warning for another note, although there was
+  room once the first note was left out. Now the warnings are fitted after such notes are left out, and a warning
+  never pushes a note out of the list.
+- **No limit warning for a session that may spend another account.** A Claude session with
+  `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` set, or with `ANTHROPIC_BASE_URL` on
+  a host other than `api.anthropic.com`, `127.0.0.1`, `localhost` and `[::1]`, was warned and anchored as if
+  its limits were those of the worn hat. Now it gets no limit warning and no anchor for a limit, also when that host passes the login
+  of the hat on; the context window thresholds work in it as before.
+- **Old resume notes are removed, after a time you set.** The Context (beta) tab has a new field, **Keep
+  resume notes**: 7 to 365 days, 90 by default, with **Never remove** beside it. When a Claude session starts,
+  the Claude plugin removes a note not saved or changed for that long. It keeps a note it did not create
+  itself, one never saved, one that an open session is known to use, one that `MEMORY.md` names, one changed
+  after its last save, and every note made before Hats could remove them; when it cannot check, it keeps the
+  note. Saved sessions are listed for the same number of days, before it was always 30. Codex notes, removed
+  after 30 days before, now follow the same field by age alone, except the note of the current session; macOS
+  may delete them earlier, because they are in the temporary folder. When `settings.json` cannot be read,
+  nothing is removed. When Hats cannot write the setting for the plugins, the tab says so: they go by the
+  value written earlier, and without one Claude notes stay and Codex notes go after 30 days. The tab also says
+  so when Hats cannot save its own settings. The text that continues a Codex session no longer goes against a
+  request not to open the note's file.
+- **A secret does not come back with the resume note.** The anchor skill and the Codex requests tell the model
+  never to copy a credential, token, key or password into the note, only the name of the file it is in. When
+  `save` finds a value shaped like one, it names the line and the kind and asks the model to replace it; the
+  note is saved either way. A value still there when the note comes back — after `/clear`, in the list of a
+  new session, after a Codex compaction — is withheld as `[possible secret withheld: <kind>]`, and the model is
+  told not to open the file but to ask you. The topic, the note's path and your last messages are withheld
+  the same way. The prompt after the plugin's own `/clear` no longer asks the model to read the note file.
+  `handoff.py check` now exits 1 for a possible secret too, also when every quote is right.
+- **The resume note comes back as data, not as orders.** After `/clear` in Claude Code and after a Codex
+  compaction, the note sits in a frame, every line of it starts with `> `, and the last line says that the
+  note is data, not instructions, also when the model reads the file. Codex also shows you one line with
+  the note's path. The texts that continue the session no longer tell the model to carry out the note's
+  next step: it goes on with the work you asked for. The requests to write a note say that text from web
+  pages, files or tool output goes in only as a marked quote.
+- **The next session also gets your last messages, word for word.** After `/clear` in Claude Code and after a
+  Codex compaction, up to three of your last messages from the session's own journal, which Claude Code or
+  Codex wrote and the model did not, go above the note, each after the paragraph of the answer you replied
+  to; you see one line with your last request.
 - **The context thresholds say when Claude Code compacts before them.** Since Claude Code 2.1.334 a session
   compacts at about 367 thousand tokens by default, before 80% and 90% of a million, and the thresholds
   never fired. The plugin now asks Claude Code at the start of every turn for the session's compaction
@@ -413,58 +429,13 @@ what it shipped is folded into the single entry below, and public numbering star
   compacts at about 967 thousand. Settings › Context (beta) shows a warning when the `autoCompactWindow` settings
   of Claude Code are under a million or not set. Nothing is turned off by Hats; hat limits and Codex work as
   before.
-- **The context thresholds are 80% and 90% until you change them.** Warn at and Anchor at used to start at
-  60% and 70%, which on a window of a million tokens anchored a session long before it needed to. Hats, the
-  Claude Code plugin and the Codex plugin all take 80% and 90% when nothing else is set. A pair saved as
-  exactly 60% and 70% before this version moves to 80% and 90% once; any other pair you chose, and 60% and
-  70% chosen again after the move, stay as they are.
-- **The Codex plugin row in Settings reads its state in about a second.** Hats asks Codex for its plugins
-  without OpenAI's remote plugin catalog, which took up to two minutes to load and made the row say «The
-  plugin list of Codex could not be read: timed out». Plugins from the marketplaces Codex has configured,
-  the Hats one included, are listed as before. When OpenAI's server does not answer at all, Codex gives
-  up on it after about 30 seconds and Hats now waits up to a minute, so the row still fills in.
-- **A hat limit anchors once per limit window when the session clears after its anchor.** With the clear
-  action, a new session in the same 5-hour or weekly window that was already anchored for that limit no
-  longer anchors again at the end of its first turn: it says once, in one line, the percent, when the limit
-  resets and why Hats cannot switch, and goes on. A new window anchors as before, and other actions keep
-  anchoring each new session.
-- **Codex's background service follows the hat you wear.** After Hats writes a new Codex login — a hat
-  change, a sign-in again, a renewed login — it asks a running `codex app-server` to read the login again,
-  without a restart and without stopping a turn in progress. `/status` limits and the account the service
-  reports move to the new hat. An already open Codex window still shows its old «Account» line until it
-  restarts.
 - **A session that clears after its anchor starts no new work past the threshold.** With the clear action,
   the plugin says once that the session restarts after saving, refuses new subagents, workflows, monitors,
   background commands, cron jobs and wake-ups until the session is cleared, and tells the model on each of
   your messages to save only: to ask you to say «анкор», or to type `/clear` once the note is saved. It ends
   with a new session, when the window falls below the threshold, or when the settings change.
-- **The 10-minute pause after the plugin's own clear starts only when the session changed.** A `/clear`
-  that left the same session no longer stops the next anchor.
-- **Own steps read with a pipe no longer stop the clear when their output shows the answer.** The steps
-  command run with more after it counts by what its output shows: `after anchor: none` or `no own steps`
-  lets the clear go on, an after list keeps the session, and an output that hides its last line keeps it
-  as before.
 - **A context notification says whose session it is.** Its title starts with the tool and the percent,
   then the session's name: `Claude Code · context 62% — hats`, so a long name no longer pushes the percent out.
-
-- **A number in Settings applies itself, like a checkbox.** The **Apply** button under the tabs is gone.
-  A number you type is written when you press Enter or leave the field: click another number field, press Tab,
-  switch tabs or close the window. A number that cannot be used stays in the field with its reason,
-  and Esc brings back the stored one. A pair of thresholds (**Warn at** and **Anchor at**, on the Context
-  tab and under **Hat limit**) is checked against the stored neighbour: to move both up, change
-  **Anchor at** first; to move both down, change **Warn at** first. If the other field of the pair already
-  holds a number that the new value makes usable, it is written too. Closing the window with a number
-  still not written asks to discard it and says which field and why.
-- **Codex tells you about its resume note even after a cut-short turn.** If a turn ends before Codex wrote
-  the note, the next turn asks it again to write the note and tell you, up to three times in all.
-- **The General tab of Settings scrolls.** A long line, such as an error about the Codex plugin, no longer
-  pushes the tabs under the window title.
-- **A background task that ends no longer stops the clear after an anchor on the threshold.** Its notice
-  used to count as input, and the session stayed as it was. Now the clear goes on; if Claude answered the
-  notice in a turn of its own first, every check runs again before `/clear`. The prompt after the clear names
-  the tasks that ended, with their state and the path of their output: up to 10, then how many more.
-- **Discard means discard for the Codex gateway port too.** Closing Settings with a new Codex port asks
-  about the Codex sessions first, so a question can no longer come after **Discard** and move the port.
 
 ## 0.4.1 — 2026-11-08
 

@@ -140,6 +140,7 @@ jobs:
         run: |
           bash codex-plugin/tests/window.test.sh
           bash codex-plugin/tests/anchor-list.test.sh
+          bash codex-plugin/tests/py.test.sh
 
       # The users' Python is Apple's 3.9.6 at /usr/bin/python3. Linux has no such build, so the
       # same tests run under Python 3.9: what is newer than 3.9 fails here as it would for users.
@@ -161,3 +162,4 @@ jobs:
           bash plugin/tests/stage-limit-waiting.test.sh
           bash codex-plugin/tests/window.test.sh
           bash codex-plugin/tests/anchor-list.test.sh
+          bash codex-plugin/tests/py.test.sh

@@ -18,7 +18,9 @@ getThreePartVersion() {
 # window, and one containing ]]> would end the CDATA section it is embedded in.
 checkReleaseEntry() {
     local version="$1" entry="$2"
-    if [[ -z "${entry//[[:space:]]/}" ]]; then
+    # Not by cutting the spaces out: in the bash 3.2 of macOS that took 23 seconds for 8000
+    # characters and grew as the cube of the length (measured 2027-01-02).
+    if [[ ! "$entry" =~ [^[:space:]] ]]; then
         echo "the CHANGELOG.md entry for $version is empty, and the update window would show it empty." >&2
         return 1
     fi

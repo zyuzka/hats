@@ -91,9 +91,23 @@ final class CodexGatewayPathsTests: XCTestCase {
         XCTAssertFalse(CodexGatewayPaths.isAUsableSecret(String(repeating: "Z", count: 64)))
     }
 
+    func testThePortNobodySavedKeepsAwayFromTheClaudeOneAndASavedOneStays() throws {
+        let read = { (json: String) in try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
+
+        var settings = try read(#"{"gatewayPort": 8788}"#)
+        XCTAssertEqual(settings.codexPort, 8789)
+        settings.gatewayPort = 8787
+        XCTAssertEqual(settings.codexPort, 8788, "nobody saved a port, so it follows the Claude one")
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertNil(back.codexGatewayPort, "saving other settings does not save the default")
+
+        XCTAssertEqual(try read(#"{"gatewayPort": 8788, "codexGatewayPort": 8788}"#).codexPort, 8788)
+        XCTAssertEqual(try read(#"{"gatewayPort": 8788, "codexGatewayPort": 9000}"#).codexPort, 9000)
+    }
+
     func testTheSettingsKeepThePortAndTheSecretAndDropABadOne() throws {
         var settings = AppSettings()
-        XCTAssertEqual(settings.codexGatewayPort, 8788)
+        XCTAssertEqual(settings.codexPort, 8788)
         XCTAssertNil(settings.isCodexGatewayEnabled, "on by default once a Codex hat exists, decided by the app")
         settings.codexGatewaySecret = secret
         settings.isCodexGatewayEnabled = true
@@ -102,7 +116,7 @@ final class CodexGatewayPathsTests: XCTestCase {
         XCTAssertEqual(back.isCodexGatewayEnabled, true)
         let bad = Data(#"{"codexGatewayPort": 80, "codexGatewaySecret": "../x"}"#.utf8)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: bad)
-        XCTAssertEqual(decoded.codexGatewayPort, 8788)
+        XCTAssertEqual(decoded.codexPort, 8788)
         XCTAssertNil(decoded.codexGatewaySecret)
     }
 }

@@ -36,7 +36,7 @@ extension AppDelegate {
     }
 
     func applyGatewayPort(_ port: Int) {
-        guard AppSettings.isAUsablePort(port) else { return }
+        guard settings.isAUsableClaudePort(port) else { return }
         guard settings.isGatewayEnabled else {
             settings.gatewayPort = port
             GatewayProcess.port = port

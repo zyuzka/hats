@@ -30,7 +30,7 @@ struct AppSettings: Codable, Equatable {
     var contextThresholds = ContextThresholds()
     var limitThresholds = LimitThresholds()
     var usageDisplay = UsageDisplay.percent
-    var codexGatewayPort = CodexGatewayPaths.defaultPort
+    var codexGatewayPort: Int?
     var isCodexGatewayEnabled: Bool?
     var codexGatewaySecret: String?
     var keepsSessionsOnAccountChange = false
@@ -86,7 +86,7 @@ struct AppSettings: Codable, Equatable {
     private mutating func decodeTheCodexGateway(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let port = try? c.decodeIfPresent(Int.self, forKey: .codexGatewayPort)
-        codexGatewayPort = port.flatMap { Self.isAUsablePort($0) ? $0 : nil } ?? CodexGatewayPaths.defaultPort
+        codexGatewayPort = port.flatMap { Self.isAUsablePort($0) ? $0 : nil }
         isCodexGatewayEnabled = try? c.decodeIfPresent(Bool.self, forKey: .isCodexGatewayEnabled)
         let secret = try? c.decodeIfPresent(String.self, forKey: .codexGatewaySecret)
         codexGatewaySecret = secret.flatMap { CodexGatewayPaths.isAUsableSecret($0) ? $0 : nil }

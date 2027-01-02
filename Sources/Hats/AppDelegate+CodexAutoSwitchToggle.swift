@@ -17,6 +17,12 @@ extension AppDelegate {
         wearByHand(record.from, from: .switchBack)
     }
 
+    func dropTheCodexSwitchBack(ifNoLongerWorn worn: String?) {
+        guard store.codexActiveID != worn else { return }
+        codex.desk.noteWorn(store.codexActiveID)
+        dropTheCodexSwitchBack()
+    }
+
     func dropTheCodexSwitchBack() {
         codexSwitch.lastWarning = nil
         codexSwitch.lastAnnounced = nil

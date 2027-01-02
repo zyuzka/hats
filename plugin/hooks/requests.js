@@ -357,6 +357,7 @@ export async function askToRestart($, state, ask) {
   }
   state.isRestarting = true
   turn.save = null
+  turn.steps = []
   turn.snapshots = states
   turn.ownWrites.clear()
   turn.notice = RESTART_STARTED_TEXT

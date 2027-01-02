@@ -63,13 +63,34 @@ final class CodexGatewayRunTests: XCTestCase {
 
     func testTheFirstStartIsToldOnceAndNeverAgain() throws {
         var settings = AppSettings()
-        XCTAssertTrue(CodexGatewayRun.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows))
+        var created = false
+        XCTAssertFalse(run.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows), "nothing serves yet")
+        run.serve(port: 0, secret: secret, recheck: false, createdByHats: &created)
+        XCTAssertTrue(run.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows))
         XCTAssertTrue(settings.hasToldToRestartCodexWindows)
-        XCTAssertFalse(CodexGatewayRun.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows))
+        XCTAssertFalse(run.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows))
 
         var reloaded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
-        XCTAssertFalse(CodexGatewayRun.isTheFirstStart(told: &reloaded.hasToldToRestartCodexWindows),
+        XCTAssertFalse(run.isTheFirstStart(told: &reloaded.hasToldToRestartCodexWindows),
                        "the second time is not the first even after Hats starts again")
+    }
+
+    func testTheFirstStartWaitsUntilTheAddressIsInTheConfig() throws {
+        for blocking in ["openai_base_url = \"https://proxy.example/v1\"\n", "projects = [\n  \"a\",\n]\n"] {
+            try blocking.write(to: home.config, atomically: true, encoding: .utf8)
+            var created = false
+            var told = false
+
+            XCTAssertTrue(run.serve(port: 0, secret: secret, recheck: true, createdByHats: &created).isServing)
+            XCTAssertFalse(run.isTheFirstStart(told: &told), "no thread goes through the gateway: \(blocking)")
+            XCTAssertFalse(told, "the one notification is kept for the real start")
+
+            try "model = \"x\"\n".write(to: home.config, atomically: true, encoding: .utf8)
+            run.serve(port: 0, secret: secret, recheck: true, createdByHats: &created)
+            XCTAssertTrue(run.isTheFirstStart(told: &told))
+            XCTAssertTrue(told)
+            run.retire(secret: secret, createdByHats: &created)
+        }
     }
 
     func testRemovingTheLastCodexHatAsksWhenThreadsGoThroughTheGateway() {

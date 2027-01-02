@@ -129,20 +129,46 @@ final class CodexAllowedPairsTests: XCTestCase {
         }
     }
 
-    func testAHatThatCouldNotBeRemovedKeepsItsPairs() throws {
+    func testAWornHatThatCannotBeRemovedKeepsItsPairs() throws {
+        let store = try storeWearingTheFirstOfTwo()
+        let worn = try XCTUnwrap(store.codexActiveID)
+
+        XCTAssertThrowsError(try store.remove(worn, forgettingIn: .init()) { _ in XCTFail("the hat is still there") })
+        XCTAssertTrue(store.accounts.contains { $0.id == worn })
+    }
+
+    func testRemovingTheLastWornHatForgetsItsPairs() throws {
+        let store = try storeWearingTheFirstOfTwo()
+        let worn = try XCTUnwrap(store.codexActiveID)
+        var settings = AppSettings()
+        settings.codexAllowedPairs = .every(among: store.codexTickets.map(CodexMember.init))
+        XCTAssertEqual(settings.codexAllowedPairs.pairs.count, 1)
+        try store.remove(try XCTUnwrap(store.codexHats.first { $0.id != worn }).id)
+
+        var saved: [AppSettings] = []
+        try store.remove(worn, forgettingIn: settings) { saved.append($0) }
+
+        XCTAssertEqual(saved.map(\.codexAllowedPairs), [CodexAllowedPairs()])
+        XCTAssertTrue(store.codexHats.isEmpty)
+        XCTAssertNil(store.codexActiveID)
+    }
+
+    private func storeWearingTheFirstOfTwo() throws -> AccountStore {
         let store = AccountStore(
             osAccount: "pairs",
             keychain: FakeKeychain().world(),
             index: FileManager.default.temporaryDirectory.appendingPathComponent("hats-pairs-\(UUID().uuidString).json"),
             fetchingTokenIdentity: OfflineProfile.fetch
         )
-        let only = try store.addCodexHat(
-            CodexNewHat(name: nil, email: CodexFixture.work.email, browser: .safari),
-            login: CodexFixture.login(CodexFixture.work, refresh: "r"),
-            isLive: false
-        )
+        for person in [CodexFixture.work, CodexFixture.personal] {
+            _ = try store.addCodexHat(
+                CodexNewHat(name: nil, email: person.email, browser: .safari),
+                login: CodexFixture.login(person, refresh: "r"),
+                isLive: person.email == CodexFixture.work.email
+            )
+        }
 
-        XCTAssertThrowsError(try store.remove(only.id, forgettingIn: .init()) { _ in XCTFail("the hat is still there") })
+        return store
     }
 
     func testSettingsFromBeforeAllowNothing() throws {

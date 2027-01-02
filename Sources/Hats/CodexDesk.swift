@@ -50,6 +50,10 @@ final class CodexDesk {
         )
     }
 
+    func forgetTheRemoved(_ id: String) {
+        world.run { [self] in forget(id) }
+    }
+
     func forget(_ id: String) {
         held.removeValue(forKey: id)
         heldFields.removeValue(forKey: id)

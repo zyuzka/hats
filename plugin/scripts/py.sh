@@ -46,7 +46,7 @@ refuse() {
 
 python=$(command -v python3 2>/dev/null) || python=
 [ -n "$python" ] || refuse "python3 is required and was not found"
-if [ "$python" -ef "${HATS_SYSTEM_PYTHON:-/usr/bin/python3}" ] && [ "$(uname 2>/dev/null)" = Darwin ] &&
+if [ "$python" -ef "${HATS_SYSTEM_PYTHON:-/usr/bin/python3}" ] && [ "$(uname 2>/dev/null || /usr/bin/uname 2>/dev/null)" = Darwin ] &&
   ! "${HATS_XCODE_SELECT:-/usr/bin/xcode-select}" -p >/dev/null 2>&1; then
   refuse "python3 is required: $python only offers to install the Xcode Command Line Tools (xcode-select --install)"
 fi

@@ -39,7 +39,7 @@ extension AppDelegate {
         let inputs = CodexGatewayInputs(
             hats: codexGatewayHats,
             wanted: isTheCodexGatewayWanted,
-            port: settings.codexGatewayPort,
+            port: settings.codexPort,
             secret: settings.codexGatewaySecret
         )
         guard codex.gateway.lastInputs != inputs else { return }
@@ -68,36 +68,36 @@ extension AppDelegate {
         run.broker.hats = codexGatewayHats
         let wanted = isTheCodexGatewayWanted
         if settings.hasCodexHats != !store.codexHats.isEmpty || (wanted && settings.codexGatewaySecret == nil)
-            || (wanted && settings.isCodexGatewayEnabled == nil) {
+            || (wanted && (settings.isCodexGatewayEnabled == nil || settings.codexGatewayPort == nil)) {
             settings.hasCodexHats = !store.codexHats.isEmpty
             if wanted { settings.codexGatewaySecret = settings.codexGatewaySecret ?? CodexGatewayPaths.newSecret() }
             if wanted { settings.isCodexGatewayEnabled = settings.isCodexGatewayEnabled ?? true }
+            if wanted { settings.codexGatewayPort = settings.codexPort }
             saveSettings()
         }
         let secret = settings.codexGatewaySecret
-        let port = settings.codexGatewayPort
+        let port = settings.codexPort
         let created = settings.codexConfigCreatedByHats
         run.lastInputs = CodexGatewayInputs(hats: run.broker.hats, wanted: wanted, port: port, secret: secret)
         run.queue.async { [weak self] in
             var flag = created
-            var served: GatewayProcess.Status?
             if wanted, let secret {
-                served = run.serve(port: port, secret: secret, recheck: true, createdByHats: &flag)
+                run.serve(port: port, secret: secret, recheck: true, createdByHats: &flag)
             } else if run.isServing {
                 run.retire(secret: secret, createdByHats: &flag)
             } else {
                 run.hasRemovedConfig(secret: secret, createdByHats: &flag)
             }
-            DispatchQueue.main.async { self?.settleTheCodexGateway(served: served, createdByHats: flag) }
+            DispatchQueue.main.async { self?.settleTheCodexGateway(createdByHats: flag) }
         }
     }
 
-    private func settleTheCodexGateway(served: GatewayProcess.Status?, createdByHats: Bool) {
+    private func settleTheCodexGateway(createdByHats: Bool) {
         if createdByHats != settings.codexConfigCreatedByHats {
             settings.codexConfigCreatedByHats = createdByHats
             saveSettings()
         }
-        if served?.isServing == true, CodexGatewayRun.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows) {
+        if codex.gateway.isTheFirstStart(told: &settings.hasToldToRestartCodexWindows) {
             saveSettings()
             Notifier.post(title: HatsCopy.codexRestartWindowsTitle, body: HatsCopy.codexRestartWindows)
             Journal.log("codexGateway.toldToRestartWindows")

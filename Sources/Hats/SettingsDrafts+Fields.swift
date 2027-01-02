@@ -13,9 +13,17 @@ extension SettingsDrafts {
         case .settle: return settings.gatewaySettleSeconds
         case .codexSessionSwitch: return settings.codexAutoSwitch.sessionThresholdPercent
         case .codexWeeklySwitch: return settings.codexAutoSwitch.weeklyThresholdPercent
-        case .codexPort: return settings.codexGatewayPort
+        case .codexPort: return settings.codexPort
         case .codexWindow: return settings.codexContextWindow
         case .keepNotes: return settings.contextThresholds.keepNotesDays
+        }
+    }
+
+    private static func findPortClash(_ port: Int, in field: SettingsField, of settings: AppSettings) -> String? {
+        switch field {
+        case .codexPort: return settings.isAUsableCodexPort(port) ? nil : HatsCopy.codexPortIsTheClaudeOne
+        case .port: return settings.isAUsableClaudePort(port) ? nil : HatsCopy.claudePortIsTheCodexOne
+        default: return nil
         }
     }
 
@@ -33,6 +41,9 @@ extension SettingsDrafts {
         }
         if let plain = Self.getPlainField(field) {
             let decision = TypedNumber.getRangeDecision(text, current: current, range: Self.getRange(plain))
+            if case .apply(let port) = decision, let reason = Self.findPortClash(port, in: field, of: settings) {
+                return SettingsFieldState(text: text, reason: reason, applicable: nil, isRefusedDraft: isDraft)
+            }
             return Self.getState(text, decision: decision, isDraft: isDraft, reason: HatsCopy.getRangeRefusal(plain))
         }
         let bounds = getBounds(field, in: settings)

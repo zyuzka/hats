@@ -96,6 +96,38 @@ final class SignInProcessTests: OffMainCase {
         XCTAssertTrue(flow.canStartALogin())
     }
 
+    func testAnEarlierSignInIsStoppedInTimeWhenNobodyAsks() throws {
+        let (child, seen) = try startAChild()
+        seen.save(to: processFile)
+        let inFlight = launch().inFlight
+        var checks: [(end: Date, check: () -> Void)] = []
+        inFlight.waiting = { checks.append(($0, $1)) }
+
+        inFlight.endTheEarlierInTime()
+
+        XCTAssertEqual(checks.map(\.end), [getStart(of: seen).addingTimeInterval(SignInProcess.longestWait)])
+        XCTAssertTrue(child.isRunning)
+        inFlight.now = { checks[0].end }
+        checks[0].check()
+        child.waitUntilExit()
+        XCTAssertEqual(child.terminationReason, .uncaughtSignal)
+    }
+
+    func testWithNoEarlierSignInNothingIsWaitedFor() {
+        let inFlight = launch().inFlight
+        inFlight.waiting = { _, _ in XCTFail("a check was planned") }
+
+        inFlight.endTheEarlierInTime()
+    }
+
+    func testAnEndThatHasPassedIsCheckedAtOnce() {
+        let isChecked = expectation(description: "checked")
+
+        launch().inFlight.waiting(.distantPast) { isChecked.fulfill() }
+
+        wait(for: [isChecked], timeout: 2)
+    }
+
     func testAnOverdueSignInThatDoesNotStopStillHoldsTheNextOne() throws {
         let (_, seen) = try startAChildThatDoesNotStop()
         seen.save(to: processFile)

@@ -36,8 +36,10 @@ struct SignInProcess: Codable, Equatable {
 
     var isRunning: Bool { Self.find(pid) == self }
 
+    var longestEnd: Date { Date(timeIntervalSince1970: TimeInterval(seconds) + Self.longestWait) }
+
     func isOverdue(at now: Date) -> Bool {
-        now.timeIntervalSince1970 - TimeInterval(seconds) >= Self.longestWait
+        now >= longestEnd
     }
 
     func save(to url: URL) {
