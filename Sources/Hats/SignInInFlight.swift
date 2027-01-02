@@ -22,6 +22,10 @@ final class SignInInFlight {
     private var hasStoppedTheOverdue = false
     var longestStop: TimeInterval = 5
     var now: () -> Date = { Date() }
+    var waiting: (Date, @escaping () -> Void) -> Void = { end, check in
+        let left = max(0, end.timeIntervalSinceNow)
+        DispatchQueue.global(qos: .utility).asyncAfter(wallDeadline: .now() + left, execute: check)
+    }
 
     init(processFile: URL?) {
         self.processFile = processFile
@@ -67,6 +71,14 @@ final class SignInInFlight {
         hasStoppedTheOverdue = true
         Journal.log("signIn.earlierTimedOut")
         process.stop()
+    }
+
+    func endTheEarlierInTime() {
+        lock.lock()
+        let end = earlier?.longestEnd
+        lock.unlock()
+        guard let end else { return }
+        waiting(end) { [weak self] in _ = self?.isOfAnEarlierLaunch }
     }
 
     private func forgetTheEarlier() {
