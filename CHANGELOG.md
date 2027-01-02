@@ -8,7 +8,7 @@ The app was written in a private repository along a line that reached 0.9.0 and 
 Nothing from that line was released anywhere, so it is not a version history a reader can act on:
 what it shipped is folded into the single entry below, and public numbering starts here.
 
-## Unreleased
+## 0.5.0 — 2027-01-02
 
 ### New in this version
 
