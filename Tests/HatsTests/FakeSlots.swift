@@ -3,29 +3,29 @@ import Foundation
 
 final class FakeSlots {
     static let live = "Claude Code-credentials"
-    var contents: [String: Data]
-    var readFailures: Set<String> = []
-    var failReadsAfter: Int?
+    @Guarded var contents: [String: Data]
+    @Guarded var readFailures: Set<String> = []
+    @Guarded var failReadsAfter: Int? = nil
     let silence = KeychainSilence()
-    var silentReads: Set<String> = []
-    var answersBeforeTheSilence: [String: Int] = [:]
-    var reads: [String] = []
-    var whenSilent: () -> Void = {}
-    var writeFailures: Set<String> = []
-    var renewals: [(refreshToken: String, scopes: [String])] = []
-    var writes: [(service: String, data: Data)] = []
-    var usedTokens: [String] = []
-    var profiles: [String: ProfileFetch] = [:]
-    var questionsAboutTheOwner: [String] = []
-    var questionsOnMain = 0
-    var answer: Renewal = .failed("no answer staged")
-    var movesTo: [String: Data] = [:]
-    var swallowsWrites = false
-    var sessionSlots: (() -> [String]?)?
-    var logged: [(operation: String, details: [String: String])] = []
-    private var readCounts: [String: Int] = [:]
+    @Guarded var silentReads: Set<String> = []
+    @Guarded var answersBeforeTheSilence: [String: Int] = [:]
+    @Guarded var reads: [String] = []
+    @Guarded var whenSilent: () -> Void = {}
+    @Guarded var writeFailures: Set<String> = []
+    @Guarded var renewals: [(refreshToken: String, scopes: [String])] = []
+    @Guarded var writes: [(service: String, data: Data)] = []
+    @Guarded var usedTokens: [String] = []
+    @Guarded var profiles: [String: ProfileFetch] = [:]
+    @Guarded var questionsAboutTheOwner: [String] = []
+    @Guarded var questionsOnMain = 0
+    @Guarded var answer: Renewal = .failed("no answer staged")
+    @Guarded var movesTo: [String: Data] = [:]
+    @Guarded var swallowsWrites = false
+    @Guarded var sessionSlots: (() -> [String]?)? = nil
+    @Guarded var logged: [(operation: String, details: [String: String])] = []
+    @Guarded private var readCounts: [String: Int] = [:]
 
-    init(_ contents: [String: Data]) { self.contents = contents }
+    init(_ contents: [String: Data]) { _contents = Guarded(wrappedValue: contents) }
 
     static func findConfiguration(ofTheItem slot: String) -> CLIConfiguration? {
         [[:], ["CLAUDE_CONFIG_DIR": "/tmp/alt"]]

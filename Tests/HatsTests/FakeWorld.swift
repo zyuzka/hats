@@ -2,29 +2,29 @@ import Foundation
 @testable import Hats
 
 final class FakeSystem {
-    var home: String
-    var variables: [String: String] = [:]
-    var status: CLI.Status?
-    var askStatus: (() -> CLI.Status?)?
-    var askStatusUsing: ((CLIConfiguration) -> CLI.Status?)?
-    var currentCopy: () -> ClaudeCopy? = { nil }
+    @Guarded var home: String
+    @Guarded var variables: [String: String] = [:]
+    @Guarded var status: CLI.Status? = nil
+    @Guarded var askStatus: (() -> CLI.Status?)? = nil
+    @Guarded var askStatusUsing: ((CLIConfiguration) -> CLI.Status?)? = nil
+    @Guarded var currentCopy: () -> ClaudeCopy? = { nil }
     let signInsNoted = Locked(0)
-    var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
-    var table: ([String]) -> String? = { _ in "" }
-    var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
-    var argumentsOf: (Int32) -> [String]? = { _ in nil }
-    var trusts: (Int32) -> Bool? = { _ in false }
-    var startedByHats: (Int32) -> Bool = { _ in false }
+    @Guarded var copyForSignIn: ([SkippedCopy]) throws -> ClaudeCopy = { _ in throw SwitchError.cliNotFound }
+    @Guarded var table: ([String]) -> String? = { _ in "" }
+    @Guarded var environmentOf: (Int32) -> ProcessEnvironmentRead = { _ in .processGone }
+    @Guarded var argumentsOf: (Int32) -> [String]? = { _ in nil }
+    @Guarded var trusts: (Int32) -> Bool? = { _ in false }
+    @Guarded var startedByHats: (Int32) -> Bool = { _ in false }
 
-    var processTables: [[String]] = []
-    var budgets: [TimeInterval] = []
-    var environmentsRead: [Int32] = []
-    var keysWanted: [Set<String>?] = []
-    var trustAsked: [Int32] = []
-    var statusAsked = 0
-    var homeAsked = 0
+    @Guarded var processTables: [[String]] = []
+    @Guarded var budgets: [TimeInterval] = []
+    @Guarded var environmentsRead: [Int32] = []
+    @Guarded var keysWanted: [Set<String>?] = []
+    @Guarded var trustAsked: [Int32] = []
+    @Guarded var statusAsked = 0
+    @Guarded var homeAsked = 0
 
-    init(home: String) { self.home = home }
+    init(home: String) { _home = Guarded(wrappedValue: home) }
 
     func world() -> SystemWorld {
         SystemWorld(
